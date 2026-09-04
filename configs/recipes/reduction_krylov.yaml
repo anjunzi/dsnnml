@@ -1,0 +1,20 @@
+schema_version: "1.0"
+graph_id: reduction-krylov-v1
+name: Krylov 状态空间降阶
+training_mode: staged
+nodes:
+  - node_id: reducer
+    component: KrylovReducer
+    kind: reduction
+    input_ports: [lti_system]
+    output_ports: [bundle]
+    parameters:
+      order: 8
+      expansion_point: 0.0
+      frequency_min: 0.001
+      frequency_max: 1000.0
+      frequency_points: 128
+output_node: reducer
+metadata:
+  scenario: offline_rom
+  delivery_type: bundle

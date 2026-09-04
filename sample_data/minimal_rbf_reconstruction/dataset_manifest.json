@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-rbf-reconstruction-v1",
+  "purpose": "Standalone RBFLifter HTTP production-chain smoke test",
+  "file": "rbf_reconstruction_minimal.npz",
+  "bytes": 1782,
+  "checksum": "sha256:1123a9924bc6ea6802499e8efb9a4e0df80b6b0d5f2c6d7bbd291adb0ab1ac84",
+  "format": "npz",
+  "arrays": {
+    "source_coords": {
+      "shape": [
+        9,
+        2
+      ],
+      "dtype": "float32",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "finite": true,
+      "description": "Nine source-grid coordinates."
+    },
+    "target_coords": {
+      "shape": [
+        25,
+        2
+      ],
+      "dtype": "float32",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "finite": true,
+      "description": "Twenty-five target-grid coordinates."
+    },
+    "fit_samples": {
+      "shape": [
+        6,
+        9
+      ],
+      "dtype": "float32",
+      "minimum": -0.9295188188552856,
+      "maximum": 1.5,
+      "finite": true,
+      "description": "Source-grid observations used only to select the RBF shape parameter."
+    },
+    "validation_source_values": {
+      "shape": [
+        3,
+        9
+      ],
+      "dtype": "float32",
+      "minimum": -0.8603718876838684,
+      "maximum": 1.4980462789535522,
+      "finite": true,
+      "description": "Independent source-grid values used for validation."
+    },
+    "validation_target_values": {
+      "shape": [
+        3,
+        25
+      ],
+      "dtype": "float32",
+      "minimum": -0.8603718876838684,
+      "maximum": 1.4980462789535522,
+      "finite": true,
+      "description": "Independent target-grid truth used for validation."
+    }
+  },
+  "limitations": [
+    "Synthetic smoke-test field only; not valid for engineering acceptance.",
+    "The grid and sample count intentionally favor execution speed."
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/node-execution-envelope.schema.json",
+  "title": "DSNNML node execution envelope",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "graph_id",
+    "component",
+    "node_id",
+    "stage_id",
+    "input_ports",
+    "output_ports",
+    "inputs",
+    "parameters",
+    "execution_fingerprint"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "graph_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "component": {
+      "type": "string",
+      "minLength": 1
+    },
+    "node_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stage_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "input_ports": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "output_ports": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/artifact_ref"
+      }
+    },
+    "parameters": {
+      "type": "object"
+    },
+    "execution_fingerprint": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "artifact_ref": {
+      "type": "object",
+      "required": [
+        "artifact_id"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uri": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

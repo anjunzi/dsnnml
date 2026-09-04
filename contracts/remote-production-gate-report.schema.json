@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/remote-production-gate-report.schema.json",
+  "title": "DSNNML R4.4 production readiness gate report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "passed",
+    "remote_executor_registered",
+    "scope",
+    "environment",
+    "code_version",
+    "operator",
+    "reviewer",
+    "source_reports",
+    "checks",
+    "blockers"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "passed": {"type": "boolean"},
+    "remote_executor_registered": {"const": false},
+    "scope": {"const": "r4_4_production_readiness_gate"},
+    "environment": {"type": "string", "minLength": 1},
+    "code_version": {"type": "string", "minLength": 1},
+    "operator": {"type": "string", "minLength": 1},
+    "reviewer": {"type": "string", "minLength": 1},
+    "source_reports": {
+      "type": "object",
+      "required": [
+        "deployment_preflight_sha256",
+        "local_fault_gate_sha256",
+        "target_evidence_manifest_sha256"
+      ],
+      "properties": {
+        "deployment_preflight_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "local_fault_gate_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "target_evidence_manifest_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+      },
+      "additionalProperties": false
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["check_id", "passed"],
+        "properties": {
+          "check_id": {
+            "enum": [
+              "ubuntu_docker_preflight",
+              "local_D1_D4",
+              "target_docker_isolation",
+              "D5_certificate_rotation_and_revocation",
+              "D6_alert_delivery_and_recovery"
+            ]
+          },
+          "passed": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "ubuntu_docker_preflight",
+          "local_D1_D4",
+          "target_docker_isolation",
+          "D5_certificate_rotation_and_revocation",
+          "D6_alert_delivery_and_recovery"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

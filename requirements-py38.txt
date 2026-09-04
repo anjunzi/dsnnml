@@ -1,0 +1,30 @@
+# Python 3.8 环境依赖锁（项目目标运行环境：CPython 3.8.10 win64）
+# 3.8 为多数依赖的支持下限，以下为各库支持 3.8 的最后主版本——不要盲目升级。
+# 安装：python -m pip install -U "pip==25.0.1" && python -m pip install -r requirements-py38.txt
+
+setuptools==75.3.2      # 最后支持 Python 3.8 的 setuptools 系列
+wheel==0.45.1
+torch==2.4.1            # 最后支持 3.8 的 torch（2.5 起要求 ≥3.9）；无 dynamo 参数，由 dsnnml/__init__ 垫片兼容
+numpy==1.24.4           # 最后支持 3.8
+scipy==1.10.1           # 最后支持 3.8（Lyapunov/Akima/Grubbs 依赖）
+pandas==2.0.3           # 最后支持 3.8
+pyarrow==17.0.0         # Parquet 读写
+onnx==1.16.2            # 结构校验
+onnxruntime==1.19.2     # FMU/推理引擎内核
+pyyaml==6.0.3
+pytest==8.3.5
+ruff==0.16.1           # Python 3.8 静态检查；与 pyproject.toml 的 py38 目标配合
+
+# 服务面（HTTP 训练控制面）
+fastapi==0.124.4
+uvicorn==0.33.0
+httpx==0.28.1
+
+# 推理端点（gRPC）
+grpcio==1.70.0
+grpcio-tools==1.70.0
+
+# 模型签名
+cryptography==47.0.0
+
+# 可选：onnxsim（图简化）。3.8 上若无预编译轮子可跳过——runner 的 simplify 开关默认可关。

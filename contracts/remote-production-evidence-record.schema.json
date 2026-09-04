@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/remote-production-evidence-record.schema.json",
+  "title": "DSNNML R4.4 target-environment evidence record",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "environment",
+    "code_version",
+    "scenario_id",
+    "kind",
+    "observed_at",
+    "passed",
+    "remote_executor_registered",
+    "producer",
+    "summary",
+    "observations",
+    "attachments"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "environment": {"type": "string", "minLength": 1, "maxLength": 128},
+    "code_version": {"type": "string", "minLength": 1, "maxLength": 128},
+    "scenario_id": {
+      "enum": [
+        "target_docker_isolation",
+        "D5_certificate_rotation_and_revocation",
+        "D6_alert_delivery_and_recovery"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "query_before",
+        "isolation_apply",
+        "container_inspect_after",
+        "reconciliation_report",
+        "control_check_before",
+        "control_check_after",
+        "new_certificate_connection",
+        "revoked_certificate_rejection",
+        "crl_snapshot",
+        "alert_state",
+        "alert_trigger",
+        "notification_delivery",
+        "alert_recovery"
+      ]
+    },
+    "observed_at": {"type": "string", "format": "date-time"},
+    "passed": {"type": "boolean"},
+    "remote_executor_registered": {"const": false},
+    "producer": {
+      "type": "object",
+      "required": ["tool", "version", "command"],
+      "properties": {
+        "tool": {"type": "string", "minLength": 1, "maxLength": 128},
+        "version": {"type": "string", "minLength": 1, "maxLength": 128},
+        "command": {"type": "string", "minLength": 1, "maxLength": 1024}
+      },
+      "additionalProperties": false
+    },
+    "summary": {"type": "string", "minLength": 1, "maxLength": 2048},
+    "observations": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 64,
+      "additionalProperties": {
+        "type": ["string", "number", "integer", "boolean", "null"]
+      }
+    },
+    "attachments": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 512},
+          "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

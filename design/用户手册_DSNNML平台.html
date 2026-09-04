@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DSNNML V4 平台用户手册</title>
+  <style>
+    :root{--ink:#20293a;--muted:#657184;--line:#dfe3ea;--bg:#f6f5f2;--paper:#fff;
+      --blue:#2856a3;--bluebg:#edf3ff;--green:#147a58;--greenbg:#eaf7f1;--amber:#a96800;--amberbg:#fff5df}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);
+      font:15px/1.75 "Microsoft YaHei","PingFang SC",sans-serif}
+    .layout{display:grid;grid-template-columns:260px minmax(0,900px);gap:34px;max-width:1240px;margin:auto;padding:28px}
+    aside{position:sticky;top:20px;align-self:start;background:#202d43;color:#dfe7f5;border-radius:12px;padding:22px}
+    aside strong{font-size:18px;color:white}aside p{font-size:12px;color:#aebbd0;margin:4px 0 18px}
+    aside a{display:block;color:#d7e0ef;text-decoration:none;padding:6px 0;font-size:13px}
+    aside a:hover{color:white}.paper{background:var(--paper);border:1px solid var(--line);border-radius:12px;
+      padding:42px 52px;box-shadow:0 12px 30px rgba(33,45,67,.07)}
+    h1{font-size:30px;margin:0 0 5px}h2{font-size:22px;margin:46px 0 15px;padding-top:8px;
+      border-top:1px solid var(--line)}h3{font-size:17px;margin:26px 0 8px}
+    .lead{font-size:17px;color:#4e5c71}.muted{color:var(--muted)}.badge{display:inline-block;
+      border-radius:999px;padding:2px 9px;font-size:12px;background:var(--bluebg);color:var(--blue)}
+    .good{background:var(--greenbg);color:var(--green)}.warn{background:var(--amberbg);color:var(--amber)}
+    .callout{border-left:4px solid var(--blue);background:var(--bluebg);padding:13px 16px;border-radius:5px;margin:16px 0}
+    .callout.warn{border-left-color:var(--amber);background:var(--amberbg)}
+    table{border-collapse:collapse;width:100%;margin:14px 0}th,td{border-bottom:1px solid var(--line);
+      padding:10px;text-align:left;vertical-align:top}th{background:#f8f9fb;color:#526075;font-size:13px}
+    .flow{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:18px 0}.flow span{background:#f1f4f8;
+      border:1px solid #d5dbe5;border-radius:6px;padding:7px 10px}.flow i{color:#8793a6}
+    .steps{counter-reset:step;list-style:none;padding:0}.steps li{counter-increment:step;padding:0 0 18px 46px;position:relative}
+    .steps li:before{content:counter(step);position:absolute;left:0;top:1px;width:29px;height:29px;
+      border-radius:50%;display:grid;place-items:center;background:var(--blue);color:#fff;font-weight:700}
+    code{font-family:Consolas,monospace;background:#f1f3f6;padding:2px 5px;border-radius:4px}
+    details{border:1px solid var(--line);border-radius:7px;padding:10px 14px;margin:8px 0}
+    summary{cursor:pointer;font-weight:700}.footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);
+      color:var(--muted);font-size:12px}
+    @media(max-width:900px){.layout{grid-template-columns:1fr;padding:14px}aside{position:relative;top:0}
+      .paper{padding:28px 22px}}
+  </style>
+</head>
+<body><div class="layout">
+  <aside>
+    <strong>DSNNML 用户手册</strong><p>V4 · 统一模型生产</p>
+    <a href="#about">1. 平台是什么</a><a href="#concepts">2. 必懂概念</a>
+    <a href="#pages">3. 页面导航</a><a href="#first">4. 第一次生产</a>
+    <a href="#tasks">5. 看懂任务与评估</a><a href="#publish">6. 发布与交付</a>
+    <a href="#expert">7. 专业用户</a><a href="#faq">8. 常见问题</a>
+    <a href="#glossary">9. 名词表</a>
+  </aside>
+  <article class="paper">
+    <span class="badge">外部平台用户口径</span>
+    <h1>DSNNML 平台用户手册</h1>
+    <p class="lead">从一份数据开始，生产一个可以评估、发布和交付的模型版本。</p>
+    <div class="callout"><strong>实现边界：</strong>DSNNML 算法服务独立部署并通过 API 完成模型生产；
+      本手册中的页面、用户权限、资产发布和部署流程由外部前端、后端团队实现。</div>
+    <div class="callout warn"><strong>当前可用范围：</strong>算法服务已完成本地发布候选验证，正在进入目标
+      Ubuntu 服务器生产测试。远程 Worker、GPU、真实数据精度和真实 FMU 尚未完成生产验收；页面不得显示为已上线能力。</div>
+    <div class="callout"><strong>最重要的一句话：</strong>一张生产单只生成一个模型版本。
+      这个模型内部可以组合神经网络、物理约束、降维和重构步骤。</div>
+
+    <h2 id="about">1. 平台是什么</h2>
+    <p>DSNNML 是“模型工厂”，不是虚拟试验调度系统。它负责把数据和模型方案变成模型成品，
+      并保存生产过程、质量结果和版本血缘。</p>
+    <div class="flow"><span>数据版本</span><i>×</i><span>模型配方</span><i>×</i>
+      <span>验收标准</span><i>→</i><span>生产单</span><i>→</i><span>模型版本</span></div>
+    <p>如果一个模型内部需要先做 POD 降维、再训练 GNN、最后做场重构，平台会把这些步骤作为
+      一张生产单中的多个阶段执行。您最终拿到的仍是一个场代理模型。</p>
+    <div class="callout warn"><strong>边界：</strong>把多个已经发布的模型接到同一次虚拟试验中，
+      由外部试验平台完成，不在 DSNNML 中连线。</div>
+
+    <h2 id="concepts">2. 必懂概念</h2>
+    <table><thead><tr><th>概念</th><th>通俗解释</th><th>为什么重要</th></tr></thead><tbody>
+      <tr><td>数据对象版本</td><td>一次不可修改的原料快照</td><td>保证以后能复现当时训练</td></tr>
+      <tr><td>模型配方</td><td>模型内部用哪些组件、怎样连接、参数是什么</td><td>决定生产步骤和最终接口</td></tr>
+      <tr><td>生产单</td><td>您确认的数据、配方和质量要求</td><td>提交后作为不可变生产依据</td></tr>
+      <tr><td>运行</td><td>生产单的一次实际执行</td><td>失败或调参后可产生新的运行</td></tr>
+      <tr><td>模型资产/版本</td><td>发布后的模型系列和某次成品</td><td>用于交付、部署和回滚</td></tr>
+      <tr><td>PINN 约束</td><td>训练时要求网络更符合物理规律</td><td>它不是另一个独立模型</td></tr>
+    </tbody></table>
+    <p><span class="badge good">可生产</span> 表示平台当前能完整执行；
+      <span class="badge warn">算法库</span> 表示已有算法实现，但还不能作为正式生产承诺。</p>
+
+    <h2 id="pages">3. 页面导航</h2>
+    <table><thead><tr><th>页面</th><th>您在这里做什么</th></tr></thead><tbody>
+      <tr><td>数据管理</td><td>登记时序数据、高维快照或 LTI 对象；查看版本和数据质量</td></tr>
+      <tr><td>模型生产</td><td>用统一向导选择方案、绑定数据、确认图、参数和验收标准</td></tr>
+      <tr><td>任务中心</td><td>查看预检、阶段、曲线、评估；重试、调参重训或确认发布</td></tr>
+      <tr><td>模型资产库</td><td>查看系列、版本、血缘、接口、指标和交付物</td></tr>
+      <tr><td>服务与接口</td><td>部署已发布模型、在线试算、查看运行指标或下载交付包</td></tr>
+      <tr><td>模型配方</td><td>专业用户设计模型内部组件图；普通用户不必进入</td></tr>
+    </tbody></table>
+
+    <h2 id="first">4. 第一次生产模型</h2>
+    <h3>4.1 先登记数据</h3>
+    <ol class="steps">
+      <li><strong>打开“数据管理”并登记对象。</strong><br>选择时序 Parquet、高维快照或 LTI。
+        填写变量、单位和用途，系统生成版本。</li>
+      <li><strong>处理数据质量问题。</strong><br><code>data_quality</code> 检查数据本身。
+        阻断项必须修复；提示项需确认是否影响建模。</li>
+      <li><strong>不要覆盖旧版本。</strong><br>数据变化时新建版本，这样历史模型仍可复现。</li>
+    </ol>
+    <h3>4.2 提交统一生产单</h3>
+    <ol class="steps">
+      <li><strong>选择场景模板。</strong><br>例如“发动机时序黑匣”或“进气畸变场代理”。
+        标记为“尚未接通”的方案不能提交正式生产。</li>
+      <li><strong>绑定命名数据端口。</strong><br>选择已登记的数据版本。系统执行
+        <code>training_fit</code>，检查这个数据是否适合当前配方。</li>
+      <li><strong>查看模型图和执行阶段。</strong><br>确认模型内部步骤和最终输出接口。
+        普通用户通常不需要修改图。</li>
+      <li><strong>调整本单参数。</strong><br>只修改本次生产允许调整的参数，不会改变原配方版本。</li>
+      <li><strong>确认验收标准。</strong><br>模板会提供默认值，您必须确认。清空某项表示本单不以
+        该指标作为合格线，不代表指标不存在。</li>
+      <li><strong>检查汇总并提交。</strong><br>提交后保存配方、数据和标准的不可变快照。</li>
+    </ol>
+
+    <h2 id="tasks">5. 看懂任务与评估</h2>
+    <h3>5.1 阶段不是只有“训练”</h3>
+    <p>一个场代理任务可能依次显示：</p>
+    <div class="flow"><span>数据预检</span><i>→</i><span>POD 拟合</span><i>→</i>
+      <span>GNN 训练</span><i>→</i><span>POD 重构</span><i>→</i><span>端到端评估</span><i>→</i><span>导出</span></div>
+    <p>只有可训练网络阶段有 epoch/Loss 曲线。POD 拟合和导出没有曲线是正常现象。</p>
+    <h3>5.2 失败怎么办</h3>
+    <p>先看错误定位的阶段、节点和组件，再看系统建议。常见处理：</p>
+    <ul>
+      <li>数据预检失败：回到数据管理修复字段、单位、缺失或版本；</li>
+      <li>训练失败或不达标：使用“调参重训”，平台复制原快照并只展示允许修改的参数；</li>
+      <li>导出失败：不要重新清洗数据，先检查模型接口和目标格式兼容性；</li>
+      <li>系统或资源错误：使用“重试”，保留与原运行的来源关系；若来源 Run 存在通过完整性
+        校验的 LSTM/GNN/FieldSurrogate 断点，系统会从最近完成的 epoch 自动续训，否则明确提示从头训练。</li>
+    </ul>
+    <div class="callout">“重试”不等于一定续训。只有数据、配方、上游产物和超参未变化，且断点的
+      任务目录、组件、节点、执行指纹、文件大小和 SHA-256 均通过时才会恢复。当前恢复粒度是完整
+      epoch，未完成的 batch 会重新执行。</div>
+    <h3>5.3 怎样判断达标</h3>
+    <p>任务详情同时展示端到端指标和阶段指标。发布判断使用您在生产单中确认的标准。</p>
+    <div class="callout">子组件表现良好不代表完整模型合格。例如 POD 能量保留率通过，
+      仍必须检查重构后最终物理场的误差和守恒残差。</div>
+
+    <h2 id="publish">6. 发布、交付和部署</h2>
+    <p>运行成功后，您仍需要点击“确认发布”。平台随后创建模型资产版本。</p>
+    <ol class="steps">
+      <li><strong>核对模型卡。</strong><br>确认数据版本、配方、变量顺序、单位、适用边界和指标。</li>
+      <li><strong>确认发布。</strong><br>发布是显式动作；未发布运行留在工作区。</li>
+      <li><strong>选择交付方式。</strong><br>当前硬实时主循环使用 ONNX 内联；FMU 仍是规划能力，试算、回放和跨进程
+        场景可用 gRPC；组合模型还可能提供 bundle。</li>
+      <li><strong>目标环境复验。</strong><br>历史延迟只作参考，最终以目标硬件、网络和并发测试为准。</li>
+    </ol>
+
+    <h2 id="expert">7. 专业用户：模型配方</h2>
+    <p>模型配方页用于设计模型内部结构，不是启动训练的第二个入口。</p>
+    <ul>
+      <li>从能力目录拖入组件，连接输入输出端口；</li>
+      <li>设置唯一最终输出节点；</li>
+      <li>把 PINN 约束绑定到目标网络，而不是串接成推理节点；</li>
+      <li>保存前做结构校验，提交前检查生产就绪；</li>
+      <li><code>library</code> 组件可以用于算法试验，但不能作为正式生产承诺。</li>
+    </ul>
+      <p>当前正式支持 LSTM、LSTM+PINN、POD→GNN→POD Decoder 场代理、固定
+        POD+LSTM+RBF 时序场代理，以及纯 POD/DMD
+      离线降维分析。纯降维单绑定一个 Parquet 快照对象，平台按时间切分拟合与留出集，成功后
+      下载包含模型清单、检查点和评估报告的 bundle；它不是 ONNX/FMU，不能直接部署到实时主循环。
+      POD→GNN→POD Decoder 绑定一个同时包含 <code>conditions</code> 与 <code>fields</code>
+      的 NPZ 数据版本；平台会把同一文件绑定到条件和快照端口，算法服务校验行数、变量数、拓扑
+      维度和固定随机切分，用户不需要填写 YAML 或服务器路径。
+      POD+LSTM+RBF 绑定含条件、粗/稠密场和粗/稠密坐标的 NPZ，系统先按时间切分再生成训练窗口，
+      最终交付一个有状态 ONNX 模型；内部虽有三个算法组件，仍只形成一个模型版本。
+      Krylov/平衡截断也已支持独立生产：输入是含 A/B/C/D 的稳定 LTI 文件，输出 ROM 矩阵、
+      H2/频响报告和离线 bundle；Krylov 当前正式口径只支持单输入系统。
+      任意组件图联合训练不属于当前版本承诺。</p>
+
+    <h2 id="faq">8. 常见问题</h2>
+    <details><summary>为什么不再有“神经网络生产单”和“降维生产单”两个入口？</summary>
+      <p>因为一个完整模型可以同时包含降维和神经网络。按算法类型拆入口会让用户无法表达真实模型，
+        也会把一个成品误拆成多个资产。</p></details>
+    <details><summary>PINN 会生成第二个模型吗？</summary>
+      <p>不会。PINN 约束在训练时作用于网络，最终仍发布一个模型。</p></details>
+    <details><summary>运行成功为什么还没有出现在资产库？</summary>
+      <p>成功只表示生产过程完成。用户确认模型卡和验收结果后，显式发布才会创建资产版本。</p></details>
+    <details><summary>可以把多个模型拖到一起做虚拟试验吗？</summary>
+      <p>不在本平台。DSNNML 负责一个模型内部的算法组合；多个成品模型的联合运行由外部试验平台负责。</p></details>
+    <details><summary>“算法库”状态是什么意思？</summary>
+      <p>代码中已有该算法，但生产 Runner、端到端评估或交付格式尚未全部接通，不能用于正式生产。</p></details>
+    <details><summary>合成数据测试通过是否等于工程验收通过？</summary>
+      <p>不等于。真实数据精度、目标硬件时延和适用边界必须在实际环境重新验收。</p></details>
+
+    <h2 id="glossary">9. 名词表</h2>
+    <table><tbody>
+      <tr><td>ModelGraph</td><td>模型内部组件和连接关系</td></tr>
+      <tr><td>production_ready</td><td>当前生产执行器可以完整执行该图</td></tr>
+      <tr><td>stage_id / node_id</td><td>任务阶段和模型图节点的定位标识</td></tr>
+      <tr><td>模型卡</td><td>模型接口、指标、血缘、限制和产物的说明书</td></tr>
+      <tr><td>ONNX</td><td>通用推理模型格式</td></tr>
+      <tr><td>FMU</td><td>用于联合仿真内联集成的模型封装</td></tr>
+      <tr><td>bundle</td><td>包含多个内部文件但对外代表一个模型版本的交付包</td></tr>
+      <tr><td>gRPC</td><td>在线或跨进程调用模型的接口方式</td></tr>
+    </tbody></table>
+    <div class="footer">文档版本 4.2 · 2026-08-12 · 与《DSNNML V4 统一模型生产设计》和
+      《项目当前状态与交付基线》保持一致。实际页面和能力状态以上线版本为准。</div>
+  </article>
+</div></body></html>

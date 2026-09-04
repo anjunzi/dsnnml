@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-field-chain-v1",
+  "purpose": "DSNNML explicit PODReducer -> GNNTopologyModel -> PODDecoder full-chain smoke test",
+  "file": "field_training_minimal.npz",
+  "bytes": 1008,
+  "checksum": "sha256:a8098fb4fa828af673d0ab389d26e08dd257e20d959122b467a33aaf3ab3fcb0",
+  "generator": {
+    "implementation": "dsnnml.training.distortion_data.synth_cond_field",
+    "seed": 23,
+    "noise": 0.01,
+    "deviation": true
+  },
+  "topology": {
+    "n_rings": 2,
+    "n_sectors": 4,
+    "n_vars": 1
+  },
+  "variables": {
+    "conditions": [
+      "baffle_position_x",
+      "baffle_opening_theta",
+      "DPCP",
+      "DPTOT"
+    ],
+    "fields": [
+      "distortion_field_reconstructed"
+    ]
+  },
+  "arrays": {
+    "conditions": {
+      "shape": [
+        12,
+        4
+      ],
+      "dtype": "float32",
+      "minimum": 0.08072918653488159,
+      "maximum": 4.94887113571167,
+      "description": "Rows of four global inlet/baffle conditions."
+    },
+    "fields": {
+      "shape": [
+        12,
+        8
+      ],
+      "dtype": "float32",
+      "minimum": -0.5773203372955322,
+      "maximum": 0.8150938749313354,
+      "description": "Area-weighted-zero distortion field; columns follow ring-major, sector-minor order."
+    }
+  },
+  "expected_split": {
+    "train": 8,
+    "validation": 1,
+    "holdout": 3,
+    "seed": 42
+  },
+  "smoke_acceptance_criteria": {
+    "r2_min": -1000000.0,
+    "relative_l2_max": 1000000.0,
+    "mass_residual_max": 0.001,
+    "momentum_residual_max": 1.0
+  },
+  "limitations": [
+    "Synthetic smoke-test data only; not valid for accuracy or engineering acceptance.",
+    "Small sample count intentionally favors execution speed over model quality."
+  ]
+}

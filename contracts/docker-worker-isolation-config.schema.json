@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/docker-worker-isolation-config.schema.json",
+  "title": "DSNNML host Docker Worker isolation configuration",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "docker_executable",
+    "required_labels",
+    "worker_id_label",
+    "stop_timeout_seconds",
+    "command_timeout_seconds"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "docker_executable": {"type": "string", "pattern": "^/"},
+    "required_labels": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 256}
+    },
+    "worker_id_label": {"type": "string", "minLength": 1, "maxLength": 128},
+    "stop_timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 300},
+    "command_timeout_seconds": {"type": "number", "minimum": 1, "maximum": 600}
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,192 @@
+name: dsnnml
+
+x-service-security: &service-security
+  image: ${DSNNML_IMAGE:?Set DSNNML_IMAGE to an immutable image digest}
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:size=1g,mode=1777
+  pids_limit: 512
+
+services:
+  api:
+    <<: *service-security
+    command:
+      - python
+      - scripts/serve.py
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --jobs-dir
+      - /var/lib/dsnnml/jobs
+      - --max-workers
+      - ${DSNNML_MAX_WORKERS:-1}
+      - --execution-mode
+      - process
+      - --cancel-grace-seconds
+      - ${DSNNML_CANCEL_GRACE_SECONDS:-30}
+      - --run-timeout-seconds
+      - ${DSNNML_RUN_TIMEOUT_SECONDS:-21600}
+      - --log-level
+      - ${DSNNML_LOG_LEVEL:-info}
+    volumes:
+      - type: bind
+        source: ${DSNNML_JOBS_DIR:-/srv/dsnnml/jobs}
+        target: /var/lib/dsnnml/jobs
+    networks:
+      core: {}
+      platform_integration:
+        aliases:
+          - dsnnml-api
+    expose:
+      - "8080"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    cpus: ${DSNNML_API_CPUS:-2.0}
+    mem_limit: ${DSNNML_API_MEMORY:-4g}
+    labels:
+      com.dsnnml.project: dsnnml
+      com.dsnnml.role: api
+
+  remote-control:
+    <<: *service-security
+    profiles:
+      - remote-preview
+    command:
+      - dsnnml-remote-control
+      - --jobs-dir
+      - /var/lib/dsnnml/jobs
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8443"
+      - --server-certificate
+      - /run/secrets/dsnnml/server.crt
+      - --server-private-key
+      - /run/secrets/dsnnml/server.key
+      - --client-ca-bundle
+      - /run/secrets/dsnnml/client-ca.crt
+      - --client-crl
+      - /run/secrets/dsnnml/client.crl.pem
+      - --worker-grants
+      - /run/config/dsnnml/worker-grants.json
+      - --log-level
+      - ${DSNNML_LOG_LEVEL:-info}
+    volumes:
+      - type: bind
+        source: ${DSNNML_JOBS_DIR:-/srv/dsnnml/jobs}
+        target: /var/lib/dsnnml/jobs
+      - type: bind
+        source: ${DSNNML_TLS_DIR:-/etc/dsnnml/tls}
+        target: /run/secrets/dsnnml
+        read_only: true
+      - type: bind
+        source: ${DSNNML_CONFIG_DIR:-/etc/dsnnml/config}
+        target: /run/config/dsnnml
+        read_only: true
+    networks:
+      - remote
+    expose:
+      - "8443"
+    cpus: ${DSNNML_REMOTE_CONTROL_CPUS:-1.0}
+    mem_limit: ${DSNNML_REMOTE_CONTROL_MEMORY:-1g}
+    labels:
+      com.dsnnml.project: dsnnml
+      com.dsnnml.role: remote-control
+
+  remote-worker-cpu:
+    <<: *service-security
+    profiles:
+      - remote-preview
+    depends_on:
+      - remote-control
+    command:
+      - dsnnml-remote-worker
+      - --control-url
+      - https://remote-control:8443
+      - --worker-id
+      - ${DSNNML_WORKER_ID:?Set a unique Worker ID}
+      - --runtime-version
+      - ${DSNNML_RUNTIME_VERSION:-3.8.20}
+      - --state-dir
+      - /var/lib/dsnnml/worker-state
+      - --workspace-dir
+      - /var/lib/dsnnml/workspace
+      - --control-ca-bundle
+      - /run/secrets/dsnnml/control-ca.crt
+      - --control-certificate
+      - /run/secrets/dsnnml/worker.crt
+      - --control-private-key
+      - /run/secrets/dsnnml/worker.key
+      - --artifact-origin
+      - ${DSNNML_ARTIFACT_ORIGIN:?Set the allowlisted HTTPS object-gateway origin}
+      - --artifact-ca-bundle
+      - /run/secrets/dsnnml/artifact-ca.crt
+      - --artifact-certificate
+      - /run/secrets/dsnnml/artifact-client.crt
+      - --artifact-private-key
+      - /run/secrets/dsnnml/artifact-client.key
+      - --capability
+      - LSTMBlackbox
+      - --capability
+      - FieldSurrogate
+      - --capability
+      - PODReducer
+      - --capability
+      - DMDReducer
+      - --capability
+      - KrylovReducer
+      - --capability
+      - BalancedTruncationReducer
+      - --capability
+      - GNNTopologyModel
+      - --capability
+      - PODDecoder
+      - --cpu-cores
+      - ${DSNNML_WORKER_CPU_CORES:-4}
+      - --memory-mb
+      - ${DSNNML_WORKER_MEMORY_MB:-8192}
+    volumes:
+      - type: bind
+        source: ${DSNNML_WORKER_STATE_DIR:-/srv/dsnnml/worker/state}
+        target: /var/lib/dsnnml/worker-state
+      - type: bind
+        source: ${DSNNML_WORKER_WORKSPACE_DIR:-/srv/dsnnml/worker/workspace}
+        target: /var/lib/dsnnml/workspace
+      - type: bind
+        source: ${DSNNML_WORKER_TLS_DIR:-/etc/dsnnml/worker-tls}
+        target: /run/secrets/dsnnml
+        read_only: true
+    networks:
+      - remote
+      - platform_integration
+    cpus: ${DSNNML_WORKER_CPUS:-4.0}
+    mem_limit: ${DSNNML_WORKER_MEMORY:-8g}
+    stop_grace_period: ${DSNNML_WORKER_STOP_GRACE_PERIOD:-45s}
+    labels:
+      com.dsnnml.project: dsnnml
+      com.dsnnml.role: remote-worker
+      com.dsnnml.worker-id: ${DSNNML_WORKER_ID:?Set a unique Worker ID}
+
+networks:
+  core:
+    internal: true
+  remote:
+    internal: true
+  platform_integration:
+    external: true
+    name: ${PLATFORM_INTEGRATION_NETWORK:-platform_integration}

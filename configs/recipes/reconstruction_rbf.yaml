@@ -1,0 +1,18 @@
+schema_version: "1.0"
+graph_id: reconstruction-rbf-v1
+name: RBF 独立空间重构
+training_mode: staged
+nodes:
+  - node_id: lifter
+    component: RBFLifter
+    kind: reconstruction
+    input_ports: [interpolation_data]
+    output_ports: [dense_field]
+    parameters:
+      c: null
+      ridge: 0.000001
+      field_variables: []
+output_node: lifter
+metadata:
+  scenario: spatial_reconstruction
+  delivery_type: realtime_model

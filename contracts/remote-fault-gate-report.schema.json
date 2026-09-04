@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/remote-fault-gate-report.schema.json",
+  "title": "DSNNML local remote fault gate report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "started_at",
+    "passed",
+    "remote_executor_registered",
+    "scope",
+    "cases",
+    "target_environment_pending"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "started_at": {"type": "string", "format": "date-time"},
+    "passed": {"type": "boolean"},
+    "remote_executor_registered": {"const": false},
+    "scope": {"const": "local_deterministic_D1_D4"},
+    "cases": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["name", "passed", "observed"],
+        "properties": {
+          "name": {
+            "enum": [
+              "D1_network_partition_fails_closed",
+              "D2_verified_isolation_recovery",
+              "D3_stale_evidence_fails_closed",
+              "D4_control_plane_restart"
+            ]
+          },
+          "passed": {"type": "boolean"},
+          "observed": {"type": "object"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "target_environment_pending": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "D5_certificate_rotation_and_revocation",
+          "D6_alert_delivery_and_recovery"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

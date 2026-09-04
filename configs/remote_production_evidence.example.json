@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.1",
+  "environment": "ubuntu-production-drill-01",
+  "code_version": "git:<commit-or-release-id>",
+  "remote_executor_registered": false,
+  "preflight_report_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "fault_gate_report_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "operator": "deployment-operator-id",
+  "reviewer": "algorithm-reviewer-id",
+  "scenarios": [
+    {
+      "scenario_id": "target_docker_isolation",
+      "started_at": "2026-01-01T00:00:00Z",
+      "completed_at": "2026-01-01T00:00:00Z",
+      "passed": false,
+      "evidence": [
+        {"kind": "query_before", "path": "evidence/isolation-query.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "isolation_apply", "path": "evidence/isolation-apply.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "container_inspect_after", "path": "evidence/container-inspect-after.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "reconciliation_report", "path": "evidence/reconciliation-report.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+      ]
+    },
+    {
+      "scenario_id": "D5_certificate_rotation_and_revocation",
+      "started_at": "2026-01-01T00:00:00Z",
+      "completed_at": "2026-01-01T00:00:00Z",
+      "passed": false,
+      "evidence": [
+        {"kind": "control_check_before", "path": "evidence/d5-check-before.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "control_check_after", "path": "evidence/d5-check-after.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "new_certificate_connection", "path": "evidence/d5-new-certificate.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "revoked_certificate_rejection", "path": "evidence/d5-revoked-certificate.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "crl_snapshot", "path": "evidence/d5-crl.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "alert_state", "path": "evidence/d5-alert-state.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+      ]
+    },
+    {
+      "scenario_id": "D6_alert_delivery_and_recovery",
+      "started_at": "2026-01-01T00:00:00Z",
+      "completed_at": "2026-01-01T00:00:00Z",
+      "passed": false,
+      "evidence": [
+        {"kind": "alert_trigger", "path": "evidence/d6-alert-trigger.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "notification_delivery", "path": "evidence/d6-notification-delivery.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        {"kind": "alert_recovery", "path": "evidence/d6-alert-recovery.json", "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+schema_version: "1.0"
+graph_id: reduction-pod-v1
+name: POD 独立降维分析
+training_mode: staged
+nodes:
+  - node_id: reducer
+    component: PODReducer
+    kind: reduction
+    input_ports: [snapshots]
+    output_ports: [bundle]
+    parameters:
+      energy_threshold: 0.99
+      n_modes: null
+      columns: null
+      time_column: null
+output_node: reducer
+metadata:
+  scenario: offline_reduction
+  delivery_type: bundle

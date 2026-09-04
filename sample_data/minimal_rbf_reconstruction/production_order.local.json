@@ -1,0 +1,54 @@
+{
+  "name": "Minimal standalone RBFLifter smoke test",
+  "recipe_snapshot": {
+    "schema_version": "1.0",
+    "graph_id": "reconstruction-rbf-v1",
+    "name": "RBF 独立空间重构",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "lifter",
+        "component": "RBFLifter",
+        "kind": "reconstruction",
+        "input_ports": [
+          "interpolation_data"
+        ],
+        "output_ports": [
+          "dense_field"
+        ],
+        "parameters": {
+          "c": null,
+          "ridge": 1e-06,
+          "field_variables": []
+        }
+      }
+    ],
+    "output_node": "lifter",
+    "metadata": {
+      "scenario": "spatial_reconstruction",
+      "delivery_type": "realtime_model"
+    }
+  },
+  "data_bindings": {
+    "lifter.interpolation_data": {
+      "artifact_id": "minimal-rbf-reconstruction-v1",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_rbf_reconstruction/rbf_reconstruction_minimal.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:1123a9924bc6ea6802499e8efb9a4e0df80b6b0d5f2c6d7bbd291adb0ab1ac84",
+      "version": "v1",
+      "metadata": {
+        "synthetic": true,
+        "source_points": 9,
+        "target_points": 25
+      }
+    }
+  },
+  "acceptance_criteria": {
+    "relative_l2": 0.25
+  },
+  "created_by": "dsnnml-sample-generator",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "idempotency_key": "minimal-rbf-1123a9924bc6ea68"
+}

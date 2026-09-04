@@ -1,0 +1,76 @@
+{
+  "name": "Minimal fixed FieldSurrogate smoke test",
+  "recipe_snapshot": {
+    "schema_version": "1.0",
+    "graph_id": "field-surrogate-pod-lstm-rbf-v1",
+    "name": "POD+LSTM+RBF 时序场代理",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "surrogate",
+        "component": "FieldSurrogate",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "dense_field"
+        ],
+        "parameters": {
+          "n_modes": 2,
+          "energy_threshold": 0.99,
+          "hidden_dims": [
+            8
+          ],
+          "seq_len": 2,
+          "stride": 1,
+          "dropout": 0.0,
+          "epochs": 2,
+          "lr": 0.001,
+          "batch_size": 2
+        }
+      }
+    ],
+    "output_node": "surrogate",
+    "metadata": {
+      "scenario": "temporal_field_surrogate",
+      "delivery_type": "realtime_model",
+      "internal_components": [
+        "PODReducer",
+        "LSTMBlackbox",
+        "RBFLifter"
+      ]
+    }
+  },
+  "data_bindings": {
+    "surrogate.training_data": {
+      "artifact_id": "minimal-field-surrogate-v1",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_field_surrogate/field_surrogate_training_minimal.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:3eb988123494c14fccab56184b97663814235e8035664035811549aaf8093938",
+      "version": "v1",
+      "metadata": {
+        "samples": 14,
+        "condition_columns": 3,
+        "coarse_nodes": 4,
+        "dense_nodes": 9,
+        "synthetic": true
+      }
+    }
+  },
+  "acceptance_criteria": {},
+  "created_by": "dsnnml-sample-generator",
+  "device": "cpu",
+  "overrides": {
+    "seq_len": 2,
+    "stride": 1,
+    "epochs": 2,
+    "batch_size": 2,
+    "export_onnx": true,
+    "fmu_check": false
+  },
+  "requested_delivery_format": "onnx",
+  "idempotency_key": "minimal-field-surrogate-3eb988123494c14f"
+}

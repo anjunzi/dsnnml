@@ -1,0 +1,276 @@
+"""Immutable artifact references and graph input-port bindings."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlparse
+
+from dsnnml.domain.model_graph import ModelGraph
+
+_BINDING_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,255}")
+_SHA256 = re.compile(r"(?:sha256:)?([0-9a-fA-F]{64})")
+
+
+@dataclass(frozen=True)
+class ArtifactRef:
+    """Reference to immutable data owned by a platform or local test runtime."""
+
+    artifact_id: str
+    uri: str = ""
+    kind: str = "dataset"
+    format: str = ""
+    checksum: str = ""
+    version: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+    legacy_alias: bool = field(default=False, repr=False)
+
+    @classmethod
+    def from_value(cls, raw: str | dict[str, Any]) -> ArtifactRef:
+        if isinstance(raw, str):
+            ref = cls(artifact_id=raw, legacy_alias=True)
+        elif isinstance(raw, dict):
+            ref = cls(
+                artifact_id=str(raw.get("artifact_id") or raw.get("id") or ""),
+                uri=str(raw.get("uri") or ""),
+                kind=str(raw.get("kind") or "dataset"),
+                format=str(raw.get("format") or ""),
+                checksum=str(raw.get("checksum") or ""),
+                version=str(raw.get("version") or ""),
+                metadata=dict(raw.get("metadata") or {}),
+            )
+        else:
+            raise TypeError("artifact reference must be a string or object")
+        ref.validate()
+        return ref
+
+    @classmethod
+    def from_local_file(
+        cls,
+        artifact_id: str,
+        path: str | Path,
+        *,
+        kind: str = "stage_output",
+        format: str = "",
+        version: str = "1.0",
+        metadata: dict[str, Any] | None = None,
+    ) -> ArtifactRef:
+        """Create a checksum-pinned reference for a produced local file."""
+        resolved = Path(path).resolve()
+        if not resolved.is_file():
+            raise FileNotFoundError(f"artifact does not exist: {resolved}")
+        digest = hashlib.sha256()
+        with resolved.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        ref = cls(
+            artifact_id=artifact_id,
+            uri=resolved.as_uri(),
+            kind=kind,
+            format=format,
+            checksum=f"sha256:{digest.hexdigest()}",
+            version=version,
+            metadata=dict(metadata or {}),
+        )
+        ref.validate()
+        return ref
+
+    def validate(self) -> None:
+        if not self.artifact_id:
+            raise ValueError("artifact_id is required")
+        if self.checksum and _SHA256.fullmatch(self.checksum) is None:
+            raise ValueError("checksum must be a SHA-256 hex digest")
+
+    def to_dict(self) -> dict[str, Any]:
+        self.validate()
+        return {
+            key: value
+            for key, value in {
+                "artifact_id": self.artifact_id,
+                "uri": self.uri,
+                "kind": self.kind,
+                "format": self.format,
+                "checksum": self.checksum,
+                "version": self.version,
+                "metadata": dict(self.metadata),
+            }.items()
+            if value not in ("", {})
+        }
+
+    def to_value(self) -> str | dict[str, Any]:
+        return self.artifact_id if self.legacy_alias else self.to_dict()
+
+    def fingerprint_dict(self) -> dict[str, Any]:
+        """Stable identity used by execution fingerprints.
+
+        A produced stage artifact may be copied into another task directory
+        during lineage restore. Its checksum is stable while its local URI is
+        not, so the URI must not invalidate downstream cache reuse.
+        """
+        value = self.to_dict()
+        if self.kind == "stage_output" and self.checksum:
+            value.pop("uri", None)
+        return value
+
+    def local_path(self, *, verify_checksum: bool = True) -> Path | None:
+        """Resolve a local/file URI; never download a remote artifact."""
+        if not self.uri:
+            return None
+        if re.match(r"^[A-Za-z]:[\\/]", self.uri):
+            raw_path = self.uri
+        else:
+            parsed = urlparse(self.uri)
+            if parsed.scheme not in ("", "file"):
+                return None
+            raw_path = unquote(parsed.path) if parsed.scheme == "file" else self.uri
+            if parsed.scheme == "file" and parsed.netloc:
+                raw_path = f"//{parsed.netloc}{raw_path}"
+            if re.match(r"^/[A-Za-z]:/", raw_path):
+                raw_path = raw_path[1:]
+        path = Path(raw_path)
+        if not path.exists():
+            raise FileNotFoundError(f"artifact does not exist: {path}")
+        if self.checksum and verify_checksum:
+            if not path.is_file():
+                raise ValueError("checksum verification requires a file artifact")
+            expected = _SHA256.fullmatch(self.checksum)
+            assert expected is not None
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            actual = digest.hexdigest()
+            if actual.lower() != expected.group(1).lower():
+                raise ValueError(f"artifact checksum mismatch: {self.artifact_id}")
+        return path
+
+
+@dataclass(frozen=True)
+class ArtifactBindingSet:
+    """Normalized external inputs keyed by ``node_id.port`` or a legacy alias."""
+
+    bindings: dict[str, ArtifactRef]
+
+    @classmethod
+    def from_raw(
+        cls,
+        graph: ModelGraph,
+        raw: dict[str, str | dict[str, Any]],
+    ) -> ArtifactBindingSet:
+        node_by_id = {node.node_id: node for node in graph.nodes}
+        incoming = {(edge.target_node, edge.target_port) for edge in graph.edges}
+        normalized: dict[str, ArtifactRef] = {}
+        for name, value in raw.items():
+            if _BINDING_NAME.fullmatch(name) is None:
+                raise ValueError(f"invalid data binding name: {name}")
+            if "." in name:
+                node_id, port = name.rsplit(".", 1)
+                node = node_by_id.get(node_id)
+                if node is None:
+                    raise ValueError(f"data binding node does not exist: {node_id}")
+                if node.input_ports and port not in node.input_ports:
+                    raise ValueError(f"unknown data input port: {name}")
+                if (node_id, port) in incoming:
+                    raise ValueError(f"data binding conflicts with graph edge: {name}")
+            normalized[name] = ArtifactRef.from_value(value)
+
+        external_required = {
+            f"{node.node_id}.{port}"
+            for node in graph.nodes
+            for port in node.input_ports
+            if (node.node_id, port) not in incoming
+        }
+        missing = sorted(external_required - normalized.keys())
+        if missing:
+            raise ValueError("missing data bindings for graph inputs: " + ", ".join(missing))
+        return cls(normalized)
+
+    def to_dict(self) -> dict[str, str | dict[str, Any]]:
+        return {name: artifact.to_value() for name, artifact in sorted(self.bindings.items())}
+
+    def for_node(self, node_id: str) -> dict[str, ArtifactRef]:
+        prefix = f"{node_id}."
+        return {
+            name[len(prefix) :]: artifact
+            for name, artifact in self.bindings.items()
+            if name.startswith(prefix)
+        }
+
+
+@dataclass
+class GraphArtifactFlow:
+    """Resolve external and upstream artifacts against graph ports.
+
+    The flow is intentionally transport-agnostic. Produced references may
+    point at local files today and object-store URIs in a future executor.
+    """
+
+    graph: ModelGraph
+    external: ArtifactBindingSet
+    _published: dict[tuple[str, str], ArtifactRef] = field(
+        default_factory=dict,
+        init=False,
+        repr=False,
+    )
+
+    def __post_init__(self) -> None:
+        self.graph.validate()
+
+    def inputs_for_node(self, node_id: str) -> dict[str, ArtifactRef]:
+        node_by_id = {node.node_id: node for node in self.graph.nodes}
+        if node_id not in node_by_id:
+            raise ValueError(f"artifact flow node does not exist: {node_id}")
+        resolved = self.external.for_node(node_id)
+        for edge in self.graph.edges:
+            if edge.target_node != node_id:
+                continue
+            source = node_by_id[edge.source_node]
+            target = node_by_id[edge.target_node]
+            if not source.output_ports or not target.input_ports:
+                continue
+            key = (edge.source_node, edge.source_port)
+            artifact = self._published.get(key)
+            if artifact is None:
+                raise ValueError(
+                    "upstream artifact has not been published: "
+                    f"{edge.source_node}.{edge.source_port} -> "
+                    f"{edge.target_node}.{edge.target_port}"
+                )
+            artifact.local_path()
+            if edge.target_port in resolved:
+                raise ValueError(
+                    f"artifact input port resolved more than once: {node_id}.{edge.target_port}"
+                )
+            resolved[edge.target_port] = artifact
+        return resolved
+
+    def publish(
+        self,
+        node_id: str,
+        outputs: dict[str, ArtifactRef | dict[str, Any]],
+    ) -> None:
+        node = next(
+            (item for item in self.graph.nodes if item.node_id == node_id),
+            None,
+        )
+        if node is None:
+            raise ValueError(f"artifact flow node does not exist: {node_id}")
+        for port, raw in outputs.items():
+            if node.output_ports and port not in node.output_ports:
+                raise ValueError(f"unknown artifact output port: {node_id}.{port}")
+            artifact = raw if isinstance(raw, ArtifactRef) else ArtifactRef.from_value(raw)
+            artifact.validate()
+            key = (node_id, port)
+            existing = self._published.get(key)
+            if existing is not None and existing.to_dict() != artifact.to_dict():
+                raise ValueError(f"artifact output port was already published: {node_id}.{port}")
+            self._published[key] = artifact
+
+    def to_dict(self) -> dict[str, dict[str, Any]]:
+        return {
+            f"{node_id}.{port}": artifact.to_dict()
+            for (node_id, port), artifact in sorted(self._published.items())
+        }

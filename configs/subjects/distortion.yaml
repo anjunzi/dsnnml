@@ -1,0 +1,112 @@
+# configs/subjects/distortion.yaml — 进气畸变试验
+job_id: ~
+subject_id: SUBJ-DIST-001
+subject_name: 进气畸变试验
+
+data_pipeline:
+  reader:
+    tool: MultiSourceReader
+    source_path: ${paths.dataset_root}/distortion/raw
+    channels: 36
+    variable_mapping:
+      Fn: F
+      n1_rpm: N1
+      n2_rpm: N2
+      dpcp_total: DPCP
+      dptot_ratio: DPTOT
+
+  quality_checker:
+    tool: DataQualityChecker
+
+  physical_validator:
+    tool: PhysicalBoundaryValidator
+    boundary_file: ${paths.physical_boundary_file}
+    on_violation: warn
+
+  # 进气畸变不做稳态提取（steady_state 省略）
+
+  distortion_extractor:
+    tool: DistortionPatternExtractor
+    probe_layout: 40_point_rake
+    output_variables: [DPCP, DPTOT]
+    distortion_index_method: ARP1420
+
+  windower:
+    tool: TimeSeriesWindower
+    seq_len: 200
+    step_ms: 10
+
+  dataset_splitter:
+    tool: DatasetSplitter
+    output_dir: ${paths.dataset_root}/distortion/splits
+
+model:
+  primary:
+    architecture: LSTMBlackbox
+    input_spec:
+      variables: [N1, N2, Wf, P3, T3, P_inlet, T_inlet]
+    output_spec:
+      variables: [F, SFC, T4]
+    config:
+      hidden_dims: [256, 128, 64]
+      attention_heads: 4
+      seq_len: 200
+      dropout: 0.1
+
+  auxiliary:
+    architecture: GNNTopologyModel
+    input_spec:
+      variables: [baffle_position_x, baffle_opening_theta, DPCP, DPTOT]
+    output_spec:
+      variables: [distortion_field_reconstructed]
+    config:
+      # 固定 AIP 环面拓扑（径向×周向）；matmul 化 GraphSAGE，无需自定义算子
+      n_rings: 8
+      n_sectors: 24            # 节点数 N = 192（图分辨率，与重建场维解耦）
+      pod_modes: 12            # GNN 读出的 POD 系数个数 r（POD fit 时按真实模态数对齐）
+      hidden_dim: 64
+      n_layers: 3
+      graphsage_aggregator: mean
+      # 二期（结构参数定型前需讨论）：GAT 注意力 / 全场 5000 节点
+      gat_heads: 8
+      max_nodes: 5000
+      max_edges: 20000
+    integration: gate
+
+  pinn:
+    enabled: true
+    equations: [mass_conservation, momentum_conservation]
+
+training:
+  executor: TrainingExecutor
+  epochs: 120
+  lr: 3.0e-4
+  batch_size: 32
+  checkpoint_dir: ${paths.checkpoint_root}/distortion
+
+evaluation:
+  physical_residual:
+    enabled: true
+    threshold: 1.0e-3
+  conservation_check:
+    interface: IF-01
+    tolerance: 0.001
+  distortion_accuracy:
+    enabled: true
+    target_variable: DPCP
+    threshold: 0.02
+  generalization:
+    enabled: true
+    out_of_range_ratio: 0.05
+
+export:
+  onnx:
+    output_path: ${paths.onnx_root}/distortion_model.onnx
+    # matmul 化 GNNTopologyModel 为 ONNX 原生，无需 GNNMessagePassingOp
+    custom_ops: []
+  fmu:
+    enabled: true
+    step_ms: 1
+    variables_file: configs/fmu_specs/blackbox_variables.yaml
+    output_path: ${paths.fmu_root}/distortion_model.fmu
+    platforms: [x86_nvidia]

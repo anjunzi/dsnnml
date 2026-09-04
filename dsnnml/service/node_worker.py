@@ -1,0 +1,311 @@
+"""Independent process executor for serialized graph-node requests."""
+
+from __future__ import annotations
+
+import json
+import multiprocessing
+import os
+import queue
+import time
+from typing import Any
+
+from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
+from dsnnml.service.node_runner import (
+    NodeExecutionContext,
+    NodeExecutionError,
+    NodeExecutionObserver,
+    NodeExecutionRequest,
+    NodeExecutionResult,
+    NodeRunnerRegistry,
+)
+from dsnnml.service.process_tree import (
+    arm_parent_death_containment,
+    close_windows_job,
+    create_windows_job,
+    isolate_current_process_group,
+    terminate_process_tree,
+)
+
+
+class NodeWorkerError(RuntimeError):
+    """The node worker process did not return a valid successful response."""
+
+
+class NodeWorkerTimeoutError(NodeWorkerError):
+    """The node worker exceeded its configured wall-clock timeout."""
+
+
+def _worker_response(request_id: str, status: str, **values: Any) -> str:
+    return json.dumps(
+        {
+            "schema_version": "1.0",
+            "request_id": request_id,
+            "status": status,
+            **values,
+        },
+        ensure_ascii=False,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def _node_worker_entry(
+    registry: NodeRunnerRegistry,
+    request_json: str,
+    cancel_event: Any,
+    start_event: Any,
+    result_queue: Any,
+    expected_parent_pid: int,
+    require_parent_death_containment: bool,
+) -> None:
+    """Rebuild one JSON request and execute it inside a spawned process."""
+    isolate_current_process_group()
+    request_id = ""
+    try:
+        if require_parent_death_containment:
+            arm_parent_death_containment(expected_parent_pid)
+        start_event.wait()
+        request = NodeExecutionRequest.from_json(request_json)
+        request_id = request.request_id
+        result = registry.execute_request(
+            request,
+            cancellation_token=CancellationToken(event=cancel_event),
+        )
+        result_queue.put(
+            _worker_response(
+                request_id,
+                "succeeded",
+                result=result.to_transport_dict(),
+            )
+        )
+    except CancellationRequested as exc:
+        result_queue.put(
+            _worker_response(
+                request_id,
+                "canceled",
+                reason=exc.reason,
+                safe_point=exc.safe_point,
+            )
+        )
+    except BaseException as exc:  # noqa: BLE001 - child must report all exits
+        result_queue.put(
+            _worker_response(
+                request_id,
+                "failed",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+        )
+
+
+class NodeProcessExecutor:
+    """Supervise one serialized node request in a spawned process."""
+
+    def __init__(
+        self,
+        *,
+        timeout_seconds: float | None = None,
+        cancel_grace_seconds: float = 30.0,
+        start_method: str = "spawn",
+        require_parent_death_containment: bool = False,
+    ) -> None:
+        if timeout_seconds is not None and timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be greater than zero")
+        if cancel_grace_seconds <= 0:
+            raise ValueError("cancel_grace_seconds must be greater than zero")
+        if not isinstance(require_parent_death_containment, bool):
+            raise TypeError("require_parent_death_containment must be a boolean")
+        self.timeout_seconds = timeout_seconds
+        self.cancel_grace_seconds = float(cancel_grace_seconds)
+        self.require_parent_death_containment = require_parent_death_containment
+        self._mp_context = multiprocessing.get_context(start_method)
+
+    @staticmethod
+    def _context(
+        request: NodeExecutionRequest,
+        cancellation_token: CancellationToken | None,
+    ) -> NodeExecutionContext:
+        envelope = request.envelope
+        return NodeExecutionContext(
+            component=envelope.component,
+            node_id=envelope.node_id,
+            stage_id=envelope.stage_id,
+            inputs=dict(envelope.inputs),
+            execution_fingerprint=envelope.execution_fingerprint,
+            envelope=envelope,
+            runtime=request.runtime,
+            cancellation_token=cancellation_token,
+            request_id=request.request_id,
+        )
+
+    @staticmethod
+    def _restored(
+        context: NodeExecutionContext,
+        result: NodeExecutionResult,
+    ) -> NodeExecutionResult:
+        result.component = context.component
+        result.node_id = context.node_id
+        result.stage_id = context.stage_id
+        result.cache_hit = True
+        return result
+
+    def execute(
+        self,
+        registry: NodeRunnerRegistry,
+        request: NodeExecutionRequest,
+        *,
+        observer: NodeExecutionObserver | None = None,
+        cancellation_token: CancellationToken | None = None,
+    ) -> NodeExecutionResult:
+        request.validate()
+        context = self._context(request, cancellation_token)
+        process = None
+        result_queue = None
+        start_event = None
+        observer_started = False
+        windows_job_handle: int | None = None
+        containment_error = ""
+        termination: dict[str, Any] | None = None
+        try:
+            if cancellation_token is not None:
+                cancellation_token.raise_if_requested("before_node_worker_start")
+            if observer is not None:
+                restored = observer.restore(context)
+                if restored is not None:
+                    restored = self._restored(context, restored)
+                    observer.reused(context, restored)
+                    return restored
+                observer.started(context)
+                observer_started = True
+
+            cancel_event = self._mp_context.Event()
+            start_event = self._mp_context.Event()
+            result_queue = self._mp_context.Queue(maxsize=1)
+            process = self._mp_context.Process(
+                target=_node_worker_entry,
+                args=(
+                    registry,
+                    request.to_json(),
+                    cancel_event,
+                    start_event,
+                    result_queue,
+                    os.getpid(),
+                    self.require_parent_death_containment,
+                ),
+                name=f"dsnnml-node-{request.request_id}",
+                daemon=False,
+            )
+            try:
+                process.start()
+                windows_job_handle, containment_error = create_windows_job(process)
+                if (
+                    self.require_parent_death_containment
+                    and os.name == "nt"
+                    and windows_job_handle is None
+                ):
+                    termination = terminate_process_tree(
+                        process,
+                        reason="parent_death_containment_failed",
+                        containment_error=containment_error,
+                    )
+                    raise NodeWorkerError(
+                        "node worker could not establish parent-death containment"
+                    )
+                start_event.set()
+            except Exception:
+                start_event.set()
+                raise
+            started_at = time.monotonic()
+            cancel_started_at: float | None = None
+            while process.is_alive():
+                now = time.monotonic()
+                if cancellation_token is not None and cancellation_token.is_requested:
+                    cancel_event.set()
+                    if cancel_started_at is None:
+                        cancel_started_at = now
+                    elif now - cancel_started_at >= self.cancel_grace_seconds:
+                        termination = terminate_process_tree(
+                            process,
+                            reason="cancel_grace_exceeded",
+                            windows_job_handle=windows_job_handle,
+                            containment_error=containment_error,
+                        )
+                        error = CancellationRequested(
+                            cancellation_token.reason,
+                            "node_process_terminated_after_cancel_grace",
+                        )
+                        error.process_termination = termination
+                        raise error
+                if self.timeout_seconds is not None and now - started_at >= self.timeout_seconds:
+                    termination = terminate_process_tree(
+                        process,
+                        reason="node_timeout",
+                        windows_job_handle=windows_job_handle,
+                        containment_error=containment_error,
+                    )
+                    error = NodeWorkerTimeoutError(
+                        f"node worker exceeded {self.timeout_seconds:g} seconds"
+                    )
+                    error.process_termination = termination
+                    raise error
+                process.join(timeout=0.05)
+            process.join(timeout=1.0)
+            try:
+                raw_response = result_queue.get(timeout=1.0)
+            except queue.Empty as exc:
+                raise NodeWorkerError(
+                    f"node worker exited without a response (exitcode={process.exitcode})"
+                ) from exc
+            try:
+                response = json.loads(raw_response)
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise NodeWorkerError("node worker returned invalid JSON") from exc
+            if (
+                not isinstance(response, dict)
+                or response.get("schema_version") != "1.0"
+                or response.get("request_id") != request.request_id
+            ):
+                raise NodeWorkerError("node worker response identity is invalid")
+            status = response.get("status")
+            if status == "succeeded":
+                result = NodeExecutionResult.from_transport_dict(response.get("result"))
+                if observer is not None:
+                    observer.succeeded(context, result)
+                return result
+            if status == "canceled":
+                raise CancellationRequested(
+                    cancellation_token.reason if cancellation_token is not None else "",
+                    str(response.get("safe_point") or "node_worker"),
+                )
+            raise NodeWorkerError(str(response.get("error") or "node worker failed"))
+        except Exception as exc:
+            if process is not None and process.is_alive() and termination is None:
+                termination = terminate_process_tree(
+                    process,
+                    reason="node_worker_exception",
+                    windows_job_handle=windows_job_handle,
+                    containment_error=containment_error,
+                )
+                exc.process_termination = termination
+            if observer is not None and observer_started:
+                observer.failed(context, exc)
+            if isinstance(exc, CancellationRequested):
+                raise
+            if isinstance(exc, NodeExecutionError):
+                raise
+            raise NodeExecutionError(context, exc) from exc
+        finally:
+            if start_event is not None:
+                start_event.set()
+            if process is not None and process.is_alive():
+                terminate_process_tree(
+                    process,
+                    reason="node_worker_finalizer",
+                    windows_job_handle=windows_job_handle,
+                    containment_error=containment_error,
+                )
+            if windows_job_handle is not None:
+                close_windows_job(windows_job_handle)
+            if result_queue is not None:
+                result_queue.close()
+                result_queue.join_thread()

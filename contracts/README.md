@@ -1,0 +1,149 @@
+# DSNNML 文件契约
+
+本目录保存会被后端、前端或外部工具直接读取的文件格式契约。它与
+FastAPI 运行时生成的 `/openapi.json` 和
+`dsnnml/inference/protos/inference.proto` 一起构成公开接口基线。仓库当前不维护另一份手写
+OpenAPI YAML，避免它与实际路由漂移。
+当前已验证版本、容器与目标机待办见
+[项目当前状态与交付基线](../design/项目当前状态与交付基线.md)。
+
+核心请求/响应字段均由 `dsnnml/service/schemas.py` 的 `Field(description=...)` 写入运行时 OpenAPI。
+描述用于后端理解字段用途、状态、可空条件和审计边界；字段类型、必填性与枚举仍以 Schema 为准。
+契约测试会检查核心模型不存在缺失描述的字段，并防止 `config_path` 等兼容说明与实际能力漂移。
+
+| 契约 | 生产者 | 主要消费者 | 用途 |
+|---|---|---|---|
+| `model-card.schema.json` | `ModelReportGenerator` | 后端模型登记、前端详情页 | 描述模型身份、结构、训练、评估和产物 |
+| `training-event.schema.json` | `TrainingLogger` | 后端日志采集、前端训练进度 | 约束 `events.jsonl` 每一行的公共字段及事件必需字段 |
+| `stage-manifest.schema.json` | `StageManifestStore` | 后端任务恢复、阶段详情、运维审计 | 描述节点执行状态、输入、产物和缓存信息 |
+| `node-execution-envelope.schema.json` | `NodeRunnerRegistry` | 算法执行器、后端只读审计 | 描述可重新派发的节点身份、端口、参数、输入引用和指纹；不包含本地运行时对象 |
+| `node-execution-request.schema.json` | `DefaultJobRunner`/`NodeProcessExecutor` | 算法任务调度器、算法工作进程 | 在执行信封外增加请求 ID、Run、已物化工作目录和设备；不携带可执行代码 |
+| `remote-node-task.schema.json` | DSNNML 远程派发器（R4.1 账本、R4.2 传输） | DSNNML R4.3 Worker | 版本化远程 attempt、幂等键、租约、资源需求和远程输出前缀 |
+| `remote-node-status.schema.json` | DSNNML Worker/派发器（R2 Loopback、R4.1/R4.2 重放、R4.3 本地回执已验证） | DSNNML 节点调度器 | 递增状态、租约、稳定错误和带摘要的远程结果 |
+| `remote-node-cancel.schema.json` | DSNNML 节点调度器 | DSNNML R4.3 Worker/派发器 | attempt 级幂等取消命令与确认 |
+| `remote-worker-grants.schema.json` | DSNNML 部署侧 | R4.4 私有 mTLS 控制面 | SPIFFE Worker 池、能力/资源上限、证书双指纹轮换窗口和指标观察者身份 |
+| `remote-worker-isolation.schema.json` | DSNNML 部署/编排侧 | R4.4 安全恢复协调器 | 证明旧 Worker 已退出、驱逐、主机隔离或证书撤销；不是用户请求 |
+| `remote-isolation-adapter-config.schema.json` | DSNNML 部署侧 | R4.4 安全恢复协调器 | 声明无 shell 的隔离查询命令、Worker 占位符和超时上限 |
+| `remote-isolation-adapter-response.schema.json` | 部署隔离查询程序 | R4.4 安全恢复协调器 | 返回严格绑定 Worker 的未隔离结果或可审计隔离证据 |
+| `docker-worker-isolation-config.schema.json` | Ubuntu/Docker 宿主机运维 | `dsnnml-docker-isolation` | 限定 Docker 绝对路径、受保护标签、Worker ID 标签和停止/命令超时；不是容器内配置 |
+| `deployment-preflight-config.schema.json` | Ubuntu/Docker 部署运维 | `dsnnml-deployment-preflight` | 声明 Docker/Compose、隔离配置、集成网络、运行 UID/GID 和本地数据目录 |
+| `deployment-preflight-report.schema.json` | `dsnnml-deployment-preflight` | 算法、运维、测试 | v1.1 固化 11 项只读检查并区分原生 Linux 生产预检与 WSL 非生产预验证；明确 remote 未注册且 D5/D6 仍待目标环境 |
+| `remote-fault-gate-report.schema.json` | `dsnnml-remote-fault-gate` | 算法测试、部署运维 | 固化本地 D1–D4 断网、隔离、错误证据和控制面重启演练结果；明确 D5/D6 仍待目标环境 |
+| `remote-production-evidence-record.schema.json` | `dsnnml-remote-evidence-record` | 算法、部署运维、测试 | 固化单份目标机证据的环境、代码版本、场景、种类、时间、工具来源、观察值和附件摘要；禁止 remote 已注册的记录 |
+| `remote-production-evidence-plan.schema.json` | 部署运维与算法复核人 | `dsnnml-remote-evidence-manifest` | 记录目标环境、代码版本、职责分离和三个场景的实际时间窗；不允许手填场景结论或哈希 |
+| `remote-production-evidence.schema.json` | `dsnnml-remote-evidence-manifest` 或 `dsnnml-remote-production-review` | `dsnnml-remote-production-gate` | v1.1 自动汇总目标隔离、D5/D6 的 13 份严格记录，推导结论并绑定预检、D1–D4 报告与双人复核 |
+| `remote-production-gate-report.schema.json` | `dsnnml-remote-production-gate` 或 `dsnnml-remote-production-review` | 算法、部署运维、测试 | 固化原生 Ubuntu 生产预检、D1–D6 和目标隔离的统一失败关闭结论；不会注册 remote |
+
+## 兼容规则
+
+- JSON Schema 采用 Draft 2020-12。
+- 模型卡、训练事件和阶段清单允许额外字段；新增可选字段属于向后兼容变更。执行信封和执行
+  请求是工作进程调度输入，v1 拒绝未知顶层字段；增加字段时必须升级版本并同步生产者和消费者。
+- 删除必需字段、修改字段类型或收窄枚举属于破坏性变更，应升级业务
+  `schema_version`，同步后端和前端，并更新契约测试。
+- `remote-node-*`、`remote-worker-grants`、`remote-worker-isolation`、`remote-isolation-adapter-*` 和
+  `docker-worker-isolation-config`、`remote-production-evidence-record`、`remote-production-evidence-plan` 和 `remote-production-evidence`
+  都是算法服务内部协议，
+  不是平台业务后端或前端接口。R0-R4.3 及 R4.4 mTLS、指标、安全恢复和单调度器容量门禁已完成，
+  但没有注册 production remote；平台后端不得构造这些消息、提交隔离证据或直接调用 Worker。
+  远程任务的本地路径必须在派发前改写为非 `file:` URI，输入和输出产物必须携带 SHA-256。
+- `events.jsonl` 是一行一个 JSON 对象，校验对象本身，不校验整份文件。
+- `run_start` 可携带 `resumed_from_epoch/resume_status/resume_source_job_id`；
+  `resumed_from_epoch>0` 表示当前 Run 已从来源 Run 的完整性校验断点继续。
+  当前 LSTM、GNN 和 FieldSurrogate 生产路径会写入这些字段；FieldSurrogate 还恢复
+  DataLoader/Torch 随机状态，但这些内部张量不属于前端文件契约。
+- 成功运行以 `run_end` 收尾；协作式取消以 `run_canceled` 收尾，并提供
+  `reason/safe_point`。消费者必须把 `canceling` 与终态 `canceled` 区分。
+- 阶段清单的指标、产物、完整性和缓存诊断是状态相关扩展；公共最小契约只要求所有写入
+  路径都能稳定提供的字段。
+- `output_artifacts` 是可选的图输出端口到 `ArtifactRef` 映射；旧清单可缺失。其 `uri` 可在
+  跨 Run 物化时变化，消费者应以 `artifact_id/checksum/version` 判断内容身份，不把本地路径
+  当成稳定业务主键。显式 GNN 的 `predicted_coefficients` 当前使用版本 `2.0`，表示该检查点
+  已包含 Decoder 重建所需的 GNN 与 POD 状态；消费者不得自行解析其 Torch 内部结构。
+- `execution_envelope` 是阶段清单中的可选 v1 快照；旧清单和直接调用可为 `null`。算法执行器可
+  按 `node-execution-envelope.schema.json` 反序列化并校验，外部后端只保存、传递和审计，不得
+  改写算法参数。信封不代表生产就绪，也不承担对象存储下载、工作目录或设备资源分配。
+- `execution_request_id` 关联算法服务内部的节点派发请求。执行请求中的 `workspace_uri` 必须由
+  算法调度器指向已物化的本地目录；工作进程不会下载远程 URI。外部后端不应执行、修改或自行
+  构造该请求，当前协议只调用算法服务自身注册的 Runner。
+- `execution_runtime` 是阶段清单的安全审计摘要，仅包含 `run_id/device/executor`；不得把请求中的
+  `workspace_uri` 复制到阶段清单或外部接口。`executor=node_process` 当前用于独立
+  POD/DMD/Krylov/BT、固定 `FieldSurrogate`、显式 POD→GNN→Decoder 的全部三个节点，以及完整
+  图原生 LSTM/PINN；旧 YAML/旧组合兼容路径仍为 `inline`。
+- `process_termination` 是节点进程强制取消、硬超时或异常清理时的可选审计证据，结构与任务
+  详情同名字段一致；消费者应在 `tree_termination_succeeded=false` 或
+  `process_terminated=false` 时告警，并兼容正常完成、协作取消和旧清单没有该字段。
+- `cache_origin` 是跨 Run 恢复的可选来源证据；当前包含来源类型、`source_job_id`、来源执行
+  指纹和导入时间。消费者必须容忍旧清单没有该字段。
+- 阶段清单状态允许 `canceled`；被取消阶段不可作为缓存复用。
+- HTTP 模型卡、ONNX 和 bundle 下载只对 succeeded Run 开放。任务目录中的 `_incomplete/` 是内部隔离区，
+  不属于公开文件契约，也不得被资产登记或发布流程扫描。
+- `artifact_quarantine.complete=false` 表示隔离过程或清单持久化不完整；可选
+  `manifest_error` 供任务详情和运维审计展示，但不改变 succeeded-only 下载规则。
+
+## 离线降维/ROM bundle v1
+
+纯 POD/DMD 生产单交付 `reduction_bundle.zip`，ZIP 根目录固定包含：
+
+| 文件 | 说明 |
+|---|---|
+| `manifest.json` | bundle 类型、组件、框架版本及内部文件 SHA-256 |
+| `reducer.pt` | 配置、变量、拟合报告和 reducer `state_dict`；DMD 可包含复数张量 |
+| `report.json` | 数据版本引用、时间切分、拟合诊断、留出集汇总和逐变量指标 |
+
+bundle 是离线分析/重构资产，不等同于 ONNX 或 FMU。平台后端登记时应保存整个 ZIP 的对象摘要，
+并可校验清单中的内部摘要；前端按模型卡的 `delivery_type` 决定下载入口。
+
+Krylov/BT 使用 `bundle_type=state_space_rom`，ZIP 根目录固定包含
+`manifest.json/rom.pt/rom_matrices.npz/report.json`。其中 `rom_matrices.npz` 提供降阶后的
+`A/B/C/D`，方便非 Python 工程工具读取；`rom.pt` 用于算法侧受控恢复。平台不得仅凭 ZIP
+扩展名推断部署能力。
+
+POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
+`conditions/coarse_fields/dense_fields/coarse_coords/dense_coords`。算法运行时只接受本地
+不可变文件并禁止 pickle；原始时序先切分再造窗，最终通过 `/model` 交付有状态 ONNX step
+模型，不使用离线 `/bundle`。
+
+显式 POD→GNN→POD Decoder 场代理也使用一个本地不可变 NPZ，但数组固定为二维有限数值
+`conditions/fields`。同一 ArtifactRef 必须分别绑定 `pod.snapshots` 与
+`network.conditions`，算法服务要求两者解析到同一路径，以保证逐行监督关系。列数分别匹配
+模型图中的条件变量数和 `n_rings × n_sectors × n_vars`；该形状不再读取 `config_path`。
+
+## 交付能力对象
+
+图校验、生产单响应和成功任务的 `model_contract` 使用同一组字段：
+
+| 字段 | 语义 |
+|---|---|
+| `delivery_type` | `realtime_model`、`offline_reduction_bundle` 或 `offline_rom_bundle` |
+| `primary_format` | 当前执行形状的主交付格式 |
+| `downloadable_formats` | Runner 契约允许生成的格式 |
+| `deployable_formats` | 可进入实时部署的格式 |
+| `readiness_checks` | 兼容性/时延检查；不是文件格式 |
+| `planned_formats` | 尚未实现的规划格式 |
+| `requested_format` | 当前生产单显式要求的格式；可为空 |
+| `available_formats` | 运行结束后实际存在的交付文件 |
+| `primary_artifact_ready` | 主交付文件是否实际存在 |
+
+当前实时模型只生成 ONNX。`fmu_emulation` 是以 ONNX 驱动的 FMI 生命周期模拟检查，不产生
+`.fmu`，因此 FMU 只出现在 `planned_formats`，不能进入下载、登记或发布流程。
+
+## 验收结果
+
+`acceptance-result.schema.json` 定义生产单 v1 阈值的逐项判定结果。成功运行的
+`GET /jobs/{id}` 同时返回顶层 `acceptance_status`、`acceptance` 和摘要中的同一结果，
+`card.json.acceptance` 保存可复算快照。运行成功与验收通过相互独立：`failed/error` 不改变
+Job 的 `succeeded` 终态，但 `publishable=false`，外部平台不得登记或发布该模型；空标准返回
+`not_requested`，同样不能作为自动发布依据。
+
+## 验证
+
+`tests/contracts/test_file_contracts.py` 通过真实生产代码生成五类契约对象，再按本目录中的 Schema
+校验。测试使用仓库内的最小 Schema 校验器，不给 Python 3.8 生产依赖增加
+`jsonschema` 包。
+
+## Python 3.8 wheelhouse 清单
+
+`python-wheelhouse-manifest.schema.json` 是算法服务部署供应链的内部交付契约，不是外部后端或前端 API。生产者为 `dsnnml-prepare-wheelhouse`，消费者为算法项目维护人员和部署运维。v1.0 固定 CPython 3.8/Linux x86_64 CPU 基线的 47 个 wheel，包含锁文件逻辑身份及摘要、构建工具与 CPU PyTorch 身份、逐文件大小/SHA-256 和整包摘要。清单不保存执行机绝对路径、下载源 URL、账号或令牌；`complete=true` 只表示 wheel 集合和哈希已经通过工具校验，不表示镜像已获生产审批，也不改变 remote executor 的未注册状态。
+
+离线镜像构建还需要单独审批 `wheelhouse-manifest.json` 文件自身的 SHA-256。`scripts/verify_wheelhouse_bootstrap.py` 在执行第三方 wheel 代码前仅用 Python 3.8 标准库核验该审批摘要、目标平台、锁文件、固定工具/PyTorch 身份、47 个文件闭包及哈希；随后 `dsnnml-verify-wheelhouse` 再校验 wheel 名称、版本和目标标签。这两层属于算法项目镜像供应链门禁，不要求外部后端或前端消费该清单。

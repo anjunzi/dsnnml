@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DSNNML V4 产品设计导图</title>
+  <style>
+    :root{--bg:#f5f2ec;--ink:#202a3a;--line:#b8c0cb;--blue:#dae7fb;--green:#dcefe6;
+      --amber:#f7e8c7;--purple:#eadff4;--red:#f6dddd}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+      font:14px/1.5 "Microsoft YaHei","PingFang SC",sans-serif}
+    main{max-width:1440px;margin:auto;padding:34px 48px 70px}h1{font-size:24px;margin:0 0 4px}
+    .sub{color:#657184;margin-bottom:26px}.root{background:#1f3150;color:white;padding:18px 22px;
+      border-radius:12px;font-size:18px;font-weight:700;max-width:720px}
+    .root small{display:block;font-size:12px;color:#c8d4e8;font-weight:400;margin-top:5px}
+    .branch{display:grid;grid-template-columns:210px 1fr;gap:24px;margin:20px 0 0 60px;position:relative}
+    .branch:before{content:"";position:absolute;left:-30px;top:-21px;bottom:50%;border-left:2px solid var(--line);
+      border-bottom:2px solid var(--line);width:30px}.head{border:2px solid #8592a6;border-radius:9px;
+      padding:12px 14px;font-weight:700;align-self:start}.body{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    .item{background:white;border:1px solid #d9dde4;border-radius:8px;padding:12px 14px}
+    .item strong{display:block;margin-bottom:4px}.item ul{margin:6px 0 0;padding-left:17px;color:#536074}
+    .product .head,.product .item{background:var(--red)}.domain .head,.domain .item{background:var(--blue)}
+    .flow .head,.flow .item{background:var(--green)}.system .head,.system .item{background:var(--amber)}
+    .delivery .head,.delivery .item{background:var(--purple)}.roadmap .body{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px;color:#596579}.pill{background:white;
+      border:1px solid #d4d9e1;padding:4px 9px;border-radius:99px}
+    @media(max-width:900px){main{padding:22px}.branch{grid-template-columns:1fr;margin-left:20px}
+      .body,.roadmap .body{grid-template-columns:1fr}.branch:before{display:none}}
+  </style>
+</head>
+<body><main>
+  <h1>DSNNML V4 产品设计导图</h1>
+  <div class="sub">用于产品讲解、算法服务架构评审和外部前后端任务边界确认 · 当前有效口径</div>
+  <div class="sub">状态基线（2026-08-12）：本地发布候选已通过，目标 Ubuntu、真实数据、GPU 和 remote 生产门禁待完成；remote 未注册。</div>
+  <div class="root">一张生产单 → 一个可发布模型版本
+    <small>模型内部可组合神经网络、PINN、降维与重构；多模型联合仿真由外部试验平台负责</small></div>
+
+  <section class="branch product"><div class="head">01 产品定义</div><div class="body">
+    <div class="item"><strong>用户价值</strong><ul><li>把数据和模型方案变成成品</li><li>过程可观察、结果可验收</li><li>版本可追溯、接口可交付</li></ul></div>
+    <div class="item"><strong>算法服务负责</strong><ul><li>图校验、生产、评估、恢复</li><li>状态、事件、模型卡和交付</li><li>当前 ONNX/bundle/gRPC；FMU 规划中</li></ul></div>
+    <div class="item"><strong>明确不负责</strong><ul><li>多模型运行时连线</li><li>外部仿真时序调度</li><li>未确认的自动发布</li></ul></div>
+  </div></section>
+
+  <section class="branch domain"><div class="head">02 领域对象</div><div class="body">
+    <div class="item"><strong>定义层</strong><ul><li>ComponentDefinition</li><li>ModelGraph</li><li>RecipeVersion</li></ul></div>
+    <div class="item"><strong>生产层</strong><ul><li>DataObjectVersion</li><li>ProductionOrder</li><li>TrainingRun</li></ul></div>
+    <div class="item"><strong>交付层</strong><ul><li>ModelAsset / Version</li><li>Deployment</li><li>DeliveryRecord</li></ul></div>
+  </div></section>
+
+  <section class="branch flow"><div class="head">03 用户主流程</div><div class="body">
+    <div class="item"><strong>准备</strong><ul><li>登记数据版本</li><li>选择场景模板/配方</li><li>绑定命名数据端口</li></ul></div>
+    <div class="item"><strong>生产</strong><ul><li>确认图、参数和标准</li><li>自动预检</li><li>分阶段训练/拟合/重构</li></ul></div>
+    <div class="item"><strong>成品</strong><ul><li>端到端评估</li><li>用户确认发布</li><li>导出或部署</li></ul></div>
+  </div></section>
+
+  <section class="branch system"><div class="head">04 页面与分工</div><div class="body">
+    <div class="item"><strong>前端</strong><ul><li>数据管理、统一生产向导</li><li>任务阶段、资产版本、服务</li><li>专业模型图编辑器</li></ul></div>
+    <div class="item"><strong>外部业务后端</strong><ul><li>业务数据库、对象存储、权限审计</li><li>业务订单/资产/部署 API</li><li>调用算法状态、取消、重试和产物接口</li></ul></div>
+    <div class="item"><strong>独立算法服务</strong><ul><li>能力目录和图校验</li><li>节点 Runner、约束、评估与恢复</li><li>内部任务状态、模型卡、导出和推理</li></ul></div>
+  </div></section>
+
+  <section class="branch delivery"><div class="head">05 能力边界</div><div class="body">
+    <div class="item"><strong>当前 production</strong><ul><li>LSTM 黑匣</li><li>LSTM + PINN</li><li>POD→GNN→POD Decoder（同一 NPZ：conditions + fields，无需 YAML）</li><li>固定 POD+LSTM+RBF 时序场代理</li><li>纯 POD / DMD 离线降维包</li><li>Krylov / BT 状态空间 ROM</li></ul></div>
+    <div class="item"><strong>固定复合生产</strong><ul><li>POD+LSTM+RBF FieldSurrogate</li><li>时序 NPZ → ONNX step</li><li>失败重试可从直接来源 epoch 续训</li></ul></div>
+    <div class="item"><strong>library 待接生产</strong><ul><li>Transformer/CNN/SAC</li></ul></div>
+    <div class="item"><strong>验收原则</strong><ul><li>结构合法 ≠ 可生产</li><li>子组件指标 ≠ 端到端指标</li><li>合成测试 ≠ 真实数据验收</li></ul></div>
+  </div></section>
+
+  <section class="branch roadmap"><div class="head">06 实施顺序</div><div class="body">
+    <div class="item"><strong>M0 契约冻结</strong><br>术语、对象、能力、文档一致</div>
+    <div class="item"><strong>M1 外部后端接入</strong><br>业务持久化、幂等、鉴权、对象存储</div>
+    <div class="item"><strong>M2 算法服务演进</strong><br>图原生、更多组件、缓存、恢复</div>
+    <div class="item"><strong>M3/M4 外部产品闭环</strong><br>前端生产发布、部署交付、运维</div>
+  </div></section>
+
+  <div class="legend"><span class="pill">一句话：用户生产完整模型</span>
+    <span class="pill">前端不直连算法层</span><span class="pill">新流程不使用主辅模型</span>
+    <span class="pill">能力状态由算法 API 提供</span><span class="pill">发布必须显式确认</span>
+    <span class="pill">版本 4.2 · 2026-08-12 · 详见项目当前状态与交付基线</span></div>
+</main></body></html>

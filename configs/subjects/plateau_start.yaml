@@ -1,0 +1,57 @@
+# configs/subjects/plateau_start.yaml — 高原起动试验
+job_id: ~
+subject_id: SUBJ-PLT-001
+subject_name: 高原起动试验
+
+data_pipeline:
+  reader:
+    tool: MultiSourceReader
+    source_path: ${paths.dataset_root}/plateau_start/raw
+    channels: 28
+    variable_mapping: {Fn: F, n1_rpm: N1, n2_rpm: N2}
+  quality_checker:
+    tool: DataQualityChecker
+  physical_validator:
+    tool: PhysicalBoundaryValidator
+    boundary_file: ${paths.physical_boundary_file}
+    on_violation: warn
+  windower:
+    tool: TimeSeriesWindower
+    seq_len: 200
+    step_ms: 5
+  dataset_splitter:
+    tool: DatasetSplitter
+    output_dir: ${paths.dataset_root}/plateau_start/splits
+
+model:
+  primary:
+    architecture: LSTMBlackbox
+    input_spec:
+      variables: [N1, N2, Wf, P3, T3, P_inlet, T_inlet]
+    output_spec:
+      variables: [F, SFC, T4]
+    config: {hidden_dims: [256, 128, 64], attention_heads: 4, seq_len: 200, dropout: 0.1}
+  pinn:
+    enabled: true
+    equations: [mass_conservation, energy_conservation]
+
+training:
+  executor: TrainingExecutor
+  epochs: 100
+  lr: 3.0e-4
+  batch_size: 64
+  checkpoint_dir: ${paths.checkpoint_root}/plateau_start
+
+evaluation:
+  physical_residual: {enabled: true, threshold: 1.0e-3}
+
+export:
+  onnx:
+    output_path: ${paths.onnx_root}/blackbox_plt.onnx
+    custom_ops: [PhysicalConstraintOp]
+  fmu:
+    enabled: true
+    step_ms: 1
+    variables_file: configs/fmu_specs/blackbox_variables.yaml
+    output_path: ${paths.fmu_root}/blackbox_plt.fmu
+    platforms: [x86_nvidia]

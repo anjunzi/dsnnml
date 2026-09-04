@@ -1,0 +1,20 @@
+schema_version: "1.0"
+graph_id: reduction-dmd-v1
+name: DMD 独立动态模态分析
+training_mode: staged
+nodes:
+  - node_id: reducer
+    component: DMDReducer
+    kind: reduction
+    input_ports: [snapshots]
+    output_ports: [bundle]
+    parameters:
+      energy_threshold: 0.99
+      n_modes: null
+      dt: 1.0
+      columns: null
+      time_column: null
+output_node: reducer
+metadata:
+  scenario: offline_reduction
+  delivery_type: bundle

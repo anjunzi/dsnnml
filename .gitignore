@@ -1,0 +1,51 @@
+# Python bytecode and tool caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.tox/
+
+# Local environments and generated package metadata
+.venv/
+.venv38/
+*.egg-info/
+build/
+dist/
+
+# Local secrets and credentials
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Runtime and temporary artifacts
+outputs/
+jobs/
+checkpoints/
+.artifact-work/
+.codex-tmp/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.onnx
+*.pt
+*.pth
+*.whl
+*.zip
+
+# Local editor/OS files
+.claude/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

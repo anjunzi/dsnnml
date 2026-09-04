@@ -1,0 +1,81 @@
+# configs/boundaries/aero_engine_v1.yaml
+# 物理边界定义：PhysicalBoundaryValidator 使用此文件判断数值是否合法
+# 所有边界值为设计点的工程上下限，非精确物理约束
+
+version: "v1.0"
+engine_type: generic_turbofan
+
+variables:
+  # 低压转子转速（rpm）
+  N1:
+    min: 0.0
+    max: 15000.0
+    unit: rpm
+    note: 最大值为设计转速的 110%
+
+  # 高压转子转速（rpm）
+  N2:
+    min: 0.0
+    max: 18000.0
+    unit: rpm
+
+  # 燃油流量（kg/s）
+  Wf:
+    min: 0.0
+    max: 5.0
+    unit: kg/s
+    note: 不能为负
+
+  # 压气机出口总压（Pa）
+  P3:
+    min: 1.0e4
+    max: 4.0e6
+    unit: Pa
+
+  # 压气机出口总温（K）
+  T3:
+    min: 200.0
+    max: 1100.0
+    unit: K
+
+  # 发动机进口总压（Pa）
+  P_inlet:
+    min: 1.0e3
+    max: 2.0e5
+    unit: Pa
+    note: 高空低压环境下可低至 1000 Pa
+
+  # 发动机进口总温（K）
+  T_inlet:
+    min: 173.15    # -100°C
+    max: 333.15    # +60°C
+    unit: K
+
+  # 净推力（N）
+  F:
+    min: 0.0
+    max: 200000.0
+    unit: N
+
+  # 单位耗油率（kg/Ns）
+  SFC:
+    min: 1.0e-6
+    max: 1.0e-4
+    unit: kg/Ns
+
+  # 涡轮前温度（K）
+  T4:
+    min: 500.0
+    max: 2200.0
+    unit: K
+    note: 必须大于 T3（守恒约束）
+
+# 组合约束（由 PhysicalBoundaryValidator 实现检查逻辑）
+composite_constraints:
+  - name: T4_greater_than_T3
+    description: 燃烧室出口温度必须高于压气机出口温度
+    rule: T4 > T3 + 50  # 最小温升 50K
+
+  - name: Wf_positive_when_running
+    description: 发动机运转时燃油流量必须为正
+    rule: Wf >= 0

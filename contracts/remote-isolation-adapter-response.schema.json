@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/remote-isolation-adapter-response.schema.json",
+  "title": "DSNNML deployment isolation adapter response",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["schema_version", "worker_id", "isolated", "reason"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "worker_id": {"type": "string", "minLength": 1},
+        "isolated": {"const": false},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 256}
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["schema_version", "worker_id", "isolated", "method", "confirmed_at", "reference"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "worker_id": {"type": "string", "minLength": 1},
+        "isolated": {"const": true},
+        "method": {
+          "enum": ["process_exit", "orchestrator_eviction", "host_fenced", "certificate_revoked"]
+        },
+        "confirmed_at": {"type": "string", "format": "date-time"},
+        "reference": {"type": "string", "minLength": 1, "maxLength": 512}
+      },
+      "additionalProperties": false
+    }
+  ]
+}

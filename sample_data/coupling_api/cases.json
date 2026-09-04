@@ -1,0 +1,41 @@
+[
+  {
+    "name": "interface_conservation",
+    "path": "/coupling/conservation",
+    "request": {
+      "areas": [2.0, 3.0],
+      "mass_flux": [1.0, 1.0],
+      "enthalpy": [300000.0, 300000.0],
+      "target_mass_flow": 10.0,
+      "target_enthalpy": 350000.0
+    },
+    "expected": {"action": "corrected", "mass_flux": [2.0, 2.0], "actual_mass_flow": 10.0, "actual_enthalpy": 350000.0}
+  },
+  {
+    "name": "bleed_redistribution",
+    "path": "/coupling/redistribute",
+    "request": {"flows": [2.0, 3.0], "target_total": 9.0, "ratios": [1.0, 3.0]},
+    "expected": {"action": "corrected", "flows": [3.0, 6.0], "actual_total": 9.0}
+  },
+  {
+    "name": "multirate_alignment",
+    "path": "/coupling/time-align",
+    "request": {
+      "source_times": [0.0, 1.0, 2.0],
+      "values": [[2.0], [2.0], [2.0]],
+      "target_times": [0.0, 0.5, 1.0, 1.5, 2.0],
+      "conservative": true
+    },
+    "expected": {"action": "direct", "values": [[2.0], [2.0], [2.0], [2.0], [2.0]], "source_integrals": [4.0], "result_integrals": [4.0]}
+  },
+  {
+    "name": "zero_flow_requires_external_decision",
+    "path": "/coupling/conservation",
+    "request": {
+      "areas": [1.0, 1.0], "mass_flux": [0.0, 0.0],
+      "enthalpy": [300000.0, 300000.0],
+      "target_mass_flow": 1.0, "target_enthalpy": 300000.0
+    },
+    "expected": {"action": "recompute", "mass_corrected": false, "actual_enthalpy": null, "energy_residual_after": null}
+  }
+]

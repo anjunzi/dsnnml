@@ -1,0 +1,57 @@
+{
+  "name": "Minimal BalancedTruncationReducer smoke test",
+  "recipe_snapshot": {
+    "schema_version": "1.0",
+    "graph_id": "reduction-balanced-truncation-v1",
+    "name": "平衡截断状态空间降阶",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "reducer",
+        "component": "BalancedTruncationReducer",
+        "kind": "reduction",
+        "input_ports": [
+          "lti_system"
+        ],
+        "output_ports": [
+          "bundle"
+        ],
+        "parameters": {
+          "order": 4,
+          "frequency_min": 0.01,
+          "frequency_max": 100.0,
+          "frequency_points": 32
+        }
+      }
+    ],
+    "output_node": "reducer",
+    "metadata": {
+      "scenario": "offline_rom",
+      "delivery_type": "bundle"
+    }
+  },
+  "data_bindings": {
+    "reducer.lti_system": {
+      "artifact_id": "minimal-rom-lti-v1",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_reduction_rom/lti_system_minimal.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:59d55f0805684a39b2f4318fedcd5d7311314b26cb6b612979e269fd5252f412",
+      "version": "v1",
+      "metadata": {
+        "states": 8,
+        "inputs": 1,
+        "outputs": 1,
+        "stable": true,
+        "strictly_proper": true,
+        "synthetic": true
+      }
+    }
+  },
+  "acceptance_criteria": {},
+  "created_by": "dsnnml-sample-generator",
+  "device": "cpu",
+  "overrides": {},
+  "requested_delivery_format": "bundle",
+  "idempotency_key": "minimal-balanced_truncation-59d55f0805684a39"
+}

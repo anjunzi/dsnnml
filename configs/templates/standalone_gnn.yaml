@@ -1,0 +1,74 @@
+# configs/templates/standalone_gnn.yaml — 独立训练模板：POD→GNN 场代理（科目无关）
+#
+# 能力层「降维与耦合 / 神经网络模型」页面的落盘目标：不绑定任何试验科目，
+# 单独拟合 POD + 训练 GNN 拓扑代理（cond→POD 系数→全场重建）。只声明
+# model.auxiliary（无 primary）→ DefaultJobRunner 自动走辅助代理轨：
+# 拟合 POD → 对齐构建 GNN → 系数空间训练 → 导出 reconstruct ONNX + 无状态
+# FMU 自检。产物先落用户工作区，发布进资产库后才能被「科目组态」引用。
+job_id: ~
+subject_id: STANDALONE-GNN
+subject_name: 独立训练·POD→GNN 场代理
+
+data_pipeline:
+  reader:
+    tool: MultiSourceReader
+    source_path: ${paths.dataset_root}/standalone/field_snapshots   # ← 快照数据源
+    channels: 8                   # ← 按数据源实际通道数改
+    variable_mapping: {}
+
+  quality_checker:
+    tool: DataQualityChecker
+
+  windower:
+    tool: TimeSeriesWindower
+    seq_len: 200
+    step_ms: 10
+
+  dataset_splitter:
+    tool: DatasetSplitter
+    output_dir: ${paths.dataset_root}/standalone/splits
+
+model:
+  auxiliary:
+    architecture: GNNTopologyModel
+    input_spec:
+      variables: [cond_1, cond_2, cond_3, cond_4]     # ← 条件量按你的场景改
+    output_spec:
+      variables: [field_reconstructed]
+    config:
+      # 固定环面拓扑（径向×周向）；matmul 化 GraphSAGE，零自定义算子
+      n_rings: 8
+      n_sectors: 24              # 节点数 N=192；历史合成基准约 255µs，目标硬件需重测
+      pod_modes: 12              # POD fit 后按真实模态数自动对齐
+      hidden_dim: 64
+      n_layers: 3
+      graphsage_aggregator: mean # gat 仅作算法选项；生产默认 mean，目标硬件需重新验收
+
+  pinn:
+    enabled: false               # 需空间守恒正则时打开（质量+动量平滑，λ 要温和）
+    equations: []
+
+training:
+  executor: TrainingExecutor
+  epochs: 120
+  lr: 3.0e-4
+  batch_size: 32
+  checkpoint_dir: ${paths.checkpoint_root}/standalone_gnn
+
+evaluation:
+  physical_residual:
+    enabled: false
+  generalization:
+    enabled: true
+    out_of_range_ratio: 0.05
+
+export:
+  onnx:
+    output_path: ${paths.onnx_root}/standalone_gnn_reconstruct.onnx
+    custom_ops: []               # matmul 化 GNN 为 ONNX 原生
+  fmu:
+    enabled: false               # 无状态代理不打 FMU 包；就绪性自检由 fmu_check 开关控制
+    step_ms: 1
+    variables_file: configs/fmu_specs/blackbox_variables.yaml
+    output_path: ${paths.fmu_root}/standalone_gnn.fmu
+    platforms: [x86_nvidia]

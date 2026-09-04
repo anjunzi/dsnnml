@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/remote-worker-isolation.schema.json",
+  "title": "DSNNML remote Worker isolation evidence",
+  "type": "object",
+  "required": ["schema_version", "observations"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["worker_id", "method", "confirmed_at", "reference"],
+        "properties": {
+          "worker_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$"
+          },
+          "method": {
+            "enum": [
+              "process_exit",
+              "orchestrator_eviction",
+              "host_fenced",
+              "certificate_revoked"
+            ]
+          },
+          "confirmed_at": {"type": "string", "format": "date-time"},
+          "reference": {"type": "string", "minLength": 1, "maxLength": 512}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

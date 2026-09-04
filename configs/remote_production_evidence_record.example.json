@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "environment": "ubuntu-production-drill-01",
+  "code_version": "git:<commit-or-release-id>",
+  "scenario_id": "D5_certificate_rotation_and_revocation",
+  "kind": "new_certificate_connection",
+  "observed_at": "2026-01-01T00:00:00Z",
+  "passed": false,
+  "remote_executor_registered": false,
+  "producer": {
+    "tool": "openssl",
+    "version": "<version>",
+    "command": "<redacted command without credentials>"
+  },
+  "summary": "Placeholder only; replace with the reviewed target observation.",
+  "observations": {
+    "expected_result": "new certificate accepted",
+    "observed_result": "not executed"
+  },
+  "attachments": []
+}

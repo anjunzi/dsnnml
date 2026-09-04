@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/remote-node-task.schema.json",
+  "title": "DSNNML remote node task",
+  "type": "object",
+  "required": [
+    "protocol_version",
+    "execution_id",
+    "idempotency_key",
+    "attempt",
+    "request",
+    "output_base_uri",
+    "created_at",
+    "timeout_seconds",
+    "lease_seconds",
+    "requirements"
+  ],
+  "properties": {
+    "protocol_version": {
+      "const": "1.0"
+    },
+    "execution_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "request": {
+      "$ref": "node-execution-request.schema.json"
+    },
+    "output_base_uri": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^(?!file:)(?![A-Za-z]:[\\\\/]).+"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "timeout_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "lease_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "requirements": {
+      "type": "object",
+      "required": [
+        "cpu_cores",
+        "memory_mb",
+        "accelerator_kind",
+        "accelerator_count",
+        "capabilities"
+      ],
+      "properties": {
+        "cpu_cores": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "memory_mb": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "accelerator_kind": {
+          "type": "string"
+        },
+        "accelerator_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

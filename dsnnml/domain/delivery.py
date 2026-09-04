@@ -1,0 +1,189 @@
+"""Delivery capability contract for production graphs and completed runs.
+
+The contract separates downloadable artifacts from compatibility checks.  An
+ONNX model that passes an FMI-style emulator is not itself an FMU package.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from dsnnml.domain.execution import ExecutionShape, GraphExecutionProfile
+
+
+class DeliveryCapabilityError(ValueError):
+    """Raised when a production order requests an unavailable format."""
+
+
+class DeliveryArtifactMissingError(RuntimeError):
+    """Raised when an explicitly requested artifact was not produced."""
+
+
+@dataclass(frozen=True)
+class DeliveryCapability:
+    execution_shape: str
+    delivery_type: str
+    primary_format: str
+    downloadable_formats: tuple[str, ...]
+    deployable_formats: tuple[str, ...] = ()
+    readiness_checks: tuple[str, ...] = ()
+    planned_formats: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        for key in (
+            "downloadable_formats",
+            "deployable_formats",
+            "readiness_checks",
+            "planned_formats",
+            "notes",
+        ):
+            data[key] = list(data[key])
+        return data
+
+    def require(self, requested_format: str) -> str:
+        normalized = str(requested_format).strip().lower()
+        known = {"onnx", "fmu", "bundle"}
+        if normalized not in known:
+            raise DeliveryCapabilityError(
+                f"unknown delivery format: {requested_format}; "
+                f"expected one of {sorted(known)}"
+            )
+        if normalized not in self.downloadable_formats:
+            if normalized in self.planned_formats:
+                reason = (
+                    f"{normalized} packaging is planned but is not generated "
+                    "by the production runner"
+                )
+            else:
+                reason = (
+                    f"{normalized} is not supported by execution shape "
+                    f"{self.execution_shape}"
+                )
+            raise DeliveryCapabilityError(reason)
+        return normalized
+
+
+def delivery_capability_for_profile(
+    profile: GraphExecutionProfile,
+) -> DeliveryCapability:
+    """Return the formats that the current runner can actually deliver."""
+
+    components = {
+        node.component
+        for node in profile.graph.nodes
+        if node.component != "PINNConstraint"
+    }
+    if profile.shape is ExecutionShape.REDUCTION:
+        delivery_type = (
+            "offline_reduction_bundle"
+            if components & {"PODReducer", "DMDReducer"}
+            else "offline_rom_bundle"
+        )
+        return DeliveryCapability(
+            execution_shape=profile.shape.value,
+            delivery_type=delivery_type,
+            primary_format="bundle",
+            downloadable_formats=("bundle",),
+            notes=(
+                "Offline bundle; it is not an ONNX model or an FMU package.",
+            ),
+        )
+
+    if profile.shape is ExecutionShape.RECONSTRUCTION:
+        return DeliveryCapability(
+            execution_shape=profile.shape.value,
+            delivery_type="spatial_reconstruction_operator",
+            primary_format="onnx",
+            downloadable_formats=("onnx",),
+            deployable_formats=("onnx",),
+            notes=(
+                "Stateless RBF spatial lifting operator; each ONNX input row "
+                "represents one source-grid field channel.",
+            ),
+        )
+
+    readiness_checks: tuple[str, ...] = ()
+    if (
+        profile.shape in (ExecutionShape.BLACKBOX, ExecutionShape.LEGACY_COMPOSITE)
+        or (
+            profile.shape is ExecutionShape.FIELD_SURROGATE
+            and "FieldSurrogate" not in components
+        )
+    ):
+        readiness_checks = ("fmu_emulation",)
+    return DeliveryCapability(
+        execution_shape=profile.shape.value,
+        delivery_type="realtime_model",
+        primary_format="onnx",
+        downloadable_formats=("onnx",),
+        deployable_formats=("onnx",),
+        readiness_checks=readiness_checks,
+        planned_formats=("fmu",),
+        notes=(
+            "FMU readiness is a compatibility check only; no .fmu package is generated.",
+        ),
+    )
+
+
+def validate_delivery_request(
+    capability: DeliveryCapability,
+    requested_format: str | None,
+    overrides: dict[str, Any],
+) -> str | None:
+    if requested_format is None:
+        return None
+    normalized = capability.require(requested_format)
+    if normalized == "onnx" and overrides.get("export_onnx") is False:
+        raise DeliveryCapabilityError(
+            "requested_delivery_format=onnx conflicts with export_onnx=false"
+        )
+    return normalized
+
+
+def evaluate_run_delivery(
+    capability: DeliveryCapability,
+    *,
+    requested_format: str | None,
+    model_path: Path | None,
+    bundle_path: Path,
+    summary: dict[str, Any],
+) -> dict[str, Any]:
+    """Describe actual artifacts and enforce an explicit delivery request."""
+
+    available_formats = []
+    if model_path is not None and model_path.is_file():
+        available_formats.append("onnx")
+    if bundle_path.is_file():
+        available_formats.append("bundle")
+
+    readiness: dict[str, str] = {}
+    if "fmu_emulation" in capability.readiness_checks:
+        if summary.get("fmu_ready") is True:
+            readiness["fmu_emulation"] = "passed"
+        elif summary.get("fmu_ready") is False:
+            readiness["fmu_emulation"] = "not_run_or_failed"
+
+    normalized = (
+        capability.require(requested_format)
+        if requested_format is not None
+        else None
+    )
+    if normalized is not None and normalized not in available_formats:
+        raise DeliveryArtifactMissingError(
+            f"requested {normalized} artifact was not produced"
+        )
+
+    result = capability.to_dict()
+    result.update(
+        requested_format=normalized,
+        available_formats=available_formats,
+        primary_artifact_ready=(
+            capability.primary_format in available_formats
+        ),
+        readiness=readiness,
+    )
+    return result

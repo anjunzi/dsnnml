@@ -1,0 +1,73 @@
+// dsnnml/inference/protos/inference.proto
+// DSNNML → Runtime 在线推理契约（Phase 4）。
+// 两类调用：会话式有状态（FMU 逐步，引擎代管 h/c）+ 无状态批式（cond→field）。
+syntax = "proto3";
+
+package dsnnml.inference;
+
+service InferenceService {
+  // 模型仓
+  rpc ListModels (Empty) returns (ModelList);
+  // 会话式有状态推理（黑匣/三维代理 step）
+  rpc CreateSession (CreateSessionRequest) returns (SessionInfo);
+  rpc Step (StepRequest) returns (StepResponse);
+  rpc ResetSession (SessionRef) returns (SessionInfo);
+  rpc CloseSession (SessionRef) returns (Ack);
+  rpc GetStats (SessionRef) returns (SessionStats);
+  // 无状态批式（如 GNN reconstruct）
+  rpc Predict (PredictRequest) returns (PredictResponse);
+}
+
+message Empty {}
+
+message ModelInfo {
+  string model_id = 1;
+  string kind = 2;          // "stateful_step" | "stateless"
+  int32 input_dim = 3;
+  int32 output_dim = 4;
+}
+
+message ModelList { repeated ModelInfo models = 1; }
+
+message CreateSessionRequest { string model_id = 1; }
+
+message SessionInfo {
+  string session_id = 1;
+  string model_id = 2;
+  string kind = 3;
+  int32 input_dim = 4;
+  int32 output_dim = 5;
+}
+
+message SessionRef { string session_id = 1; }
+
+message StepRequest {
+  string session_id = 1;
+  repeated float inputs = 2;    // 长度 = input_dim
+}
+
+message StepResponse {
+  repeated float outputs = 1;   // 长度 = output_dim
+  double latency_us = 2;
+}
+
+message PredictRequest {
+  string model_id = 1;
+  repeated float inputs = 2;    // 展平 (B × input_dim)
+  int32 batch = 3;              // B（0/1 视为单样本）
+}
+
+message PredictResponse {
+  repeated float outputs = 1;   // 展平 (B × output_dim)
+  int32 batch = 2;
+  double latency_us = 3;
+}
+
+message Ack { bool ok = 1; }
+
+message SessionStats {
+  int64 count = 1;
+  double p50_us = 2;
+  double p95_us = 3;
+  double p99_us = 4;
+}

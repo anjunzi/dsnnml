@@ -1,0 +1,750 @@
+"""Canonical component catalog exposed to recipe editors.
+
+The catalog deliberately distinguishes code that exists in the algorithm
+library from code already wired into the production runner.  This prevents a
+UI from advertising every importable class as a production-ready component.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+CapabilityStatus = Literal["production", "library", "planned"]
+COMPONENT_CATALOG_SCHEMA_VERSION = "1.1"
+
+
+_TYPE_SCHEMAS: dict[str, dict[str, Any]] = {
+    "bool": {"type": "boolean"},
+    "float": {"type": "number"},
+    "int": {"type": "integer"},
+    "str": {"type": "string"},
+    "list[int]": {"type": "array", "items": {"type": "integer"}},
+    "list[str]": {"type": "array", "items": {"type": "string"}},
+}
+
+
+def _json_schema_for(type_name: str) -> dict[str, Any]:
+    """Translate the legacy type label into a standard JSON Schema fragment."""
+
+    nullable = type_name.endswith("|null")
+    base_name = type_name[: -len("|null")] if nullable else type_name
+    schema = dict(_TYPE_SCHEMAS.get(base_name, {}))
+    if not schema:
+        return {}
+    if nullable:
+        schema["type"] = [schema["type"], "null"]
+    return schema
+
+
+@dataclass(frozen=True)
+class PortCapability:
+    """One named port in a component usage contract."""
+
+    name: str
+    data_kind: str
+    required: bool = True
+    artifact_formats: tuple[str, ...] = ()
+    description: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "data_kind": self.data_kind,
+            "required": self.required,
+            "artifact_formats": list(self.artifact_formats),
+            "description": self.description,
+        }
+
+
+@dataclass(frozen=True)
+class NodeContractCapability:
+    """Ports and parameters for one supported way of using a component."""
+
+    contract_id: str
+    description: str = ""
+    execution_shapes: tuple[str, ...] = ()
+    recipe_ids: tuple[str, ...] = ()
+    input_ports: tuple[PortCapability, ...] = ()
+    output_ports: tuple[PortCapability, ...] = ()
+    parameter_names: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "contract_id": self.contract_id,
+            "description": self.description,
+            "execution_shapes": list(self.execution_shapes),
+            "recipe_ids": list(self.recipe_ids),
+            "input_ports": [port.to_dict() for port in self.input_ports],
+            "output_ports": [port.to_dict() for port in self.output_ports],
+            "parameter_names": list(self.parameter_names),
+        }
+
+
+@dataclass(frozen=True)
+class ComponentCapability:
+    component: str
+    display_name: str
+    kind: str
+    status: CapabilityStatus
+    trainable: bool = False
+    training_only: bool = False
+    export_formats: tuple[str, ...] = ()
+    planned_formats: tuple[str, ...] = ()
+    readiness_checks: tuple[str, ...] = ()
+    parameters: dict[str, Any] = field(default_factory=dict)
+    default_parameters: dict[str, Any] = field(default_factory=dict)
+    parameter_descriptions: dict[str, str] = field(default_factory=dict)
+    node_contracts_complete: bool = True
+    node_contracts: tuple[NodeContractCapability, ...] = ()
+    description: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        properties = {}
+        for name, type_name in self.parameters.items():
+            schema = _json_schema_for(type_name)
+            description = self.parameter_descriptions.get(name)
+            if description:
+                schema["description"] = description
+            if name in self.default_parameters:
+                schema["default"] = self.default_parameters[name]
+            properties[name] = schema
+        return {
+            "component": self.component,
+            "display_name": self.display_name,
+            "kind": self.kind,
+            "status": self.status,
+            "trainable": self.trainable,
+            "training_only": self.training_only,
+            "export_formats": list(self.export_formats),
+            "planned_formats": list(self.planned_formats),
+            "readiness_checks": list(self.readiness_checks),
+            # Retained for clients already consuming the legacy type-label map.
+            "parameters": dict(self.parameters),
+            "parameter_schema": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": properties,
+            },
+            "default_parameters": dict(self.default_parameters),
+            "node_contracts_complete": self.node_contracts_complete,
+            "node_contracts": [contract.to_dict() for contract in self.node_contracts],
+            "description": self.description,
+        }
+
+
+def _port(
+    name: str,
+    data_kind: str,
+    *artifact_formats: str,
+    description: str,
+) -> PortCapability:
+    return PortCapability(
+        name=name,
+        data_kind=data_kind,
+        artifact_formats=artifact_formats,
+        description=description,
+    )
+
+
+_CATALOG = (
+    ComponentCapability(
+        component="LSTMBlackbox",
+        display_name="LSTM 时序黑匣",
+        kind="neural_network",
+        status="production",
+        trainable=True,
+        export_formats=("onnx",),
+        planned_formats=("fmu",),
+        readiness_checks=("fmu_emulation",),
+        parameters={
+            "input_variables": "list[str]",
+            "output_variables": "list[str]",
+            "hidden_dims": "list[int]",
+            "attention_heads": "int",
+            "seq_len": "int",
+            "stride": "int",
+            "dropout": "float",
+            "epochs": "int",
+            "batch_size": "int",
+            "lr": "float",
+        },
+        default_parameters={
+            "hidden_dims": [256, 128, 64],
+            "attention_heads": 4,
+            "seq_len": 200,
+            "stride": 1,
+            "dropout": 0.1,
+            "epochs": 100,
+            "batch_size": 64,
+            "lr": 0.0003,
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="blackbox_training",
+                description="单节点时序黑匣训练与 ONNX 交付。",
+                execution_shapes=("blackbox",),
+                recipe_ids=("blackbox-lstm-v1",),
+                input_ports=(
+                    _port(
+                        "training_data",
+                        "dataset",
+                        "parquet",
+                        description="包含输入、输出及可选时间列的训练表。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "predictions",
+                        "model",
+                        "onnx",
+                        description="完成训练后交付的时序预测模型。",
+                    ),
+                ),
+                parameter_names=(
+                    "input_variables",
+                    "output_variables",
+                    "hidden_dims",
+                    "attention_heads",
+                    "seq_len",
+                    "stride",
+                    "dropout",
+                    "epochs",
+                    "batch_size",
+                    "lr",
+                ),
+            ),
+        ),
+    ),
+    ComponentCapability(
+        component="FieldSurrogate",
+        display_name="POD+LSTM+RBF 时序场代理",
+        kind="neural_network",
+        status="production",
+        trainable=True,
+        export_formats=("onnx",),
+        planned_formats=("fmu",),
+        parameters={
+            "n_modes": "int|null",
+            "energy_threshold": "float",
+            "hidden_dims": "list[int]",
+            "seq_len": "int",
+            "stride": "int",
+            "dropout": "float",
+            "epochs": "int",
+            "lr": "float",
+            "batch_size": "int",
+        },
+        default_parameters={
+            "n_modes": 8,
+            "energy_threshold": 0.99,
+            "hidden_dims": [64, 32],
+            "seq_len": 16,
+            "stride": 1,
+            "dropout": 0.1,
+            "epochs": 20,
+            "lr": 0.001,
+            "batch_size": 16,
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="fixed_temporal_field_surrogate",
+                description="固定 POD+LSTM+RBF 组合的单节点生产契约。",
+                execution_shapes=("field_surrogate",),
+                recipe_ids=("field-surrogate-pod-lstm-rbf-v1",),
+                input_ports=(
+                    _port(
+                        "training_data",
+                        "dataset",
+                        "npz",
+                        description="条件、粗网格场、稠密场及坐标组成的 NPZ 数据。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "dense_field",
+                        "model",
+                        "onnx",
+                        description="从条件及历史场预测稠密场的模型。",
+                    ),
+                ),
+                parameter_names=(
+                    "n_modes",
+                    "energy_threshold",
+                    "hidden_dims",
+                    "seq_len",
+                    "stride",
+                    "dropout",
+                    "epochs",
+                    "lr",
+                    "batch_size",
+                ),
+            ),
+        ),
+        description=(
+            "Fixed composite production model: POD encodes coarse fields, "
+            "LSTM learns modal dynamics, and RBF reconstructs the dense field."
+        ),
+    ),
+    ComponentCapability(
+        component="GNNTopologyModel",
+        display_name="GNN 拓扑代理",
+        kind="neural_network",
+        status="production",
+        trainable=True,
+        export_formats=("onnx",),
+        parameters={
+            "condition_variables": "list[str]",
+            "field_variables": "list[str]",
+            "n_rings": "int",
+            "n_sectors": "int",
+            "n_vars": "int",
+            "hidden_dim": "int",
+            "n_layers": "int",
+            "dropout": "float",
+            "aggregator": "str",
+            "epochs": "int",
+            "lr": "float",
+            "early_stopping_patience": "int",
+            "train_ratio": "float",
+            "val_ratio": "float",
+            "test_ratio": "float",
+            "split_seed": "int",
+        },
+        default_parameters={
+            "n_rings": 8,
+            "n_sectors": 24,
+            "n_vars": 1,
+            "hidden_dim": 64,
+            "n_layers": 3,
+            "dropout": 0.1,
+            "aggregator": "sage",
+            "epochs": 400,
+            "lr": 0.005,
+            "early_stopping_patience": 40,
+            "train_ratio": 0.7,
+            "val_ratio": 0.15,
+            "test_ratio": 0.15,
+            "split_seed": 42,
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="staged_field_network",
+                description="显式场代理中接收 POD 系数和工况条件的 GNN 节点。",
+                execution_shapes=("field_surrogate",),
+                recipe_ids=("field-surrogate-staged-v1",),
+                input_ports=(
+                    _port(
+                        "coefficients",
+                        "stage_output",
+                        "application/x-pytorch",
+                        description="POD 编码节点产生的模态系数。",
+                    ),
+                    _port(
+                        "conditions",
+                        "dataset",
+                        "npz",
+                        description="与场快照对齐的工况条件。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "predicted_coefficients",
+                        "stage_output",
+                        "application/x-pytorch",
+                        description="供 POD 解码器消费的预测模态系数。",
+                    ),
+                ),
+                parameter_names=(
+                    "condition_variables",
+                    "field_variables",
+                    "n_rings",
+                    "n_sectors",
+                    "n_vars",
+                    "hidden_dim",
+                    "n_layers",
+                    "dropout",
+                    "aggregator",
+                    "epochs",
+                    "lr",
+                    "early_stopping_patience",
+                    "train_ratio",
+                    "val_ratio",
+                    "test_ratio",
+                    "split_seed",
+                ),
+            ),
+        ),
+    ),
+    ComponentCapability(
+        component="PINNConstraint",
+        display_name="物理约束训练",
+        kind="physics_constraint",
+        status="production",
+        training_only=True,
+        parameters={
+            "target_node": "str",
+            "equations": "list[str]",
+            "lambda_pde": "float",
+            "weight_strategy": "str",
+        },
+        default_parameters={"lambda_pde": 0.1},
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="attached_training_constraint",
+                description="通过 target_node 附着到网络；不创建数据边或推理输出。",
+                execution_shapes=("field_surrogate",),
+                recipe_ids=("field-surrogate-staged-v1",),
+                parameter_names=(
+                    "target_node",
+                    "equations",
+                    "lambda_pde",
+                    "weight_strategy",
+                ),
+            ),
+        ),
+        description="Attached to a trainable network; it is not an inference model.",
+    ),
+    ComponentCapability(
+        component="PODReducer",
+        display_name="POD 降维",
+        kind="reduction",
+        status="production",
+        export_formats=("bundle",),
+        parameters={
+            "energy_threshold": "float",
+            "n_modes": "int|null",
+            "columns": "list[str]|null",
+            "time_column": "str|null",
+        },
+        default_parameters={
+            "energy_threshold": 0.99,
+            "n_modes": None,
+            "columns": None,
+            "time_column": None,
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="standalone_reduction",
+                description="独立离线 POD 降维，交付可下载 bundle。",
+                execution_shapes=("reduction",),
+                recipe_ids=("reduction-pod-v1",),
+                input_ports=(
+                    _port(
+                        "snapshots",
+                        "dataset",
+                        "parquet",
+                        description="按时间或样本排列的二维快照矩阵。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "bundle",
+                        "delivery",
+                        "zip",
+                        description="包含降维模型、报告和清单的最终交付包。",
+                    ),
+                ),
+                parameter_names=(
+                    "energy_threshold",
+                    "n_modes",
+                    "columns",
+                    "time_column",
+                ),
+            ),
+            NodeContractCapability(
+                contract_id="staged_field_encoder",
+                description="显式场代理的编码阶段，输出供下游 GNN 使用的系数制品。",
+                execution_shapes=("field_surrogate",),
+                recipe_ids=("field-surrogate-staged-v1",),
+                input_ports=(
+                    _port(
+                        "snapshots",
+                        "dataset",
+                        "npz",
+                        description="场代理 NPZ 中的场快照。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "coefficients",
+                        "stage_output",
+                        "application/x-pytorch",
+                        description="自包含 POD 检查点及模态系数。",
+                    ),
+                ),
+                parameter_names=("energy_threshold", "n_modes"),
+            ),
+        ),
+    ),
+    ComponentCapability(
+        component="PODDecoder",
+        display_name="POD 场重构",
+        kind="reconstruction",
+        status="production",
+        export_formats=("bundle",),
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="staged_field_decoder",
+                description="显式场代理的终端重构与 ONNX 交付节点。",
+                execution_shapes=("field_surrogate",),
+                recipe_ids=("field-surrogate-staged-v1",),
+                input_ports=(
+                    _port(
+                        "coefficients",
+                        "stage_output",
+                        "application/x-pytorch",
+                        description="GNN 节点产生的预测模态系数。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "reconstructed_field",
+                        "model",
+                        "onnx",
+                        description="最终场重构模型。",
+                    ),
+                ),
+            ),
+        ),
+    ),
+    ComponentCapability(
+        component="RBFLifter",
+        display_name="RBF 重构",
+        kind="reconstruction",
+        status="production",
+        export_formats=("onnx",),
+        parameters={
+            "c": "float|null",
+            "ridge": "float",
+            "field_variables": "list[str]",
+        },
+        default_parameters={
+            "c": None,
+            "ridge": 0.000001,
+            "field_variables": [],
+        },
+        parameter_descriptions={
+            "c": "RBF 形状参数；为空时根据 fit_samples 自动选择。",
+            "ridge": "用于稳定插值矩阵的相对岭正则系数。",
+            "field_variables": "场变量名称；数量应与数据通道数一致。",
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="standalone_spatial_reconstruction",
+                description="离线拟合 RBF 空间升维算子并交付 ONNX。",
+                execution_shapes=("reconstruction",),
+                recipe_ids=("reconstruction-rbf-v1",),
+                input_ports=(
+                    _port(
+                        "interpolation_data",
+                        "dataset",
+                        "npz",
+                        description=(
+                            "包含 source_coords、target_coords、fit_samples、"
+                            "validation_source_values 和 validation_target_values。"
+                        ),
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "dense_field",
+                        "model",
+                        "onnx",
+                        description="从源网格场值映射到目标网格的无状态 ONNX 算子。",
+                    ),
+                ),
+                parameter_names=("c", "ridge", "field_variables"),
+            ),
+        ),
+        description=(
+            "Offline-fitted RBF spatial lifting operator with an ONNX online path."
+        ),
+    ),
+    ComponentCapability(
+        component="DMDReducer",
+        display_name="DMD 动态模态分解",
+        kind="reduction",
+        status="production",
+        export_formats=("bundle",),
+        parameters={
+            "energy_threshold": "float",
+            "n_modes": "int|null",
+            "dt": "float",
+            "columns": "list[str]|null",
+            "time_column": "str|null",
+        },
+        default_parameters={
+            "energy_threshold": 0.99,
+            "n_modes": None,
+            "dt": 1.0,
+            "columns": None,
+            "time_column": None,
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="standalone_reduction",
+                description="独立离线 DMD 分析，交付可下载 bundle。",
+                execution_shapes=("reduction",),
+                recipe_ids=("reduction-dmd-v1",),
+                input_ports=(
+                    _port(
+                        "snapshots",
+                        "dataset",
+                        "parquet",
+                        description="按时间排列的二维快照矩阵。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "bundle",
+                        "delivery",
+                        "zip",
+                        description="包含 DMD 模型、报告和清单的最终交付包。",
+                    ),
+                ),
+                parameter_names=(
+                    "energy_threshold",
+                    "n_modes",
+                    "dt",
+                    "columns",
+                    "time_column",
+                ),
+            ),
+        ),
+        description="Offline dynamic-mode analysis; delivered as a bundle, not ONNX/FMU.",
+    ),
+    ComponentCapability(
+        component="KrylovReducer",
+        display_name="Krylov 矩匹配",
+        kind="reduction",
+        status="production",
+        export_formats=("bundle",),
+        parameters={
+            "order": "int",
+            "expansion_point": "float",
+            "frequency_min": "float",
+            "frequency_max": "float",
+            "frequency_points": "int",
+        },
+        default_parameters={
+            "order": 8,
+            "expansion_point": 0.0,
+            "frequency_min": 0.001,
+            "frequency_max": 1000.0,
+            "frequency_points": 128,
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="standalone_reduction",
+                description="独立 Krylov 状态空间降阶，交付可下载 bundle。",
+                execution_shapes=("reduction",),
+                recipe_ids=("reduction-krylov-v1",),
+                input_ports=(
+                    _port(
+                        "lti_system",
+                        "dataset",
+                        "npz",
+                        description="包含 A/B/C/D 状态空间矩阵的 NPZ。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "bundle",
+                        "delivery",
+                        "zip",
+                        description="包含降阶系统、报告和清单的最终交付包。",
+                    ),
+                ),
+                parameter_names=(
+                    "order",
+                    "expansion_point",
+                    "frequency_min",
+                    "frequency_max",
+                    "frequency_points",
+                ),
+            ),
+        ),
+        description="Stable continuous-time SISO LTI reduction; offline ROM bundle.",
+    ),
+    ComponentCapability(
+        component="BalancedTruncationReducer",
+        display_name="平衡截断",
+        kind="reduction",
+        status="production",
+        export_formats=("bundle",),
+        parameters={
+            "order": "int",
+            "frequency_min": "float",
+            "frequency_max": "float",
+            "frequency_points": "int",
+        },
+        default_parameters={
+            "order": 8,
+            "frequency_min": 0.001,
+            "frequency_max": 1000.0,
+            "frequency_points": 128,
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="standalone_reduction",
+                description="独立平衡截断状态空间降阶，交付可下载 bundle。",
+                execution_shapes=("reduction",),
+                recipe_ids=("reduction-balanced-truncation-v1",),
+                input_ports=(
+                    _port(
+                        "lti_system",
+                        "dataset",
+                        "npz",
+                        description="包含 A/B/C/D 状态空间矩阵的 NPZ。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "bundle",
+                        "delivery",
+                        "zip",
+                        description="包含降阶系统、报告和清单的最终交付包。",
+                    ),
+                ),
+                parameter_names=(
+                    "order",
+                    "frequency_min",
+                    "frequency_max",
+                    "frequency_points",
+                ),
+            ),
+        ),
+        description="Stable continuous-time LTI balanced truncation; offline ROM bundle.",
+    ),
+    ComponentCapability(
+        component="TransformerAnomalyDetector",
+        display_name="Transformer 长序列模型",
+        kind="neural_network",
+        status="library",
+        trainable=True,
+        node_contracts_complete=False,
+    ),
+    ComponentCapability(
+        component="CNNFieldEncoder",
+        display_name="CNN 场模型",
+        kind="neural_network",
+        status="library",
+        trainable=True,
+        node_contracts_complete=False,
+    ),
+    ComponentCapability(
+        component="SACAgent",
+        display_name="SAC 强化学习",
+        kind="neural_network",
+        status="library",
+        trainable=True,
+        node_contracts_complete=False,
+    ),
+)
+
+
+def component_catalog(*, status: CapabilityStatus | None = None) -> list[ComponentCapability]:
+    if status is None:
+        return list(_CATALOG)
+    return [item for item in _CATALOG if item.status == status]

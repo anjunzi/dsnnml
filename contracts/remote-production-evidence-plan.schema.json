@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/remote-production-evidence-plan.schema.json",
+  "title": "DSNNML target-environment R4.4 evidence plan",
+  "type": "object",
+  "required": ["schema_version", "environment", "code_version", "operator", "reviewer", "scenarios"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "environment": {"type": "string", "minLength": 1, "maxLength": 128},
+    "code_version": {"type": "string", "minLength": 1, "maxLength": 128},
+    "operator": {"type": "string", "minLength": 1, "maxLength": 128},
+    "reviewer": {"type": "string", "minLength": 1, "maxLength": 128},
+    "scenarios": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["scenario_id", "started_at", "completed_at"],
+        "properties": {
+          "scenario_id": {
+            "enum": [
+              "target_docker_isolation",
+              "D5_certificate_rotation_and_revocation",
+              "D6_alert_delivery_and_recovery"
+            ]
+          },
+          "started_at": {"type": "string", "format": "date-time"},
+          "completed_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

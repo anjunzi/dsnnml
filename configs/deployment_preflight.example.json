@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "docker_executable": "/usr/bin/docker",
+  "findmnt_executable": "/usr/bin/findmnt",
+  "compose_file": "/opt/dsnnml/deployment/docker/compose.dsnnml.yaml",
+  "env_file": "/etc/dsnnml/dsnnml.env",
+  "isolation_config": "/etc/dsnnml/docker-worker-isolation.json",
+  "integration_network": "platform_integration",
+  "runtime_uid": 10001,
+  "runtime_gid": 10001,
+  "data_directories": [
+    "/srv/dsnnml/jobs",
+    "/srv/dsnnml/control",
+    "/srv/dsnnml/worker/state",
+    "/srv/dsnnml/worker/workspace"
+  ],
+  "command_timeout_seconds": 30
+}

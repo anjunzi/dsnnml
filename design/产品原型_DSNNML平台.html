@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DSNNML V4 外部平台接入原型</title>
+  <style>
+    :root{--ink:#172033;--muted:#667085;--line:#d9dee8;--bg:#f4f6f9;--panel:#fff;
+      --brand:#2856a3;--brand2:#e9f0ff;--good:#16825d;--warn:#b76e00;--bad:#bd3c45;
+      --purple:#7047a8;--shadow:0 8px 24px rgba(25,39,65,.08)}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);
+      font:14px/1.55 "Microsoft YaHei","PingFang SC",sans-serif}
+    button,input,select{font:inherit}.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+    aside{background:#172033;color:#dbe3f3;padding:24px 16px;position:sticky;top:0;height:100vh}
+    .logo{font-size:20px;font-weight:700;color:#fff}.logo small{display:block;font-size:11px;
+      letter-spacing:.12em;color:#91a2bf;margin-top:3px}.group{font-size:11px;color:#8190aa;
+      margin:28px 10px 8px;text-transform:uppercase;letter-spacing:.1em}
+    nav button{width:100%;border:0;background:transparent;color:#cdd6e7;text-align:left;
+      padding:11px 12px;border-radius:7px;margin:2px 0;cursor:pointer}
+    nav button:hover,nav button.active{background:#2a3953;color:#fff}
+    .aside-note{position:absolute;bottom:22px;left:18px;right:18px;font-size:11px;color:#8290a8;
+      border-top:1px solid #344158;padding-top:14px}
+    main{padding:28px 34px 56px;max-width:1500px;width:100%}.page{display:none}.page.active{display:block}
+    .top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:22px}
+    h1{font-size:25px;margin:0 0 5px}h2{font-size:17px;margin:0}h3{font-size:14px;margin:0 0 9px}
+    .subtitle,.muted{color:var(--muted)}.actions{display:flex;gap:9px;flex-wrap:wrap}
+    .btn{border:1px solid var(--line);background:#fff;padding:8px 14px;border-radius:6px;
+      cursor:pointer}.btn.primary{background:var(--brand);color:white;border-color:var(--brand)}
+    .btn:disabled{opacity:.45;cursor:not-allowed}.tag{display:inline-block;border-radius:999px;
+      padding:2px 8px;font-size:11px;background:#eef1f5;color:#536174}
+    .tag.good{background:#e8f6f0;color:var(--good)}.tag.warn{background:#fff3dc;color:var(--warn)}
+    .tag.bad{background:#fdebed;color:var(--bad)}.tag.info{background:var(--brand2);color:var(--brand)}
+    .grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;
+      box-shadow:var(--shadow)}.card.flat{box-shadow:none}.metric strong{display:block;font-size:25px}
+    .metric span{color:var(--muted);font-size:12px}.section{margin-top:18px}
+    table{width:100%;border-collapse:collapse;background:#fff}th,td{border-bottom:1px solid #e6e9ef;
+      padding:11px 12px;text-align:left;vertical-align:top}th{font-size:11px;text-transform:uppercase;
+      letter-spacing:.04em;color:#667085;background:#fafbfc}tr:last-child td{border-bottom:0}
+    .progress{height:7px;background:#e8ebf0;border-radius:99px;overflow:hidden}.progress i{display:block;
+      height:100%;background:var(--brand)}.steps{display:flex;gap:0;margin:14px 0 22px}
+    .step{flex:1;text-align:center;color:#7a8598;font-size:12px;position:relative;padding-top:24px}
+    .step:before{content:"";width:15px;height:15px;border:2px solid #b8c0cf;background:#fff;
+      border-radius:50%;position:absolute;top:0;left:calc(50% - 8px);z-index:2}
+    .step:after{content:"";height:2px;background:#cfd5df;position:absolute;top:8px;left:0;right:0}
+    .step:first-child:after{left:50%}.step:last-child:after{right:50%}
+    .step.done:before,.step.active:before{border-color:var(--brand);background:var(--brand)}
+    .step.done:after,.step.active:after{background:var(--brand)}.step.active{color:var(--brand);font-weight:700}
+    .form-row{display:grid;grid-template-columns:160px 1fr;gap:16px;padding:11px 0;border-bottom:1px solid #edf0f4}
+    .input{border:1px solid #cfd5df;border-radius:6px;padding:8px 10px;background:#fff;width:100%}
+    .recipe{border:2px solid #dfe4ed;border-radius:9px;padding:14px;cursor:pointer}
+    .recipe.selected{border-color:var(--brand);background:#f7f9ff}.recipe strong{display:block;margin-bottom:5px}
+    .graph{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:25px 14px;background:#f8fafc;
+      border:1px dashed #b9c3d2;border-radius:9px}.node{padding:11px 15px;background:#fff;
+      border:1px solid #aab6c8;border-radius:7px;box-shadow:0 3px 8px rgba(20,35,60,.07)}
+    .node.net{border-color:#6182bd}.node.physics{border-color:#b58ad8;background:#fbf7ff}
+    .arrow{color:#8491a5;font-size:18px}.timeline{border-left:2px solid #d9dee8;margin-left:11px}
+    .event{position:relative;margin:0 0 18px 22px}.event:before{content:"";position:absolute;left:-29px;
+      top:4px;width:11px;height:11px;background:#fff;border:2px solid #9aa7ba;border-radius:50%}
+    .event.done:before{border-color:var(--good);background:var(--good)}.event.running:before{
+      border-color:var(--brand);background:var(--brand)}.callout{border-left:4px solid var(--brand);
+      background:#f2f6ff;padding:12px 14px;border-radius:4px}.warning{border-left-color:var(--warn);
+      background:#fff8eb}.empty{padding:26px;text-align:center;color:var(--muted)}
+    .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:17px}
+    .tabs span{padding:8px 12px}.tabs .on{color:var(--brand);border-bottom:2px solid var(--brand);font-weight:700}
+    .code{font-family:Consolas,monospace;background:#111827;color:#d7e0ef;padding:12px;border-radius:7px;
+      white-space:pre-wrap;font-size:12px}.split{display:grid;grid-template-columns:280px 1fr;gap:16px}
+    @media(max-width:980px){.app{grid-template-columns:1fr}aside{position:relative;height:auto}
+      .aside-note{display:none}nav{display:flex;flex-wrap:wrap}nav button{width:auto}.g2,.g3,.g4,.split{grid-template-columns:1fr}
+      main{padding:20px}.form-row{grid-template-columns:1fr}.steps{overflow:auto}.step{min-width:100px}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="logo">DSNNML<small>MODEL FACTORY · V4</small></div>
+    <div class="group">主流程</div>
+    <nav>
+      <button class="active" data-page="data">数据管理</button>
+      <button data-page="production">模型生产</button>
+      <button data-page="tasks">任务中心</button>
+      <button data-page="assets">模型资产库</button>
+      <button data-page="services">服务与接口</button>
+      <div class="group">专业工具</div>
+      <button data-page="recipes">模型配方</button>
+    </nav>
+    <div class="aside-note">一张生产单 → 一个模型版本<br>模型内部可组合 · 联合仿真在外部平台</div>
+  </aside>
+  <main>
+    <div class="callout warning" style="margin-bottom:18px"><strong>范围说明：</strong>本页是提供给外部
+      前端、后端团队的业务平台原型。DSNNML 本仓库是通过 API 被调用的独立算法服务，不负责实现
+      本页业务数据库、权限、资产发布或页面代码。当前算法服务已通过本地发布候选检查，目标 Ubuntu
+      生产验收仍待执行；后端在共享 Docker 网络中通过 <code>http://dsnnml-api:8080</code> 接入，
+      浏览器不得直接访问该地址。</div>
+    <section class="page active" id="data">
+      <div class="top"><div><h1>数据管理</h1><div class="subtitle">所有输入对象的唯一入口；生产时只绑定已登记版本</div></div>
+        <div class="actions"><button class="btn">导入对象</button><button class="btn primary">登记新版本</button></div></div>
+      <div class="grid g4">
+        <div class="card metric"><strong>18</strong><span>数据对象</span></div>
+        <div class="card metric"><strong>42</strong><span>不可变版本</span></div>
+        <div class="card metric"><strong>39</strong><span>质量检查通过</span></div>
+        <div class="card metric"><strong>3</strong><span>待处理提示</span></div>
+      </div>
+      <div class="card section">
+        <table><thead><tr><th>对象 / 版本</th><th>类型</th><th>接口摘要</th><th>data_quality</th><th>使用情况</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr><td><strong>发动机过渡态数据</strong><br><span class="muted">ds_202607_v3 · sha256:9f3a…</span></td><td>时序 Parquet</td><td>7 输入 / 3 输出 / 1 kHz</td><td><span class="tag good">通过</span></td><td>8 个生产单</td><td>详情 · 新建版本</td></tr>
+          <tr><td><strong>进气畸变快照</strong><br><span class="muted">snap_v12 · sha256:22bd…</span></td><td>高维快照</td><td>N×D · 4 通道</td><td><span class="tag warn">2 条提示</span></td><td>3 个生产单</td><td>报告 · 字段映射</td></tr>
+          <tr><td><strong>压气机全阶模型</strong><br><span class="muted">lti_v2 · sha256:c9e1…</span></td><td>LTI A/B/C/D</td><td>n=2048, m=6, p=9</td><td><span class="tag good">通过</span></td><td>尚未使用</td><td>详情</td></tr>
+        </tbody></table>
+      </div>
+      <div class="grid g2 section">
+        <div class="card"><h3>数据质量报告</h3><p class="muted">入库时检查数据本身；不依赖具体配方。</p>
+          <p><span class="tag good">通过</span> 无 NaN/Inf，时间严格递增</p>
+          <p><span class="tag warn">提示</span> 通道 7 采样率与其他通道不同</p></div>
+        <div class="card"><h3>训练适配检查</h3><p class="muted">绑定配方后自动执行并留档到任务。</p>
+          <p>需要 `snapshot` 端口：已绑定 snap_v12</p>
+          <p><span class="tag info">说明</span> 当前页面只展示历史结果，提交生产时系统重新检查。</p></div>
+      </div>
+    </section>
+
+    <section class="page" id="production">
+      <div class="top"><div><h1>模型生产</h1><div class="subtitle">统一向导：不再区分神经网络单与降维单</div></div>
+        <button class="btn">查看草稿</button></div>
+      <div class="steps"><div class="step done">选择方案</div><div class="step done">绑定数据</div>
+        <div class="step active">查看模型图</div><div class="step">调整参数</div><div class="step">验收标准</div><div class="step">确认提交</div></div>
+      <div class="grid g3">
+        <div class="recipe"><span class="tag good">可生产</span><strong>发动机时序黑匣</strong><span class="muted">LSTM，可附加物理约束</span></div>
+        <div class="recipe selected"><span class="tag good">可生产</span><strong>进气畸变场代理</strong><span class="muted">POD → GNN → POD Decoder</span></div>
+        <div class="recipe"><span class="tag good">可生产</span><strong>POD+LSTM+RBF 时序场代理</strong><span class="muted">固定复合 · NPZ → ONNX</span></div>
+        <div class="recipe"><span class="tag good">可生产</span><strong>独立降维分析</strong><span class="muted">POD / DMD · 离线 bundle</span></div>
+        <div class="recipe"><span class="tag good">可生产</span><strong>LTI 降阶模型</strong><span class="muted">Krylov / 平衡截断 · ROM bundle</span></div>
+      </div>
+      <div class="card section">
+        <div class="top"><div><h2>进气畸变场代理</h2><span class="muted">配方版本 recipe_field_v5，本单保存不可变快照</span></div>
+          <span class="tag good">production_ready</span></div>
+        <div class="graph"><div class="node">PODReducer<br><small class="muted">stage-1 · 拟合</small></div><span class="arrow">→</span>
+          <div class="node net">GNNTopologyModel<br><small class="muted">stage-2 · 训练</small></div>
+          <div class="node physics">PINNConstraint<br><small class="muted">附着 network</small></div><span class="arrow">→</span>
+          <div class="node">PODDecoder<br><small class="muted">stage-3 · 重构</small></div><span class="arrow">→</span>
+          <div class="node">端到端评估<br><small class="muted">最终接口</small></div></div>
+        <div class="form-row"><strong>数据版本</strong><div><span class="tag info">NPZ</span> 条件 + 场快照 / field_v12 <button class="btn">更换</button><br><span class="muted">系统自动绑定 pod.snapshots 与 network.conditions，并校验逐行对齐</span></div></div>
+        <div class="form-row"><strong>本单参数</strong><div>能量阈值 99% · GNN hidden 64 · 3 层 · epochs 100 <button class="btn">调整</button></div></div>
+        <div class="form-row"><strong>验收标准</strong><div>R² ≥ 0.95 · 质量残差 ≤ 0.02 · 推理接口 stateless <button class="btn">确认阈值</button></div></div>
+        <div class="callout">无论图中包含多少节点，本单最终只生成一个“进气畸变场代理”模型版本。</div>
+      </div>
+      <div class="actions section" style="justify-content:flex-end"><button class="btn">保存草稿</button><button class="btn primary">下一步：调整参数</button></div>
+    </section>
+
+    <section class="page" id="tasks">
+      <div class="top"><div><h1>任务中心</h1><div class="subtitle">运行、阶段、评估与发布在同一详情中完成</div></div>
+        <div class="actions"><button class="btn">筛选</button><button class="btn primary">新建生产单</button></div></div>
+      <div class="split">
+        <div class="card flat">
+          <h3>运行列表</h3>
+          <p><span class="tag info">运行中</span><br><strong>畸变场代理 2026-07</strong><br><span class="muted">run_018 · 68%</span></p>
+          <div class="progress"><i style="width:68%"></i></div><hr>
+          <p><span class="tag good">成功</span><br><strong>发动机黑匣 v8</strong><br><span class="muted">等待用户发布</span></p><hr>
+          <p><span class="tag bad">失败</span><br><strong>畸变场代理实验</strong><br><span class="muted">stage-2 / network</span></p>
+        </div>
+        <div>
+          <div class="card">
+            <div class="top"><div><h2>畸变场代理 2026-07</h2><span class="muted">Order PO-1042 · Run run_018</span></div>
+              <span class="tag info">running</span></div>
+            <div class="tabs"><span class="on">执行阶段</span><span>训练曲线</span><span>预检记录</span><span>评估与发布</span><span>配置快照</span></div>
+            <div class="timeline">
+              <div class="event done"><strong>数据预检</strong><br><span class="muted">通过 · 输入版本 snap_v12</span></div>
+              <div class="event done"><strong>stage-1 · PODReducer</strong><br><span class="muted">完成 · 选取 36 模态 · 能量 99.12%</span></div>
+              <div class="event running"><strong>stage-2 · GNNTopologyModel</strong><br><span class="muted">epoch 68 / 100 · val_loss 0.0124 · R² 0.941</span><div class="progress"><i style="width:68%"></i></div></div>
+              <div class="event"><strong>stage-3 · PODDecoder</strong><br><span class="muted">等待上游</span></div>
+              <div class="event"><strong>端到端评估与导出</strong><br><span class="muted">等待上游</span></div>
+            </div>
+            <div class="callout">续训信息仅在实际恢复时显示，例如“从 run_017 的 epoch 42
+              继续”；若断点校验失败，应显示“未使用来源断点：执行指纹不匹配，已从头训练”，
+              不得只显示笼统的“重试成功”。</div>
+          </div>
+          <div class="card section">
+            <h3>完成后的动作</h3>
+            <div class="actions"><button class="btn" disabled>调参重训</button><button class="btn" disabled>导出运行报告</button><button class="btn primary" disabled>确认发布</button></div>
+            <p class="muted">运行成功不等于已发布。只有评估完成且用户确认后才创建资产版本。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="assets">
+      <div class="top"><div><h1>模型资产库</h1><div class="subtitle">按模型系列与版本管理，不按算法类别分仓</div></div>
+        <button class="btn">导出清单</button></div>
+      <div class="card">
+        <table><thead><tr><th>模型系列</th><th>能力标签</th><th>当前版本</th><th>接口</th><th>端到端指标</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr><td><strong>发动机时序黑匣</strong><br><span class="muted">8 个历史版本</span></td><td><span class="tag">时序</span> <span class="tag">PINN</span></td><td>v8</td><td>stateful_step<br>ONNX · FMU 规划中</td><td>R² 0.982</td><td><span class="tag good">已部署</span></td><td>详情 · 对比</td></tr>
+          <tr><td><strong>进气畸变场代理</strong><br><span class="muted">3 个历史版本</span></td><td><span class="tag">降维</span> <span class="tag">GNN</span></td><td>v3</td><td>stateless<br>ONNX / bundle</td><td>R² 0.956</td><td><span class="tag info">已发布</span></td><td>详情 · 部署</td></tr>
+        </tbody></table>
+      </div>
+      <div class="grid g3 section">
+        <div class="card"><h3>血缘</h3><p>PO-1042 → run_018 → recipe_field_v5 → snap_v12</p></div>
+        <div class="card"><h3>组件摘要</h3><p>PODReducer → GNNTopologyModel → PODDecoder</p></div>
+        <div class="card"><h3>交付物</h3><p>model.onnx · card.json · bundle · signature</p></div>
+      </div>
+    </section>
+
+    <section class="page" id="services">
+      <div class="top"><div><h1>服务与接口</h1><div class="subtitle">只部署已发布并通过交付检查的模型版本</div></div>
+        <button class="btn primary">创建部署</button></div>
+      <div class="grid g3">
+        <div class="card metric"><strong>3</strong><span>运行实例</span></div>
+        <div class="card metric"><strong>99.98%</strong><span>24h 可用性</span></div>
+        <div class="card metric"><strong>0.41 ms</strong><span>端到端 p99（示例）</span></div>
+      </div>
+      <div class="card section"><table><thead><tr><th>部署</th><th>模型版本</th><th>接口</th><th>实例</th><th>运行指标</th><th>操作</th></tr></thead>
+        <tbody><tr><td>blackbox-prod</td><td>发动机时序黑匣 v8</td><td>gRPC stateful_step</td><td>2 / 2 健康</td><td>QPS 126 · p99 0.41ms</td><td>试算 · 滚动更新</td></tr>
+        <tr><td>field-staging</td><td>进气畸变场代理 v3</td><td>gRPC stateless</td><td>1 / 1 健康</td><td>QPS 18 · p99 1.8ms</td><td>试算 · 停止</td></tr></tbody></table></div>
+      <div class="grid g2 section"><div class="card"><h3>ONNX 内联交付</h3><p>当前可下载并部署 ONNX；FMU 只有兼容性自检，尚未生成 .fmu，目标硬件仍需重新验证时延。</p><button class="btn">下载 ONNX</button></div>
+        <div class="card"><h3>gRPC 在线推理</h3><p>适用于试算、回放和跨进程调用。端到端时延包含网络。</p><button class="btn">查看 proto 与示例</button></div></div>
+    </section>
+
+    <section class="page" id="recipes">
+      <div class="top"><div><h1>模型配方</h1><div class="subtitle">专业工具：定义模型内部组件组合，不直接启动训练</div></div>
+        <div class="actions"><button class="btn">从模板复制</button><button class="btn primary">新建配方</button></div></div>
+      <div class="grid g3">
+        <div class="card"><h3>组件目录</h3><p><span class="tag good">production</span> LSTMBlackbox</p><p><span class="tag good">production</span> FieldSurrogate</p><p><span class="tag good">production</span> PODReducer</p><p><span class="tag good">production</span> DMDReducer</p><p><span class="tag good">production</span> KrylovReducer</p><p><span class="tag good">production</span> BalancedTruncationReducer</p><p><span class="tag good">production</span> GNNTopologyModel</p><p><span class="tag good">production</span> PODDecoder</p><p><span class="tag good">production</span> RBFLifter（独立空间重构或复合组件内部使用）</p></div>
+        <div class="card" style="grid-column:span 2"><div class="top"><div><h2>配方画布 · field-v5</h2><span class="muted">staged · 一个输出节点</span></div><span class="tag good">结构合法 / 可生产</span></div>
+          <div class="graph"><div class="node">PODReducer</div><span class="arrow">→</span><div class="node net">GNNTopologyModel</div><span class="arrow">→</span><div class="node">PODDecoder</div></div>
+          <div class="form-row"><strong>选中节点</strong><div>GNNTopologyModel / network</div></div>
+          <div class="form-row"><strong>参数</strong><div>hidden_dim <input class="input" value="64"> n_layers <input class="input" value="3"></div></div>
+          <div class="form-row"><strong>训练约束</strong><div>PINNConstraint → target_node: network · mass_conservation · momentum_conservation</div></div>
+          <div class="actions section" style="justify-content:flex-end"><button class="btn">校验图</button><button class="btn primary">保存新版本</button></div>
+        </div>
+      </div>
+      <div class="callout warning section"><strong>能力提示：</strong>library 表示算法代码存在，但当前生产 Runner 尚未接通。可以查看和试验，不允许作为可提交生产的承诺。</div>
+    </section>
+  </main>
+</div>
+<script>
+  const buttons=[...document.querySelectorAll('nav button[data-page]')];
+  const pages=[...document.querySelectorAll('.page')];
+  buttons.forEach(button=>button.addEventListener('click',()=>{
+    buttons.forEach(x=>x.classList.remove('active'));
+    pages.forEach(x=>x.classList.remove('active'));
+    button.classList.add('active');
+    document.getElementById(button.dataset.page).classList.add('active');
+    window.scrollTo({top:0,behavior:'instant'});
+  }));
+</script>
+<footer style="padding:18px 34px;color:#667085;font-size:12px">原型版本 4.2 · 2026-08-12 · 状态口径：《项目当前状态与交付基线》</footer>
+</body>
+</html>

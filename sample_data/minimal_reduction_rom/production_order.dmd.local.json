@@ -1,0 +1,60 @@
+{
+  "name": "Minimal DMDReducer smoke test",
+  "recipe_snapshot": {
+    "schema_version": "1.0",
+    "graph_id": "reduction-dmd-v1",
+    "name": "DMD 独立动态模态分析",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "reducer",
+        "component": "DMDReducer",
+        "kind": "reduction",
+        "input_ports": [
+          "snapshots"
+        ],
+        "output_ports": [
+          "bundle"
+        ],
+        "parameters": {
+          "energy_threshold": 0.99,
+          "n_modes": 2,
+          "dt": 1.0,
+          "columns": null,
+          "time_column": null
+        }
+      }
+    ],
+    "output_node": "reducer",
+    "metadata": {
+      "scenario": "offline_reduction",
+      "delivery_type": "bundle"
+    }
+  },
+  "data_bindings": {
+    "reducer.snapshots": {
+      "artifact_id": "minimal-reduction-snapshots-v1",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_reduction_rom/snapshots_minimal.parquet",
+      "kind": "dataset",
+      "format": "parquet",
+      "checksum": "sha256:840e3186d7f7498390b3d575b759b1b88a09117d54a95dcf96480a7b975ed684",
+      "version": "v1",
+      "metadata": {
+        "rows": 12,
+        "columns": [
+          "field_0",
+          "field_1",
+          "field_2",
+          "field_3"
+        ],
+        "synthetic": true
+      }
+    }
+  },
+  "acceptance_criteria": {},
+  "created_by": "dsnnml-sample-generator",
+  "device": "cpu",
+  "overrides": {},
+  "requested_delivery_format": "bundle",
+  "idempotency_key": "minimal-dmd-840e3186d7f74983"
+}

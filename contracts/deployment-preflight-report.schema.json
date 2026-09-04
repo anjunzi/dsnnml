@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/deployment-preflight-report.schema.json",
+  "title": "DSNNML Ubuntu/Docker read-only preflight report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "observed_at",
+    "passed",
+    "remote_executor_registered",
+    "scope",
+    "host",
+    "checks",
+    "target_environment_pending"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.1"},
+    "observed_at": {"type": "string", "format": "date-time"},
+    "passed": {"type": "boolean"},
+    "remote_executor_registered": {"const": false},
+    "scope": {
+      "enum": [
+        "ubuntu_docker_read_only_preflight",
+        "wsl_docker_read_only_prevalidation"
+      ]
+    },
+    "host": {
+      "type": "object",
+      "required": [
+        "system",
+        "os_id",
+        "os_version_id",
+        "python_version",
+        "kernel_release",
+        "environment_kind"
+      ],
+      "properties": {
+        "system": {"type": "string"},
+        "os_id": {"type": "string"},
+        "os_version_id": {"type": "string"},
+        "python_version": {"type": "string"},
+        "kernel_release": {"type": "string"},
+        "environment_kind": {"enum": ["native_linux", "wsl"]}
+      },
+      "additionalProperties": false
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 11,
+      "maxItems": 11,
+      "items": {
+        "type": "object",
+        "required": ["check_id", "passed", "detail"],
+        "properties": {
+          "check_id": {
+            "enum": [
+              "host_os",
+              "python_3_8",
+              "local_data_directories",
+              "docker_server",
+              "docker_compose_v2",
+              "integration_network",
+              "compose_render",
+              "immutable_images",
+              "container_security",
+              "remote_opt_in",
+              "isolation_labels"
+            ]
+          },
+          "passed": {"type": "boolean"},
+          "detail": {"type": "string", "maxLength": 512}
+        },
+        "additionalProperties": false
+      }
+    },
+    "target_environment_pending": {
+      "type": "array",
+      "prefixItems": [
+        {"const": "D5_certificate_rotation_and_revocation"},
+        {"const": "D6_alert_delivery_and_recovery"}
+      ],
+      "items": false
+    }
+  },
+  "additionalProperties": false
+}

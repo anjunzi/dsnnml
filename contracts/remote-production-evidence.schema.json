@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/remote-production-evidence.schema.json",
+  "title": "DSNNML target-environment R4.4 evidence manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "environment",
+    "code_version",
+    "remote_executor_registered",
+    "preflight_report_sha256",
+    "fault_gate_report_sha256",
+    "operator",
+    "reviewer",
+    "scenarios"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.1"},
+    "environment": {"type": "string", "minLength": 1, "maxLength": 128},
+    "code_version": {"type": "string", "minLength": 1, "maxLength": 128},
+    "remote_executor_registered": {"const": false},
+    "preflight_report_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "fault_gate_report_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "operator": {"type": "string", "minLength": 1, "maxLength": 128},
+    "reviewer": {"type": "string", "minLength": 1, "maxLength": 128},
+    "scenarios": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["scenario_id", "started_at", "completed_at", "passed", "evidence"],
+        "properties": {
+          "scenario_id": {
+            "enum": [
+              "target_docker_isolation",
+              "D5_certificate_rotation_and_revocation",
+              "D6_alert_delivery_and_recovery"
+            ]
+          },
+          "started_at": {"type": "string", "format": "date-time"},
+          "completed_at": {"type": "string", "format": "date-time"},
+          "passed": {"type": "boolean"},
+          "evidence": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "required": ["kind", "path", "sha256"],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "query_before",
+                    "isolation_apply",
+                    "container_inspect_after",
+                    "reconciliation_report",
+                    "control_check_before",
+                    "control_check_after",
+                    "new_certificate_connection",
+                    "revoked_certificate_rejection",
+                    "crl_snapshot",
+                    "alert_state",
+                    "alert_trigger",
+                    "notification_delivery",
+                    "alert_recovery"
+                  ]
+                },
+                "path": {"type": "string", "minLength": 1, "maxLength": 512},
+                "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

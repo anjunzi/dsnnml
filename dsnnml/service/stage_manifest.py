@@ -1,0 +1,618 @@
+"""Atomic per-node execution manifests and deterministic stage fingerprints."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.domain.cancellation import CancellationRequested
+from dsnnml.domain.execution import GraphExecutionProfile
+from dsnnml.service.node_runner import (
+    NodeExecutionContext,
+    NodeExecutionResult,
+)
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _canonical(value: Any) -> bytes:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    ).encode("utf-8")
+
+
+def stage_fingerprint(
+    profile: GraphExecutionProfile,
+    component: str,
+    *,
+    node_id: str | None = None,
+    inputs: dict[str, ArtifactRef],
+    execution_parameters: dict[str, Any],
+    config_digest: str = "",
+) -> str:
+    node = next(
+        node
+        for node in profile.graph.nodes
+        if (
+            node.node_id == node_id
+            if node_id is not None
+            else node.component == component
+        )
+    )
+    incoming_edges = [
+        {
+            "source_node": edge.source_node,
+            "target_node": edge.target_node,
+            "source_port": edge.source_port,
+            "target_port": edge.target_port,
+        }
+        for edge in profile.graph.edges
+        if edge.target_node == node.node_id
+    ]
+    payload = {
+        "schema_version": "1.0",
+        "graph_id": profile.graph.graph_id,
+        "node": node.to_dict(),
+        "incoming_edges": incoming_edges,
+        "inputs": {port: artifact.fingerprint_dict() for port, artifact in sorted(inputs.items())},
+        "execution_parameters": execution_parameters,
+        "config_digest": config_digest,
+    }
+    return hashlib.sha256(_canonical(payload)).hexdigest()
+
+
+class StageManifestStore:
+    """Node-execution observer that writes one recoverable JSON manifest."""
+
+    def __init__(
+        self,
+        root: str | Path,
+        restore_sources: list[tuple[str, str | Path]] | None = None,
+    ):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._cache_miss_reasons: dict[Path, str] = {}
+        self._restore_sources = self._validated_restore_sources(restore_sources or [])
+
+    def _validated_restore_sources(
+        self,
+        restore_sources: list[tuple[str, str | Path]],
+    ) -> list[tuple[str, Path]]:
+        """Accept only sibling job ``stages`` directories under one jobs root."""
+        jobs_root = self.root.parent.parent.resolve()
+        accepted: list[tuple[str, Path]] = []
+        for source_job_id, raw_root in restore_sources:
+            if not re.fullmatch(
+                r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}",
+                source_job_id,
+            ):
+                continue
+            try:
+                source_root = Path(raw_root).resolve(strict=True)
+                if (
+                    source_root.name != "stages"
+                    or source_root.parent.name != source_job_id
+                    or source_root.parent.parent.resolve() != jobs_root
+                    or source_root == self.root.resolve()
+                ):
+                    continue
+            except (OSError, ValueError):
+                continue
+            accepted.append((source_job_id, source_root))
+        return accepted
+
+    def _path(self, context: NodeExecutionContext) -> Path:
+        identity = f"{context.stage_id}\0{context.node_id}".encode()
+        name = hashlib.sha256(identity).hexdigest()[:20]
+        return self.root / f"{name}.json"
+
+    @staticmethod
+    def _inputs(context: NodeExecutionContext) -> dict[str, Any]:
+        return {port: artifact.to_dict() for port, artifact in sorted(context.inputs.items())}
+
+    @staticmethod
+    def _execution_envelope(context: NodeExecutionContext) -> dict[str, Any] | None:
+        return context.envelope.to_dict() if context.envelope is not None else None
+
+    @staticmethod
+    def _execution_runtime(context: NodeExecutionContext) -> dict[str, Any] | None:
+        """Persist an operational view without leaking the workspace URI."""
+        if context.runtime is None:
+            return None
+        executor = str(context.runtime.metadata.get("executor") or "")
+        if executor not in {"inline", "node_process"}:
+            executor = ""
+        return {
+            "run_id": context.runtime.run_id,
+            "device": context.runtime.device,
+            "executor": executor,
+        }
+
+    def _write(self, path: Path, manifest: dict[str, Any]) -> None:
+        temp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        temp.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        os.replace(temp, path)
+
+    @staticmethod
+    def _sha256(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    def _local_artifact_path(self, raw_path: Any) -> Path | None:
+        if not isinstance(raw_path, (str, os.PathLike)):
+            return None
+        path = Path(raw_path)
+        if not path.is_absolute():
+            path = self.root.parent / path
+        try:
+            resolved = path.resolve(strict=True)
+            resolved.relative_to(self.root.parent.resolve())
+        except (OSError, ValueError):
+            return None
+        return resolved if resolved.is_file() else None
+
+    def _artifact_integrity(
+        self,
+        artifacts: dict[str, Any],
+    ) -> dict[str, dict[str, Any]] | None:
+        integrity: dict[str, dict[str, Any]] = {}
+        for name, raw_path in sorted(artifacts.items()):
+            path = self._local_artifact_path(raw_path)
+            if path is None:
+                return None
+            integrity[name] = {
+                "path": str(path),
+                "size_bytes": path.stat().st_size,
+                "sha256": self._sha256(path),
+            }
+        return integrity
+
+    @staticmethod
+    def _json_snapshot(value: dict[str, Any]) -> dict[str, Any] | None:
+        try:
+            encoded = json.dumps(
+                value,
+                ensure_ascii=False,
+                allow_nan=False,
+                sort_keys=True,
+            )
+        except (TypeError, ValueError):
+            return None
+        decoded = json.loads(encoded)
+        return decoded if isinstance(decoded, dict) else None
+
+    @staticmethod
+    def _output_artifacts_snapshot(
+        value: dict[str, ArtifactRef],
+    ) -> dict[str, dict[str, Any]]:
+        return {port: artifact.to_dict() for port, artifact in sorted(value.items())}
+
+    @staticmethod
+    def _output_artifacts_from_manifest(
+        raw: Any,
+    ) -> dict[str, ArtifactRef]:
+        if raw is None:
+            return {}
+        if not isinstance(raw, dict):
+            raise ValueError("stage output_artifacts must be an object")
+        return {str(port): ArtifactRef.from_value(value) for port, value in raw.items()}
+
+    def _validate_integrity(
+        self,
+        manifest: dict[str, Any],
+    ) -> tuple[bool, str]:
+        artifacts = manifest.get("artifacts")
+        integrity = manifest.get("artifact_integrity")
+        if not isinstance(artifacts, dict) or not artifacts:
+            return False, "no_artifacts"
+        if not isinstance(integrity, dict) or set(integrity) != set(artifacts):
+            return False, "integrity_manifest_mismatch"
+        for name, expected in integrity.items():
+            if not isinstance(expected, dict):
+                return False, f"invalid_integrity:{name}"
+            path = self._local_artifact_path(artifacts[name])
+            if path is None:
+                return False, f"artifact_missing_or_external:{name}"
+            if path.stat().st_size != expected.get("size_bytes"):
+                return False, f"artifact_size_mismatch:{name}"
+            if self._sha256(path) != expected.get("sha256"):
+                return False, f"artifact_digest_mismatch:{name}"
+        return True, "verified"
+
+    def _restore_from_path(
+        self,
+        context: NodeExecutionContext,
+        path: Path,
+    ) -> tuple[NodeExecutionResult | None, str]:
+        manifest = self._read(path)
+        reason = "manifest_not_found"
+        if manifest is not None:
+            expected = {
+                "status": "succeeded",
+                "stage_id": context.stage_id,
+                "node_id": context.node_id,
+                "component": context.component,
+                "execution_fingerprint": context.execution_fingerprint,
+                "cache_reusable": True,
+            }
+            mismatch = next(
+                (key for key, value in expected.items() if manifest.get(key) != value),
+                None,
+            )
+            if mismatch is not None:
+                reason = f"manifest_mismatch:{mismatch}"
+            elif not isinstance(manifest.get("outputs"), dict):
+                reason = "outputs_not_restorable"
+            else:
+                valid, reason = self._validate_integrity(manifest)
+                if valid:
+                    result = NodeExecutionResult(
+                        metrics=dict(manifest.get("metrics") or {}),
+                        artifacts=dict(manifest.get("artifacts") or {}),
+                        output_artifacts=self._output_artifacts_from_manifest(
+                            manifest.get("output_artifacts")
+                        ),
+                        outputs=dict(manifest["outputs"]),
+                    )
+                    result.restored_manifest = manifest
+                    return result, "verified"
+        return None, reason
+
+    @staticmethod
+    def _rewrite_paths(value: Any, replacements: dict[str, str]) -> Any:
+        if isinstance(value, str):
+            return replacements.get(value, value)
+        if isinstance(value, list):
+            return [StageManifestStore._rewrite_paths(item, replacements) for item in value]
+        if isinstance(value, dict):
+            return {
+                key: StageManifestStore._rewrite_paths(item, replacements)
+                for key, item in value.items()
+            }
+        return value
+
+    @staticmethod
+    def _lineage_state_is_supported(
+        context: NodeExecutionContext,
+        result: NodeExecutionResult,
+    ) -> bool:
+        descriptor = result.outputs.get("stage_state")
+        return (
+            isinstance(descriptor, dict)
+            and descriptor.get("schema_version") == "1.0"
+            and descriptor.get("component") == context.component
+            and context.component
+            in {
+                "PODReducer",
+                "DMDReducer",
+                "KrylovReducer",
+                "BalancedTruncationReducer",
+                "GNNTopologyModel",
+            }
+        )
+
+    def _import_lineage_result(
+        self,
+        context: NodeExecutionContext,
+        source_job_id: str,
+        source_store: StageManifestStore,
+        result: NodeExecutionResult,
+    ) -> NodeExecutionResult:
+        source_manifest = result.restored_manifest
+        if source_manifest is None:
+            raise ValueError("lineage source manifest is missing")
+        artifacts = dict(result.artifacts)
+        source_integrity = source_manifest.get("artifact_integrity") or {}
+        destination_dir = self.root.parent / "restored" / self._path(context).stem
+        destination_dir.mkdir(parents=True, exist_ok=True)
+        imported_artifacts: dict[str, str] = {}
+        replacements: dict[str, str] = {}
+        for artifact_name, raw_path in sorted(artifacts.items()):
+            source_path = source_store._local_artifact_path(raw_path)
+            expected = source_integrity.get(artifact_name) or {}
+            if source_path is None or not isinstance(expected, dict):
+                raise ValueError(f"lineage artifact is unavailable: {artifact_name}")
+            safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", artifact_name)
+            suffix = "".join(source_path.suffixes)
+            destination = destination_dir / f"{safe_name}{suffix}"
+            temp = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
+            try:
+                shutil.copyfile(source_path, temp)
+                if temp.stat().st_size != expected.get("size_bytes") or self._sha256(
+                    temp
+                ) != expected.get("sha256"):
+                    raise ValueError(f"lineage artifact changed during import: {artifact_name}")
+                os.replace(temp, destination)
+            finally:
+                if temp.exists():
+                    temp.unlink()
+            imported_artifacts[artifact_name] = str(destination)
+            replacements[str(raw_path)] = str(destination)
+            replacements[source_path.resolve().as_uri()] = destination.resolve().as_uri()
+
+        imported_outputs = self._rewrite_paths(result.outputs, replacements)
+        imported_output_artifacts_raw = self._rewrite_paths(
+            self._output_artifacts_snapshot(result.output_artifacts),
+            replacements,
+        )
+        imported_output_artifacts = self._output_artifacts_from_manifest(
+            imported_output_artifacts_raw
+        )
+        imported_integrity = self._artifact_integrity(imported_artifacts)
+        if imported_integrity is None:
+            raise ValueError("imported lineage artifacts failed validation")
+        now = _utc_now()
+        manifest = {
+            "schema_version": "1.3",
+            "stage_id": context.stage_id,
+            "node_id": context.node_id,
+            "component": context.component,
+            "execution_fingerprint": context.execution_fingerprint,
+            "status": "succeeded",
+            "inputs": self._inputs(context),
+            "execution_envelope": self._execution_envelope(context),
+            "execution_request_id": context.request_id,
+            "execution_runtime": self._execution_runtime(context),
+            "metrics": dict(result.metrics),
+            "artifacts": imported_artifacts,
+            "artifact_integrity": imported_integrity,
+            "output_artifacts": imported_output_artifacts_raw,
+            "outputs": imported_outputs,
+            "started_at": now,
+            "finished_at": now,
+            "error": None,
+            "cache_reusable": True,
+            "cache_hit_count": 0,
+            "cache_validation": {
+                "status": "hit",
+                "reason": "lineage_source_verified_and_imported",
+            },
+            "cache_origin": {
+                "type": "source_job",
+                "source_job_id": source_job_id,
+                "source_execution_fingerprint": source_manifest.get(
+                    "execution_fingerprint",
+                    "",
+                ),
+                "imported_at": now,
+            },
+        }
+        target_path = self._path(context)
+        self._write(target_path, manifest)
+        imported = NodeExecutionResult(
+            metrics=dict(result.metrics),
+            artifacts=imported_artifacts,
+            output_artifacts=imported_output_artifacts,
+            outputs=dict(imported_outputs),
+        )
+        imported.restored_manifest = manifest
+        return imported
+
+    def restore(
+        self,
+        context: NodeExecutionContext,
+    ) -> NodeExecutionResult | None:
+        path = self._path(context)
+        result, reason = self._restore_from_path(context, path)
+        if result is not None:
+            return result
+
+        lineage_reason = reason
+        for source_job_id, source_root in self._restore_sources:
+            source_store = StageManifestStore(source_root)
+            source_path = source_store._path(context)
+            source_result, source_reason = source_store._restore_from_path(
+                context,
+                source_path,
+            )
+            if source_result is None:
+                lineage_reason = f"lineage_source_miss:{source_job_id}:{source_reason}"
+                continue
+            if not self._lineage_state_is_supported(context, source_result):
+                lineage_reason = f"lineage_source_not_supported:{source_job_id}:{context.component}"
+                continue
+            try:
+                return self._import_lineage_result(
+                    context,
+                    source_job_id,
+                    source_store,
+                    source_result,
+                )
+            except (OSError, ValueError) as exc:
+                lineage_reason = (
+                    f"lineage_source_import_failed:{source_job_id}:{type(exc).__name__}"
+                )
+        self._cache_miss_reasons[path] = lineage_reason
+        return None
+
+    def reused(
+        self,
+        context: NodeExecutionContext,
+        _result: NodeExecutionResult,
+    ) -> None:
+        path = self._path(context)
+        manifest = self._read(path)
+        if manifest is None:
+            return
+        manifest["cache_hit_count"] = int(manifest.get("cache_hit_count", 0)) + 1
+        manifest["last_reused_at"] = _utc_now()
+        manifest["cache_validation"] = {
+            "status": "hit",
+            "reason": (
+                "lineage_source_verified_and_imported"
+                if manifest.get("cache_origin")
+                else "fingerprint_and_artifacts_verified"
+            ),
+        }
+        self._write(path, manifest)
+
+    def started(self, context: NodeExecutionContext) -> None:
+        now = _utc_now()
+        path = self._path(context)
+        miss_reason = self._cache_miss_reasons.pop(path, "manifest_not_found")
+        self._write(
+            path,
+            {
+                "schema_version": "1.3",
+                "stage_id": context.stage_id,
+                "node_id": context.node_id,
+                "component": context.component,
+                "execution_fingerprint": context.execution_fingerprint,
+                "status": "running",
+                "inputs": self._inputs(context),
+                "execution_envelope": self._execution_envelope(context),
+                "execution_request_id": context.request_id,
+                "execution_runtime": self._execution_runtime(context),
+                "metrics": {},
+                "artifacts": {},
+                "artifact_integrity": {},
+                "output_artifacts": {},
+                "outputs": {},
+                "started_at": now,
+                "finished_at": None,
+                "error": None,
+                "cache_reusable": False,
+                "cache_hit_count": 0,
+                "cache_validation": {
+                    "status": "miss",
+                    "reason": miss_reason,
+                },
+            },
+        )
+
+    def succeeded(
+        self,
+        context: NodeExecutionContext,
+        result: NodeExecutionResult,
+    ) -> None:
+        path = self._path(context)
+        manifest = self._read(path) or {}
+        artifacts = dict(result.artifacts)
+        integrity = self._artifact_integrity(artifacts)
+        output_artifacts = self._output_artifacts_snapshot(result.output_artifacts)
+        outputs = self._json_snapshot(result.outputs)
+        cache_reusable = bool(artifacts and integrity and outputs)
+        manifest.update(
+            {
+                "status": "succeeded",
+                "metrics": dict(result.metrics),
+                "artifacts": artifacts,
+                "artifact_integrity": integrity or {},
+                "output_artifacts": output_artifacts,
+                "outputs": outputs or {},
+                "finished_at": _utc_now(),
+                "error": None,
+                "cache_reusable": cache_reusable,
+            }
+        )
+        self._write(path, manifest)
+
+    def failed(
+        self,
+        context: NodeExecutionContext,
+        error: Exception,
+    ) -> None:
+        path = self._path(context)
+        manifest = self._read(path) or {
+            "schema_version": "1.3",
+            "stage_id": context.stage_id,
+            "node_id": context.node_id,
+            "component": context.component,
+            "execution_fingerprint": context.execution_fingerprint,
+            "inputs": self._inputs(context),
+            "execution_envelope": self._execution_envelope(context),
+            "execution_request_id": context.request_id,
+            "execution_runtime": self._execution_runtime(context),
+            "started_at": _utc_now(),
+        }
+        canceled = isinstance(error, CancellationRequested)
+        manifest.update(
+            {
+                "status": "canceled" if canceled else "failed",
+                "finished_at": _utc_now(),
+                "error": (None if canceled else f"{type(error).__name__}: {error}"),
+                "cache_reusable": False,
+            }
+        )
+        process_termination = getattr(error, "process_termination", None)
+        if isinstance(process_termination, dict):
+            manifest["process_termination"] = self._json_snapshot(
+                process_termination
+            )
+        if canceled:
+            manifest["cancel_reason"] = error.reason
+            manifest["cancel_safe_point"] = error.safe_point
+        self._write(path, manifest)
+
+    @staticmethod
+    def _read(path: Path) -> dict[str, Any] | None:
+        if not path.exists():
+            return None
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    def list(self) -> list[dict[str, Any]]:
+        manifests = [
+            manifest
+            for path in self.root.glob("*.json")
+            if (manifest := self._read(path)) is not None
+        ]
+        return sorted(
+            manifests,
+            key=lambda item: (item.get("stage_id", ""), item.get("node_id", "")),
+        )
+
+    def load_checkpoint(
+        self,
+        manifest: dict[str, Any],
+        artifact_name: str = "checkpoint",
+        *,
+        map_location: str = "cpu",
+    ) -> Any:
+        """Verify a manifest-bound checkpoint before restricted Torch loading."""
+        valid, reason = self._validate_integrity(manifest)
+        if not valid:
+            raise ValueError(f"checkpoint integrity validation failed: {reason}")
+        artifacts = manifest.get("artifacts") or {}
+        if artifact_name not in artifacts:
+            raise ValueError(f"checkpoint artifact is missing: {artifact_name}")
+        path = self._local_artifact_path(artifacts[artifact_name])
+        if path is None:
+            raise ValueError("checkpoint is outside the job directory")
+        import torch
+
+        checkpoint = torch.load(
+            path,
+            map_location=map_location,
+            weights_only=True,
+        )
+        if isinstance(checkpoint, dict):
+            component = checkpoint.get("component")
+            node_id = checkpoint.get("node_id")
+            if component is not None and component != manifest.get("component"):
+                raise ValueError("checkpoint component does not match manifest")
+            if node_id is not None and node_id != manifest.get("node_id"):
+                raise ValueError("checkpoint node_id does not match manifest")
+        return checkpoint

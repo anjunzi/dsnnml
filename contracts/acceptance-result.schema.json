@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/acceptance-result.schema.json",
+  "title": "DSNNML acceptance result v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "criteria_version",
+    "status",
+    "publishable",
+    "required_count",
+    "passed_count",
+    "criteria",
+    "error"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "criteria_version": {"const": "v1"},
+    "status": {
+      "enum": ["not_requested", "passed", "failed", "error"]
+    },
+    "publishable": {"type": "boolean"},
+    "required_count": {"type": "integer", "minimum": 0},
+    "passed_count": {"type": "integer", "minimum": 0},
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "criterion_id",
+          "metric",
+          "operator",
+          "threshold",
+          "actual",
+          "unit",
+          "scope",
+          "required",
+          "passed",
+          "reason"
+        ],
+        "properties": {
+          "criterion_id": {"type": "string"},
+          "metric": {"type": "string"},
+          "operator": {"enum": ["gte", "lte"]},
+          "threshold": {"type": "number"},
+          "actual": {"type": ["number", "null"]},
+          "unit": {"type": "string"},
+          "scope": {"const": "end_to_end"},
+          "required": {"const": true},
+          "passed": {"type": "boolean"},
+          "reason": {
+            "type": ["string", "null"]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "error": {
+      "type": ["object", "null"]
+    }
+  },
+  "additionalProperties": false
+}

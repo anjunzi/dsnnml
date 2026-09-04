@@ -1,0 +1,116 @@
+[build-system]
+requires = [
+    "setuptools>=68,<76; python_version == '3.8'",
+    "setuptools>=68; python_version > '3.8'",
+    "wheel",
+]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dsnnml"
+version = "0.1.0"
+description = "Domain-Specific Neural Network Mechanism Library for aero-engine simulation"
+requires-python = ">=3.8"
+dependencies = [
+    "torch>=2.1.0,<2.5; python_version == '3.8'",
+    "torch>=2.1.0; python_version > '3.8'",
+    "onnx>=1.15.0,<1.17; python_version == '3.8'",
+    "onnx>=1.15.0; python_version > '3.8'",
+    "onnxruntime>=1.16.0,<1.20; python_version == '3.8'",
+    "onnxruntime>=1.16.0; python_version > '3.8'",
+    "numpy>=1.24.0,<1.25; python_version == '3.8'",
+    "numpy>=1.24.0; python_version > '3.8'",
+    "pandas>=2.0.0,<2.1; python_version == '3.8'",
+    "pandas>=2.0.0; python_version > '3.8'",
+    "pyarrow>=14.0.0,<18; python_version == '3.8'",
+    "pyarrow>=14.0.0; python_version > '3.8'",
+    "pyyaml>=6.0",
+    "scipy>=1.10.0,<1.11; python_version == '3.8'",
+    "scipy>=1.11.0; python_version > '3.8'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+    "ruff>=0.1.0",
+]
+train = [
+    "torchmetrics>=1.2.0",
+    "optuna>=3.4.0",
+    "dvc>=3.0.0",
+]
+service = [
+    "fastapi>=0.110.0,<0.125; python_version == '3.8'",
+    "fastapi>=0.110.0; python_version > '3.8'",
+    "uvicorn>=0.27.0,<0.34; python_version == '3.8'",
+    "uvicorn>=0.27.0; python_version > '3.8'",
+    "httpx>=0.26.0,<0.29; python_version == '3.8'",
+    "httpx>=0.26.0; python_version > '3.8'",
+    "cryptography>=41,<48; python_version == '3.8'",
+    "cryptography>=41; python_version > '3.8'",
+]
+inference = [
+    "grpcio>=1.60.0,<1.71; python_version == '3.8'",
+    "grpcio>=1.60.0; python_version > '3.8'",
+    "grpcio-tools>=1.60.0,<1.71; python_version == '3.8'",
+    "grpcio-tools>=1.60.0; python_version > '3.8'",
+]
+export = [
+    "cryptography>=41,<48; python_version == '3.8'",
+    "cryptography>=41; python_version > '3.8'",
+    "onnxsim>=0.4.35",
+]
+tracking = [
+    "mlflow>=2.8.0,<3; python_version == '3.8'",
+    "mlflow>=2.8.0; python_version > '3.8'",
+]
+
+[project.scripts]
+dsnnml-docker-isolation = "dsnnml.service.docker_isolation_cli:main"
+dsnnml-deployment-preflight = "dsnnml.service.deployment_preflight_cli:main"
+dsnnml-remote-control = "dsnnml.service.remote_control_cli:main"
+dsnnml-remote-capacity-gate = "dsnnml.service.remote_capacity_cli:main"
+dsnnml-remote-fault-gate = "dsnnml.service.remote_fault_cli:main"
+dsnnml-remote-evidence-record = "dsnnml.service.remote_evidence_record_cli:main"
+dsnnml-remote-evidence-manifest = "dsnnml.service.remote_evidence_manifest_cli:main"
+dsnnml-remote-production-gate = "dsnnml.service.remote_production_gate_cli:main"
+dsnnml-remote-production-review = "dsnnml.service.remote_production_review_cli:main"
+dsnnml-remote-reconcile = "dsnnml.service.remote_recovery_cli:main"
+dsnnml-remote-worker = "dsnnml.service.remote_worker_cli:main"
+dsnnml-prepare-wheelhouse = "dsnnml.service.wheelhouse_cli:main"
+dsnnml-verify-wheelhouse = "dsnnml.service.wheelhouse_verify_cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["dsnnml*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py38"
+extend-exclude = [
+    ".venv38",
+    "dsnnml/inference/inference_pb2.py",
+    "dsnnml/inference/inference_pb2_grpc.py",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# FastAPI/Pydantic 在 Python 3.8 会运行时解析这些注解；保留 typing 泛型和
+# Optional，避免 builtin generics / PEP 604 在生产解释器上失效。
+"dsnnml/service/app.py" = ["UP006"]
+"dsnnml/service/errors.py" = ["UP006", "UP045"]
+"dsnnml/service/job_manager.py" = ["UP045"]
+"dsnnml/service/schemas.py" = ["UP006", "UP045"]
+"dsnnml/service/wheelhouse.py" = ["UP006", "UP045"]
+"scripts/verify_wheelhouse_bootstrap.py" = ["UP006"]

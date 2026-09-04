@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-field-surrogate-v1",
+  "purpose": "DSNNML fixed POD+LSTM+RBF FieldSurrogate full-chain smoke test",
+  "file": "field_surrogate_training_minimal.npz",
+  "bytes": 1928,
+  "checksum": "sha256:3eb988123494c14fccab56184b97663814235e8035664035811549aaf8093938",
+  "format": "npz",
+  "generator": {
+    "implementation": "__main__",
+    "seed": 41
+  },
+  "samples": 14,
+  "n_variables": 1,
+  "arrays": {
+    "conditions": {
+      "shape": [
+        14,
+        3
+      ],
+      "dtype": "float32",
+      "minimum": -0.0061583248898386955,
+      "maximum": 1.0481772422790527,
+      "finite": true,
+      "description": "Three temporal operating conditions."
+    },
+    "coarse_fields": {
+      "shape": [
+        14,
+        4
+      ],
+      "dtype": "float32",
+      "minimum": 0.06496252119541168,
+      "maximum": 2.4004173278808594,
+      "finite": true,
+      "description": "One scalar field sampled on four coarse nodes."
+    },
+    "dense_fields": {
+      "shape": [
+        14,
+        9
+      ],
+      "dtype": "float32",
+      "minimum": 0.06496252119541168,
+      "maximum": 2.4004173278808594,
+      "finite": true,
+      "description": "The same scalar field sampled on a 3x3 dense grid."
+    },
+    "coarse_coords": {
+      "shape": [
+        4,
+        2
+      ],
+      "dtype": "float32",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "finite": true,
+      "description": "Four 2D coarse coordinates."
+    },
+    "dense_coords": {
+      "shape": [
+        9,
+        2
+      ],
+      "dtype": "float32",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "finite": true,
+      "description": "Nine 2D dense coordinates."
+    }
+  },
+  "windowing": {
+    "seq_len": 2,
+    "stride": 1
+  },
+  "expected_split": {
+    "train": 9,
+    "validation": 2,
+    "holdout": 3
+  },
+  "limitations": [
+    "Synthetic smoke-test field only; not valid for accuracy or engineering acceptance.",
+    "The minimum sample count intentionally favors execution speed over model quality."
+  ]
+}

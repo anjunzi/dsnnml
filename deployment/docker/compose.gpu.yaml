@@ -1,0 +1,13 @@
+services:
+  api:
+    image: ${DSNNML_GPU_IMAGE:?Set DSNNML_GPU_IMAGE to an immutable CUDA image digest}
+    environment:
+      CUDA_VISIBLE_DEVICES: ${DSNNML_CUDA_VISIBLE_DEVICES:-0}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities:
+                - gpu

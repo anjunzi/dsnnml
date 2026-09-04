@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/training-event.schema.json",
+  "title": "DSNNML training event",
+  "type": "object",
+  "required": [
+    "event",
+    "ts",
+    "job_id",
+    "subject_id"
+  ],
+  "properties": {
+    "event": {
+      "type": "string",
+      "enum": [
+        "run_start",
+        "epoch",
+        "stage_start",
+        "stage_end",
+        "run_end",
+        "run_canceled"
+      ]
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "job_id": {
+      "type": "string"
+    },
+    "subject_id": {
+      "type": "string"
+    },
+    "resumed_from_epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "resume_status": {
+      "type": "string"
+    },
+    "resume_source_job_id": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "run_start"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "epochs",
+          "lr",
+          "device",
+          "num_params",
+          "output_variables"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "run_canceled"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "reason",
+          "safe_point"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "epoch"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "epoch"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "stage_start"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "stage_id",
+          "node_id",
+          "component"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "stage_end"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "stage_id",
+          "node_id",
+          "component",
+          "status"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "run_end"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "best_epoch",
+          "best_val_loss",
+          "stopped_early",
+          "duration_sec"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": true
+}

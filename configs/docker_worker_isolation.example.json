@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "docker_executable": "/usr/bin/docker",
+  "required_labels": {
+    "com.dsnnml.project": "dsnnml",
+    "com.dsnnml.role": "remote-worker"
+  },
+  "worker_id_label": "com.dsnnml.worker-id",
+  "stop_timeout_seconds": 30,
+  "command_timeout_seconds": 60
+}

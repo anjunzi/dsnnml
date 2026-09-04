@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/stage-manifest.schema.json",
+  "title": "DSNNML stage manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "stage_id",
+    "node_id",
+    "component",
+    "execution_fingerprint",
+    "status",
+    "inputs",
+    "started_at",
+    "finished_at",
+    "error",
+    "cache_reusable"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "stage_id": {
+      "type": "string"
+    },
+    "node_id": {
+      "type": "string"
+    },
+    "component": {
+      "type": "string"
+    },
+    "execution_fingerprint": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "running",
+        "succeeded",
+        "failed",
+        "canceled"
+      ]
+    },
+    "inputs": {
+      "type": "object"
+    },
+    "execution_envelope": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "execution_request_id": {
+      "type": "string"
+    },
+    "execution_runtime": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "device": {
+          "type": "string"
+        },
+        "executor": {
+          "type": "string",
+          "enum": [
+            "",
+            "inline",
+            "node_process"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "metrics": {
+      "type": "object"
+    },
+    "artifacts": {
+      "type": "object"
+    },
+    "artifact_integrity": {
+      "type": "object"
+    },
+    "output_artifacts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "outputs": {
+      "type": "object"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cache_reusable": {
+      "type": "boolean"
+    },
+    "cache_hit_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cache_validation": {
+      "type": "object"
+    },
+    "process_termination": {
+      "type": "object",
+      "required": [
+        "reason",
+        "requested_scope",
+        "attempted_backend",
+        "backend",
+        "tree_termination_succeeded",
+        "process_terminated",
+        "exitcode",
+        "error"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "requested_scope": {
+          "type": "string",
+          "const": "process_tree"
+        },
+        "attempted_backend": {
+          "type": "string"
+        },
+        "backend": {
+          "type": "string"
+        },
+        "tree_termination_succeeded": {
+          "type": "boolean"
+        },
+        "process_terminated": {
+          "type": "boolean"
+        },
+        "exitcode": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "cache_origin": {
+      "type": "object",
+      "required": [
+        "type",
+        "source_job_id",
+        "source_execution_fingerprint",
+        "imported_at"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "source_job"
+          ]
+        },
+        "source_job_id": {
+          "type": "string"
+        },
+        "source_execution_fingerprint": {
+          "type": "string"
+        },
+        "imported_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

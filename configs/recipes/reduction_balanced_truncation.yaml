@@ -1,0 +1,19 @@
+schema_version: "1.0"
+graph_id: reduction-balanced-truncation-v1
+name: 平衡截断状态空间降阶
+training_mode: staged
+nodes:
+  - node_id: reducer
+    component: BalancedTruncationReducer
+    kind: reduction
+    input_ports: [lti_system]
+    output_ports: [bundle]
+    parameters:
+      order: 8
+      frequency_min: 0.001
+      frequency_max: 1000.0
+      frequency_points: 128
+output_node: reducer
+metadata:
+  scenario: offline_rom
+  delivery_type: bundle

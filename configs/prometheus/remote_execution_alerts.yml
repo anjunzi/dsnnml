@@ -1,0 +1,82 @@
+groups:
+  - name: dsnnml-remote-execution
+    rules:
+      - alert: DSNNMLRemoteExpiredLeases
+        expr: dsnnml_remote_expired_leases > 0
+        for: 1m
+        labels:
+          severity: critical
+          owner: algorithm-service
+        annotations:
+          summary: Remote attempts have expired leases awaiting verified isolation
+          runbook: Run dsnnml-remote-reconcile in dry-run mode and isolate the old Worker before applying recovery.
+
+      - alert: DSNNMLRemoteNoOnlineWorkers
+        expr: dsnnml_remote_workers{state="online"} == 0 and on() dsnnml_remote_attempts{state="queued"} > 0
+        for: 2m
+        labels:
+          severity: critical
+          owner: algorithm-service
+        annotations:
+          summary: Remote work is queued but no Worker is online
+          runbook: Check Worker processes, mTLS identity, grants and control-plane reachability.
+
+      - alert: DSNNMLRemoteCapacityExhausted
+        expr: dsnnml_remote_worker_slots{state="available"} == 0 and on() dsnnml_remote_attempts{state="queued"} > 0
+        for: 5m
+        labels:
+          severity: warning
+          owner: algorithm-service
+        annotations:
+          summary: All remote Worker slots are occupied while attempts remain queued
+          runbook: Confirm expected workload, then add approved Worker capacity or reduce submissions.
+
+      - alert: DSNNMLRemoteQueueAgeHigh
+        expr: dsnnml_remote_oldest_queued_age_seconds > 300
+        for: 5m
+        labels:
+          severity: warning
+          owner: algorithm-service
+        annotations:
+          summary: The oldest remote attempt has waited longer than five minutes
+          runbook: Inspect Worker availability, capacity, component support and resource matching.
+
+      - alert: DSNNMLRemoteControlServerErrors
+        expr: sum(rate(dsnnml_remote_http_requests_total{status=~"5.."}[5m])) > 0
+        for: 2m
+        labels:
+          severity: critical
+          owner: algorithm-service
+        annotations:
+          summary: The private remote control plane is returning server errors
+          runbook: Inspect control-plane logs and SQLite health; do not enable remote while errors persist.
+
+      - alert: DSNNMLRemoteOutboxBacklog
+        expr: dsnnml_remote_pending_outbox > 0
+        for: 10m
+        labels:
+          severity: warning
+          owner: algorithm-service
+        annotations:
+          summary: Remote terminal events are waiting for local aggregation
+          runbook: Check local aggregation and replay; do not delete durable outbox records manually.
+
+      - alert: DSNNMLRemoteCertificateExpiryWarning
+        expr: dsnnml_remote_certificate_expiry_seconds < 1209600 and dsnnml_remote_certificate_expiry_seconds >= 259200
+        for: 10m
+        labels:
+          severity: warning
+          owner: algorithm-service
+        annotations:
+          summary: A remote control certificate or CRL expires within fourteen days
+          runbook: Prepare overlapping certificate or CRL rotation and run the control-plane --check gate.
+
+      - alert: DSNNMLRemoteCertificateExpiryCritical
+        expr: dsnnml_remote_certificate_expiry_seconds < 259200
+        for: 5m
+        labels:
+          severity: critical
+          owner: algorithm-service
+        annotations:
+          summary: A remote control certificate or CRL expires within three days
+          runbook: Stop remote rollout and complete overlapping certificate or CRL rotation immediately.

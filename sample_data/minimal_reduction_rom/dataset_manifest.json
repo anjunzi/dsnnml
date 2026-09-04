@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0",
+  "dataset_group_id": "minimal-reduction-rom-v1",
+  "purpose": "DSNNML standalone POD/DMD/Krylov/balanced-truncation smoke tests",
+  "files": {
+    "snapshots_minimal.parquet": {
+      "bytes": 3194,
+      "checksum": "sha256:840e3186d7f7498390b3d575b759b1b88a09117d54a95dcf96480a7b975ed684",
+      "format": "parquet",
+      "shape": [
+        12,
+        4
+      ],
+      "consumers": [
+        "PODReducer",
+        "DMDReducer"
+      ]
+    },
+    "lti_system_minimal.npz": {
+      "bytes": 1231,
+      "checksum": "sha256:59d55f0805684a39b2f4318fedcd5d7311314b26cb6b612979e269fd5252f412",
+      "format": "npz",
+      "matrices": {
+        "A": [
+          8,
+          8
+        ],
+        "B": [
+          8,
+          1
+        ],
+        "C": [
+          1,
+          8
+        ],
+        "D": [
+          1,
+          1
+        ]
+      },
+      "consumers": [
+        "KrylovReducer",
+        "BalancedTruncationReducer"
+      ]
+    }
+  },
+  "orders": {
+    "pod": "production_order.pod.local.json",
+    "dmd": "production_order.dmd.local.json",
+    "krylov": "production_order.krylov.local.json",
+    "balanced_truncation": "production_order.balanced_truncation.local.json"
+  },
+  "generator": {
+    "implementation": "__main__",
+    "seed": 47
+  },
+  "limitations": [
+    "Synthetic smoke-test systems only; not valid for engineering reduction quality acceptance.",
+    "Small matrices and snapshot counts intentionally favor execution speed."
+  ]
+}

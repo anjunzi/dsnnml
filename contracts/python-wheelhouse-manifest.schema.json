@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/python-wheelhouse-manifest.schema.json",
+  "title": "DSNNML CPython 3.8 Linux CPU wheelhouse manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "complete",
+    "target",
+    "inputs",
+    "file_count",
+    "aggregate_sha256",
+    "files"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "complete": {"const": true},
+    "target": {
+      "type": "object",
+      "required": ["implementation", "python_version", "python_abi", "system", "machine"],
+      "properties": {
+        "implementation": {"const": "CPython"},
+        "python_version": {"type": "string", "pattern": "^3\\.8\\.[0-9]+$"},
+        "python_abi": {"const": "cp38"},
+        "system": {"const": "Linux"},
+        "machine": {"const": "x86_64"}
+      },
+      "additionalProperties": false
+    },
+    "inputs": {
+      "type": "object",
+      "required": ["runtime_lock", "build_tools", "pytorch"],
+      "properties": {
+        "runtime_lock": {
+          "type": "object",
+          "required": ["logical_path", "sha256"],
+          "properties": {
+            "logical_path": {"const": "deployment/docker/requirements-service-py38.lock"},
+            "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+          },
+          "additionalProperties": false
+        },
+        "build_tools": {
+          "type": "array",
+          "prefixItems": [
+            {"const": "pip==25.0.1"},
+            {"const": "setuptools==75.3.2"},
+            {"const": "wheel==0.45.1"}
+          ],
+          "items": false
+        },
+        "pytorch": {"const": "torch==2.4.1+cpu"}
+      },
+      "additionalProperties": false
+    },
+    "file_count": {"const": 47},
+    "aggregate_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "files": {
+      "type": "array",
+      "minItems": 47,
+      "maxItems": 47,
+      "items": {
+        "type": "object",
+        "required": ["distribution", "version", "filename", "size_bytes", "sha256"],
+        "properties": {
+          "distribution": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
+          "version": {"type": "string", "minLength": 1},
+          "filename": {"type": "string", "pattern": "^[^/\\\\]+\\.whl$"},
+          "size_bytes": {"type": "integer", "minimum": 1},
+          "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

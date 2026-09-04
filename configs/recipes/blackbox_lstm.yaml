@@ -1,0 +1,25 @@
+schema_version: "1.0"
+graph_id: blackbox-lstm-v1
+name: 发动机时序黑匣
+training_mode: staged
+nodes:
+  - node_id: network
+    component: LSTMBlackbox
+    kind: neural_network
+    trainable: true
+    input_ports: [training_data]
+    output_ports: [predictions]
+    parameters:
+      input_variables: [N1, N2, Wf, P3, T3, P_inlet, T_inlet]
+      output_variables: [F, SFC, T4]
+      hidden_dims: [256, 128, 64]
+      attention_heads: 4
+      seq_len: 200
+      stride: 1
+      dropout: 0.1
+      epochs: 100
+      batch_size: 64
+      lr: 3.0e-4
+output_node: network
+metadata:
+  scenario: blackbox

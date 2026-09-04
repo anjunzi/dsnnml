@@ -1,0 +1,120 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-lstm-blackbox-v1",
+  "purpose": "DSNNML graph-native LSTMBlackbox full-chain smoke test",
+  "file": "lstm_training_minimal.parquet",
+  "bytes": 7875,
+  "checksum": "sha256:7744acb8bc4256a4f5b6367bfcea405f0dffa445160278580900e741d2c97dbd",
+  "format": "parquet",
+  "generator": {
+    "implementation": "dsnnml.training.data.synth_trajectory_parquet",
+    "seed": 31,
+    "segments": 6,
+    "row_order_is_time_order": true
+  },
+  "rows": 27,
+  "columns": {
+    "N1": {
+      "role": "input",
+      "dtype": "float32",
+      "minimum": 6903.8701171875,
+      "maximum": 8945.87109375,
+      "finite": true
+    },
+    "N2": {
+      "role": "input",
+      "dtype": "float32",
+      "minimum": 10881.9541015625,
+      "maximum": 14477.6572265625,
+      "finite": true
+    },
+    "Wf": {
+      "role": "input",
+      "dtype": "float32",
+      "minimum": 1.0479460954666138,
+      "maximum": 2.3423426151275635,
+      "finite": true
+    },
+    "P3": {
+      "role": "input",
+      "dtype": "float32",
+      "minimum": 1073607.375,
+      "maximum": 2479990.75,
+      "finite": true
+    },
+    "T3": {
+      "role": "input",
+      "dtype": "float32",
+      "minimum": 638.2080078125,
+      "maximum": 792.4901123046875,
+      "finite": true
+    },
+    "P_inlet": {
+      "role": "input",
+      "dtype": "float32",
+      "minimum": 69896.84375,
+      "maximum": 94622.6953125,
+      "finite": true
+    },
+    "T_inlet": {
+      "role": "input",
+      "dtype": "float32",
+      "minimum": 221.38180541992188,
+      "maximum": 291.2779541015625,
+      "finite": true
+    },
+    "F": {
+      "role": "output",
+      "dtype": "float32",
+      "minimum": 40333.5625,
+      "maximum": 87101.53125,
+      "finite": true
+    },
+    "SFC": {
+      "role": "output",
+      "dtype": "float32",
+      "minimum": 2.0083449271623977e-05,
+      "maximum": 3.384559022379108e-05,
+      "finite": true
+    },
+    "T4": {
+      "role": "output",
+      "dtype": "float32",
+      "minimum": 1039.4681396484375,
+      "maximum": 1283.7606201171875,
+      "finite": true
+    }
+  },
+  "variables": {
+    "inputs": [
+      "N1",
+      "N2",
+      "Wf",
+      "P3",
+      "T3",
+      "P_inlet",
+      "T_inlet"
+    ],
+    "outputs": [
+      "F",
+      "SFC",
+      "T4"
+    ]
+  },
+  "windowing": {
+    "seq_len": 4,
+    "stride": 4
+  },
+  "expected_split": {
+    "train_rows": 18,
+    "validation_rows": 4,
+    "holdout_rows": 5,
+    "train_windows": 4,
+    "validation_windows": 1,
+    "holdout_windows": 1
+  },
+  "limitations": [
+    "Synthetic smoke-test trajectory only; not valid for accuracy or engineering acceptance.",
+    "The minimum row count intentionally favors execution speed over model quality."
+  ]
+}

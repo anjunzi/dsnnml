@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "observer_identities": ["spiffe://dsnnml.example/observer/prometheus"],
+  "grants": [
+    {
+      "service_identity": "spiffe://dsnnml.example/worker/pool-a",
+      "worker_id_prefixes": ["pool-a-"],
+      "capabilities": ["PODReducer", "python38"],
+      "max_cpu_cores": 16,
+      "max_memory_mb": 65536,
+      "accelerator_kinds": ["", "cuda"],
+      "max_accelerator_count": 1,
+      "max_slots": 1,
+      "certificate_sha256_allowlist": []
+    }
+  ]
+}

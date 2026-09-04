@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "environment": "ubuntu-production-drill-01",
+  "code_version": "git:<commit-or-release-id>",
+  "operator": "deployment-operator-id",
+  "reviewer": "algorithm-reviewer-id",
+  "scenarios": [
+    {
+      "scenario_id": "target_docker_isolation",
+      "started_at": "2026-01-01T00:00:00Z",
+      "completed_at": "2026-01-01T00:10:00Z"
+    },
+    {
+      "scenario_id": "D5_certificate_rotation_and_revocation",
+      "started_at": "2026-01-01T00:10:00Z",
+      "completed_at": "2026-01-01T00:20:00Z"
+    },
+    {
+      "scenario_id": "D6_alert_delivery_and_recovery",
+      "started_at": "2026-01-01T00:20:00Z",
+      "completed_at": "2026-01-01T00:30:00Z"
+    }
+  ]
+}

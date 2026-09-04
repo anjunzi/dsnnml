@@ -1,0 +1,71 @@
+# configs/fmu_specs/blackbox_variables.yaml
+# 发动机黑匣 FMU 的变量规范
+# 对应 FMI 3.0 modelDescription.xml 中的 ModelVariables
+
+fmu_name: DSNNMLBlackbox
+fmu_version: "1.0"
+fmu_guid: "dsnnml-blackbox-v1-0000"
+step_size_ms: 1
+cosimulation_mode: fixed_step
+
+inputs:
+  - name: N1
+    unit: rpm
+    dtype: Float64
+    description: 低压转子转速
+    start_value: 0.0
+
+  - name: N2
+    unit: rpm
+    dtype: Float64
+    description: 高压转子转速
+    start_value: 0.0
+
+  - name: Wf
+    unit: kg/s
+    dtype: Float64
+    description: 燃油流量
+    start_value: 0.0
+
+  - name: P3
+    unit: Pa
+    dtype: Float64
+    description: 压气机出口总压
+    start_value: 101325.0
+
+  - name: T3
+    unit: K
+    dtype: Float64
+    description: 压气机出口总温
+    start_value: 288.15
+
+  - name: P_inlet
+    unit: Pa
+    dtype: Float64
+    description: 发动机进口总压
+    start_value: 101325.0
+
+  - name: T_inlet
+    unit: K
+    dtype: Float64
+    description: 发动机进口总温
+    start_value: 288.15
+
+outputs:
+  - name: F
+    unit: N
+    dtype: Float64
+    description: 净推力
+    start_value: 0.0
+
+  - name: SFC
+    unit: kg/Ns
+    dtype: Float64
+    description: 单位耗油率
+    start_value: 0.0
+
+  - name: T4
+    unit: K
+    dtype: Float64
+    description: 涡轮前温度
+    start_value: 288.15

@@ -1,0 +1,72 @@
+# LSTMBlackbox 最小全链路测试数据集
+
+当前发布候选与目标 Ubuntu 使用方式见
+[项目当前状态与交付基线](../../design/项目当前状态与交付基线.md)。本数据仅验证链路，不替代真实数据验收。
+
+这份数据用于快速验证 DSNNML 的图原生单节点生产链：
+
+`Parquet → ArtifactRef → LSTMBlackbox → 训练/评估 → 模型卡 → ONNX`
+
+它只用于接口和执行链路冒烟测试，不能用于精度、物理指标或工程验收。默认不附加
+`PINNConstraint`，以便单独验证 `LSTMBlackbox`。
+
+## 文件
+
+- `lstm_training_minimal.parquet`：27 行连续时序数据，行顺序即时间顺序。
+- `dataset_manifest.json`：变量、字段范围、摘要、切分、滑窗和限制说明。
+- `production_order.local.json`：包含当前机器绝对 `file://` URI 和 SHA-256，可直接提交。
+
+数据包含 7 个输入变量 `N1/N2/Wf/P3/T3/P_inlet/T_inlet` 和 3 个输出变量 `F/SFC/T4`。
+使用 `seq_len=4`、`stride=4`，按 70%/15%/15% 先切分再滑窗：
+
+- 训练：18 行，4 个窗口；
+- 验证：4 行，1 个窗口；
+- 留出：5 行，1 个窗口。
+
+27 行是该参数组合下三段都能产生窗口的最小规模。
+
+## 重新生成
+
+```powershell
+& .\.venv38\Scripts\python.exe scripts\generate_minimal_lstm_dataset.py
+```
+
+重新生成后，Parquet 摘要和本地提交请求会一起刷新。
+
+## 一键验证真实全链路
+
+```powershell
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py
+```
+
+CUDA 环境可改为 `--device cuda`（或 `cuda:N`）；脚本会通过设备能力校验并在结果中返回规范化设备：
+
+```powershell
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py --device cuda
+```
+
+验证脚本通过真实 FastAPI 接口提交生产单，检查 `LSTMBlackbox` 以 `node_process` 成功执行、
+事件流完整、模型卡可读取且 ONNX 通过官方 checker。默认使用临时任务目录并自动清理；如需
+保留运行产物：
+
+```powershell
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py `
+  --jobs-dir outputs\minimal-lstm-blackbox-jobs
+```
+
+PyTorch 导出可变长度 LSTM 时可能输出 batch-size 通用警告；当前交付使用既有单步推理模型契约，
+验证脚本会以 ONNX checker 结果作为文件有效性门禁。
+
+## 对接已有服务
+
+```powershell
+$body = Get-Content sample_data\minimal_lstm_blackbox\production_order.local.json -Raw
+$result = Invoke-RestMethod -Method Post `
+  -Uri http://127.0.0.1:8080/production-orders `
+  -ContentType 'application/json' `
+  -Body $body
+$result
+```
+
+使用返回的 `job_id` 轮询 `GET /jobs/{job_id}`；进入 `succeeded`、`failed` 或 `canceled`
+终态后停止轮询。

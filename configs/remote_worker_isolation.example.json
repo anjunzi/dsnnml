@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "observations": [
+    {
+      "worker_id": "pool-a-01",
+      "method": "orchestrator_eviction",
+      "confirmed_at": "2026-08-09T12:00:00Z",
+      "reference": "deployment-event/pool-a-01/eviction-0001"
+    }
+  ]
+}

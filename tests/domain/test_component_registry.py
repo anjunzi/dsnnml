@@ -1,0 +1,86 @@
+"""Component catalog contracts shared with recipe editors and platform adapters."""
+
+from dsnnml.domain.component_registry import (
+    COMPONENT_CATALOG_SCHEMA_VERSION,
+    component_catalog,
+)
+
+
+def _catalog():
+    return {item.component: item.to_dict() for item in component_catalog()}
+
+
+def test_catalog_keeps_legacy_fields_and_adds_versioned_machine_contracts():
+    catalog = _catalog()
+
+    assert COMPONENT_CATALOG_SCHEMA_VERSION == "1.1"
+    assert len(catalog) == 13
+    pod = catalog["PODReducer"]
+    assert pod["parameters"] == {
+        "energy_threshold": "float",
+        "n_modes": "int|null",
+        "columns": "list[str]|null",
+        "time_column": "str|null",
+    }
+    assert pod["parameter_schema"]["type"] == "object"
+    assert pod["parameter_schema"]["additionalProperties"] is False
+    assert pod["parameter_schema"]["properties"]["n_modes"] == {
+        "type": ["integer", "null"],
+        "default": None,
+    }
+    assert pod["default_parameters"]["energy_threshold"] == 0.99
+
+
+def test_pod_reducer_declares_context_specific_ports_instead_of_one_global_pair():
+    pod = _catalog()["PODReducer"]
+    contracts = {item["contract_id"]: item for item in pod["node_contracts"]}
+
+    assert pod["node_contracts_complete"] is True
+    assert set(contracts) == {"standalone_reduction", "staged_field_encoder"}
+    assert contracts["standalone_reduction"]["recipe_ids"] == ["reduction-pod-v1"]
+    assert contracts["standalone_reduction"]["input_ports"][0]["name"] == "snapshots"
+    assert contracts["standalone_reduction"]["input_ports"][0][
+        "artifact_formats"
+    ] == ["parquet"]
+    assert contracts["standalone_reduction"]["output_ports"][0]["name"] == "bundle"
+    assert contracts["staged_field_encoder"]["recipe_ids"] == [
+        "field-surrogate-staged-v1"
+    ]
+    assert contracts["staged_field_encoder"]["input_ports"][0][
+        "artifact_formats"
+    ] == ["npz"]
+    assert contracts["staged_field_encoder"]["output_ports"][0]["name"] == (
+        "coefficients"
+    )
+
+
+def test_every_declared_contract_parameter_exists_in_component_schema():
+    for component in _catalog().values():
+        property_names = set(component["parameter_schema"]["properties"])
+        for contract in component["node_contracts"]:
+            assert set(contract["parameter_names"]) <= property_names
+
+
+def test_library_components_do_not_claim_unimplemented_node_contracts():
+    catalog = _catalog()
+
+    for name in (
+        "TransformerAnomalyDetector",
+        "CNNFieldEncoder",
+        "SACAgent",
+    ):
+        assert catalog[name]["status"] == "library"
+        assert catalog[name]["node_contracts_complete"] is False
+        assert catalog[name]["node_contracts"] == []
+
+
+def test_rbf_lifter_exposes_complete_production_contract():
+    rbf = _catalog()["RBFLifter"]
+
+    assert rbf["status"] == "production"
+    assert rbf["export_formats"] == ["onnx"]
+    assert rbf["node_contracts_complete"] is True
+    contract = rbf["node_contracts"][0]
+    assert contract["contract_id"] == "standalone_spatial_reconstruction"
+    assert contract["input_ports"][0]["name"] == "interpolation_data"
+    assert contract["output_ports"][0]["name"] == "dense_field"

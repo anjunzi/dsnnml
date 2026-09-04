@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/model-card.schema.json",
+  "title": "DSNNML model card",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "job_id",
+    "subject_id",
+    "subject_name",
+    "architecture",
+    "framework",
+    "num_params",
+    "input_variables",
+    "output_variables",
+    "normalization",
+    "training",
+    "evaluation",
+    "physics",
+    "artifacts"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "job_id": {
+      "type": "string"
+    },
+    "subject_id": {
+      "type": "string"
+    },
+    "subject_name": {
+      "type": "string"
+    },
+    "architecture": {
+      "type": "string"
+    },
+    "framework": {
+      "type": "string"
+    },
+    "num_params": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "input_variables": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "output_variables": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "normalization": {
+      "type": "object"
+    },
+    "training": {
+      "type": "object"
+    },
+    "evaluation": {
+      "type": "object",
+      "required": [
+        "summary",
+        "per_variable"
+      ],
+      "properties": {
+        "summary": {
+          "type": "object",
+          "required": [
+            "r2",
+            "rmse",
+            "mape",
+            "max_error"
+          ],
+          "properties": {
+            "r2": {
+              "type": "number"
+            },
+            "rmse": {
+              "type": "number"
+            },
+            "mape": {
+              "type": "number"
+            },
+            "max_error": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": true
+        },
+        "per_variable": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "physics": {
+      "type": "object"
+    },
+    "artifacts": {
+      "type": "object"
+    },
+    "extra": {
+      "type": "object"
+    },
+    "acceptance": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "criteria_version",
+        "status",
+        "publishable",
+        "criteria"
+      ],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "criteria_version": {"const": "v1"},
+        "status": {
+          "enum": ["not_requested", "passed", "failed", "error"]
+        },
+        "publishable": {"type": "boolean"},
+        "criteria": {"type": "array"}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

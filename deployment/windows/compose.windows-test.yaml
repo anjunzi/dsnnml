@@ -1,0 +1,91 @@
+name: dsnnml-windows-test
+
+services:
+  jobs-init:
+    image: ${DSNNML_IMAGE:-dsnnml/service:py38-cpu-windows-test}
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - chown 10001:10001 /var/lib/dsnnml/jobs && chmod 0750 /var/lib/dsnnml/jobs
+    restart: "no"
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - jobs:/var/lib/dsnnml/jobs
+    network_mode: none
+    labels:
+      com.dsnnml.project: dsnnml-windows-test
+      com.dsnnml.role: jobs-init
+
+  api:
+    image: ${DSNNML_IMAGE:-dsnnml/service:py38-cpu-windows-test}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    pids_limit: 512
+    command:
+      - python
+      - scripts/serve.py
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --jobs-dir
+      - /var/lib/dsnnml/jobs
+      - --max-workers
+      - "1"
+      - --execution-mode
+      - process
+      - --cancel-grace-seconds
+      - "30"
+      - --run-timeout-seconds
+      - "21600"
+      - --log-level
+      - info
+    volumes:
+      - jobs:/var/lib/dsnnml/jobs
+    networks:
+      integration:
+        aliases:
+          - dsnnml-api
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    cpus: 2.0
+    mem_limit: 4g
+    labels:
+      com.dsnnml.project: dsnnml-windows-test
+      com.dsnnml.role: api
+    depends_on:
+      jobs-init:
+        condition: service_completed_successfully
+
+volumes:
+  jobs:
+    name: dsnnml_windows_test_jobs
+
+networks:
+  integration:
+    name: dsnnml_windows_test

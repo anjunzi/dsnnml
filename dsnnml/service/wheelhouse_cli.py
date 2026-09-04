@@ -1,0 +1,38 @@
+"""CLI for preparing the reviewed Linux/CPython 3.8 CPU wheelhouse."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Sequence
+
+from dsnnml.service.wheelhouse import prepare_wheelhouse
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="dsnnml-prepare-wheelhouse",
+        description="Download and hash the exact Linux/CPython 3.8 CPU wheels.",
+    )
+    parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--lock-file", required=True, type=Path)
+    parser.add_argument("--index-url", required=True)
+    parser.add_argument("--pytorch-cpu-index-url", required=True)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    manifest = prepare_wheelhouse(
+        output_dir=args.output_dir,
+        lock_file=args.lock_file,
+        index_url=args.index_url,
+        pytorch_cpu_index_url=args.pytorch_cpu_index_url,
+    )
+    print(json.dumps(manifest, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
