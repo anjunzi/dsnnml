@@ -38,6 +38,7 @@ from dsnnml.service.acceptance import (
     evaluate_acceptance,
     variable_units_from_bindings,
 )
+from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.compute_device import ComputeDeviceRuntime
 from dsnnml.service.order_repository import (
     OrderConflictError,
@@ -189,6 +190,8 @@ class JobManager:
         self._futures: dict[str, Future[Any]] = {}
         self._cancel_tokens: dict[str, CancellationToken] = {}
         self._orders = ProductionOrderRepository(self.jobs_dir)
+        self._checkpoint_index = CheckpointIndex(self.jobs_dir)
+        self._checkpoint_index.rebuild()
         self._recover_orphans()
 
     def _recover_orphans(self) -> None:

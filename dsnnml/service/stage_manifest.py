@@ -15,6 +15,7 @@ from typing import Any
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.cancellation import CancellationRequested
 from dsnnml.domain.execution import GraphExecutionProfile
+from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.node_runner import (
     NodeExecutionContext,
     NodeExecutionResult,
@@ -82,11 +83,13 @@ class StageManifestStore:
         self,
         root: str | Path,
         restore_sources: list[tuple[str, str | Path]] | None = None,
+        checkpoint_index: CheckpointIndex | None = None,
     ):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self._cache_miss_reasons: dict[Path, str] = {}
         self._restore_sources = self._validated_restore_sources(restore_sources or [])
+        self._checkpoint_index = checkpoint_index
 
     def _validated_restore_sources(
         self,
@@ -317,6 +320,9 @@ class StageManifestStore:
         source_job_id: str,
         source_store: StageManifestStore,
         result: NodeExecutionResult,
+        *,
+        origin_type: str = "source_job",
+        validation_reason: str = "lineage_source_verified_and_imported",
     ) -> NodeExecutionResult:
         source_manifest = result.restored_manifest
         if source_manifest is None:
@@ -385,10 +391,10 @@ class StageManifestStore:
             "cache_hit_count": 0,
             "cache_validation": {
                 "status": "hit",
-                "reason": "lineage_source_verified_and_imported",
+                "reason": validation_reason,
             },
             "cache_origin": {
-                "type": "source_job",
+                "type": origin_type,
                 "source_job_id": source_job_id,
                 "source_execution_fingerprint": source_manifest.get(
                     "execution_fingerprint",
@@ -399,6 +405,8 @@ class StageManifestStore:
         }
         target_path = self._path(context)
         self._write(target_path, manifest)
+        if self._checkpoint_index is not None:
+            self._checkpoint_index.register(target_path, manifest)
         imported = NodeExecutionResult(
             metrics=dict(result.metrics),
             artifacts=imported_artifacts,
@@ -418,7 +426,9 @@ class StageManifestStore:
             return result
 
         lineage_reason = reason
+        checked_source_ids: set[str] = set()
         for source_job_id, source_root in self._restore_sources:
+            checked_source_ids.add(source_job_id)
             source_store = StageManifestStore(source_root)
             source_path = source_store._path(context)
             source_result, source_reason = source_store._restore_from_path(
@@ -442,6 +452,64 @@ class StageManifestStore:
                 lineage_reason = (
                     f"lineage_source_import_failed:{source_job_id}:{type(exc).__name__}"
                 )
+
+        if self._checkpoint_index is not None:
+            current_job_id = self.root.parent.name
+            checked_source_ids.add(current_job_id)
+            candidates = self._checkpoint_index.candidates(
+                component=context.component,
+                node_id=context.node_id,
+                execution_fingerprint=context.execution_fingerprint,
+                exclude_job_ids=checked_source_ids,
+            )
+            if (
+                not candidates
+                and not self._restore_sources
+                and lineage_reason == "manifest_not_found"
+            ):
+                lineage_reason = "global_checkpoint_index_miss"
+            for candidate in candidates:
+                source_store = StageManifestStore(candidate.stages_root)
+                source_result, source_reason = source_store._restore_from_path(
+                    context,
+                    candidate.manifest_path,
+                )
+                if source_result is None:
+                    self._checkpoint_index.discard(
+                        candidate.source_job_id,
+                        candidate.manifest_path.name,
+                    )
+                    lineage_reason = (
+                        "global_checkpoint_index_invalid:"
+                        f"{candidate.source_job_id}:{source_reason}"
+                    )
+                    continue
+                if not self._lineage_state_is_supported(context, source_result):
+                    lineage_reason = (
+                        "global_checkpoint_index_not_supported:"
+                        f"{candidate.source_job_id}:{context.component}"
+                    )
+                    continue
+                try:
+                    return self._import_lineage_result(
+                        context,
+                        candidate.source_job_id,
+                        source_store,
+                        source_result,
+                        origin_type="global_checkpoint_index",
+                        validation_reason=(
+                            "global_checkpoint_index_verified_and_imported"
+                        ),
+                    )
+                except (OSError, ValueError) as exc:
+                    self._checkpoint_index.discard(
+                        candidate.source_job_id,
+                        candidate.manifest_path.name,
+                    )
+                    lineage_reason = (
+                        "global_checkpoint_index_import_failed:"
+                        f"{candidate.source_job_id}:{type(exc).__name__}"
+                    )
         self._cache_miss_reasons[path] = lineage_reason
         return None
 
@@ -459,8 +527,10 @@ class StageManifestStore:
         manifest["cache_validation"] = {
             "status": "hit",
             "reason": (
-                "lineage_source_verified_and_imported"
+                str(manifest["cache_validation"]["reason"])
                 if manifest.get("cache_origin")
+                and isinstance(manifest.get("cache_validation"), dict)
+                and manifest["cache_validation"].get("reason")
                 else "fingerprint_and_artifacts_verified"
             ),
         }
@@ -526,6 +596,8 @@ class StageManifestStore:
             }
         )
         self._write(path, manifest)
+        if self._checkpoint_index is not None:
+            self._checkpoint_index.register(path, manifest)
 
     def failed(
         self,

@@ -538,8 +538,10 @@ Krylov/BT 使用同一 `reduction` 执行形状，但输入契约不同：
   `internal_components=[PODReducer,LSTMBlackbox,RBFLifter]`；
 - 当前支持固定复合配方、同任务完整阶段复用，以及失败重试时从直接来源 Run 的完整 epoch
   恢复；模型、优化器、最佳权重、历史、DataLoader 和 Torch 随机状态均纳入检查点；
-- 恢复仅接受相同组件/节点/执行指纹且大小和 SHA-256 完整的直接来源。全局历史扫描、
-  batch 内恢复、分节点可视化和任意 DAG 联合训练尚未承诺。
+- POD/DMD/Krylov/BT/GNN 的已完成阶段会进入全局 SQLite 检查点索引；再次运行相同冻结图与
+  数据时，仅在组件/节点/执行指纹、目录边界、大小和 SHA-256 全部一致后跨 Run 导入；
+  FieldSurrogate 的 epoch 检查点仍只接受直接重试来源。batch 内恢复、分节点可视化和任意
+  DAG 联合训练尚未承诺。
 
 ## 6. 统一生产单
 
@@ -778,14 +780,23 @@ POD/DMD/Krylov/BT/GNN 现已支持同一任务目录内的安全恢复：降维/
 和模型从经 SHA-256、任务目录边界、组件/节点身份校验的检查点以 `weights_only=True` 重建。
 GNN 和 Decoder 指纹包含上游检查点摘要，上游重算会使下游自动失效。任务重试仍创建全新的
 Run，但 POD/DMD/Krylov/BT/GNN 已可从直接来源 Run 导入。LSTM/GNN/FieldSurrogate 另有完整
-epoch 边界的运行中断点恢复；无血缘全局索引、更多组件和 batch 内恢复仍待实现。
+epoch 边界的运行中断点恢复。
+
+全局阶段检查点索引保存在 `jobs/checkpoint_index.sqlite3`。服务启动时集中扫描既有阶段清单
+重建索引，节点成功后增量登记；Runner 不逐任务扫描目录。查找顺序固定为当前 Run、直接
+`source_job_id`、全局索引。索引只是候选目录，不是可信证明：命中后仍走与直接来源相同的
+组件/节点/执行指纹、目录边界、文件大小和 SHA-256 校验，并把文件原子复制到当前 Run。
+陈旧、篡改或越界条目会从索引剔除并正常重算。当前全局索引覆盖
+POD/DMD/Krylov/BT/GNN；更多组件和 batch 内恢复仍待实现。执行指纹使用生产单中冻结的
+ArtifactRef 身份，外部后端必须为数据版本提供稳定 `artifact_id/version/checksum`，不得让同一
+身份指向已被原地覆盖的内容。
 
 失败 Run 重试时，控制面只把直接 `source_job_id` 的阶段目录交给新 Run。
 POD/DMD/Krylov/BT/GNN 在来源清单
 的节点身份、执行指纹、任务边界和全部 SHA-256 均通过后，将检查点原子复制到新任务的
 `restored/` 目录并写入自己的清单；`cache_origin.source_job_id` 记录来源。来源文件篡改、配置或
-数据变化、目录越界和不支持的组件均回退正常执行。当前不扫描无血缘任务，不复用终端
-`PODDecoder` 阶段；LSTM 通过独立 epoch 检查点恢复，而不是直接复用旧 Run 的最终阶段产物。
+数据变化、目录越界和不支持的组件均回退正常执行。直接来源无可用产物时才查询全局索引；
+不复用终端 `PODDecoder` 阶段。LSTM 通过独立 epoch 检查点恢复，而不是直接复用旧 Run 的最终阶段产物。
 因此新 Run 的日志、模型卡和最终交付始终在自身目录产生。
 
 ## 8. 模型卡与阶段结果

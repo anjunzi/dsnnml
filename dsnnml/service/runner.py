@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from dsnnml.domain.cancellation import CancellationToken
+from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.node_adapter import (
     NodeAdapterContext,
     NodeExecutionAdapterRegistry,
@@ -270,6 +271,7 @@ class DefaultJobRunner:
         ctx.extra["stage_manifests"] = StageManifestStore(
             ctx.job_dir / "stages",
             restore_sources=list(ctx.extra.get("stage_restore_sources") or []),
+            checkpoint_index=CheckpointIndex(ctx.job_dir.parent),
         )
 
         if submitted_graph:

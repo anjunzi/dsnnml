@@ -15,6 +15,7 @@ from dsnnml.domain.model_graph import (
     GraphEdge,
     ModelGraph,
 )
+from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.node_runner import (
     FunctionNodeRunner,
     NodeExecutionError,
@@ -467,3 +468,195 @@ def test_tampered_lineage_artifact_forces_target_execution(tmp_path):
     assert manifest["cache_validation"]["reason"] == (
         "lineage_source_miss:source:artifact_size_mismatch:checkpoint"
     )
+
+
+def test_global_checkpoint_index_imports_exact_verified_match(tmp_path):
+    jobs_dir = tmp_path / "jobs"
+    source_dir = jobs_dir / "source"
+    target_dir = jobs_dir / "target"
+    active_checkpoint = {"path": source_dir / "checkpoints" / "pod.pt"}
+    calls = 0
+
+    def run(_context):
+        nonlocal calls
+        calls += 1
+        checkpoint = active_checkpoint["path"]
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        checkpoint.write_bytes(f"run-{calls}".encode())
+        digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+        return NodeExecutionResult(
+            artifacts={"checkpoint": str(checkpoint)},
+            outputs={
+                "stage_state": {
+                    "schema_version": "1.0",
+                    "component": "PODReducer",
+                    "checkpoint_sha256": digest,
+                }
+            },
+        )
+
+    registry = NodeRunnerRegistry()
+    registry.register(FunctionNodeRunner("PODReducer", run))
+    checkpoint_index = CheckpointIndex(jobs_dir)
+    kwargs = {"execution_fingerprint": "7" * 64}
+    registry.execute(
+        _pod_profile(),
+        "PODReducer",
+        observer=StageManifestStore(
+            source_dir / "stages",
+            checkpoint_index=checkpoint_index,
+        ),
+        **kwargs,
+    )
+    active_checkpoint["path"] = target_dir / "checkpoints" / "pod.pt"
+
+    result = registry.execute(
+        _pod_profile(),
+        "PODReducer",
+        observer=StageManifestStore(
+            target_dir / "stages",
+            checkpoint_index=checkpoint_index,
+        ),
+        **kwargs,
+    )
+
+    assert calls == 1
+    assert result.cache_hit is True
+    imported = Path(result.artifacts["checkpoint"])
+    imported.resolve().relative_to(target_dir.resolve())
+    assert imported.read_bytes() == b"run-1"
+    manifest = StageManifestStore(target_dir / "stages").list()[0]
+    assert manifest["cache_origin"]["type"] == "global_checkpoint_index"
+    assert manifest["cache_origin"]["source_job_id"] == "source"
+    assert manifest["cache_validation"]["reason"] == (
+        "global_checkpoint_index_verified_and_imported"
+    )
+
+
+def test_global_checkpoint_index_discards_tampered_candidate_and_recomputes(
+    tmp_path,
+):
+    jobs_dir = tmp_path / "jobs"
+    source_dir = jobs_dir / "source"
+    target_dir = jobs_dir / "target"
+    active_checkpoint = {"path": source_dir / "checkpoints" / "pod.pt"}
+    calls = 0
+
+    def run(_context):
+        nonlocal calls
+        calls += 1
+        checkpoint = active_checkpoint["path"]
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        checkpoint.write_bytes(f"run-{calls}".encode())
+        digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+        return NodeExecutionResult(
+            artifacts={"checkpoint": str(checkpoint)},
+            outputs={
+                "stage_state": {
+                    "schema_version": "1.0",
+                    "component": "PODReducer",
+                    "checkpoint_sha256": digest,
+                }
+            },
+        )
+
+    registry = NodeRunnerRegistry()
+    registry.register(FunctionNodeRunner("PODReducer", run))
+    checkpoint_index = CheckpointIndex(jobs_dir)
+    kwargs = {"execution_fingerprint": "8" * 64}
+    source_store = StageManifestStore(
+        source_dir / "stages",
+        checkpoint_index=checkpoint_index,
+    )
+    registry.execute(_pod_profile(), "PODReducer", observer=source_store, **kwargs)
+    active_checkpoint["path"].write_bytes(b"tampered")
+    active_checkpoint["path"] = target_dir / "checkpoints" / "pod.pt"
+
+    result = registry.execute(
+        _pod_profile(),
+        "PODReducer",
+        observer=StageManifestStore(
+            target_dir / "stages",
+            checkpoint_index=checkpoint_index,
+        ),
+        **kwargs,
+    )
+
+    assert calls == 2
+    assert result.cache_hit is False
+    manifest = StageManifestStore(target_dir / "stages").list()[0]
+    assert manifest["cache_validation"]["reason"] == (
+        "global_checkpoint_index_invalid:source:artifact_size_mismatch:checkpoint"
+    )
+    candidates = checkpoint_index.candidates(
+        component="PODReducer",
+        node_id="pod",
+        execution_fingerprint="8" * 64,
+        exclude_job_ids={"target"},
+    )
+    assert candidates == []
+
+
+def test_direct_retry_source_takes_priority_over_global_index(tmp_path):
+    jobs_dir = tmp_path / "jobs"
+    active_checkpoint = {
+        "path": jobs_dir / "indexed" / "checkpoints" / "pod.pt"
+    }
+    calls = 0
+
+    def run(_context):
+        nonlocal calls
+        calls += 1
+        checkpoint = active_checkpoint["path"]
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        checkpoint.write_bytes(f"run-{calls}".encode())
+        digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+        return NodeExecutionResult(
+            artifacts={"checkpoint": str(checkpoint)},
+            outputs={
+                "stage_state": {
+                    "schema_version": "1.0",
+                    "component": "PODReducer",
+                    "checkpoint_sha256": digest,
+                }
+            },
+        )
+
+    registry = NodeRunnerRegistry()
+    registry.register(FunctionNodeRunner("PODReducer", run))
+    checkpoint_index = CheckpointIndex(jobs_dir)
+    kwargs = {"execution_fingerprint": "9" * 64}
+    registry.execute(
+        _pod_profile(),
+        "PODReducer",
+        observer=StageManifestStore(
+            jobs_dir / "indexed" / "stages",
+            checkpoint_index=checkpoint_index,
+        ),
+        **kwargs,
+    )
+    active_checkpoint["path"] = jobs_dir / "direct" / "checkpoints" / "pod.pt"
+    registry.execute(
+        _pod_profile(),
+        "PODReducer",
+        observer=StageManifestStore(jobs_dir / "direct" / "stages"),
+        **kwargs,
+    )
+
+    result = registry.execute(
+        _pod_profile(),
+        "PODReducer",
+        observer=StageManifestStore(
+            jobs_dir / "target" / "stages",
+            restore_sources=[("direct", jobs_dir / "direct" / "stages")],
+            checkpoint_index=checkpoint_index,
+        ),
+        **kwargs,
+    )
+
+    assert calls == 2
+    assert result.cache_hit is True
+    assert Path(result.artifacts["checkpoint"]).read_bytes() == b"run-2"
+    manifest = StageManifestStore(jobs_dir / "target" / "stages").list()[0]
+    assert manifest["cache_origin"]["type"] == "source_job"
+    assert manifest["cache_origin"]["source_job_id"] == "direct"
