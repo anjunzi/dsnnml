@@ -34,7 +34,10 @@ from dsnnml.domain.cancellation import (
     CancellationRequested,
     CancellationToken,
 )
-from dsnnml.service.acceptance import evaluate_acceptance
+from dsnnml.service.acceptance import (
+    evaluate_acceptance,
+    variable_units_from_bindings,
+)
 from dsnnml.service.compute_device import ComputeDeviceRuntime
 from dsnnml.service.order_repository import (
     OrderConflictError,
@@ -731,6 +734,9 @@ class JobManager:
             production_order.get("acceptance_criteria"),
             summary,
             card,
+            variable_units=variable_units_from_bindings(
+                production_order.get("data_bindings")
+            ),
         )
         enriched_summary = dict(summary)
         enriched_summary["acceptance_status"] = acceptance["status"]

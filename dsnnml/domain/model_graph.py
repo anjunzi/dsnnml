@@ -7,6 +7,7 @@ UI to move to the new contract without breaking existing training jobs.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from enum import Enum
@@ -322,7 +323,7 @@ class ProductionOrder:
     name: str
     recipe_snapshot: ModelGraph
     data_bindings: dict[str, Any]
-    acceptance_criteria: dict[str, float] = field(default_factory=dict)
+    acceptance_criteria: Any = field(default_factory=dict)
     created_by: str = ""
     schema_version: str = "1.0"
 
@@ -350,7 +351,7 @@ class ProductionOrder:
             "name": self.name,
             "recipe_snapshot": self.recipe_snapshot.to_dict(),
             "data_bindings": bindings.to_dict(),
-            "acceptance_criteria": dict(self.acceptance_criteria),
+            "acceptance_criteria": copy.deepcopy(self.acceptance_criteria),
             "created_by": self.created_by,
             "output_asset_count": 1,
         }

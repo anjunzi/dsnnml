@@ -58,6 +58,8 @@ GET  /capabilities/components
   → 前端只展示 production 组件，library 组件可显示为“尚未接通”
 GET  /capabilities/devices
   → 后端只允许用户选择当前实例实际可用且与生产形状兼容的设备
+GET  /capabilities/acceptance-metrics
+  → 后端按目录生成 v2 验收表单并校验方向、单位策略和作用域
 POST /model-graphs/validate
   → valid=false：图结构错误
   → valid=true + production_ready=false：结构可保存，但当前不能提交生产
@@ -83,7 +85,7 @@ GET  /jobs/{job_id}/bundle
 
 - 数据对象存在性、版本和权限校验；
 - `data_bindings` 是否满足图的命名输入端口；
-- `acceptance_criteria` 项目/场景模板、单位和阈值审批；算法服务负责已知 v1 指标、方向和有限阈值校验；
+- `acceptance_criteria` 项目/场景模板、单位和阈值审批；算法服务负责 v1/v2 指标、方向、作用域、单位和有限阈值校验；
 - 生产单、配方快照、数据版本、创建人和来源配方持久化。
 
 ## 4. 端点契约
@@ -93,6 +95,7 @@ GET  /jobs/{job_id}/bundle
 | GET | `/health` | 存活与活动任务数 | — |
 | GET | `/capabilities/components` | 组件目录及 `production/library/planned` 状态 | — |
 | GET | `/capabilities/devices` | 当前实例的 Torch/CUDA 状态、设备目录和 GPU 适用范围 | — |
+| GET | `/capabilities/acceptance-metrics` | 验收指标、方向、单位策略与作用域目录 | — |
 | POST | `/coupling/conservation` | 同步界面质量/比焓守恒校正 | 422 输入错误或数值退化 |
 | POST | `/coupling/redistribute` | 同步抽气总流量残差重分配 | 422 输入错误或数值退化 |
 | POST | `/coupling/time-align` | 同步多速率时间对齐及可选积分守恒 | 422 输入错误或数值退化 |
@@ -163,6 +166,20 @@ CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/�
 `node_contracts_complete=false` 和空数组，前端只能展示，不能据此构图。响应中的
 `parameters`、`parameter_schema`、`default_parameters`、`node_contracts`、格式列表均是原生 JSON
 对象/数组；外部平台不得转成字符串后透传。
+
+### 4.3 验收指标目录 v1.0
+
+`GET /capabilities/acceptance-metrics` 是新验收表单和后端预校验的权威目录。每个指标返回固定
+`operator`、`unit_policy`、`fixed_unit` 和 `supported_scopes`：
+
+- `fixed`：单位由目录固定，例如 R²/相对误差为 `1`，延迟为 `us`；
+- `output_variable`：只允许 `output.<variable>`，单位必须匹配数据 ArtifactRef 的
+  `metadata.variable_units[variable]`；
+- `output_variable_squared`：规则相同，但验收单位为变量单位的平方，例如 `K^2`；
+- v2 至少包含一个 `required=true` 的 `end_to_end` 规则；可选规则失败只形成告警。
+
+目录声明支持 `v1/v2`。v1 对象只为存量客户端保留；新客户端不得自行推断指标方向、单位或
+作用域，也不得把目录数组二次序列化为字符串。
 
 当前已有排队原子取消、运行中协作式取消、可选隔离进程强制终止/硬超时、任务级故障重试，
 以及 LSTM/GNN/FieldSurrogate 的 epoch 边界断点续训。暂停、batch 内恢复和更多组件恢复属于
@@ -559,13 +576,52 @@ Krylov/BT 使用同一 `reduction` 执行形状，但输入契约不同：
 }
 ```
 
-当前 v1 `acceptance_criteria` 使用指标到阈值的对象。算法服务只对版本化目录中的已知指标推断
-默认方向，也接受与目录方向一致的 `_min/_max` 后缀；未知名称、方向冲突、重复指标以及非有限
-阈值在 `POST /production-orders` 阶段以 `PRODUCTION_ORDER_INVALID` 拒绝。运行结束后
-`GET /jobs/{id}` 返回顶层 `acceptance_status` 和完整 `acceptance`，同一快照写入
-`card.json.acceptance`。`failed/error` 不改变 Job 的 `succeeded`，但
-`acceptance.publishable=false`，平台不得发布；空标准返回 `not_requested`。带单位、作用域和
-可选指标的 v2 数组契约仍是下一阶段，不由前端自行模拟。
+v1 `acceptance_criteria` 使用指标到阈值的对象。它只为存量客户端保留，算法服务按目录推断
+方向，并接受方向一致的 `_min/_max` 后缀。
+
+新接入使用 v2 数组：
+
+```json
+{
+  "data_bindings": {
+    "network.training_data": {
+      "artifact_id": "dataset-v4",
+      "uri": "file:///data/run.parquet",
+      "format": "parquet",
+      "metadata": {
+        "variable_units": {"outlet_temperature": "K"}
+      }
+    }
+  },
+  "acceptance_criteria": [
+    {
+      "criterion_id": "overall-r2",
+      "metric": "r2",
+      "operator": "gte",
+      "threshold": 0.98,
+      "scope": "end_to_end",
+      "unit": "1",
+      "required": true
+    },
+    {
+      "criterion_id": "outlet-rmse",
+      "metric": "rmse",
+      "operator": "lte",
+      "threshold": 2.0,
+      "scope": "output.outlet_temperature",
+      "unit": "K",
+      "required": false
+    }
+  ]
+}
+```
+
+提交阶段会拒绝未知指标、方向冲突、重复 ID/指标作用域、非有限阈值、非法作用域、固定单位错误、
+物理单位无法验证或与数据元数据冲突。运行结束后 `GET /jobs/{id}` 返回顶层
+`acceptance_status` 和完整 `acceptance`，同一快照写入 `card.json.acceptance`。v2 结果还返回
+`optional_warning_count/optional_warning_criteria`，逐项携带可获得的 `sample_count` 和
+`dataset_version`。只有必选项决定 `passed/failed/error`；验收失败不改变 Job 的
+`succeeded`，但 `publishable=false`，平台不得发布。v1 空对象返回 `not_requested`。
 
 第一种是旧别名，响应仍保持字符串；第二种是图原生 `node_id.port → ArtifactRef`。图声明
 `input_ports` 后，所有未由内部边提供的端口都必须绑定，未知端口和与内部边冲突的绑定返回

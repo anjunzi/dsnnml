@@ -157,6 +157,42 @@ def test_acceptance_result_matches_public_file_contract():
     _validate(_load_schema("acceptance-result.schema.json"), result)
 
 
+def test_v2_acceptance_result_matches_public_file_contract():
+    result = evaluate_acceptance(
+        [
+            {
+                "criterion_id": "overall-r2",
+                "metric": "r2",
+                "operator": "gte",
+                "threshold": 0.9,
+                "scope": "end_to_end",
+                "unit": "1",
+                "required": True,
+            },
+            {
+                "criterion_id": "outlet-rmse",
+                "metric": "rmse",
+                "operator": "lte",
+                "threshold": 2.0,
+                "scope": "output.outlet_temperature",
+                "unit": "K",
+                "required": False,
+            },
+        ],
+        {"r2": 0.91, "sample_count": 20, "dataset_version": "holdout-v3"},
+        {
+            "evaluation": {
+                "per_variable": {
+                    "outlet_temperature": {"rmse": 1.5},
+                }
+            }
+        },
+        variable_units={"outlet_temperature": "K"},
+    )
+
+    _validate(_load_schema("acceptance-result.schema.json"), result)
+
+
 def test_each_training_event_matches_public_file_contract(tmp_path):
     path = tmp_path / "events.jsonl"
     with TrainingLogger(

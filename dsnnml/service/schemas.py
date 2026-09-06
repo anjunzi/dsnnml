@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
 # 注意：pydantic 运行时求值注解——Python 3.8 兼容必须用 typing.Dict/List（builtin 泛型 3.9+）
 from pydantic import BaseModel, Field
@@ -227,6 +227,41 @@ class ComputeDeviceCatalog(BaseModel):
     devices: List[ComputeDeviceInfo] = Field(..., description="可见 CPU/CUDA 设备明细")
 
 
+class AcceptanceMetricCapability(BaseModel):
+    metric: str = Field(..., description="稳定指标名；生产单不得提交目录外的名称")
+    operator: Literal["gte", "lte"] = Field(
+        ..., description="该指标固定的通过方向：gte 为不低于，lte 为不高于"
+    )
+    unit_policy: Literal[
+        "fixed", "output_variable", "output_variable_squared"
+    ] = Field(
+        ...,
+        description=(
+            "单位规则：fixed 使用 fixed_unit；output_variable 从数据 ArtifactRef 的"
+            " metadata.variable_units 校验；squared 使用变量单位平方"
+        ),
+    )
+    fixed_unit: str = Field(
+        ..., description="固定单位；动态物理单位指标为空字符串"
+    )
+    supported_scopes: List[str] = Field(
+        ..., description="允许的作用域模板：end_to_end 和/或 output.*"
+    )
+
+
+class AcceptanceMetricCatalog(BaseModel):
+    schema_version: str = Field(..., description="验收指标能力目录 Schema 版本")
+    criteria_versions: List[str] = Field(
+        ..., description="服务接受的生产单验收规则版本"
+    )
+    scope_patterns: List[str] = Field(
+        ..., description="v2 作用域格式；output.<variable> 中变量名来自数据契约"
+    )
+    metrics: List[AcceptanceMetricCapability] = Field(
+        ..., description="指标、方向、单位策略和作用域目录"
+    )
+
+
 class ErrorLocation(BaseModel):
     """前端可定位的错误位置；空字段表示仅能定位到当前请求。"""
 
@@ -397,6 +432,33 @@ class ComponentCatalog(BaseModel):
     )
 
 
+class AcceptanceCriterionSubmit(BaseModel):
+    criterion_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$",
+        description="生产单内唯一且随快照冻结的验收规则 ID",
+    )
+    metric: str = Field(..., description="来自验收指标能力目录的稳定指标名")
+    operator: Literal["gte", "lte"] = Field(
+        ..., description="显式比较方向，必须与指标目录一致"
+    )
+    threshold: float = Field(..., description="有限数值阈值；NaN/Infinity 会被拒绝")
+    scope: str = Field(
+        ...,
+        description="end_to_end 或 output.<variable>；至少一个端到端规则必须为必选",
+    )
+    unit: str = Field(
+        ...,
+        min_length=1,
+        description="显式单位；物理量单位须匹配 ArtifactRef.metadata.variable_units",
+    )
+    required: bool = Field(
+        True, description="必选规则失败会阻止发布；可选规则失败仅形成告警"
+    )
+
+
 class ProductionOrderSubmit(BaseModel):
     name: str = Field(..., description="生产单显示名称")
     recipe_snapshot: Dict[str, Any] = Field(
@@ -416,11 +478,13 @@ class ProductionOrderSubmit(BaseModel):
             "数据端口绑定：键为 node_id.port，值为 ArtifactRef；旧别名字符串仅为兼容。"
         ),
     )
-    acceptance_criteria: Dict[str, float] = Field(
+    acceptance_criteria: Union[  # noqa: UP007 - Pydantic evaluates this on Python 3.8
+        Dict[str, float], List[AcceptanceCriterionSubmit]
+    ] = Field(
         default_factory=dict,
         description=(
-            "v1 验收指标名到阈值的快照；仅接受指标目录中的已知名称，"
-            "可用 _min/_max 显式比较方向，未知或非有限阈值会在提交时拒绝"
+            "验收规则快照：兼容 v1 指标到阈值对象；新接入使用 v2 规则数组，"
+            "显式声明 criterion_id、方向、作用域、单位和是否必选"
         ),
     )
     created_by: str = Field("", description="外部平台提交人标识；用于审计，不用于算法计算")

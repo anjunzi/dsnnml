@@ -227,6 +227,7 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 
 - `GET /capabilities/components`：获取真实组件能力；
 - `GET /capabilities/devices`：获取当前服务实例实际可用的 CPU/CUDA 设备、显存和支持的生产形状；
+- `GET /capabilities/acceptance-metrics`：获取验收指标、比较方向、单位策略和支持的作用域；
 - `POST /coupling/conservation`、`/coupling/redistribute`、`/coupling/time-align`：同步 CPU 耦合基础运算，不创建 Job、不需要轮询；
 - `POST /model-graphs/validate`：结构校验与生产就绪检查；
 - `POST /production-orders`：提交统一生产单；
@@ -241,6 +242,11 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 全部核心 HTTP 请求/响应模型已为公开字段提供 OpenAPI `description`，覆盖字段用途、状态取值、
 可空条件、审计语义和禁止展示的内部兼容信息。后端联调应直接查看服务运行时的
 `GET /openapi.json` 或 Swagger，而不是维护另一份手写字段表；字段类型与必填性仍以 Schema 为准。
+
+新生产单应使用 v2 `acceptance_criteria` 数组，显式提交 `criterion_id/metric/operator/threshold/`
+`scope/unit/required`。至少一个 `required=true` 的 `end_to_end` 指标作为发布门禁；可选指标失败只
+形成告警。物理量指标必须使用 `output.<variable>` 作用域，单位与输入 ArtifactRef 的
+`metadata.variable_units` 一致。v1 指标到阈值对象继续兼容，但不应用于新的前后端设计。
 
 耦合 API 返回 `direct/corrected/scaled/recompute` 动作。HTTP 200 不等于物理结果可用：
 `recompute` 必须阻止自动推进下游，重算/回滚由外部试验平台决定。接口使用明确的面积、流量和比焓
@@ -389,8 +395,8 @@ python -m ruff check dsnnml tests
 实际值和 `ACCEPTANCE_FAILED` 写入任务状态与模型卡；运行成功不等于验收通过。空标准保持
 `not_requested`，未知指标在提交阶段拒绝。
 
-当前 Python 3.8 组合回归基线：979 项通过、1 项跳过（2026-09-04）；全量高负载运行中
-“隔离进程硬超时”用例曾出现一次 15 秒启动窗口超时，隔离复跑通过。Linux CPU 生产依赖已完成
+当前 Python 3.8 组合回归基线：988 项通过、1 项跳过（2026-09-06）；Windows `spawn` 测试窗口
+已覆盖 Torch 导入成本，8 项隔离进程测试和全量高负载回归均通过。Linux CPU 生产依赖已完成
 47-wheel 哈希清单、断网安装及 `Dockerfile.offline` BuildKit 命名上下文构建验证。真实数据精度、目标硬件时延和工程适用边界仍需在客户
 数据与部署环境到位后重新验收，不能用合成数据测试替代。
 
@@ -414,7 +420,7 @@ python -m ruff check dsnnml tests
 ### 算法服务自身演进
 
 1. 通用分阶段 DAG 调度内核、每节点适配器、执行器选择策略、本地执行后端注册表、显式 POD→GNN→Decoder 迁移，以及 remote R0-R4.3 均已完成；R4.4 已完成独立 mTLS/H11 控制面入口、证书/CA/CRL 预检、SPIFFE SAN 身份、双指纹轮换授权、受限 Prometheus 指标、带 dry-run/证据新鲜度/显式 apply 的安全失联恢复协调器、首版告警规则、Ubuntu 物理机 Docker Worker 标签保护隔离工具、11 项只读部署预检、严格目标证据记录生成器、13 类记录自动组装/结论推导/摘要计算工具、写入前完整校验的一体化封存入口，以及绑定预检/D1–D6/目标隔离证据和双人复核的统一生产门禁报告；门禁现校验记录环境、代码版本、场景、kind、时间窗、结论及附件哈希，并通过 64 Worker、32 活跃租约、1,000 初始排队、20 次/秒持续 5 分钟的单调度器容量门禁。本机 WSL2 + Docker 11 项非生产预验证已于 2026-08-11 重新通过，生产门禁会在最终封存前拒绝 WSL 报告；下一步是在目标 Ubuntu/Docker 物理服务器实际运行原生 Linux 预检、隔离、D5 证书轮换/撤销和 D6 告警送达/恢复演练，再由统一门禁验收；R5 灰度前仍不注册 remote；
-2. v1 验收标准执行器、逐项结果契约和合成数据冒烟门禁已完成；下一步补版本化单位/作用域目录和 v2 数组契约；
+2. v1/v2 验收标准执行器、版本化指标/单位/作用域目录、逐项结果契约和合成数据冒烟门禁已完成；下一步由外部平台接入 v2 模板版本、阈值审批与审计，并用真实数据填充变量单位元数据；
 3. 在现有恢复能力上增加更多组件、全局检查点索引和更细粒度恢复；
 4. 完成目标 GPU 上的资源释放、并发和推理性能验收；
 5. 使用真实数据完成精度、物理指标和工程边界验收，再决定 FMU 与新增模型排期。

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dsnnml.local/contracts/acceptance-result.schema.json",
-  "title": "DSNNML acceptance result v1",
+  "title": "DSNNML acceptance result v1/v2",
   "type": "object",
   "required": [
     "schema_version",
@@ -14,49 +14,99 @@
     "error"
   ],
   "properties": {
-    "schema_version": {"const": "1.0"},
-    "criteria_version": {"const": "v1"},
+    "schema_version": {"enum": ["1.0", "2.0"]},
+    "criteria_version": {"enum": ["v1", "v2"]},
     "status": {
       "enum": ["not_requested", "passed", "failed", "error"]
     },
     "publishable": {"type": "boolean"},
     "required_count": {"type": "integer", "minimum": 0},
     "passed_count": {"type": "integer", "minimum": 0},
+    "optional_warning_count": {"type": "integer", "minimum": 0},
+    "optional_warning_criteria": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true
+    },
     "criteria": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "criterion_id",
-          "metric",
-          "operator",
-          "threshold",
-          "actual",
-          "unit",
-          "scope",
-          "required",
-          "passed",
-          "reason"
-        ],
+      "items": {"$ref": "#/$defs/criterionResult"}
+    },
+    "error": {"type": ["object", "null"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"criteria_version": {"const": "v1"}}},
+      "then": {
         "properties": {
-          "criterion_id": {"type": "string"},
-          "metric": {"type": "string"},
-          "operator": {"enum": ["gte", "lte"]},
-          "threshold": {"type": "number"},
-          "actual": {"type": ["number", "null"]},
-          "unit": {"type": "string"},
-          "scope": {"const": "end_to_end"},
-          "required": {"const": true},
-          "passed": {"type": "boolean"},
-          "reason": {
-            "type": ["string", "null"]
+          "schema_version": {"const": "1.0"},
+          "criteria": {
+            "items": {
+              "allOf": [
+                {"$ref": "#/$defs/criterionResult"},
+                {
+                  "properties": {
+                    "scope": {"const": "end_to_end"},
+                    "required": {"const": true}
+                  }
+                }
+              ]
+            }
           }
-        },
-        "additionalProperties": false
+        }
       }
     },
-    "error": {
-      "type": ["object", "null"]
+    {
+      "if": {"properties": {"criteria_version": {"const": "v2"}}},
+      "then": {
+        "required": ["optional_warning_count", "optional_warning_criteria"],
+        "properties": {
+          "schema_version": {"const": "2.0"},
+          "criteria": {
+            "items": {
+              "allOf": [
+                {"$ref": "#/$defs/criterionResult"},
+                {"required": ["sample_count", "dataset_version"]}
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "criterionResult": {
+      "type": "object",
+      "required": [
+        "criterion_id",
+        "metric",
+        "operator",
+        "threshold",
+        "actual",
+        "unit",
+        "scope",
+        "required",
+        "passed",
+        "reason"
+      ],
+      "properties": {
+        "criterion_id": {"type": "string", "minLength": 1},
+        "metric": {"type": "string", "minLength": 1},
+        "operator": {"enum": ["gte", "lte"]},
+        "threshold": {"type": "number"},
+        "actual": {"type": ["number", "null"]},
+        "unit": {"type": "string", "minLength": 1},
+        "scope": {
+          "type": "string",
+          "pattern": "^(end_to_end|output\\..+)$"
+        },
+        "required": {"type": "boolean"},
+        "passed": {"type": "boolean"},
+        "reason": {"type": ["string", "null"]},
+        "sample_count": {"type": ["integer", "null"], "minimum": 0},
+        "dataset_version": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

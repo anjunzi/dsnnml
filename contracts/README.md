@@ -130,11 +130,14 @@ POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
 
 ## 验收结果
 
-`acceptance-result.schema.json` 定义生产单 v1 阈值的逐项判定结果。成功运行的
+`acceptance-result.schema.json` 同时定义生产单 v1 兼容规则和 v2 显式规则的逐项判定结果。
+`criteria_version=v1` 使用 `schema_version=1.0`；v2 使用 `schema_version=2.0`，逐项增加可空的
+`sample_count/dataset_version`，顶层增加可选指标告警清单。成功运行的
 `GET /jobs/{id}` 同时返回顶层 `acceptance_status`、`acceptance` 和摘要中的同一结果，
 `card.json.acceptance` 保存可复算快照。运行成功与验收通过相互独立：`failed/error` 不改变
 Job 的 `succeeded` 终态，但 `publishable=false`，外部平台不得登记或发布该模型；空标准返回
-`not_requested`，同样不能作为自动发布依据。
+`not_requested`，同样不能作为自动发布依据。v2 至少要求一个必选端到端指标；物理量规则的
+单位在订单提交时与 ArtifactRef `metadata.variable_units` 校验，可选项失败只告警。
 
 ## 验证
 

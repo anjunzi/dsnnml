@@ -271,7 +271,7 @@ def _wait_terminal(client, job_id, timeout=5.0):
     raise AssertionError(f"任务未在 {timeout}s 内进入终态")
 
 
-def _wait_path(path: Path, timeout=15.0):
+def _wait_path(path: Path, timeout=30.0):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         if path.exists():
@@ -350,6 +350,8 @@ class TestOpenApiContract:
             "Health",
             "ComputeDeviceInfo",
             "ComputeDeviceCatalog",
+            "AcceptanceMetricCapability",
+            "AcceptanceMetricCatalog",
             "ErrorLocation",
             "ApiError",
             "ApiErrorResponse",
@@ -359,6 +361,7 @@ class TestOpenApiContract:
             "ComponentNodeContractCapability",
             "ComponentCapabilityItem",
             "ComponentCatalog",
+            "AcceptanceCriterionSubmit",
             "ProductionOrderSubmit",
             "ProductionOrderRef",
             "ProductionOrderList",
@@ -453,6 +456,68 @@ class TestModelGraphContract:
         assert card["acceptance"] == info["acceptance"]
         if expected_status == "failed":
             assert info["acceptance"]["error"]["code"] == "ACCEPTANCE_FAILED"
+
+    def test_v2_acceptance_order_is_persisted_and_evaluated(self, client, cfg_file):
+        criteria = [
+            {
+                "criterion_id": "overall-r2",
+                "metric": "r2",
+                "operator": "gte",
+                "threshold": 0.9,
+                "scope": "end_to_end",
+                "unit": "1",
+                "required": True,
+            },
+            {
+                "criterion_id": "outlet-rmse",
+                "metric": "rmse",
+                "operator": "lte",
+                "threshold": 2.0,
+                "scope": "output.outlet_temperature",
+                "unit": "K",
+                "required": False,
+            },
+        ]
+        payload = self._production_order_payload(
+            cfg_file,
+            acceptance_criteria=criteria,
+            data_bindings={
+                "training_data": {
+                    "artifact_id": "dataset-v2",
+                    "metadata": {
+                        "variable_units": {"outlet_temperature": "K"},
+                    },
+                }
+            },
+        )
+
+        submitted = client.post("/production-orders", json=payload)
+        assert submitted.status_code == 202, submitted.text
+        info = _wait_terminal(client, submitted.json()["job_id"])
+        order = client.get(
+            f"/production-orders/{submitted.json()['order_id']}"
+        ).json()["order"]
+
+        assert order["acceptance_criteria"] == criteria
+        assert info["status"] == "succeeded"
+        assert info["acceptance_status"] == "passed"
+        assert info["acceptance"]["criteria_version"] == "v2"
+        assert info["acceptance"]["schema_version"] == "2.0"
+        assert info["acceptance"]["optional_warning_criteria"] == [
+            "outlet-rmse"
+        ]
+
+    def test_acceptance_metric_catalog_exposes_scope_and_unit_rules(self, client):
+        response = client.get("/capabilities/acceptance-metrics")
+
+        assert response.status_code == 200
+        payload = response.json()
+        metrics = {item["metric"]: item for item in payload["metrics"]}
+        assert payload["schema_version"] == "1.0"
+        assert payload["criteria_versions"] == ["v1", "v2"]
+        assert metrics["r2"]["fixed_unit"] == "1"
+        assert metrics["rmse"]["unit_policy"] == "output_variable"
+        assert metrics["rmse"]["supported_scopes"] == ["output.*"]
 
     def test_component_catalog_marks_runtime_readiness(self, client):
         r = client.get("/capabilities/components")
@@ -1012,13 +1077,13 @@ class TestIsolatedRunner:
             max_workers=1,
             execution_mode="process",
             cancel_grace_seconds=1.0,
-            run_timeout_seconds=10.0,
+            run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
             job_id = client.post(
                 "/jobs", json={"config_path": str(cfg_file)}
             ).json()["job_id"]
-            detail = _wait_terminal(client, job_id, timeout=15.0)
+            detail = _wait_terminal(client, job_id, timeout=35.0)
 
             assert detail["status"] == "succeeded"
             assert detail["execution_mode"] == "process"
@@ -1035,7 +1100,7 @@ class TestIsolatedRunner:
             max_workers=1,
             execution_mode="process",
             cancel_grace_seconds=2.0,
-            run_timeout_seconds=10.0,
+            run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
             job_id = client.post(
@@ -1064,7 +1129,7 @@ class TestIsolatedRunner:
             max_workers=1,
             execution_mode="process",
             cancel_grace_seconds=0.15,
-            run_timeout_seconds=10.0,
+            run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
             job_id = client.post(
@@ -1106,14 +1171,17 @@ class TestIsolatedRunner:
             max_workers=1,
             execution_mode="process",
             cancel_grace_seconds=1.0,
-            run_timeout_seconds=6.0,
+            # Windows/Python 3.8 spawn may spend several seconds importing
+            # Torch before the test runner writes its start marker. Keep the
+            # deadline above startup cost while still exercising hard timeout.
+            run_timeout_seconds=20.0,
         )
         with TestClient(app) as client:
             job_id = client.post(
                 "/jobs", json={"config_path": str(cfg_file)}
             ).json()["job_id"]
             _wait_path(jobs_dir / job_id / "process-started")
-            detail = _wait_terminal(client, job_id, timeout=12.0)
+            detail = _wait_terminal(client, job_id, timeout=26.0)
 
             assert detail["status"] == "failed"
             assert "IsolatedRunnerTimeoutError" in detail["error"]
@@ -1135,7 +1203,7 @@ class TestIsolatedRunner:
             max_workers=1,
             execution_mode="process",
             cancel_grace_seconds=0.15,
-            run_timeout_seconds=10.0,
+            run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
             job_id = client.post(
@@ -1173,7 +1241,7 @@ class TestIsolatedRunner:
             max_workers=1,
             execution_mode="process",
             cancel_grace_seconds=0.15,
-            run_timeout_seconds=10.0,
+            run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
             job_id = client.post(
@@ -1223,13 +1291,13 @@ class TestIsolatedRunner:
             max_workers=1,
             execution_mode="process",
             cancel_grace_seconds=1.0,
-            run_timeout_seconds=10.0,
+            run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
             job_id = client.post(
                 "/jobs", json={"config_path": str(cfg_file)}
             ).json()["job_id"]
-            detail = _wait_terminal(client, job_id, timeout=15.0)
+            detail = _wait_terminal(client, job_id, timeout=35.0)
 
             assert detail["status"] == "failed"
             assert "IsolatedRunnerError" in detail["error"]

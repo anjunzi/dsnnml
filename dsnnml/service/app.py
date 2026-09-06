@@ -22,8 +22,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from dsnnml.service.acceptance import (
     AcceptanceCriteriaError,
+    acceptance_metric_catalog,
     normalize_acceptance_criteria,
     supported_acceptance_metrics,
+    variable_units_from_bindings,
 )
 from dsnnml.service.compute_device import (
     ComputeDeviceError,
@@ -40,6 +42,7 @@ from dsnnml.service.job_manager import (
 from dsnnml.service.order_repository import OrderConflictError
 from dsnnml.service.runner import _ALLOWED_OVERRIDES, JobRunner
 from dsnnml.service.schemas import (
+    AcceptanceMetricCatalog,
     ApiErrorResponse,
     ComponentCatalog,
     ComputeDeviceCatalog,
@@ -237,6 +240,13 @@ def create_app(
     def list_compute_devices() -> ComputeDeviceCatalog:
         return ComputeDeviceCatalog(**compute_devices.catalog())
 
+    @app.get(
+        "/capabilities/acceptance-metrics",
+        response_model=AcceptanceMetricCatalog,
+    )
+    def list_acceptance_metrics() -> AcceptanceMetricCatalog:
+        return AcceptanceMetricCatalog(**acceptance_metric_catalog())
+
     @app.post("/model-graphs/validate", response_model=ModelGraphValidationResult)
     def validate_model_graph(
         body: ModelGraphValidationRequest,
@@ -385,6 +395,9 @@ def create_app(
                 },
             )
         order_id = body.order_id or f"po-{uuid.uuid4().hex[:12]}"
+        raw_acceptance = body.acceptance_criteria
+        if isinstance(raw_acceptance, list):
+            raw_acceptance = [item.model_dump(mode="json") for item in raw_acceptance]
         try:
             graph = ModelGraph.from_dict(body.recipe_snapshot)
             plan = ExecutionPlanner.build(graph)
@@ -428,13 +441,17 @@ def create_app(
                 body.requested_delivery_format,
                 body.overrides,
             )
-            normalize_acceptance_criteria(body.acceptance_criteria)
+            variable_units = variable_units_from_bindings(body.data_bindings)
+            normalize_acceptance_criteria(
+                raw_acceptance,
+                variable_units=variable_units,
+            )
             order = ProductionOrder(
                 order_id=order_id,
                 name=body.name,
                 recipe_snapshot=graph,
                 data_bindings=body.data_bindings,
-                acceptance_criteria=body.acceptance_criteria,
+                acceptance_criteria=raw_acceptance,
                 created_by=body.created_by,
             )
             order_snapshot = order.to_dict()

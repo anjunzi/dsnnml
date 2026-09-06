@@ -363,10 +363,11 @@ Swagger，不另建手写字段表；description 是讲解文本，不能替代 
 项目可直接收紧阈值，放宽阈值必须审批并审计。错误码、验收 v1/v2 结构和前后端处理规则见
 `design/DSNNML_V4错误码与验收标准规范.md`。
 
-算法服务当前已实现 v1 验收执行器：提交时校验已知指标、比较方向和有限阈值，运行成功后在
-Job 与模型卡中写入逐项实际值、`acceptance_status` 和 `publishable`。阈值未通过或指标缺失
-使用 `ACCEPTANCE_FAILED`，但不把成功训练改写为失败 Run。严格单位、作用域、可选指标和模板
-版本属于 v2 后续增量。
+算法服务当前已实现 v1/v2 验收执行器和 `GET /capabilities/acceptance-metrics`：提交时校验已知
+指标、固定方向、有限阈值、作用域和单位；物理量单位与 ArtifactRef
+`metadata.variable_units` 交叉验证。运行成功后在 Job 与模型卡中写入逐项实际值、
+`acceptance_status` 和 `publishable`；必选项失败使用 `ACCEPTANCE_FAILED`，可选项只告警，均不
+把成功训练改写为失败 Run。外部平台仍负责模板版本、阈值放宽审批和审计。
 
 Python 兼容决策已落实：`pyproject.toml` 声明 Python ≥3.8，Ruff 按 `py38` 检查；
 基线机器使用 `C:\Users\anjun\Desktop\python_3.8\python.exe`，现有 `.venv38` 的
@@ -375,8 +376,8 @@ Python 兼容决策已落实：`pyproject.toml` 声明 Python ≥3.8，Ruff 按 
 业务代码和跨环境契约。`requirements-py38.txt` 锁定其已验证依赖，核心安装移除了未直接使用的
 MLflow 和可选 `onnxsim`。FastAPI 路由使用 3.8 可运行时求值的 `typing` 注解，Torch 2.4
 通过兼容层保持 ONNX 导出语义。CPython 3.8.10 全量回归与 Ruff 检查通过；2026-08-31
-2026-09-04 组合回归基线为 979 passed、1 skipped；全量高负载时“隔离进程硬超时”用例
-出现一次 15 秒启动窗口超时，隔离复跑通过。后续以
+2026-09-06 组合回归基线为 988 passed、1 skipped；Windows `spawn` 测试窗口已覆盖 Torch
+导入成本，8 项隔离进程测试和全量高负载回归均通过。后续以
 [项目当前状态与交付基线](项目当前状态与交付基线.md) 为准。
 
 ## 15. 当前实现入口
