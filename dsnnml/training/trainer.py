@@ -121,9 +121,13 @@ class Trainer:
 
         resume_payload = None
         if resume_store is not None:
-            resume_payload, resume_status = resume_store.load(
-                resume_source_root
+            restore = resume_store.restore(
+                resume_source_root,
+                source_job_id=resume_source_job_id,
             )
+            resume_payload = restore.payload
+            resume_status = restore.status
+            resume_source_job_id = restore.source_job_id
         if resume_payload is not None:
             initial_state = {
                 key: value.detach().clone()

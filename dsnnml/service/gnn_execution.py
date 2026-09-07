@@ -13,6 +13,7 @@ import torch
 from dsnnml.domain.artifacts import ArtifactBindingSet
 from dsnnml.domain.execution import GraphExecutionProfile
 from dsnnml.domain.model_graph import ComponentKind
+from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.tools.config_parser import PINNTrainConfig
 
 
@@ -719,12 +720,20 @@ def execute_graph_field_gnn(context):
         component=context.component,
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
+        run_id=runtime.run_id,
+        checkpoint_index=CheckpointIndex(runtime.local_workspace().parent),
     )
-    resume_payload, resume_status = resume_store.load(
-        resume_source / "checkpoints" / "in_progress"
-        if resume_source is not None
-        else None
+    restore = resume_store.restore(
+        (
+            resume_source / "checkpoints" / "in_progress"
+            if resume_source is not None
+            else None
+        ),
+        source_job_id=resume_source_run_id,
     )
+    resume_payload = restore.payload
+    resume_status = restore.status
+    resume_source_run_id = restore.source_job_id
     if resume_payload is not None:
         initial_state = {
             key: value.detach().clone() for key, value in gnn.state_dict().items()

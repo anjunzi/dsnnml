@@ -375,8 +375,8 @@ Python 兼容决策已落实：`pyproject.toml` 声明 Python ≥3.8，Ruff 按 
 容器当前验证基线为 CPython 3.8.20。解释器绝对路径只属于部署配置，不进入
 业务代码和跨环境契约。`requirements-py38.txt` 锁定其已验证依赖，核心安装移除了未直接使用的
 MLflow 和可选 `onnxsim`。FastAPI 路由使用 3.8 可运行时求值的 `typing` 注解，Torch 2.4
-通过兼容层保持 ONNX 导出语义。CPython 3.8.10 全量回归与 Ruff 检查通过；2026-09-07
-组合回归基线为 993 passed、1 skipped；Windows `spawn` 测试窗口已覆盖 Torch
+通过兼容层保持 ONNX 导出语义。CPython 3.8.10 全量回归与 Ruff 检查通过；2026-09-08
+组合回归基线为 999 passed、1 skipped；Windows `spawn` 测试窗口已覆盖 Torch
 导入成本，8 项隔离进程测试和全量高负载回归均通过。后续以
 [项目当前状态与交付基线](项目当前状态与交付基线.md) 为准。
 
@@ -497,14 +497,15 @@ JSON 恢复的节点才标记 `cache_reusable=true`，命中时保留计数和�
 描述和 `weights_only=True` 检查点恢复 reducer、GNN、拟合报告及训练摘要；下游指纹携带上游
 检查点摘要，因此上游产物篡改或重算会使 GNN/Decoder 自动失效。失败任务创建新 Run 后，
 POD/DMD/Krylov/BT/GNN 可从直接来源导入，来源证据写入 `cache_origin`；直接来源无可用产物时，
-全局 SQLite 检查点索引按组件、节点和执行指纹寻找历史候选。索引在服务启动时从既有阶段
-清单重建，运行中增量登记；候选仍须通过任务目录边界、文件大小和 SHA-256 校验后才会原子
-复制到当前 Run，陈旧、篡改、越界或指纹变化均剔除候选并正常重跑。
-LSTM、GNN 与 FieldSurrogate 另在 `checkpoints/in_progress` 保存 epoch 代际文件和原子 JSON 指针；失败重试只在
-来源目录边界、组件/节点身份、执行指纹、文件大小及 SHA-256 全部通过后，以 `weights_only=True`
-恢复当前/最佳权重、优化器、调度器、历史和早停状态。成功完成节点后临时断点自动清理。
-恢复粒度为完整 epoch；全局索引当前覆盖 POD/DMD/Krylov/BT/GNN 已完成阶段，不覆盖终端
-Decoder。更多组件和 batch 内恢复仍是 ALG-05 的剩余工作。
+全局 SQLite 检查点索引按组件、节点和执行指纹寻找历史候选。索引在服务启动时从既有阶段及
+epoch 清单重建，运行中增量登记；阶段候选仍须通过任务目录边界、文件大小和 SHA-256 校验后
+才会原子复制到当前 Run，陈旧、篡改、越界或指纹变化均剔除候选并正常重跑。
+LSTM、GNN 与 FieldSurrogate 在 `checkpoints/in_progress` 保存 epoch 代际文件和原子 JSON 指针；
+直接来源优先，无有效直接来源时从全局索引选择完成 epoch 最高的兼容候选。只有来源目录边界、
+组件/节点身份、执行指纹、文件大小及 SHA-256 全部通过，才以 `weights_only=True` 恢复当前/最佳
+权重、优化器、调度器、历史和早停状态；实际来源写入 `resume_source_job_id`。成功完成节点后
+临时断点及其索引记录自动清理。恢复粒度仍为完整 epoch；全局索引不覆盖终端 Decoder，更多
+组件和 batch 内恢复仍是 ALG-05 的剩余工作。
 
 取消收尾现已隔离最终交付物：顶层及组合轨模型卡、ONNX、bundle/FMU 被原子移动到任务内
 `_incomplete/final-artifacts/`，隔离清单记录来源、目标、原因、安全点和失败项；events、

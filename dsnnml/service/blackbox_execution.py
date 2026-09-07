@@ -9,6 +9,7 @@ from typing import Any
 from dsnnml.domain.artifacts import ArtifactBindingSet
 from dsnnml.domain.execution import GraphExecutionProfile
 from dsnnml.domain.model_graph import ComponentKind
+from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.tools.config_parser import (
     DataPipelineConfig,
     DatasetSplitterConfig,
@@ -444,6 +445,8 @@ def execute_graph_native_blackbox(context):
         component=context.component,
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
+        run_id=runtime.run_id,
+        checkpoint_index=CheckpointIndex(runtime.local_workspace().parent),
     )
     resume_source_run_id = str(metadata.get("resume_source_run_id") or "")
     resume_source = None

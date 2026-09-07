@@ -784,6 +784,8 @@ class DefaultJobRunner:
             component=node_context.component,
             node_id=node_context.node_id,
             execution_fingerprint=node_context.execution_fingerprint,
+            run_id=ctx.job_id,
+            checkpoint_index=CheckpointIndex(ctx.job_dir.parent),
         )
         resume_source_job_id, resume_source_root = self._resume_source(ctx)
         with TrainingLogger(
@@ -1720,12 +1722,20 @@ class DefaultJobRunner:
             component=node_context.component,
             node_id=node_context.node_id,
             execution_fingerprint=node_context.execution_fingerprint,
+            run_id=ctx.job_id,
+            checkpoint_index=CheckpointIndex(ctx.job_dir.parent),
         )
-        resume_payload, resume_status = resume_store.load(
-            resume_source_root / "checkpoints" / "in_progress"
-            if resume_source_root is not None
-            else None
+        restore = resume_store.restore(
+            (
+                resume_source_root / "checkpoints" / "in_progress"
+                if resume_source_root is not None
+                else None
+            ),
+            source_job_id=resume_source_job_id,
         )
+        resume_payload = restore.payload
+        resume_status = restore.status
+        resume_source_job_id = restore.source_job_id
         if resume_payload is not None:
             initial_state = {key: value.detach().clone() for key, value in gnn.state_dict().items()}
             try:

@@ -6,6 +6,7 @@ import torch
 
 from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
 from dsnnml.models.lstm_blackbox import LSTMBlackbox, LSTMBlackboxConfig
+from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.training.data import (
     INPUT_VARIABLES,
     OUTPUT_VARIABLES,
@@ -54,6 +55,17 @@ def _store(root: Path, fingerprint="same-inputs"):
         component="LSTMBlackbox",
         node_id="network",
         execution_fingerprint=fingerprint,
+    )
+
+
+def _indexed_store(jobs_root: Path, run_id: str, fingerprint: str):
+    return RunCheckpointStore(
+        jobs_root / run_id / "checkpoints" / "in_progress",
+        component="LSTMBlackbox",
+        node_id="network",
+        execution_fingerprint=fingerprint,
+        run_id=run_id,
+        checkpoint_index=CheckpointIndex(jobs_root),
     )
 
 
@@ -169,3 +181,113 @@ def test_resume_save_keeps_only_active_generation(tmp_path):
     assert not first.exists()
     assert second.exists()
     assert len(list(store.root.glob("*.pt"))) == 1
+
+
+def test_global_epoch_index_restores_highest_compatible_epoch(tmp_path):
+    jobs_root = tmp_path / "jobs"
+    fingerprint = "a" * 64
+    older = _indexed_store(jobs_root, "older", fingerprint)
+    newer = _indexed_store(jobs_root, "newer", fingerprint)
+    older.save({"value": torch.tensor(2)}, completed_epoch=2)
+    newer.save({"value": torch.tensor(4)}, completed_epoch=4)
+
+    restore = _indexed_store(jobs_root, "target", fingerprint).restore(None)
+
+    assert restore.status == "restored"
+    assert restore.source_job_id == "newer"
+    assert restore.payload is not None
+    assert restore.payload["completed_epoch"] == 4
+    assert restore.payload["value"].item() == 4
+
+
+def test_direct_epoch_source_takes_priority_over_newer_global_candidate(tmp_path):
+    jobs_root = tmp_path / "jobs"
+    fingerprint = "b" * 64
+    direct = _indexed_store(jobs_root, "direct", fingerprint)
+    global_store = _indexed_store(jobs_root, "global", fingerprint)
+    direct.save({"value": torch.tensor(2)}, completed_epoch=2)
+    global_store.save({"value": torch.tensor(5)}, completed_epoch=5)
+
+    restore = _indexed_store(jobs_root, "target", fingerprint).restore(
+        direct.root,
+        source_job_id="direct",
+    )
+
+    assert restore.status == "restored"
+    assert restore.source_job_id == "direct"
+    assert restore.payload is not None
+    assert restore.payload["completed_epoch"] == 2
+
+
+def test_global_epoch_index_prunes_tampered_candidate_and_uses_next(tmp_path):
+    jobs_root = tmp_path / "jobs"
+    fingerprint = "c" * 64
+    fallback = _indexed_store(jobs_root, "fallback", fingerprint)
+    tampered = _indexed_store(jobs_root, "tampered", fingerprint)
+    fallback.save({"value": torch.tensor(2)}, completed_epoch=2)
+    tampered_path = tampered.save(
+        {"value": torch.tensor(4)},
+        completed_epoch=4,
+    )
+    tampered_path.write_bytes(tampered_path.read_bytes() + b"tampered")
+
+    restore = _indexed_store(jobs_root, "target", fingerprint).restore(None)
+
+    assert restore.status == "restored"
+    assert restore.source_job_id == "fallback"
+    assert restore.payload is not None
+    assert restore.payload["completed_epoch"] == 2
+    index = CheckpointIndex(jobs_root)
+    remaining = index.epoch_candidates(
+        component="LSTMBlackbox",
+        node_id="network",
+        execution_fingerprint=fingerprint,
+    )
+    assert [item.source_job_id for item in remaining] == ["fallback"]
+
+
+def test_successful_clear_removes_epoch_index_entry(tmp_path):
+    jobs_root = tmp_path / "jobs"
+    fingerprint = "d" * 64
+    store = _indexed_store(jobs_root, "source", fingerprint)
+    store.save({"value": torch.tensor(1)}, completed_epoch=1)
+    assert CheckpointIndex(jobs_root).epoch_count() == 1
+
+    store.clear()
+
+    assert CheckpointIndex(jobs_root).epoch_count() == 0
+    assert not store.manifest_path.exists()
+
+
+def test_trainer_restores_global_epoch_candidate_and_reports_actual_source(
+    tmp_path,
+):
+    jobs_root = tmp_path / "jobs"
+    fingerprint = "f" * 64
+    train, val, _ = _loaders()
+    source_root = jobs_root / "source"
+    source_store = _indexed_store(jobs_root, "source", fingerprint)
+    token = CancellationToken()
+
+    with pytest.raises(CancellationRequested):
+        _trainer(source_root).fit(
+            _model(),
+            train,
+            val,
+            event_logger=_InterruptAfterEpoch(token),
+            cancellation_token=token,
+            resume_store=source_store,
+        )
+
+    target_root = jobs_root / "target"
+    result = _trainer(target_root).fit(
+        _model(),
+        train,
+        val,
+        resume_store=_indexed_store(jobs_root, "target", fingerprint),
+    )
+
+    assert result.resumed_from_epoch == 2
+    assert result.resume_status == "restored"
+    assert result.resume_source_job_id == "source"
+    assert [item["epoch"] for item in result.history] == [1, 2, 3, 4]

@@ -24,6 +24,11 @@ _SUPPORTED_COMPONENTS = {
     "BalancedTruncationReducer",
     "GNNTopologyModel",
 }
+_EPOCH_COMPONENTS = {
+    "LSTMBlackbox",
+    "GNNTopologyModel",
+    "FieldSurrogate",
+}
 
 
 def _utc_now() -> str:
@@ -39,8 +44,18 @@ class CheckpointCandidate:
     manifest_path: Path
 
 
+@dataclass(frozen=True)
+class EpochCheckpointCandidate:
+    """One in-progress epoch manifest selected by exact training identity."""
+
+    source_job_id: str
+    checkpoint_root: Path
+    manifest_path: Path
+    completed_epoch: int
+
+
 class CheckpointIndex:
-    """Index reusable stage manifests by exact execution identity."""
+    """Index reusable stage and epoch manifests by exact execution identity."""
 
     SCHEMA_VERSION = 1
 
@@ -80,6 +95,21 @@ class CheckpointIndex:
                         component, node_id, execution_fingerprint,
                         finished_at DESC, indexed_at DESC
                     );
+                CREATE TABLE IF NOT EXISTS epoch_checkpoints (
+                    source_job_id TEXT NOT NULL,
+                    manifest_name TEXT NOT NULL,
+                    component TEXT NOT NULL,
+                    node_id TEXT NOT NULL,
+                    execution_fingerprint TEXT NOT NULL,
+                    completed_epoch INTEGER NOT NULL,
+                    indexed_at TEXT NOT NULL,
+                    PRIMARY KEY (source_job_id, manifest_name)
+                );
+                CREATE INDEX IF NOT EXISTS ix_epoch_checkpoint_identity
+                    ON epoch_checkpoints (
+                        component, node_id, execution_fingerprint,
+                        completed_epoch DESC, indexed_at DESC
+                    );
                 """
             )
             connection.execute(
@@ -96,6 +126,28 @@ class CheckpointIndex:
             if (
                 not resolved.is_file()
                 or stages_root.name != "stages"
+                or job_root.parent.resolve() != self.jobs_root
+                or not _SAFE_JOB_ID.fullmatch(job_root.name)
+                or not _SAFE_MANIFEST.fullmatch(resolved.name)
+            ):
+                return None
+        except (OSError, ValueError):
+            return None
+        return job_root.name, resolved.name
+
+    def _epoch_manifest_identity(
+        self,
+        manifest_path: Path,
+    ) -> tuple[str, str] | None:
+        try:
+            resolved = manifest_path.resolve(strict=True)
+            checkpoint_root = resolved.parent
+            checkpoints_dir = checkpoint_root.parent
+            job_root = checkpoints_dir.parent
+            if (
+                not resolved.is_file()
+                or checkpoint_root.name != "in_progress"
+                or checkpoints_dir.name != "checkpoints"
                 or job_root.parent.resolve() != self.jobs_root
                 or not _SAFE_JOB_ID.fullmatch(job_root.name)
                 or not _SAFE_MANIFEST.fullmatch(resolved.name)
@@ -213,10 +265,130 @@ class CheckpointIndex:
                 (source_job_id, manifest_name),
             )
 
+    def register_epoch(
+        self,
+        manifest_path: str | Path,
+        manifest: dict[str, Any],
+    ) -> bool:
+        """Register one in-progress epoch pointer after its atomic write."""
+        identity = self._epoch_manifest_identity(Path(manifest_path))
+        completed_epoch = manifest.get("completed_epoch")
+        reusable = bool(
+            manifest.get("schema_version") == "1.0"
+            and manifest.get("kind") == "in_progress_training"
+            and manifest.get("component") in _EPOCH_COMPONENTS
+            and isinstance(manifest.get("node_id"), str)
+            and manifest.get("node_id")
+            and isinstance(manifest.get("execution_fingerprint"), str)
+            and _FINGERPRINT.fullmatch(manifest["execution_fingerprint"])
+            and isinstance(completed_epoch, int)
+            and not isinstance(completed_epoch, bool)
+            and completed_epoch >= 1
+        )
+        if identity is None or not reusable:
+            return False
+        source_job_id, manifest_name = identity
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO epoch_checkpoints (
+                    source_job_id, manifest_name, component, node_id,
+                    execution_fingerprint, completed_epoch, indexed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source_job_id, manifest_name) DO UPDATE SET
+                    component = excluded.component,
+                    node_id = excluded.node_id,
+                    execution_fingerprint = excluded.execution_fingerprint,
+                    completed_epoch = excluded.completed_epoch,
+                    indexed_at = excluded.indexed_at
+                """,
+                (
+                    source_job_id,
+                    manifest_name,
+                    manifest["component"],
+                    manifest["node_id"],
+                    manifest["execution_fingerprint"],
+                    completed_epoch,
+                    _utc_now(),
+                ),
+            )
+        return True
+
+    def epoch_candidates(
+        self,
+        *,
+        component: str,
+        node_id: str,
+        execution_fingerprint: str,
+        exclude_job_ids: set[str] | None = None,
+        limit: int = 20,
+    ) -> list[EpochCheckpointCandidate]:
+        """Return newest compatible epoch pointers and prune missing files."""
+        if limit <= 0:
+            return []
+        excluded = set(exclude_job_ids or set())
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT source_job_id, manifest_name, completed_epoch
+                FROM epoch_checkpoints
+                WHERE component = ? AND node_id = ?
+                    AND execution_fingerprint = ?
+                ORDER BY completed_epoch DESC, indexed_at DESC,
+                    source_job_id DESC
+                LIMIT ?
+                """,
+                (
+                    component,
+                    node_id,
+                    execution_fingerprint,
+                    int(limit + len(excluded)),
+                ),
+            ).fetchall()
+        candidates: list[EpochCheckpointCandidate] = []
+        for row in rows:
+            source_job_id = str(row["source_job_id"])
+            manifest_name = str(row["manifest_name"])
+            if source_job_id in excluded:
+                continue
+            manifest_path = (
+                self.jobs_root
+                / source_job_id
+                / "checkpoints"
+                / "in_progress"
+                / manifest_name
+            )
+            if self._epoch_manifest_identity(manifest_path) != (
+                source_job_id,
+                manifest_name,
+            ):
+                self.discard_epoch(source_job_id, manifest_name)
+                continue
+            candidates.append(
+                EpochCheckpointCandidate(
+                    source_job_id=source_job_id,
+                    checkpoint_root=manifest_path.parent,
+                    manifest_path=manifest_path,
+                    completed_epoch=int(row["completed_epoch"]),
+                )
+            )
+            if len(candidates) >= limit:
+                break
+        return candidates
+
+    def discard_epoch(self, source_job_id: str, manifest_name: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM epoch_checkpoints "
+                "WHERE source_job_id = ? AND manifest_name = ?",
+                (source_job_id, manifest_name),
+            )
+
     def rebuild(self) -> int:
         """Rebuild the index from persisted manifests during service startup."""
         with self._connect() as connection:
             connection.execute("DELETE FROM stage_checkpoints")
+            connection.execute("DELETE FROM epoch_checkpoints")
         registered = 0
         for manifest_path in self.jobs_root.glob("*/stages/*.json"):
             try:
@@ -225,11 +397,30 @@ class CheckpointIndex:
                 continue
             if isinstance(manifest, dict) and self.register(manifest_path, manifest):
                 registered += 1
+        for manifest_path in self.jobs_root.glob(
+            "*/checkpoints/in_progress/*-resume.json"
+        ):
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(manifest, dict) and self.register_epoch(
+                manifest_path,
+                manifest,
+            ):
+                registered += 1
         return registered
 
     def count(self) -> int:
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT COUNT(*) AS count FROM stage_checkpoints"
+            ).fetchone()
+        return int(row["count"]) if row is not None else 0
+
+    def epoch_count(self) -> int:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS count FROM epoch_checkpoints"
             ).fetchone()
         return int(row["count"]) if row is not None else 0

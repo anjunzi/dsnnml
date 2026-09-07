@@ -4,6 +4,7 @@ import hashlib
 import json
 
 from dsnnml.service.checkpoint_index import CheckpointIndex
+from dsnnml.training.resume_checkpoint import RunCheckpointStore
 
 
 def _manifest(checkpoint, *, fingerprint="a" * 64):
@@ -77,3 +78,25 @@ def test_index_rejects_non_reusable_and_external_manifests(tmp_path):
     external.write_text("{}", encoding="utf-8")
     assert index.register(external, manifest) is False
     assert index.count() == 0
+
+
+def test_rebuild_indexes_existing_epoch_manifest(tmp_path):
+    jobs_root = tmp_path / "jobs"
+    store = RunCheckpointStore(
+        jobs_root / "failed" / "checkpoints" / "in_progress",
+        component="LSTMBlackbox",
+        node_id="network",
+        execution_fingerprint="e" * 64,
+    )
+    store.save({"value": 3}, completed_epoch=3)
+    index = CheckpointIndex(jobs_root)
+
+    assert index.rebuild() == 1
+    candidates = index.epoch_candidates(
+        component="LSTMBlackbox",
+        node_id="network",
+        execution_fingerprint="e" * 64,
+    )
+    assert len(candidates) == 1
+    assert candidates[0].source_job_id == "failed"
+    assert candidates[0].completed_epoch == 3

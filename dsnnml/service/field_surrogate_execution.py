@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
 
 
@@ -260,12 +261,20 @@ def execute_field_surrogate(
         component=context.component,
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
+        run_id=runtime.run_id,
+        checkpoint_index=CheckpointIndex(workspace.parent),
     )
-    resume_payload, resume_status = resume_store.load(
-        Path(resume_source_root) / "checkpoints" / "in_progress"
-        if resume_source_root is not None
-        else None
+    restore = resume_store.restore(
+        (
+            Path(resume_source_root) / "checkpoints" / "in_progress"
+            if resume_source_root is not None
+            else None
+        ),
+        source_job_id=resume_source_job_id,
     )
+    resume_payload = restore.payload
+    resume_status = restore.status
+    resume_source_job_id = restore.source_job_id
     if resume_payload is not None:
         initial_state = copy.deepcopy(model.state_dict())
         initial_rng_state = torch.get_rng_state()

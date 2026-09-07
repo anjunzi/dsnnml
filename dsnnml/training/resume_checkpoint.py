@@ -7,10 +7,22 @@ import json
 import os
 import re
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import torch
+
+from dsnnml.service.checkpoint_index import CheckpointIndex
+
+
+@dataclass(frozen=True)
+class CheckpointRestore:
+    """Validated restore outcome, including the source actually selected."""
+
+    payload: dict[str, Any] | None
+    status: str
+    source_job_id: str = ""
 
 
 class RunCheckpointStore:
@@ -25,12 +37,16 @@ class RunCheckpointStore:
         component: str,
         node_id: str,
         execution_fingerprint: str,
+        run_id: str = "",
+        checkpoint_index: CheckpointIndex | None = None,
     ):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self.component = component
         self.node_id = node_id
         self.execution_fingerprint = execution_fingerprint
+        self.run_id = run_id
+        self.checkpoint_index = checkpoint_index
         identity = f"{component}\0{node_id}".encode()
         self._stem = hashlib.sha256(identity).hexdigest()[:20]
         self.manifest_path = self.root / f"{self._stem}-resume.json"
@@ -85,6 +101,8 @@ class RunCheckpointStore:
         }
         self._atomic_json(self.manifest_path, manifest)
         self._prune_except(checkpoint_path)
+        if self.checkpoint_index is not None:
+            self.checkpoint_index.register_epoch(self.manifest_path, manifest)
         return checkpoint_path
 
     def _prune_except(self, active: Path) -> None:
@@ -181,7 +199,53 @@ class RunCheckpointStore:
             return None, "checkpoint_epoch_mismatch"
         return checkpoint, "restored"
 
+    def restore(
+        self,
+        source_root: str | Path | None,
+        *,
+        source_job_id: str = "",
+    ) -> CheckpointRestore:
+        """Prefer the direct source, then select a verified global candidate."""
+        payload, direct_status = self.load(source_root)
+        if payload is not None:
+            return CheckpointRestore(payload, direct_status, source_job_id)
+        if self.checkpoint_index is None:
+            return CheckpointRestore(None, direct_status)
+
+        excluded = {value for value in (self.run_id, source_job_id) if value}
+        candidates = self.checkpoint_index.epoch_candidates(
+            component=self.component,
+            node_id=self.node_id,
+            execution_fingerprint=self.execution_fingerprint,
+            exclude_job_ids=excluded,
+        )
+        global_status = ""
+        for candidate in candidates:
+            payload, status = self.load(candidate.checkpoint_root)
+            if payload is not None:
+                return CheckpointRestore(
+                    payload,
+                    status,
+                    candidate.source_job_id,
+                )
+            self.checkpoint_index.discard_epoch(
+                candidate.source_job_id,
+                candidate.manifest_path.name,
+            )
+            global_status = (
+                "global_checkpoint_index_invalid:"
+                f"{candidate.source_job_id}:{status}"
+            )
+        if source_root is not None:
+            return CheckpointRestore(None, direct_status)
+        return CheckpointRestore(None, global_status or direct_status)
+
     def clear(self) -> None:
+        if self.checkpoint_index is not None and self.run_id:
+            self.checkpoint_index.discard_epoch(
+                self.run_id,
+                self.manifest_path.name,
+            )
         try:
             manifest = json.loads(
                 self.manifest_path.read_text(encoding="utf-8")
