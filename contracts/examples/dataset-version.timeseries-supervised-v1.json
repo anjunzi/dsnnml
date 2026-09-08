@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-lstm-blackbox",
+  "version": "v1",
+  "contract_id": "timeseries-supervised-v1",
+  "status": "validated",
+  "artifact": {
+    "artifact_id": "minimal-lstm-blackbox-v1",
+    "object_uri": "s3://example-private-datasets/minimal-lstm-blackbox/v1/data.parquet",
+    "format": "parquet",
+    "size_bytes": 7875,
+    "checksum": "sha256:7744acb8bc4256a4f5b6367bfcea405f0dffa445160278580900e741d2c97dbd"
+  },
+  "variables": {
+    "inputs": ["N1", "N2", "Wf", "P3", "T3", "P_inlet", "T_inlet"],
+    "outputs": ["F", "SFC", "T4"],
+    "variable_units": {
+      "N1": "rpm", "N2": "rpm", "Wf": "kg/s", "P3": "Pa", "T3": "K",
+      "P_inlet": "Pa", "T_inlet": "K", "F": "N", "SFC": "kg/(N*s)", "T4": "K"
+    }
+  },
+  "shape_metadata": {"rows": 27, "columns": 10},
+  "time_metadata": {"ordering": "row_order", "time_column": null, "unit": null, "expected_dt": null},
+  "validation": {"status": "passed", "validated_at": "2026-09-08T10:00:00+08:00", "validator_version": "dsnnml-0.1.0", "report_uri": "s3://example-private-datasets/minimal-lstm-blackbox/v1/validation.json"},
+  "created_by": "example-generator",
+  "created_at": "2026-09-08T09:59:00+08:00",
+  "synthetic": true,
+  "description": "最小 LSTMBlackbox 链路示例；不能用于工程精度验收。"
+}

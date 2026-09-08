@@ -85,6 +85,7 @@ def generate(output_dir: Path, rows: int, seed: int, segments: int) -> dict[str,
     manifest = {
         "schema_version": "1.0",
         "dataset_id": "minimal-lstm-blackbox-v1",
+        "contract_id": "timeseries-supervised-v1",
         "purpose": "DSNNML graph-native LSTMBlackbox full-chain smoke test",
         "file": dataset_path.name,
         "bytes": dataset_path.stat().st_size,

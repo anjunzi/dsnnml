@@ -16,7 +16,7 @@
 - `TODO`：未开始或仅有算法库实现；
 - `BLOCKED`：依赖外部决策、数据或基础设施。
 
-当前跨团队规划共 47 个工作包：14 个 `DONE`、3 个 `PARTIAL`、29 个 `TODO`、1 个 `BLOCKED`。
+当前跨团队规划共 48 个工作包：14 个 `DONE`、3 个 `PARTIAL`、30 个 `TODO`、1 个 `BLOCKED`。
 外部后端/前端任务统一以 `TODO` 作为待分配基线，实际进度由对应团队确认；这些统计不能用于
 判断 DSNNML 算法服务是否完整。正式筛选以同目录 `神经网络_WBS分解.xlsx` 为准。
 
@@ -59,6 +59,7 @@
 | BE-08 | 发布与资产版本 | 后端 | BE-02/03 | Asset/Version API | Order→Run→Version 完整血缘 | TODO |
 | BE-09 | 部署编排 | 后端 | BE-08 | 部署、切流、回滚 | 新旧版本滚动更新成功 | TODO |
 | BE-10 | 统一错误适配 | 后端 | P0-04 | 平台错误对象与 DSNNML `error.code/location` 映射 | 不解析自由文本；未知错误有稳定兜底 | TODO |
+| BE-11 | 数据集版本、校验与物化 | 后端+数据工程 | BE-02/03 | Dataset/DatasetVersion/Artifact/Validation 持久化、六类 `contract_id`、不可变约束、质量报告、只读物化和清理 | 版本对象通过 `dataset-version.schema.json`；只有 validated 可提交；摘要、格式、单位、形状和端口适配失败关闭；对象地址/密钥/本地路径不返回前端 | TODO |
 
 ## 4. P1：算法与图执行
 
@@ -104,7 +105,7 @@
 
 | ID | 工作 | 主责 | 依赖 | 验收 | 状态 |
 |---|---|---|---|---|---|
-| QA-01 | 契约测试 | 测试+后端 | BE-01 | 已覆盖 HTTP/OpenAPI、核心字段 description、生产就绪错误码、proto 源码/生成描述符及 card/events/stage 文件 Schema | HTTP、字段注释、proto 与公开文件契约变更可被 CI 捕获 | DONE |
+| QA-01 | 契约测试 | 测试+后端 | BE-01 | 已覆盖 HTTP/OpenAPI、核心字段 description、生产就绪错误码、proto 源码/生成描述符及 card/events/stage 文件 Schema；数据集版本 Schema、6 类目录和示例已纳入算法仓库契约基线 | HTTP、字段注释、proto 与公开文件契约变更可被 CI 捕获；外部后端仍需用示例完成自身 DatasetVersion 接口契约测试 | DONE |
 | QA-02 | 用户任务走查 | 产品+前端 | FE-02~07 | 新手完成生产发布，无口头提示 | TODO |
 | QA-03 | 真实数据验收 | 算法+用户 | 数据到位 | 精度和物理指标按模板通过 | BLOCKED |
 | OPS-01 | 训练可观测 | 后端 | BE-06 | 队列、阶段、GPU/CPU、错误报警 | TODO |
@@ -117,7 +118,7 @@
 
 ### Sprint A：可演示闭环
 
-- 后端：BE-01 最小业务代理、BE-02 核心表、BE-03 最小对象存储；
+- 后端：BE-01 最小业务代理、BE-02 核心表、BE-03 最小对象存储、BE-11 数据版本与物化；
 - 前端：FE-01、FE-02、FE-03、FE-04；
 - 算法服务：提供已部署 API、契约说明和联调支持，不进入前后端工程实现；
 - 验收：从已登记数据提交 LSTM、GNN 场代理、POD+LSTM+RBF、POD/DMD 或 Krylov/BT 生产单，看到阶段并读取对应交付物。

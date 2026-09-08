@@ -110,6 +110,7 @@ def generate(output_dir: Path, samples: int, seed: int) -> dict[str, Path]:
     manifest = {
         "schema_version": "1.0",
         "dataset_id": "minimal-field-surrogate-v1",
+        "contract_id": "temporal-field-surrogate-v1",
         "purpose": "DSNNML fixed POD+LSTM+RBF FieldSurrogate full-chain smoke test",
         "file": dataset_path.name,
         "bytes": dataset_path.stat().st_size,

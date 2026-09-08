@@ -77,6 +77,7 @@ def generate(output_dir: Path, fit_samples: int = 6) -> dict[str, Path]:
     manifest = {
         "schema_version": "1.0",
         "dataset_id": "minimal-rbf-reconstruction-v1",
+        "contract_id": "rbf-interpolation-v1",
         "purpose": "Standalone RBFLifter HTTP production-chain smoke test",
         "file": dataset_path.name,
         "bytes": dataset_path.stat().st_size,

@@ -13,7 +13,7 @@
 ## 文件
 
 - `field_training_minimal.npz`：12 行合成数据；`conditions` 为 `(12, 4)`，`fields` 为 `(12, 8)`。
-- `dataset_manifest.json`：变量、拓扑、摘要、切分和限制说明。
+- `dataset_manifest.json`：声明数据契约 `annulus-field-pairs-v1`，并记录变量、拓扑、摘要、切分和限制。
 - `production_order.local.json`：已包含当前机器绝对 `file://` URI 和 SHA-256，可直接提交。
 
 默认拓扑为 2 环 × 4 扇区 × 1 个场变量；切分结果为 8 条训练、1 条验证、3 条留出。

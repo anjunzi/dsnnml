@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/dataset-version.schema.json",
+  "title": "DSNNML external DatasetVersion record",
+  "description": "外部平台持久化并在物化前校验的数据集版本交换契约；不包含算法运行时本地路径。",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "version",
+    "contract_id",
+    "status",
+    "artifact",
+    "variables",
+    "shape_metadata",
+    "validation",
+    "created_by",
+    "created_at",
+    "synthetic"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "本记录 Schema 版本，不是数据集业务版本。"
+    },
+    "dataset_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "contract_id": {
+      "enum": [
+        "timeseries-supervised-v1",
+        "field-snapshots-v1",
+        "annulus-field-pairs-v1",
+        "temporal-field-surrogate-v1",
+        "continuous-lti-v1",
+        "rbf-interpolation-v1"
+      ]
+    },
+    "status": {
+      "enum": ["draft", "validated", "rejected", "retired"]
+    },
+    "artifact": {
+      "type": "object",
+      "required": [
+        "artifact_id",
+        "object_uri",
+        "format",
+        "size_bytes",
+        "checksum"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+        },
+        "object_uri": {
+          "type": "string",
+          "minLength": 1,
+          "description": "平台对象存储地址；不得直接作为 DSNNML 运行时本地 uri。"
+        },
+        "format": {
+          "enum": ["parquet", "npz"]
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "checksum": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "variables": {
+      "type": "object",
+      "required": ["variable_units"],
+      "properties": {
+        "inputs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "outputs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "conditions": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "fields": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "states": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "variable_units": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "string", "minLength": 1}
+        }
+      },
+      "additionalProperties": false
+    },
+    "shape_metadata": {
+      "type": "object",
+      "description": "合同相关的行数、数组形状、拓扑和坐标维度；字段定义见数据契约目录。"
+    },
+    "time_metadata": {
+      "type": ["object", "null"],
+      "required": ["ordering", "time_column", "unit", "expected_dt"],
+      "properties": {
+        "ordering": {"enum": ["row_order", "time_column", "not_applicable"]},
+        "time_column": {"type": ["string", "null"]},
+        "unit": {"type": ["string", "null"]},
+        "expected_dt": {"type": ["number", "null"], "exclusiveMinimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "validation": {
+      "type": "object",
+      "required": ["status", "validated_at", "validator_version", "report_uri"],
+      "properties": {
+        "status": {"enum": ["pending", "passed", "failed"]},
+        "validated_at": {"type": ["string", "null"], "format": "date-time"},
+        "validator_version": {"type": ["string", "null"]},
+        "report_uri": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "created_by": {"type": "string", "minLength": 1, "maxLength": 128},
+    "created_at": {"type": "string", "format": "date-time"},
+    "synthetic": {"type": "boolean"},
+    "description": {"type": "string"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"contract_id": {"const": "timeseries-supervised-v1"}}},
+      "then": {
+        "required": ["time_metadata"],
+        "properties": {
+          "artifact": {"properties": {"format": {"const": "parquet"}}},
+          "variables": {"required": ["inputs", "outputs", "variable_units"]},
+          "time_metadata": {"type": "object"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"contract_id": {"const": "field-snapshots-v1"}}},
+      "then": {
+        "properties": {
+          "artifact": {"properties": {"format": {"const": "parquet"}}},
+          "variables": {"required": ["fields", "variable_units"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"contract_id": {"enum": ["annulus-field-pairs-v1", "temporal-field-surrogate-v1"]}}},
+      "then": {
+        "properties": {
+          "artifact": {"properties": {"format": {"const": "npz"}}},
+          "variables": {"required": ["conditions", "fields", "variable_units"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"contract_id": {"const": "continuous-lti-v1"}}},
+      "then": {
+        "properties": {
+          "artifact": {"properties": {"format": {"const": "npz"}}},
+          "variables": {"required": ["inputs", "outputs", "states", "variable_units"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"contract_id": {"const": "rbf-interpolation-v1"}}},
+      "then": {
+        "properties": {
+          "artifact": {"properties": {"format": {"const": "npz"}}},
+          "variables": {"required": ["fields", "variable_units"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"contract_id": {"const": "temporal-field-surrogate-v1"}}},
+      "then": {
+        "required": ["time_metadata"],
+        "properties": {"time_metadata": {"type": "object"}}
+      }
+    },
+    {
+      "if": {"properties": {"status": {"const": "validated"}}},
+      "then": {
+        "properties": {"validation": {"properties": {"status": {"const": "passed"}}}}
+      }
+    }
+  ],
+  "additionalProperties": false
+}

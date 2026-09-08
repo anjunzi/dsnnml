@@ -10,7 +10,7 @@
 ## 文件与最小规模
 
 - `field_surrogate_training_minimal.npz`：14 条合成时序样本；
-- `dataset_manifest.json`：数组形状、摘要、切分、窗口和限制；
+- `dataset_manifest.json`：声明数据契约 `temporal-field-surrogate-v1`，并记录数组形状、摘要、切分、窗口和限制；
 - `production_order.local.json`：带当前机器 `file://` URI 和 SHA-256 的可提交生产单。
 
 NPZ 包含 `conditions/coarse_fields/dense_fields/coarse_coords/dense_coords` 五个必需数组：3 个

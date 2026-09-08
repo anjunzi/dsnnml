@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-field-surrogate",
+  "version": "v1",
+  "contract_id": "temporal-field-surrogate-v1",
+  "status": "validated",
+  "artifact": {
+    "artifact_id": "minimal-field-surrogate-v1",
+    "object_uri": "s3://example-private-datasets/minimal-field-surrogate/v1/training-data.npz",
+    "format": "npz",
+    "size_bytes": 1928,
+    "checksum": "sha256:3eb988123494c14fccab56184b97663814235e8035664035811549aaf8093938"
+  },
+  "variables": {
+    "conditions": ["condition_0", "condition_1", "condition_2"],
+    "fields": ["field_0"],
+    "variable_units": {"condition_0": "1", "condition_1": "1", "condition_2": "1", "field_0": "1"}
+  },
+  "shape_metadata": {"samples": 14, "condition_columns": 3, "coarse_nodes": 4, "dense_nodes": 9, "coordinate_dimensions": 2, "n_vars": 1, "field_order": "node-major,variable-inner"},
+  "time_metadata": {"ordering": "row_order", "time_column": null, "unit": "s", "expected_dt": 1.0},
+  "validation": {"status": "passed", "validated_at": "2026-09-08T10:00:00+08:00", "validator_version": "dsnnml-0.1.0", "report_uri": "s3://example-private-datasets/minimal-field-surrogate/v1/validation.json"},
+  "created_by": "example-generator",
+  "created_at": "2026-09-08T09:59:00+08:00",
+  "synthetic": true
+}

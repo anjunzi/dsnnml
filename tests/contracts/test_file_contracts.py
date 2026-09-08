@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -29,6 +30,7 @@ from dsnnml.training.metrics import MetricResult
 from dsnnml.training.report import ModelReportGenerator
 
 CONTRACTS = Path(__file__).parents[2] / "contracts"
+ROOT = Path(__file__).parents[2]
 
 
 def _load_schema(name: str) -> dict[str, Any]:
@@ -111,6 +113,89 @@ def _validate(schema: Any, value: Any, path: str = "$") -> None:
             _validate(branch.get("then", {}), value, path)
         elif "else" in branch:
             _validate(branch["else"], value, path)
+
+
+def test_dataset_contract_catalog_and_examples_match_public_contracts():
+    catalog = json.loads((CONTRACTS / "dataset-contracts.json").read_text(encoding="utf-8"))
+    _validate(_load_schema("dataset-contract-catalog.schema.json"), catalog)
+    expected = {
+        "timeseries-supervised-v1": (
+            "parquet",
+            ROOT / "sample_data/minimal_lstm_blackbox/lstm_training_minimal.parquet",
+        ),
+        "field-snapshots-v1": (
+            "parquet",
+            ROOT / "sample_data/minimal_reduction_rom/snapshots_minimal.parquet",
+        ),
+        "annulus-field-pairs-v1": (
+            "npz",
+            ROOT / "sample_data/minimal_field_chain/field_training_minimal.npz",
+        ),
+        "temporal-field-surrogate-v1": (
+            "npz",
+            ROOT
+            / "sample_data/minimal_field_surrogate/field_surrogate_training_minimal.npz",
+        ),
+        "continuous-lti-v1": (
+            "npz",
+            ROOT / "sample_data/minimal_reduction_rom/lti_system_minimal.npz",
+        ),
+        "rbf-interpolation-v1": (
+            "npz",
+            ROOT / "sample_data/minimal_rbf_reconstruction/rbf_reconstruction_minimal.npz",
+        ),
+    }
+    rows = catalog["contracts"]
+    assert len(rows) == len({row["contract_id"] for row in rows}) == 6
+    assert {row["contract_id"] for row in rows} == set(expected)
+
+    version_schema = _load_schema("dataset-version.schema.json")
+    assert set(version_schema["properties"]["contract_id"]["enum"]) == set(expected)
+    for contract_id, (format_name, sample_path) in expected.items():
+        example_path = CONTRACTS / "examples" / f"dataset-version.{contract_id}.json"
+        example = json.loads(example_path.read_text(encoding="utf-8"))
+        _validate(version_schema, example)
+        artifact = example["artifact"]
+        assert example["contract_id"] == contract_id
+        assert artifact["format"] == format_name
+        assert artifact["size_bytes"] == sample_path.stat().st_size
+        assert artifact["checksum"] == "sha256:" + hashlib.sha256(
+            sample_path.read_bytes()
+        ).hexdigest()
+
+        wrong_format = json.loads(json.dumps(example))
+        wrong_format["artifact"]["format"] = "npz" if format_name == "parquet" else "parquet"
+        assert not _matches(version_schema, wrong_format)
+
+        inconsistent_status = json.loads(json.dumps(example))
+        inconsistent_status["validation"]["status"] = "failed"
+        assert not _matches(version_schema, inconsistent_status)
+
+    sample_manifests = {
+        "timeseries-supervised-v1": ROOT
+        / "sample_data/minimal_lstm_blackbox/dataset_manifest.json",
+        "annulus-field-pairs-v1": ROOT
+        / "sample_data/minimal_field_chain/dataset_manifest.json",
+        "temporal-field-surrogate-v1": ROOT
+        / "sample_data/minimal_field_surrogate/dataset_manifest.json",
+        "rbf-interpolation-v1": ROOT
+        / "sample_data/minimal_rbf_reconstruction/dataset_manifest.json",
+    }
+    for contract_id, manifest_path in sample_manifests.items():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        assert manifest["contract_id"] == contract_id
+
+    grouped = json.loads(
+        (ROOT / "sample_data/minimal_reduction_rom/dataset_manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert grouped["files"]["snapshots_minimal.parquet"]["contract_id"] == (
+        "field-snapshots-v1"
+    )
+    assert grouped["files"]["lti_system_minimal.npz"]["contract_id"] == (
+        "continuous-lti-v1"
+    )
 
 
 def test_model_card_matches_public_file_contract(tmp_path):

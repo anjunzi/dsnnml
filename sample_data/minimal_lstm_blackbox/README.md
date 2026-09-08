@@ -13,7 +13,7 @@
 ## 文件
 
 - `lstm_training_minimal.parquet`：27 行连续时序数据，行顺序即时间顺序。
-- `dataset_manifest.json`：变量、字段范围、摘要、切分、滑窗和限制说明。
+- `dataset_manifest.json`：声明数据契约 `timeseries-supervised-v1`，并记录变量、字段范围、摘要、切分、滑窗和限制。
 - `production_order.local.json`：包含当前机器绝对 `file://` URI 和 SHA-256，可直接提交。
 
 数据包含 7 个输入变量 `N1/N2/Wf/P3/T3/P_inlet/T_inlet` 和 3 个输出变量 `F/SFC/T4`。

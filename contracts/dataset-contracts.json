@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "contracts": [
+    {
+      "contract_id": "timeseries-supervised-v1",
+      "display_name": "监督时序轨迹",
+      "format": "parquet",
+      "consumers": ["LSTMBlackbox", "LSTMBlackbox+PINNConstraint"],
+      "bindings": ["<network-node-id>.training_data"],
+      "required_members": ["input_variables 中的列", "output_variables 中的列"],
+      "minimums": {"rows_per_temporal_split": "seq_len"},
+      "shape_rules": ["每列是一维、数值且只含有限值", "同一行表示同一采样时刻"],
+      "ordering_rules": ["一个 DatasetVersion 是一份按时间升序的单轨迹 Parquet", "先按时间切分再在各段内造窗"],
+      "notes": ["输入/输出列名必须与模型图参数一致，或由受控 variable_mapping 映射", "PINN 约束定义在配方中，不增加数据文件成员", "加载器的目录模式只供旧配置兼容，不属于 DatasetVersion v1 对接契约"]
+    },
+    {
+      "contract_id": "field-snapshots-v1",
+      "display_name": "场快照矩阵",
+      "format": "parquet",
+      "consumers": ["PODReducer", "DMDReducer"],
+      "bindings": ["<reducer-node-id>.snapshots"],
+      "required_members": ["至少一列场变量"],
+      "minimums": {"PODReducer_rows": 3, "DMDReducer_rows": 4, "field_columns": 1},
+      "shape_rules": ["矩阵形状为 (N,D)", "选择的场列必须为数值且只含有限值"],
+      "ordering_rules": ["不提供 time_column 时按物理行顺序", "提供 time_column 时算法稳定排序后处理", "DMD 相邻行必须代表连续时间快照"]
+    },
+    {
+      "contract_id": "annulus-field-pairs-v1",
+      "display_name": "环形场条件-场配对",
+      "format": "npz",
+      "consumers": ["PODReducer", "GNNTopologyModel", "PODDecoder"],
+      "bindings": ["<pod-node-id>.snapshots", "<network-node-id>.conditions"],
+      "required_members": ["conditions", "fields"],
+      "minimums": {"samples": 4, "condition_columns": 1, "field_variables": 1},
+      "shape_rules": ["conditions 形状为 (N,C)", "fields 形状为 (N,n_rings*n_sectors*n_vars)", "两数组行数相等、实数且只含有限值"],
+      "ordering_rules": ["两个数组必须位于同一个 NPZ 并由同一 ArtifactRef 绑定两个端口", "fields 使用 ring-major、sector-minor、同一节点变量相邻顺序", "行序必须保持逐样本监督对应"]
+    },
+    {
+      "contract_id": "temporal-field-surrogate-v1",
+      "display_name": "时序粗密场代理",
+      "format": "npz",
+      "consumers": ["FieldSurrogate"],
+      "bindings": ["<surrogate-node-id>.training_data"],
+      "required_members": ["conditions", "coarse_fields", "dense_fields", "coarse_coords", "dense_coords"],
+      "minimums": {"samples": 12, "condition_columns": 1, "coarse_nodes": 2, "dense_nodes": 2, "coordinate_dimensions": [2, 3]},
+      "shape_rules": ["conditions 形状为 (N,C)", "coarse_fields 形状为 (N,S*V)", "dense_fields 形状为 (N,G*V)", "coarse_coords/dense_coords 形状为 (S,d)/(G,d)", "所有数组二维且只含有限值"],
+      "ordering_rules": ["场列采用 node-major、同一节点变量相邻顺序", "粗/密坐标行序分别与场节点顺序一致", "样本按时间顺序且先切分再造窗"]
+    },
+    {
+      "contract_id": "continuous-lti-v1",
+      "display_name": "连续时间 LTI 状态空间",
+      "format": "npz",
+      "consumers": ["KrylovReducer", "BalancedTruncationReducer"],
+      "bindings": ["<reducer-node-id>.lti_system"],
+      "required_members": ["A", "B", "C", "D"],
+      "minimums": {"states": 2, "inputs": 1, "outputs": 1},
+      "shape_rules": ["A=(n,n), B=(n,m), C=(p,n), D=(p,m)", "矩阵二维、实数且只含有限值", "A 的全部特征值实部小于 0", "D 在绝对容差 1e-12 下为零"],
+      "ordering_rules": ["A/B/C/D 必须使用同一状态、输入和输出变量顺序"],
+      "notes": ["Krylov 当前只支持 m=1", "生产单 order 必须位于 1..n-1"]
+    },
+    {
+      "contract_id": "rbf-interpolation-v1",
+      "display_name": "RBF 空间插值",
+      "format": "npz",
+      "consumers": ["RBFLifter"],
+      "bindings": ["<lifter-node-id>.interpolation_data"],
+      "required_members": ["source_coords", "target_coords", "fit_samples", "validation_source_values", "validation_target_values"],
+      "minimums": {"source_points": 2, "target_points": 1, "fit_samples": 2, "validation_samples": 1, "coordinate_dimensions": [1, 2, 3]},
+      "shape_rules": ["source_coords=(S,d), target_coords=(G,d)", "fit_samples=(M,S) 或 (M,S,V)", "validation_source_values=(K,S) 或 (K,S,V)", "validation_target_values=(K,G) 或 (K,G,V)", "所有数组只含有限值"],
+      "ordering_rules": ["源/目标值的点维分别与 source_coords/target_coords 行序一致", "三维样本采用 sample、point、variable 顺序", "拟合样本与验证样本职责分离"]
+    }
+  ]
+}

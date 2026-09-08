@@ -218,6 +218,7 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 - [外部前端对接实施指南](design/外部前端对接实施指南.md)
 - [V4 统一模型生产设计](design/DSNNML_V4统一模型生产设计.md)
 - [V4 错误码与验收标准规范](design/DSNNML_V4错误码与验收标准规范.md)
+- [数据集与数据库对接规范](design/数据集与数据库对接规范.md)
 
 ## 7. 接口入口
 

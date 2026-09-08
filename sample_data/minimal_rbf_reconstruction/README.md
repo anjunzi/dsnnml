@@ -14,6 +14,9 @@ NPZ 必须包含：
 最小样例使用 9 个源点、25 个目标点、6 组拟合样本和 3 组验证样本。它只验证链路，
 不能作为工程精度结论。
 
+`dataset_manifest.json` 声明数据契约 `rbf-interpolation-v1`；生产数据库中应按该契约登记为
+一个不可变 DatasetVersion。
+
 ```powershell
 & .\.venv38\Scripts\python.exe scripts\generate_minimal_rbf_dataset.py
 & .\.venv38\Scripts\python.exe scripts\verify_minimal_rbf_dataset.py

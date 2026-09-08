@@ -474,6 +474,11 @@ SHA-256；`dsnnml-remote-evidence-manifest` 再按演练计划校验 13 类记�
 
 ### 5.0 图原生 LSTM/PINN
 
+外部数据库中的 DatasetVersion、六类数据格式、单位/形状/顺序规则和对象存储物化流程，统一见
+[数据集与数据库对接规范](../../design/数据集与数据库对接规范.md)。DatasetVersion 的
+`artifact.object_uri` 是平台长期记录，ArtifactRef 的 `uri` 是一次运行可访问的本地物化路径，
+不得直接互换。
+
 - 图包含一个可训练 `LSTMBlackbox`，并声明 `input_ports: [training_data]`；
 - 节点 `parameters` 至少声明非空且无重复的 `input_variables`、`output_variables`；
 - 生产单绑定 `network.training_data`。算法运行时接受本地 Parquet 文件或目录，远程对象仍由

@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "dataset_id": "minimal-lstm-blackbox-v1",
+  "contract_id": "timeseries-supervised-v1",
   "purpose": "DSNNML graph-native LSTMBlackbox full-chain smoke test",
   "file": "lstm_training_minimal.parquet",
   "bytes": 7875,

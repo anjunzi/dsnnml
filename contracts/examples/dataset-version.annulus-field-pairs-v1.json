@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-field-chain",
+  "version": "v1",
+  "contract_id": "annulus-field-pairs-v1",
+  "status": "validated",
+  "artifact": {
+    "artifact_id": "minimal-field-chain-v1",
+    "object_uri": "s3://example-private-datasets/minimal-field-chain/v1/field-pairs.npz",
+    "format": "npz",
+    "size_bytes": 1008,
+    "checksum": "sha256:a8098fb4fa828af673d0ab389d26e08dd257e20d959122b467a33aaf3ab3fcb0"
+  },
+  "variables": {
+    "conditions": ["baffle_position_x", "baffle_opening_theta", "DPCP", "DPTOT"],
+    "fields": ["distortion_field_reconstructed"],
+    "variable_units": {"baffle_position_x": "m", "baffle_opening_theta": "rad", "DPCP": "1", "DPTOT": "1", "distortion_field_reconstructed": "1"}
+  },
+  "shape_metadata": {"samples": 12, "condition_columns": 4, "n_rings": 2, "n_sectors": 4, "n_vars": 1, "field_columns": 8, "field_order": "ring-major,sector-minor,variable-inner"},
+  "time_metadata": {"ordering": "not_applicable", "time_column": null, "unit": null, "expected_dt": null},
+  "validation": {"status": "passed", "validated_at": "2026-09-08T10:00:00+08:00", "validator_version": "dsnnml-0.1.0", "report_uri": "s3://example-private-datasets/minimal-field-chain/v1/validation.json"},
+  "created_by": "example-generator",
+  "created_at": "2026-09-08T09:59:00+08:00",
+  "synthetic": true
+}

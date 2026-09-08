@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "dataset_id": "minimal-field-surrogate-v1",
+  "contract_id": "temporal-field-surrogate-v1",
   "purpose": "DSNNML fixed POD+LSTM+RBF FieldSurrogate full-chain smoke test",
   "file": "field_surrogate_training_minimal.npz",
   "bytes": 1928,

@@ -13,6 +13,8 @@ OpenAPI YAML，避免它与实际路由漂移。
 
 | 契约 | 生产者 | 主要消费者 | 用途 |
 |---|---|---|---|
+| `dataset-version.schema.json` | 外部平台数据服务 | 外部后端、数据工程、DSNNML 接入适配 | 约束平台长期保存的不可变数据集版本；不含运行时本地路径 |
+| `dataset-contract-catalog.schema.json` / `dataset-contracts.json` | DSNNML 算法团队 | 外部后端、前端、数据工程、测试 | 发布当前 6 类数据用途的格式、端口、成员、形状和顺序规则 |
 | `model-card.schema.json` | `ModelReportGenerator` | 后端模型登记、前端详情页 | 描述模型身份、结构、训练、评估和产物 |
 | `training-event.schema.json` | `TrainingLogger` | 后端日志采集、前端训练进度 | 约束 `events.jsonl` 每一行的公共字段及事件必需字段 |
 | `stage-manifest.schema.json` | `StageManifestStore` | 后端任务恢复、阶段详情、运维审计 | 描述节点执行状态、输入、产物和缓存信息 |
@@ -37,6 +39,10 @@ OpenAPI YAML，避免它与实际路由漂移。
 ## 兼容规则
 
 - JSON Schema 采用 Draft 2020-12。
+- `dataset-version.schema.json` 描述平台长期业务记录，其中 `artifact.object_uri` 由平台保存；
+  生产单仍使用 ArtifactRef 的运行时本地 `uri`。两者不得混用。六个可用 `contract_id` 及文件
+  内容规则以 `dataset-contracts.json` 为准，完整解释和数据库建议见
+  [数据集与数据库对接规范](../design/数据集与数据库对接规范.md)。
 - 模型卡、训练事件和阶段清单允许额外字段；新增可选字段属于向后兼容变更。执行信封和执行
   请求是工作进程调度输入，v1 拒绝未知顶层字段；增加字段时必须升级版本并同步生产者和消费者。
 - 删除必需字段、修改字段类型或收窄枚举属于破坏性变更，应升级业务

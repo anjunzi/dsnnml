@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "dataset_id": "minimal-field-chain-v1",
+  "contract_id": "annulus-field-pairs-v1",
   "purpose": "DSNNML explicit PODReducer -> GNNTopologyModel -> PODDecoder full-chain smoke test",
   "file": "field_training_minimal.npz",
   "bytes": 1008,

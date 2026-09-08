@@ -37,6 +37,7 @@ def test_fixed_field_surrogate_generator_writes_complete_reproducible_contract(t
         assert payload["coarse_fields"].shape == (14, 4)
         assert payload["dense_fields"].shape == (14, 9)
     assert manifest["checksum"] == _sha256(paths["dataset"])
+    assert manifest["contract_id"] == "temporal-field-surrogate-v1"
     assert request["recipe_snapshot"]["nodes"][0]["component"] == "FieldSurrogate"
     assert request["data_bindings"]["surrogate.training_data"]["checksum"] == (
         manifest["checksum"]
@@ -55,6 +56,12 @@ def test_reduction_rom_generator_shares_two_inputs_across_four_valid_orders(tmp_
         assert np.max(np.linalg.eigvals(payload["A"]).real) < 0.0
         assert np.allclose(payload["D"], 0.0)
     assert snapshots.shape == (12, 4)
+    assert manifest["files"]["snapshots_minimal.parquet"]["contract_id"] == (
+        "field-snapshots-v1"
+    )
+    assert manifest["files"]["lti_system_minimal.npz"]["contract_id"] == (
+        "continuous-lti-v1"
+    )
     assert set(manifest["orders"]) == {
         "pod",
         "dmd",
@@ -110,6 +117,7 @@ def test_rbf_generator_writes_complete_reproducible_contract(tmp_path):
         assert payload["target_coords"].shape == (25, 2)
         assert payload["fit_samples"].shape == (6, 9)
     assert manifest["checksum"] == _sha256(paths["dataset"])
+    assert manifest["contract_id"] == "rbf-interpolation-v1"
     assert request["recipe_snapshot"]["nodes"][0]["component"] == "RBFLifter"
     assert request["data_bindings"]["lifter.interpolation_data"]["checksum"] == (
         manifest["checksum"]

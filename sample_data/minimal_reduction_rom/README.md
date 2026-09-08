@@ -9,7 +9,9 @@
 | `production_order.krylov.local.json` | `lti_system_minimal.npz` | `KrylovReducer` | bundle |
 | `production_order.balanced_truncation.local.json` | `lti_system_minimal.npz` | `BalancedTruncationReducer` | bundle |
 
-`dataset_manifest.json` 记录两个数据文件的 SHA-256、形状、消费者和四个生产单。快照数据为
+`dataset_manifest.json` 记录两个数据文件的 SHA-256、形状、消费者和四个生产单。该目录只是
+样例集合；生产数据库必须把快照文件按 `field-snapshots-v1`、LTI 文件按
+`continuous-lti-v1` 登记为两个独立 DatasetVersion。快照数据为
 12×4 的二模态合成序列；LTI 数据为稳定、严格真有理的 8 阶 SISO 系统，Krylov 和平衡截断均
 降为 4 阶。这里的 bundle 是离线模型包，不是 ONNX 或 FMU。
 

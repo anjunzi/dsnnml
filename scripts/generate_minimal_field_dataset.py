@@ -86,6 +86,7 @@ def generate(output_dir: Path, samples: int, seed: int, noise: float) -> dict[st
     manifest = {
         "schema_version": "1.0",
         "dataset_id": "minimal-field-chain-v1",
+        "contract_id": "annulus-field-pairs-v1",
         "purpose": "DSNNML explicit PODReducer -> GNNTopologyModel -> PODDecoder full-chain smoke test",
         "file": dataset_path.name,
         "bytes": dataset_path.stat().st_size,

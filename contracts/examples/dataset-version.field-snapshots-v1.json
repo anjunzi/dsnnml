@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-reduction-snapshots",
+  "version": "v1",
+  "contract_id": "field-snapshots-v1",
+  "status": "validated",
+  "artifact": {
+    "artifact_id": "minimal-reduction-snapshots-v1",
+    "object_uri": "s3://example-private-datasets/minimal-reduction-snapshots/v1/snapshots.parquet",
+    "format": "parquet",
+    "size_bytes": 3194,
+    "checksum": "sha256:840e3186d7f7498390b3d575b759b1b88a09117d54a95dcf96480a7b975ed684"
+  },
+  "variables": {
+    "fields": ["field_0", "field_1", "field_2", "field_3"],
+    "variable_units": {"field_0": "1", "field_1": "1", "field_2": "1", "field_3": "1"}
+  },
+  "shape_metadata": {"rows": 12, "field_columns": 4},
+  "time_metadata": {"ordering": "row_order", "time_column": null, "unit": null, "expected_dt": null},
+  "validation": {"status": "passed", "validated_at": "2026-09-08T10:00:00+08:00", "validator_version": "dsnnml-0.1.0", "report_uri": "s3://example-private-datasets/minimal-reduction-snapshots/v1/validation.json"},
+  "created_by": "example-generator",
+  "created_at": "2026-09-08T09:59:00+08:00",
+  "synthetic": true
+}

@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-rbf-reconstruction",
+  "version": "v1",
+  "contract_id": "rbf-interpolation-v1",
+  "status": "validated",
+  "artifact": {
+    "artifact_id": "minimal-rbf-reconstruction-v1",
+    "object_uri": "s3://example-private-datasets/minimal-rbf-reconstruction/v1/interpolation-data.npz",
+    "format": "npz",
+    "size_bytes": 1782,
+    "checksum": "sha256:1123a9924bc6ea6802499e8efb9a4e0df80b6b0d5f2c6d7bbd291adb0ab1ac84"
+  },
+  "variables": {
+    "fields": ["field_0"],
+    "variable_units": {"field_0": "1"}
+  },
+  "shape_metadata": {"source_points": 9, "target_points": 25, "coordinate_dimensions": 2, "fit_samples": 6, "validation_samples": 3, "n_vars": 1, "value_order": "sample,point,variable"},
+  "time_metadata": {"ordering": "not_applicable", "time_column": null, "unit": null, "expected_dt": null},
+  "validation": {"status": "passed", "validated_at": "2026-09-08T10:00:00+08:00", "validator_version": "dsnnml-0.1.0", "report_uri": "s3://example-private-datasets/minimal-rbf-reconstruction/v1/validation.json"},
+  "created_by": "example-generator",
+  "created_at": "2026-09-08T09:59:00+08:00",
+  "synthetic": true
+}

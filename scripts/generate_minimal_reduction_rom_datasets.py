@@ -196,6 +196,7 @@ def generate(output_dir: Path, snapshot_rows: int, states: int, seed: int) -> di
         "purpose": "DSNNML standalone POD/DMD/Krylov/balanced-truncation smoke tests",
         "files": {
             snapshots_path.name: {
+                "contract_id": "field-snapshots-v1",
                 "bytes": snapshots_path.stat().st_size,
                 "checksum": "sha256:" + snapshot_checksum,
                 "format": "parquet",
@@ -203,6 +204,7 @@ def generate(output_dir: Path, snapshot_rows: int, states: int, seed: int) -> di
                 "consumers": ["PODReducer", "DMDReducer"],
             },
             lti_path.name: {
+                "contract_id": "continuous-lti-v1",
                 "bytes": lti_path.stat().st_size,
                 "checksum": "sha256:" + lti_checksum,
                 "format": "npz",

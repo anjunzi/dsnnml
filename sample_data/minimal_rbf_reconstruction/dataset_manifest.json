@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "dataset_id": "minimal-rbf-reconstruction-v1",
+  "contract_id": "rbf-interpolation-v1",
   "purpose": "Standalone RBFLifter HTTP production-chain smoke test",
   "file": "rbf_reconstruction_minimal.npz",
   "bytes": 1782,

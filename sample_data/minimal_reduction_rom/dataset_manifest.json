@@ -4,6 +4,7 @@
   "purpose": "DSNNML standalone POD/DMD/Krylov/balanced-truncation smoke tests",
   "files": {
     "snapshots_minimal.parquet": {
+      "contract_id": "field-snapshots-v1",
       "bytes": 3194,
       "checksum": "sha256:840e3186d7f7498390b3d575b759b1b88a09117d54a95dcf96480a7b975ed684",
       "format": "parquet",
@@ -17,6 +18,7 @@
       ]
     },
     "lti_system_minimal.npz": {
+      "contract_id": "continuous-lti-v1",
       "bytes": 1231,
       "checksum": "sha256:59d55f0805684a39b2f4318fedcd5d7311314b26cb6b612979e269fd5252f412",
       "format": "npz",
