@@ -154,6 +154,8 @@ class JobManager:
         cancel_grace_seconds: float = 30.0,
         run_timeout_seconds: float | None = None,
         compute_devices: ComputeDeviceRuntime | None = None,
+        checkpoint_retention_days: int | None = None,
+        checkpoint_retention_per_identity: int = 3,
     ):
         if execution_mode not in {"thread", "process"}:
             raise ValueError("execution_mode must be 'thread' or 'process'")
@@ -164,6 +166,18 @@ class JobManager:
         if execution_mode == "thread" and run_timeout_seconds is not None:
             raise ValueError(
                 "run_timeout_seconds requires execution_mode='process'"
+            )
+        if checkpoint_retention_days is not None and (
+            isinstance(checkpoint_retention_days, bool)
+            or checkpoint_retention_days <= 0
+        ):
+            raise ValueError("checkpoint_retention_days must be greater than zero")
+        if (
+            isinstance(checkpoint_retention_per_identity, bool)
+            or checkpoint_retention_per_identity <= 0
+        ):
+            raise ValueError(
+                "checkpoint_retention_per_identity must be greater than zero"
             )
         self.jobs_dir = Path(jobs_dir)
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -192,6 +206,19 @@ class JobManager:
         self._orders = ProductionOrderRepository(self.jobs_dir)
         self._checkpoint_index = CheckpointIndex(self.jobs_dir)
         self._checkpoint_index.rebuild()
+        self.checkpoint_retention_report = None
+        if checkpoint_retention_days is not None:
+            protected = {
+                str(info["job_id"])
+                for info in self._orders.list_runs()
+                if info.get("status")
+                in (JobStatus.PENDING, JobStatus.RUNNING, JobStatus.CANCELING)
+            }
+            self.checkpoint_retention_report = self._checkpoint_index.prune_epochs(
+                max_candidates_per_identity=checkpoint_retention_per_identity,
+                max_age_days=checkpoint_retention_days,
+                protected_job_ids=protected,
+            )
         self._recover_orphans()
 
     def _recover_orphans(self) -> None:

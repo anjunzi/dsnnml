@@ -52,6 +52,18 @@ def main() -> None:
         help="process 模式单次运行硬超时；缺省不限制",
     )
     ap.add_argument(
+        "--checkpoint-retention-days",
+        type=int,
+        default=None,
+        help="启动时清理超期 epoch 断点；缺省禁用自动删除",
+    )
+    ap.add_argument(
+        "--checkpoint-retention-per-identity",
+        type=int,
+        default=3,
+        help="每个精确训练身份至少保留的 epoch 候选数",
+    )
+    ap.add_argument(
         "--log-level",
         choices=("critical", "error", "warning", "info", "debug", "trace"),
         default="info",
@@ -69,6 +81,10 @@ def main() -> None:
         execution_mode=args.execution_mode,
         cancel_grace_seconds=args.cancel_grace_seconds,
         run_timeout_seconds=args.run_timeout_seconds,
+        checkpoint_retention_days=args.checkpoint_retention_days,
+        checkpoint_retention_per_identity=(
+            args.checkpoint_retention_per_identity
+        ),
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
 

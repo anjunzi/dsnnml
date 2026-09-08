@@ -94,6 +94,8 @@ def create_app(
     cancel_grace_seconds: float = 30.0,
     run_timeout_seconds: float | None = None,
     compute_devices: ComputeDeviceRuntime | None = None,
+    checkpoint_retention_days: int | None = None,
+    checkpoint_retention_per_identity: int = 3,
 ) -> FastAPI:
     """构造服务实例。runner 可注入（测试用快速 fake），jobs_dir 缺省用临时目录。"""
     import tempfile
@@ -109,6 +111,8 @@ def create_app(
         cancel_grace_seconds=cancel_grace_seconds,
         run_timeout_seconds=run_timeout_seconds,
         compute_devices=compute_devices,
+        checkpoint_retention_days=checkpoint_retention_days,
+        checkpoint_retention_per_identity=checkpoint_retention_per_identity,
     )
 
     @asynccontextmanager

@@ -33,6 +33,8 @@ python scripts/serve.py
 python scripts/serve.py --port 9000 --jobs-dir D:/dsnnml_jobs
 python scripts/serve.py --execution-mode process \
   --cancel-grace-seconds 30 --run-timeout-seconds 21600
+python scripts/serve.py --checkpoint-retention-days 30 \
+  --checkpoint-retention-per-identity 3
 ```
 
 生产 Compose 使用 8080 端口且不映射宿主机端口；外部后端加入共享网络后通过
@@ -50,6 +52,12 @@ python scripts/serve.py --execution-mode process \
 进程组；容器建立失败时先尝试系统树终止，再回退到直接子进程终止。Runner 及返回摘要必须可
 序列化。真实孙进程心跳已有自动回归，但 GPU 上下文初始化成本和驱动级资源释放仍必须在目标
 部署环境验收。
+
+epoch 断点自动清理默认关闭。生产环境可显式设置
+`checkpoint_retention_days`；服务只在启动时清理“超过每个精确训练身份的保留数”且
+“断点文件修改时间超过保留天数”的候选。`checkpoint_retention_per_identity`
+默认为 3；启动时仍处于 pending/running/canceling 的 Run 不清理。这是算法服务内部
+存储策略，外部后端不应读取或修改索引数据库。
 
 ## 3. 外部平台后端接入主流程
 
@@ -790,7 +798,9 @@ Runner 不逐任务扫描目录。查找顺序固定为当前 Run、直接 `sour
 边界、文件大小和 SHA-256 校验。陈旧、篡改或越界条目会从索引剔除并尝试下一个候选，最终
 无有效候选时正常重算。成功训练会清理临时 epoch 文件及索引条目。当前全局索引覆盖
 POD/DMD/Krylov/BT/GNN 已完成阶段和 LSTM/GNN/FieldSurrogate epoch；更多组件和 batch 内
-恢复仍待实现。执行指纹使用生产单中冻结的
+恢复仍待实现。可选的启动保留清理会始终保留每个精确身份最新的 N 个候选，只删除同时超期且超额的
+epoch 清单与检查点；清单不可读、身份不匹配或文件名越界时，只丢弃不可信索引，不追随异常路径删除文件。
+执行指纹使用生产单中冻结的
 ArtifactRef 身份，外部后端必须为数据版本提供稳定 `artifact_id/version/checksum`，不得让同一
 身份指向已被原地覆盖的内容。
 

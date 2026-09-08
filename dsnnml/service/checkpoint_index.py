@@ -1,4 +1,4 @@
-"""Persistent global index for verified, reusable stage checkpoints.
+"""Persistent global index for verified, reusable stage and epoch checkpoints.
 
 The index is advisory: callers must still validate the source manifest and
 artifact integrity before importing a candidate into another run.
@@ -10,13 +10,14 @@ import json
 import re
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 _SAFE_JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _SAFE_MANIFEST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json")
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}")
+_EPOCH_CHECKPOINT = re.compile(r"[0-9a-f]{20}-[0-9a-f]{32}\.pt")
 _SUPPORTED_COMPONENTS = {
     "PODReducer",
     "DMDReducer",
@@ -52,6 +53,26 @@ class EpochCheckpointCandidate:
     checkpoint_root: Path
     manifest_path: Path
     completed_epoch: int
+
+
+@dataclass(frozen=True)
+class EpochPruneReport:
+    """Observable result of one conservative epoch-retention pass."""
+
+    rows_scanned: int = 0
+    rows_removed: int = 0
+    manifests_removed: int = 0
+    checkpoint_files_removed: int = 0
+    bytes_reclaimed: int = 0
+
+    def to_dict(self) -> dict[str, int]:
+        return {
+            "rows_scanned": self.rows_scanned,
+            "rows_removed": self.rows_removed,
+            "manifests_removed": self.manifests_removed,
+            "checkpoint_files_removed": self.checkpoint_files_removed,
+            "bytes_reclaimed": self.bytes_reclaimed,
+        }
 
 
 class CheckpointIndex:
@@ -383,6 +404,156 @@ class CheckpointIndex:
                 "WHERE source_job_id = ? AND manifest_name = ?",
                 (source_job_id, manifest_name),
             )
+
+    def _remove_epoch_files(
+        self,
+        row: sqlite3.Row,
+        manifest_path: Path,
+    ) -> tuple[bool, int, int, int]:
+        """Delete only a manifest-bound local file; never follow unsafe input."""
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return True, 0, 0, 0
+        expected = {
+            "component": str(row["component"]),
+            "node_id": str(row["node_id"]),
+            "execution_fingerprint": str(row["execution_fingerprint"]),
+            "completed_epoch": int(row["completed_epoch"]),
+        }
+        if not isinstance(manifest, dict) or any(
+            manifest.get(key) != value for key, value in expected.items()
+        ):
+            return True, 0, 0, 0
+        checkpoint_file = manifest.get("checkpoint_file")
+        if not isinstance(checkpoint_file, str) or not _EPOCH_CHECKPOINT.fullmatch(
+            checkpoint_file
+        ):
+            return True, 0, 0, 0
+        checkpoint_path = manifest_path.parent / checkpoint_file
+        try:
+            if checkpoint_path.is_symlink():
+                return True, 0, 0, 0
+            if checkpoint_path.parent.resolve() != manifest_path.parent.resolve():
+                return True, 0, 0, 0
+            size = checkpoint_path.stat().st_size
+            checkpoint_exists = True
+        except FileNotFoundError:
+            size = 0
+            checkpoint_exists = False
+        except OSError:
+            return False, 0, 0, 0
+        checkpoint_removed = 0
+        if checkpoint_exists:
+            try:
+                checkpoint_path.unlink()
+                checkpoint_removed = 1
+            except OSError:
+                return False, 0, 0, 0
+        try:
+            manifest_path.unlink()
+            manifest_removed = 1
+        except FileNotFoundError:
+            manifest_removed = 0
+        except OSError:
+            return True, 0, checkpoint_removed, size if checkpoint_removed else 0
+        return True, manifest_removed, checkpoint_removed, size if checkpoint_removed else 0
+
+    def prune_epochs(
+        self,
+        *,
+        max_candidates_per_identity: int,
+        max_age_days: int,
+        protected_job_ids: set[str] | None = None,
+    ) -> EpochPruneReport:
+        """Remove old overflow candidates while retaining recent recovery depth.
+
+        A candidate is deleted only when it is both older than ``max_age_days``
+        and ranked below the newest ``max_candidates_per_identity`` entries for
+        its exact component/node/fingerprint identity. Protected jobs never
+        consume that quota and are never deleted.
+        """
+        if (
+            isinstance(max_candidates_per_identity, bool)
+            or max_candidates_per_identity <= 0
+        ):
+            raise ValueError("max_candidates_per_identity must be greater than zero")
+        if isinstance(max_age_days, bool) or max_age_days <= 0:
+            raise ValueError("max_age_days must be greater than zero")
+        protected = set(protected_job_ids or set())
+        cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT source_job_id, manifest_name, component, node_id,
+                    execution_fingerprint, completed_epoch, indexed_at
+                FROM epoch_checkpoints
+                ORDER BY component, node_id, execution_fingerprint,
+                    completed_epoch DESC, indexed_at DESC, source_job_id DESC
+                """
+            ).fetchall()
+
+        retained: dict[tuple[str, str, str], int] = {}
+        rows_removed = 0
+        manifests_removed = 0
+        checkpoint_files_removed = 0
+        bytes_reclaimed = 0
+        for row in rows:
+            source_job_id = str(row["source_job_id"])
+            manifest_name = str(row["manifest_name"])
+            manifest_path = (
+                self.jobs_root
+                / source_job_id
+                / "checkpoints"
+                / "in_progress"
+                / manifest_name
+            )
+            if self._epoch_manifest_identity(manifest_path) != (
+                source_job_id,
+                manifest_name,
+            ):
+                self.discard_epoch(source_job_id, manifest_name)
+                rows_removed += 1
+                continue
+            identity = (
+                str(row["component"]),
+                str(row["node_id"]),
+                str(row["execution_fingerprint"]),
+            )
+            if source_job_id in protected:
+                continue
+            rank = retained.get(identity, 0)
+            retained[identity] = rank + 1
+            if rank < max_candidates_per_identity:
+                continue
+            try:
+                modified_at = datetime.fromtimestamp(
+                    manifest_path.stat().st_mtime,
+                    timezone.utc,
+                )
+            except OSError:
+                self.discard_epoch(source_job_id, manifest_name)
+                rows_removed += 1
+                continue
+            if modified_at > cutoff:
+                continue
+            safe_to_discard, manifests, checkpoints, reclaimed = (
+                self._remove_epoch_files(row, manifest_path)
+            )
+            if not safe_to_discard:
+                continue
+            self.discard_epoch(source_job_id, manifest_name)
+            rows_removed += 1
+            manifests_removed += manifests
+            checkpoint_files_removed += checkpoints
+            bytes_reclaimed += reclaimed
+        return EpochPruneReport(
+            rows_scanned=len(rows),
+            rows_removed=rows_removed,
+            manifests_removed=manifests_removed,
+            checkpoint_files_removed=checkpoint_files_removed,
+            bytes_reclaimed=bytes_reclaimed,
+        )
 
     def rebuild(self) -> int:
         """Rebuild the index from persisted manifests during service startup."""
