@@ -726,6 +726,9 @@ class JobManager:
             overrides=overrides,
             cancellation_token=cancellation_token,
             extra={
+                # Internal lifecycle ownership, never a production-order option.
+                # Anomaly checkpoints must survive stage/card/final-state writes.
+                "defer_anomaly_checkpoint_cleanup": True,
                 "production_order": production_order,
                 "model_graph": production_order.get("recipe_snapshot"),
                 "stage_restore_sources": (
@@ -750,6 +753,7 @@ class JobManager:
                 ),
             },
         )
+        succeeded_persisted = False
         try:
             summary = self._invoke_runner(ctx)
             if cancellation_token.is_requested:
@@ -779,6 +783,7 @@ class JobManager:
                         acceptance=acceptance,
                     )
                     self._persist(info)
+                    succeeded_persisted = True
         except IsolatedRunnerError as exc:
             safe_point = (
                 "process_run_timeout"
@@ -822,9 +827,75 @@ class JobManager:
                     )
                     self._persist(info)
         finally:
+            # Cleanup is outside the failure-to-FAILED transition above. Once
+            # SQLite commits success, maintenance errors cannot reverse it.
+            if succeeded_persisted:
+                self._cleanup_succeeded_anomaly_checkpoints(job_id)
             with self._lock:
                 self._futures.pop(job_id, None)
                 self._cancel_tokens.pop(job_id, None)
+
+    def _cleanup_succeeded_anomaly_checkpoints(self, job_id: str) -> None:
+        """Best-effort cleanup of this Run's anomaly epochs, never source Runs."""
+        try:
+            job_root = self._job_dir(job_id).resolve(strict=True)
+            if job_root.parent != self.jobs_dir.resolve() or job_root.name != job_id:
+                raise ValueError("checkpoint cleanup Run is outside jobs directory")
+            root = job_root / "checkpoints" / "in_progress"
+            if not root.exists():
+                return
+            if root.resolve(strict=True) != root or not root.is_dir():
+                raise ValueError("checkpoint cleanup directory is not Run-owned")
+            manifests = list(root.glob("*-resume.json"))
+            for path in manifests:
+                try:
+                    if path.resolve(strict=True) != path or not path.is_file():
+                        raise ValueError("checkpoint cleanup manifest is not Run-owned")
+                    manifest = json.loads(path.read_text(encoding="utf-8"))
+                    if not isinstance(manifest, dict) or manifest.get("component") != (
+                        "TransformerAnomalyDetector"
+                    ):
+                        continue
+                    if (
+                        manifest.get("schema_version") != "1.0"
+                        or manifest.get("kind") != "in_progress_training"
+                        or not isinstance(manifest.get("node_id"), str)
+                        or not manifest["node_id"]
+                        or not isinstance(manifest.get("execution_fingerprint"), str)
+                        or re.fullmatch(r"[0-9a-f]{64}", manifest["execution_fingerprint"]) is None
+                    ):
+                        raise ValueError("checkpoint cleanup manifest identity is invalid")
+                    from dsnnml.training.resume_checkpoint import RunCheckpointStore
+
+                    store = RunCheckpointStore(
+                        root,
+                        component="TransformerAnomalyDetector",
+                        node_id=manifest["node_id"],
+                        execution_fingerprint=manifest["execution_fingerprint"],
+                        run_id=job_id,
+                        checkpoint_index=self._checkpoint_index,
+                    )
+                    if store.manifest_path != path:
+                        raise ValueError("checkpoint cleanup manifest name does not match node")
+                    stem = path.name[:-len("-resume.json")]
+                    checkpoint_name = manifest.get("checkpoint_file")
+                    if not isinstance(checkpoint_name, str) or re.fullmatch(
+                        re.escape(stem) + r"-[0-9a-f]{32}\.pt", checkpoint_name
+                    ) is None:
+                        raise ValueError("checkpoint cleanup filename does not match node")
+                    checkpoint_path = root / checkpoint_name
+                    if checkpoint_path.resolve() != checkpoint_path:
+                        raise ValueError("checkpoint cleanup file is not Run-owned")
+                    store.clear()
+                except Exception as exc:  # noqa: BLE001 - post-commit maintenance only
+                    _LOGGER.warning(
+                        "Could not clean anomaly checkpoint %s for succeeded Run %s: %s",
+                        path, job_id, exc,
+                    )
+        except Exception as exc:  # noqa: BLE001 - never reverse durable Run success
+            _LOGGER.warning(
+                "Could not clean anomaly checkpoints for succeeded Run %s: %s", job_id, exc,
+            )
 
     def _invoke_runner(self, context: JobContext) -> dict[str, Any]:
         if self._execution_mode == "thread":

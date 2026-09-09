@@ -6,6 +6,11 @@
 它用于离线双向窗口异常检测。一个完整窗口是一次输入；合成数据上的链路通过和指标不能作为
 工程精度、实际误报率或因果实时检测能力的证明。
 
+0.1.3 无需改变本目录数据文件。服务已支持完整 epoch 续训与 NPZ 分批读取，详细状态字段和
+临时磁盘要求见 [接入指南](../../design/Transformer异常检测接入指南.md)。失败 retry 与取消后
+新建生产单的语义不同；样例冒烟只验证成功链路，故障恢复另由自动化回归覆盖。随样例保存的
+预检报告是生成时快照，正式联调请使用当前服务和实际配方参数重新预检。
+
 ## 文件和规模
 
 | 文件 | 用途 |
@@ -41,6 +46,18 @@
 算法只能检查数组，正常性、单位、来源和跨切分无泄漏必须由数据所有者确认。
 
 ## 提交生产
+
+本地快速验证：
+
+```powershell
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_anomaly_dataset.py
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_anomaly_dataset.py --transport http
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_anomaly_dataset.py --transport http --device cuda:0
+```
+
+默认模式调用 API handler；`http` 模式自动启动独立回环 HTTP 服务，经真实 TCP 验证并关闭
+本次进程树。它不访问已有生产服务。省略 `--jobs-dir` 会清理临时任务目录；显式传入该参数
+会保留生成结果。仍需本机安装服务依赖、可用设备及可读取的样例 NPZ。
 
 将 `production_order.local.json` 提交给 `POST /production-orders`，轮询 `GET /jobs/{id}`，
 到达 `succeeded/failed/canceled` 后停止。成功后读取 `/jobs/{id}/card` 和 `/jobs/{id}/model`。

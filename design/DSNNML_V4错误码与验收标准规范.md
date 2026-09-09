@@ -109,7 +109,7 @@
 | `DATASET_ANOMALY_WINDOW_SHAPE_INVALID` | issue | 三个窗口数组必须为非空 `(N,T,C)`，`T>=2`，训练/校准至少各 2 窗 |
 | `DATASET_ANOMALY_WINDOW_ALIGNMENT_INVALID` | issue | 三个集合的时间步和传感器轴必须一致 |
 | `DATASET_ANOMALY_LABEL_INVALID` | issue | 测试标签长度对齐，仅 0/1 且两类都存在 |
-| `DATASET_VALUE_OUT_OF_RANGE` | issue | 数值必须能安全转为有限 float32；不能用截断掩盖溢出 |
+| `DATASET_VALUE_OUT_OF_RANGE` | issue | float32 生产数据必须能安全转换；0.1.3 同时覆盖时序、快照、GNN、固定场代理及 RBF。LTI 保持 float64，不受此限制 |
 | `TRAINING_WINDOW_LENGTH_MISMATCH` | issue | 配方 `seq_len` 必须与窗口时间轴一致 |
 | `TRAINING_SENSOR_COUNT_MISMATCH` | issue | 配方传感器名称数量必须匹配最后一轴 |
 | `DATASET_ANOMALY_SEMANTICS_UNVERIFIED` | warning | 平台/数据方审核训练与校准正常性、切分独立性和来源血缘；结构检查无法证明这些条件 |

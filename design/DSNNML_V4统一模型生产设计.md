@@ -186,7 +186,7 @@ workspace → ready_to_publish → published → deployed
 | Krylov/BT | 单节点 Reducer→频响/H2 评估→ROM bundle | production | 稳定 LTI `.npz`；Krylov 当前限单输入 |
 | RBF 空间重构 | 单节点 RBFLifter→独立验证→ONNX | production | 固定源/目标坐标；生产拟合当前限 CPU |
 | 旧主辅组合 | LSTM + 场代理 | compatibility | 只保留旧配置运行 |
-| TransformerAnomalyDetector | 单节点离线窗口检测 | production | 正常训练、独立正常校准、带标签测试及 ONNX；无因果/FMU/epoch 续训承诺 |
+| TransformerAnomalyDetector | 单节点离线窗口检测 | production | 正常训练、独立正常校准、带标签测试及 ONNX；支持完整 epoch 续训，无因果/FMU 承诺 |
 | CNN/SAC | 单模型或组合 | library | 待场景、Runner 和验收 |
 | 任意联合训练图 | 任意 DAG | planned | 不在当前版本承诺 |
 

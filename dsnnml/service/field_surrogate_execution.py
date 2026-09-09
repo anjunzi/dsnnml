@@ -11,8 +11,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from dsnnml.domain.cancellation import CancellationRequested
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
+
+
+def _cancel(context: NodeExecutionContext, safe_point: str) -> None:
+    if context.cancellation_token is not None:
+        context.cancellation_token.raise_if_requested(safe_point)
 
 
 def _write_json(path: Path, value: dict[str, Any]) -> None:
@@ -153,7 +159,9 @@ def execute_field_surrogate(
     for name in ("epochs", "seq_len", "stride", "batch_size"):
         if name in overrides:
             parameters[name] = overrides[name]
+    _cancel(context, "field_surrogate_before_read")
     arrays, n_vars, source_path = _load_training_data(context)
+    _cancel(context, "field_surrogate_after_read")
     conditions = arrays["conditions"]
     coarse_fields = arrays["coarse_fields"]
     dense_fields = arrays["dense_fields"]
@@ -202,6 +210,7 @@ def execute_field_surrogate(
     val_slice = slice(n_train, n_train + n_val)
     test_slice = slice(n_train + n_val, n_samples)
 
+    _cancel(context, "field_surrogate_before_fit")
     torch.manual_seed(0)
     model, fit_report = FieldSurrogate.assemble(
         coarse_fields[train_slice],
@@ -217,6 +226,7 @@ def execute_field_surrogate(
         cond_variables=[f"condition_{index}" for index in range(conditions.shape[1])],
         field_variables=[f"field_{index}" for index in range(n_vars)],
     )
+    _cancel(context, "field_surrogate_after_fit")
     with torch.no_grad():
         train_coefficients = model.encode_field(coarse_fields[train_slice])
         all_coefficients = model.encode_field(coarse_fields)
@@ -347,11 +357,11 @@ def execute_field_surrogate(
             resume_source_job_id=(resume_source_job_id if resumed_from_epoch else ""),
         )
         for epoch in range(resumed_from_epoch + 1, epochs + 1):
-            if context.cancellation_token is not None:
-                context.cancellation_token.raise_if_requested("field_surrogate_epoch")
+            _cancel(context, "field_surrogate_epoch")
             model.train()
             losses = []
             for batch_x, batch_y in loader:
+                _cancel(context, "field_surrogate_train_batch")
                 optimizer.zero_grad()
                 prediction = model(batch_x.to(device))
                 loss = torch.nn.functional.mse_loss(
@@ -361,15 +371,24 @@ def execute_field_surrogate(
                 loss.backward()
                 optimizer.step()
                 losses.append(float(loss.detach()))
+                _cancel(context, "field_surrogate_after_train_batch")
             model.eval()
             with torch.no_grad():
-                val_prediction = model(val_x.to(device))
-                val_loss = float(
-                    torch.nn.functional.mse_loss(
+                validation_total = 0.0
+                for start in range(0, len(val_x), batch_size):
+                    _cancel(context, "field_surrogate_validation_batch")
+                    batch_x = val_x[start : start + batch_size]
+                    batch_y = val_y[start : start + batch_size]
+                    val_prediction = model(batch_x.to(device))
+                    batch_loss = torch.nn.functional.mse_loss(
                         val_prediction,
-                        val_y.to(device),
+                        batch_y.to(device),
                     )
-                )
+                    # Every window has the same shape. Weight the final short
+                    # batch by its sample count to retain full-tensor MSE.
+                    validation_total += float(batch_loss) * len(batch_x)
+                    _cancel(context, "field_surrogate_after_validation_batch")
+                val_loss = validation_total / len(val_x)
             train_loss = sum(losses) / len(losses)
             record = {
                 "epoch": epoch,
@@ -401,8 +420,11 @@ def execute_field_surrogate(
                     },
                     completed_epoch=epoch,
                 )
+            except CancellationRequested:
+                raise
             except (OSError, RuntimeError, ValueError):
                 pass
+            _cancel(context, "field_surrogate_epoch_complete")
         model.load_state_dict(best_state)
         event_log.run_end(
             best_epoch=best_epoch,
@@ -411,6 +433,7 @@ def execute_field_surrogate(
             resumed_from_epoch=resumed_from_epoch,
         )
 
+    _cancel(context, "field_surrogate_before_test")
     model.eval()
     with torch.no_grad():
         test_conditions = conditions[test_slice].unsqueeze(0).to(device)
@@ -421,6 +444,7 @@ def execute_field_surrogate(
         coefficient_prediction,
         all_coefficients[test_slice],
     )
+    _cancel(context, "field_surrogate_after_test")
 
     checkpoint_path = workspace / "checkpoints" / "field_surrogate.pt"
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
@@ -447,6 +471,7 @@ def execute_field_surrogate(
     )
 
     onnx_path: str | None = None
+    _cancel(context, "field_surrogate_before_export")
     if overrides.get("export_onnx", True):
         raw_model_path = metadata.get("model_path") or "onnx/field_surrogate_step.onnx"
         if not isinstance(raw_model_path, str):
@@ -454,17 +479,28 @@ def execute_field_surrogate(
         destination = runtime.workspace_path(raw_model_path)
         destination.parent.mkdir(parents=True, exist_ok=True)
         wrapper = FieldSurrogateStepWrapper(model.cpu()).eval()
-        torch.onnx.export(
-            wrapper,
-            wrapper.dummy_inputs(),
-            str(destination),
-            input_names=wrapper.input_names(),
-            output_names=wrapper.output_names(),
-            opset_version=18,
-            dynamo=False,
-        )
+        temporary_model = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            torch.onnx.export(
+                wrapper,
+                wrapper.dummy_inputs(),
+                str(temporary_model),
+                input_names=wrapper.input_names(),
+                output_names=wrapper.output_names(),
+                opset_version=18,
+                dynamo=False,
+            )
+            _cancel(context, "field_surrogate_after_export")
+            os.replace(temporary_model, destination)
+        finally:
+            # Only clean this export attempt; never remove a prior delivery.
+            try:
+                temporary_model.unlink(missing_ok=True)
+            except OSError:
+                pass
         onnx_path = str(destination)
 
+    _cancel(context, "field_surrogate_before_card")
     card = {
         "schema_version": "1.0",
         "generated_at": datetime.now(timezone.utc).isoformat(),

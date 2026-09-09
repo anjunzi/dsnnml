@@ -446,6 +446,20 @@ class DefaultJobRunner:
             execution_parameters["__graph_artifact_contract__"] = "3.0"
         if profile.graph_native_blackbox and component == "LSTMBlackbox":
             execution_parameters["__graph_process_contract__"] = "1.0"
+        if component == "TransformerAnomalyDetector":
+            # 0.1.3 adds streamed normalization and epoch state. Old completed
+            # stages must not bypass this contract after a same-Run restart.
+            execution_parameters["__anomaly_execution_contract__"] = "2.0"
+            runtime_metadata = {
+                **dict(runtime_metadata or {}),
+                "defer_anomaly_checkpoint_cleanup": (
+                    ctx.extra.get("defer_anomaly_checkpoint_cleanup") is True
+                ),
+            }
+        if component == "FieldSurrogate":
+            # Batched validation changes floating-point reduction order and
+            # may affect best-epoch selection; do not mix old epoch history.
+            execution_parameters["__field_surrogate_execution_contract__"] = "2.0"
         if dependency_artifacts:
             execution_parameters["__upstream_artifacts__"] = dict(
                 sorted(dependency_artifacts.items())
@@ -1106,7 +1120,13 @@ class DefaultJobRunner:
         import shutil
 
         profile = ctx.extra["execution_profile"]
-        result = self._execute_registered_node(profile, component, ctx)
+        runtime_metadata = None
+        if component == "TransformerAnomalyDetector":
+            resume_source_job_id, _resume_source_root = self._resume_source(ctx)
+            runtime_metadata = {"resume_source_run_id": resume_source_job_id}
+        result = self._execute_registered_node(
+            profile, component, ctx, runtime_metadata=runtime_metadata,
+        )
         summary = dict(result.outputs["summary"])
         if not result.cache_hit:
             return summary

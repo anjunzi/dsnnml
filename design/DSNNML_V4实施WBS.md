@@ -24,6 +24,10 @@
 交付，归入既有 ALG-04。该工作包还包含任意组合及其它模型，继续为 PARTIAL；48 个跨团队
 工作包的状态计数不变，remote 门禁仍未通过。详见 [异常检测指南](Transformer异常检测接入指南.md)。
 
+0.1.3 在 ALG-04/05/08 内继续收口异常检测完整 epoch 恢复、NPZ 分批读取、旧合同 float32
+范围检查，以及固定 FieldSurrogate 的 batch 取消和分批验证。异常/固定场代理隔离旧执行版本，
+不将升级后重训误报为断点命中；工作包统计不变。CNN/SAC 的业务场景与生产契约仍需单独确认。
+
 外部后端/前端任务统一以 `TODO` 作为待分配基线，实际进度由对应团队确认；这些统计不能用于
 判断 DSNNML 算法服务是否完整。正式筛选以同目录 `神经网络_WBS分解.xlsx` 为准。
 
@@ -75,11 +79,11 @@
 | ALG-01 | ModelGraph、计划和生产就绪 | 算法 | P0-02/03 | 图校验、ExecutionProfile | 非法图和未支持图提交前被拒绝 | DONE |
 | ALG-02 | PINN 统一约束注册 | 算法 | ALG-01 | ConstraintBundle | LSTM/GNN 同机制并绑定目标节点 | DONE |
 | ALG-03 | 节点 Runner 接口与内部远程执行 | 算法 | ALG-01 | 已有十个生产 Runner 组件（含独立 RBFLifter 和 TransformerAnomalyDetector）、节点信封/请求、`StagedDagExecutor`、适配器/策略/本地后端注册表；remote R0-R4.3 已实现；R4.4 已增加独立 mTLS/H11 控制面、证书/CA/CRL 预检、SPIFFE/双指纹授权、受限 Prometheus 指标、安全恢复协调器、通用部署隔离适配器、Ubuntu/Docker 宿主机隔离工具、独立 Compose 模板、区分原生 Linux 生产与 WSL 非生产 scope 的 11 项只读预检、严格目标证据记录生成器、13 类记录自动组装/结论推导/摘要计算工具、写入前完整校验的一体化封存入口、首版告警规则、容量工具、本地 D1–D4 故障门禁，以及绑定预检/隔离/D1–D6 证据、SHA-256 和双人复核的统一生产门禁 | 正式门禁通过 64 Worker、32 活跃租约、1,000 初始排队和 20.0018 次/秒持续 300 秒；本地 D1–D4 及 WSL2 + Docker 11 项非生产预验证均通过，2026-08-11 已重跑。自动组装器要求 13 类记录完整唯一、同包存放并自动推导结论和摘要；一体化封存会在最终写入前拒绝 WSL 和无效源报告，统一门禁对缺失、重复、非结构化、环境/版本/kind/时间窗/结论不一致、越界或篡改证据失败关闭。目标物理服务器原生 Ubuntu/Docker 生产预检/实机隔离、D5 证书轮换/撤销和 D6 告警通知/恢复仍待实际执行；remote 仍不注册 | PARTIAL |
-| ALG-04 | 图原生数据端口 | 算法 | ALG-03 | 已有 ArtifactRef、命名输入端口、图边产物、本地文件校验、七类数据契约目录和 `/datasets/validate` 只读预检、图原生训练快照、显式 GNN/POD/Decoder 检查点重建、节点信封/请求 v1；新增窗口/切分/步长/阶次/空轴检查、缺参告警和安装包契约分发 | 七类样例及无效适配参数、LTI稳定裕度、安装后目录读取通过回归；缺参告警不得视为配方适配通过；阶段缓存、跨 Run 物化和显式三节点调度已验证；任意组合仍需对应适配器与生产验收 | PARTIAL |
-| ALG-05 | 阶段缓存与检查点 | 算法 | ALG-03/04 | 已有原子清单、指纹/摘要/受限加载、同任务恢复、失败重试、POD/DMD/Krylov/BT/GNN 已完成阶段索引，以及 LSTM/GNN/FieldSurrogate 全局 epoch 索引、断点续训与启动保留清理 | 默认不删除；显式启用后，只清理同时超期且超过每个精确身份保留数的 epoch 断点，活动 Run 受保护，异常路径不删文件；更多组件和 batch 内恢复待补 | PARTIAL |
+| ALG-04 | 图原生数据端口 | 算法 | ALG-03 | 已有 ArtifactRef、命名输入端口、图边产物、本地文件校验、七类数据契约目录和 `/datasets/validate` 只读预检、图原生训练快照、显式 GNN/POD/Decoder 检查点重建、节点信封/请求 v1；新增窗口/切分/步长/阶次/空轴检查、float32 溢出检查、异常 NPZ 内存映射、缺参告警和安装包契约分发 | 七类样例及无效适配参数、LTI稳定裕度、安装后目录读取通过回归；缺参告警不得视为配方适配通过；阶段缓存、跨 Run 物化和显式三节点调度已验证；任意组合仍需对应适配器与生产验收 | PARTIAL |
+| ALG-05 | 阶段缓存与检查点 | 算法 | ALG-03/04 | 已有原子清单、指纹/摘要/受限加载、同任务恢复、失败重试、POD/DMD/Krylov/BT/GNN 已完成阶段索引，以及 LSTM/GNN/FieldSurrogate/Transformer 全局 epoch 索引、断点续训与启动保留清理 | 默认不删除；显式启用后，只清理同时超期且超过每个精确身份保留数的 epoch 断点，活动 Run 受保护，异常路径不删文件；异常检测失败重试、取消后新单、参数/数据/设备隔离已验证；升级后的 Field/异常执行版本隔离，更多组件和 batch 内恢复待补 | PARTIAL |
 | ALG-06 | 纯 POD/DMD 生产 | 算法 | ALG-03 | 独立 reduction 形状、Parquet 快照输入、时间留出评估、ZIP bundle、模型卡和下载 API | POD/DMD HTTP 端到端生产、报告及内部文件校验通过 | DONE |
 | ALG-07 | Krylov/BT 生产 | 算法 | ALG-03 | 稳定 LTI 校验、频响/H2 评估、ROM 矩阵、模型卡和 bundle | Krylov/BT HTTP 端到端生产、稳定性及包内文件校验通过 | DONE |
-| ALG-08 | POD+LSTM+RBF 生产 | 算法 | ALG-03 | 固定复合 FieldSurrogate Runner、五数组 NPZ 校验、先时间切分后造窗、稠密场评估、直接来源 epoch 恢复、模型卡和 ONNX；无 payload 节点进程执行 | 成功/缺数组 HTTP 路径、续训等价性、篡改与目录越界回退、训练、重构、阶段清单、运行摘要和 ONNX 校验通过；真实 CFD 验收待补 | DONE |
+| ALG-08 | POD+LSTM+RBF 生产 | 算法 | ALG-03 | 固定复合 FieldSurrogate Runner、五数组 NPZ 校验、先时间切分后造窗、稠密场评估、直接来源 epoch 恢复、模型卡和 ONNX；无 payload 节点进程执行 | 成功/缺数组 HTTP 路径、续训等价性、batch 取消、加权分批验证、导出原子提交、篡改与目录越界回退、训练、重构、阶段清单、运行摘要和 ONNX 校验通过；真实 CFD 验收待补 | DONE |
 | ALG-09 | 交付能力检查 | 算法 | ALG-03/06/07/08 | 图校验/生产单/任务统一 `delivery_capability`，区分可下载、可部署、自检和规划格式；显式交付要求及实际文件门禁 | ONNX 与 bundle 可在提交前选择并在运行后核实；FMU 不再被误报为已打包能力 | DONE |
 
 ## 5. P1：外部前端主流程指导清单

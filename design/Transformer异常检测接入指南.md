@@ -67,14 +67,49 @@ DSNNML 不自动划分这四个数组，也不重采样、补窗或识别试验�
 最终导出一致性校验和测试指标使用 CPU ONNX Runtime，模型卡记为
 `evaluation.runtime=onnxruntime_cpu`。真实 CUDA 训练性能及跨设备精度须在目标设备验收。
 
-本轮已在 Windows Python 3.8 上完成 CPU 和真实 `cuda:0` 最小训练/导出/推理冒烟；这不是目标
-Ubuntu 环境验收。GPU 冒烟命令是在上述验证脚本后追加 `--device cuda:0`。
-大文件目前仍整体加载，逐窗口分数保存在报告文件；部署时需评估内存、序列长度带来的注意力开销、
-报告大小和 GPU 并发配额。默认独立节点进程隔离随机状态，不承诺自定义 inline 并发训练可复现。
+本轮已在 Windows Python 3.8 上完成 CPU 和真实 `cuda:0` 的真实 TCP 最小训练/导出/推理冒烟；
+这不是目标 Ubuntu 环境验收。GPU 冒烟命令是在第 4 节验证脚本后追加 `--device cuda:0`。
+0.1.3 保留原 NPZ 契约，预检和训练将四个必需 NPY 成员流式展开为临时内存映射，分批检查数值。
+归一化只扫描训练集，使用分批 float64 两遍统计；训练、校准和测试均按 `batch_size` 归一化。
+不再常驻完整 float64 训练副本或完整标准化窗口副本。默认独立节点进程隔离随机状态，不承诺
+自定义 inline 并发训练可复现。
 
-首版不支持非空运行级 `overrides`，包括 `export_onnx/fmu_check/epochs`；提交前会返回
-`422 INVALID_OVERRIDE`。改参数时修改配方快照并创建新生产单。失败运行可原样 retry，当前
-不支持从该组件的中断 epoch 继续训练；不能把检查点存在解读为已支持断点续训。
+部署容量仍须验收：临时磁盘至少容纳四个成员的解压大小，非 C 连续 `float32` 窗口和非 `int64`
+标签还需转换副本。训练临时目录位于任务工作区，预检使用服务系统临时目录（受 `TMPDIR/TMP/TEMP`
+配置影响）。磁盘不足返回不可读数据错误并说明空间不足。正常完成、异常和协作取消均关闭映射
+并清理本次目录；强制杀进程/断电可能留下临时文件，由任务目录保留策略或系统临时目录维护处理。
+内存映射并非固定 RSS 保证：操作系统页缓存、训练随机排列索引、模型和注意力、逐窗评分、AUC
+排序及完整 JSON 报告仍消耗内存。报告大小随校准/测试窗数增加，不承诺无限规模或 1 ms 响应。
+Docker 模板的 `/tmp` 是 1 GiB 的内存型 tmpfs，预检解压同样占容器内存。大文件部署时由运维
+为 `TMPDIR` 配置有容量、权限和清理策略的本地 SSD 私有临时目录，不能只扩大内存型 tmpfs。
+
+仍不支持非空运行级 `overrides`，包括 `export_onnx/fmu_check/epochs`；提交前返回
+`422 INVALID_OVERRIDE`。改参数时修改配方快照并创建新生产单。
+
+### 3.1 中断后如何恢复
+
+0.1.3 支持 **完整 epoch 边界**续训，无需新接口或客户端上传检查点：
+
+- `failed` 运行可调用既有 `POST /jobs/{id}/retry`，生成新 Run，优先恢复该失败 Run 的兼容断点。
+- `canceled` 保持终态，不开放 retry；如需继续，创建同配方、同数据绑定的新生产单，服务可通过
+  全局索引查找兼容的未完成训练断点。新生产单不保证必然命中，索引清理或不兼容均会重训。
+- 保存模型、Adam 动量、训练历史、CPU/CUDA 随机状态、DataLoader 随机状态及训练归一化。
+  epoch 中途取消只保留上一完整 epoch；最后一轮已保存时，恢复后直接重新校准、评估和导出。
+- 除组件、节点和执行指纹外，还校验完整有效参数与实际 NPZ 字节 SHA-256。参数、数据、设备
+  或检查点状态不兼容时明确回退到第 1 轮；不支持改 `epochs` 后接着训练，也不承诺跨 GPU
+  硬件或不同库版本逐位一致。CPU↔CUDA 或 CUDA 索引切换不延续旧随机流。
+- 任务摘要、`run_start` 事件和模型卡 `training` 提供 `resumed_from_epoch`、`resume_status`、
+  `resume_source_job_id`。只有 `resumed_from_epoch > 0` 才能向用户显示实际已续训；来源为空
+  表示本轮未恢复。`training.resume_supported=true`，粒度为 `completed_epoch`。
+- API 流程仅在最终 Run 成功状态持久化后删除该 Run 的训练中检查点；阶段清单、验收卡或
+  成功状态写入失败仍可用最终 epoch 重新交付。清理失败只记录服务告警，不反转已经提交的
+  成功状态。直接函数/SDK 没有外层 Run 管理时，节点成功后清理。
+  最终 `anomaly/transformer_anomaly.pt` 是可移植
+  推理快照，`kind=inference_snapshot, resume_supported=false`，不含 Adam，不能拿它续训。
+  原始来源 Run 的检查点遵循既有保留策略，不等同于新 Run 的最终模型。
+
+不匹配原因可见 `checkpoint_training_fingerprint_mismatch`、`checkpoint_device_mismatch`
+或 `checkpoint_state_invalid`。这些表示安全重训，不表示旧数据已经用于新模型。
 
 ## 4. 最小全链路联调
 
@@ -88,9 +123,13 @@ Ubuntu 环境验收。GPU 冒烟命令是在上述验证脚本后追加 `--devic
 ```powershell
 & .\.venv38\Scripts\python.exe scripts\generate_minimal_anomaly_dataset.py
 & .\.venv38\Scripts\python.exe scripts\verify_minimal_anomaly_dataset.py
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_anomaly_dataset.py --transport http
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_anomaly_dataset.py --transport http --device cuda:0
 ```
 
-生成脚本用于换机器后刷新本地 URI、摘要和样例请求；验证脚本用于 API 全链路冒烟。样例请求
+生成脚本用于换机器后刷新本地 URI、摘要和样例请求。验证脚本默认 in-process（TestClient），
+`--transport http` 则启动仅绑定 `127.0.0.1` 临时端口的独立 uvicorn，以真实 TCP 验证后退出，
+不会调用已有生产服务。默认临时任务目录自动清理；显式 `--jobs-dir` 保留本次任务结果。样例请求
 保留空验收标准，因此验收为 `not_requested`，不能发布为工程合格模型。
 
 后端正式接入按以下顺序实现，直接以样例请求为结构参照：
@@ -155,7 +194,7 @@ outputs, latency_us = engine.predict(
 | 团队 | 交付要求 |
 |---|---|
 | 平台后端/数据工程 | 数据版本与审查血缘、正常性和标签确认、独立划分及完整窗口构建、只读物化、API适配、产物归档、离线试算和发布审批 |
-| 平台前端 | 展示三集合用途和来源审查、配方参数、阶段/指标/阈值、离线检测能力；分数不显示为概率，隐藏实时/FMU及续训承诺 |
+| 平台前端 | 展示三集合用途和来源审查、配方参数、阶段/指标/阈值、离线检测能力和实际续训来源；分数不显示为概率，隐藏实时/FMU动作，不承诺 batch 中途恢复 |
 | DSNNML算法团队 | 维护数据契约、训练/校准/评估、模型卡、ONNX与Python3.8兼容；不实现或维护外部业务数据库和页面 |
 
 给用户的讲解可以是：“模型学习正常完整窗口的重构规律，再用独立正常窗口确定报警阈值，最后

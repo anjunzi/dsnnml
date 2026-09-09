@@ -163,7 +163,31 @@ def _temporal_ratios(parameters: dict[str, Any]) -> tuple[float, float, float]:
     return tuple(ratios)
 
 
-def _numeric_finite(report: DatasetValidationReport, arrays: dict[str, Any]) -> bool:
+def _check_float32_range(
+    report: DatasetValidationReport, name: str, values: Any
+) -> bool:
+    """Check already-finite real data before a production float32 conversion."""
+    import numpy as np
+
+    limit = np.finfo(np.float32).max
+    # Compare extrema without allocating another full-size narrowed array. Do
+    # not use abs(): it can overflow for the minimum signed integer value.
+    if values.size and (values.min() < -limit or values.max() > limit):
+        report.issue(
+            "DATASET_VALUE_OUT_OF_RANGE",
+            f"{name} exceeds the finite float32 range required by production",
+            field_name=name,
+        )
+        return False
+    return True
+
+
+def _numeric_finite(
+    report: DatasetValidationReport,
+    arrays: dict[str, Any],
+    *,
+    require_float32: bool = False,
+) -> bool:
     import numpy as np
 
     ok = True
@@ -189,6 +213,8 @@ def _numeric_finite(report: DatasetValidationReport, arrays: dict[str, Any]) -> 
                 field_name=name,
             )
             ok = False
+        elif require_float32 and not _check_float32_range(report, name, value):
+            ok = False
     return ok
 
 
@@ -196,6 +222,8 @@ def _load_npz(
     path: Path,
     required: set[str],
     report: DatasetValidationReport,
+    *,
+    require_float32: bool = False,
 ) -> dict[str, Any]:
     import numpy as np
 
@@ -213,7 +241,7 @@ def _load_npz(
         name: {"shape": list(value.shape), "dtype": str(value.dtype)}
         for name, value in sorted(arrays.items())
     }
-    _numeric_finite(report, arrays)
+    _numeric_finite(report, arrays, require_float32=require_float32)
     return arrays
 
 
@@ -269,6 +297,8 @@ def _validate_timeseries(
                 f"column {name} contains NaN or infinite values",
                 field_name=name,
             )
+        elif not _check_float32_range(report, name, values):
+            continue
         elif len(values) > 1 and float(np.std(values)) == 0.0:
             report.warning(
                 "DATASET_ZERO_VARIANCE",
@@ -347,6 +377,8 @@ def _validate_snapshots(
                 f"column {name} contains NaN or infinite values",
                 field_name=name,
             )
+        else:
+            _check_float32_range(report, name, frame[name].to_numpy(dtype="float64", copy=False))
     component = str(parameters.get("component") or "PODReducer")
     if component not in {"PODReducer", "DMDReducer"}:
         raise DatasetValidationParameterError("component must be PODReducer or DMDReducer")
@@ -367,7 +399,7 @@ def _validate_annulus(
     parameters: dict[str, Any],
     report: DatasetValidationReport,
 ) -> None:
-    arrays = _load_npz(path, {"conditions", "fields"}, report)
+    arrays = _load_npz(path, {"conditions", "fields"}, report, require_float32=True)
     if not arrays:
         return
     conditions, fields = arrays["conditions"], arrays["fields"]
@@ -415,7 +447,7 @@ def _validate_temporal_field(
     path: Path, parameters: dict[str, Any], report: DatasetValidationReport
 ) -> None:
     required = {"conditions", "coarse_fields", "dense_fields", "coarse_coords", "dense_coords"}
-    arrays = _load_npz(path, required, report)
+    arrays = _load_npz(path, required, report, require_float32=True)
     if not arrays:
         return
     if any(value.ndim != 2 for value in arrays.values()):
@@ -562,7 +594,7 @@ def _validate_rbf(path: Path, _parameters: dict[str, Any], report: DatasetValida
         "validation_source_values",
         "validation_target_values",
     }
-    arrays = _load_npz(path, required, report)
+    arrays = _load_npz(path, required, report, require_float32=True)
     if not arrays:
         return
     source, target = arrays["source_coords"], arrays["target_coords"]
@@ -618,31 +650,34 @@ def _validate_rbf(path: Path, _parameters: dict[str, Any], report: DatasetValida
 def _validate_anomaly(
     path: Path, parameters: dict[str, Any], report: DatasetValidationReport
 ) -> None:
-    from dsnnml.training.anomaly_data import AnomalyDatasetError, load_anomaly_dataset
+    from dsnnml.training.anomaly_data import AnomalyDatasetError, open_anomaly_dataset
 
     try:
-        data = load_anomaly_dataset(path, parameters)
+        # Preflight uses system temporary storage, not a Job or external DB.
+        # Required members are streamed just as in production execution.
+        with open_anomaly_dataset(path, parameters) as data:
+            anomalous = int(data.test_labels.sum())
+            report.observed.update({
+                "seq_len": data.seq_len,
+                "n_sensors": data.n_sensors,
+                "split_windows": {
+                    "train": int(data.train_windows.shape[0]),
+                    "calibration": int(data.calibration_windows.shape[0]),
+                    "test": int(data.test_windows.shape[0]),
+                },
+                "test_label_counts": {
+                    "normal": len(data.test_labels) - anomalous,
+                    "anomalous": anomalous,
+                },
+                "members": {
+                    name: {"shape": list(getattr(data, name).shape),
+                           "runtime_dtype": str(getattr(data, name).dtype)}
+                    for name in ("train_windows", "calibration_windows", "test_windows", "test_labels")
+                },
+            })
     except AnomalyDatasetError as exc:
         report.issue(exc.code, str(exc), category=exc.category, field_name=exc.field)
         return
-    report.observed.update({
-        "seq_len": data.seq_len,
-        "n_sensors": data.n_sensors,
-        "split_windows": {
-            "train": int(data.train_windows.shape[0]),
-            "calibration": int(data.calibration_windows.shape[0]),
-            "test": int(data.test_windows.shape[0]),
-        },
-        "test_label_counts": {
-            "normal": int((data.test_labels == 0).sum()),
-            "anomalous": int((data.test_labels == 1).sum()),
-        },
-        "members": {
-            name: {"shape": list(getattr(data, name).shape),
-                   "runtime_dtype": str(getattr(data, name).dtype)}
-            for name in ("train_windows", "calibration_windows", "test_windows", "test_labels")
-        },
-    })
     report.warning(
         "DATASET_ANOMALY_SEMANTICS_UNVERIFIED",
         "Array structure cannot prove normality of train/calibration windows, data provenance "

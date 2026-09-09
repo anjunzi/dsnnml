@@ -214,7 +214,7 @@ Transformer 异常检测的 `roc_auc/f1/precision/recall` 固定为 `gte`，
 测试窗口上的 CPU ONNX Runtime 预测，不能用校准分位数代替测试误报率。
 
 当前已有排队原子取消、运行中协作式取消、可选隔离进程强制终止/硬超时、任务级故障重试，
-以及 LSTM/GNN/FieldSurrogate 的 epoch 边界断点续训。暂停、batch 内恢复和更多组件恢复属于
+以及 LSTM/GNN/FieldSurrogate/Transformer 的 epoch 边界断点续训。暂停、batch 内恢复和更多组件恢复属于
 算法服务演进；调参业务流程、资产发布和部署属于外部平台。前端不得用删除任务代替取消，
 也不得把 `canceling` 显示成已经停止。
 
@@ -589,7 +589,14 @@ Krylov/BT 使用同一 `reduction` 执行形状，但输入契约不同：
 
 正常训练窗口只用于归一化和重构训练，正常校准窗口只拟合阈值，带标签测试窗口只用于最终
 评估；三集合来源独立性、正常性及窗口时间语义由平台数据方审查。所有参数写入节点快照，
-非空 `overrides` 在受理前返回 `422 INVALID_OVERRIDE`。当前不提供 epoch 续训。
+非空 `overrides` 在受理前返回 `422 INVALID_OVERRIDE`。0.1.3 已支持完整 epoch 续训与全局索引：
+失败任务 retry 优先指定来源，取消任务另建生产单查找兼容断点。按实际摘要中的
+`resumed_from_epoch/resume_status/resume_source_job_id` 展示，不保证新单必然恢复。
+NPZ 在本地临时磁盘展开为内存映射，训练统计和归一化分批进行；预检亦需系统临时磁盘。
+参数、数据字节摘要或设备不兼容时从头重训，最终推理快照不等于训练检查点。
+API 流程把异常检测 checkpoint 清理延后到 Run 成功持久化之后，阶段/验收/终态写失败仍保留
+完整 epoch；清理维护错误只记录服务告警，不反转已成功状态。直接节点函数无 Run 管理时仍在
+节点成功后清理。0.1.3 对异常/固定 FieldSurrogate 的旧执行缓存及 epoch 做版本隔离，升级可能重训。
 
 训练可使用 CPU/CUDA，交付验证和报告使用 CPU ONNX Runtime。交付类型为
 `offline_anomaly_detector`，只提供 ONNX；输入为完整物理值窗口展平后的 `(B,T*C)`，输出
@@ -843,7 +850,7 @@ Runner 不逐任务扫描目录。查找顺序固定为当前 Run、直接 `sour
 索引只是候选目录，不是可信证明：命中后仍走与直接来源相同的组件/节点/执行指纹、目录
 边界、文件大小和 SHA-256 校验。陈旧、篡改或越界条目会从索引剔除并尝试下一个候选，最终
 无有效候选时正常重算。成功训练会清理临时 epoch 文件及索引条目。当前全局索引覆盖
-POD/DMD/Krylov/BT/GNN 已完成阶段和 LSTM/GNN/FieldSurrogate epoch；更多组件和 batch 内
+POD/DMD/Krylov/BT/GNN 已完成阶段和 LSTM/GNN/FieldSurrogate/Transformer epoch；更多组件和 batch 内
 恢复仍待实现。可选的启动保留清理会始终保留每个精确身份最新的 N 个候选，只删除同时超期且超额的
 epoch 清单与检查点；清单不可读、身份不匹配或文件名越界时，只丢弃不可信索引，不追随异常路径删除文件。
 执行指纹使用生产单中冻结的

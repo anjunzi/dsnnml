@@ -29,6 +29,7 @@ _EPOCH_COMPONENTS = {
     "LSTMBlackbox",
     "GNNTopologyModel",
     "FieldSurrogate",
+    "TransformerAnomalyDetector",
 }
 
 

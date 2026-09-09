@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -97,6 +98,120 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
     os.replace(temporary, path)
 
 
+def _training_fingerprint(context, source_path, parameters):
+    """Bind epoch state to actual NPZ bytes, even without a supplied checksum."""
+    digest = hashlib.sha256()
+    with source_path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            _cancel(context, "anomaly_dataset_fingerprint")
+            digest.update(chunk)
+    dataset_sha256 = digest.hexdigest()
+    encoded = json.dumps(
+        {
+            "training_contract": "transformer-anomaly-epoch-v1",
+            "parameters": parameters,
+            "dataset_sha256": dataset_sha256,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest(), dataset_sha256
+
+
+def _cpu_state(value):
+    """Copy state tensors off the training device before atomic persistence."""
+    import torch
+
+    if torch.is_tensor(value):
+        return value.detach().cpu().clone()
+    if isinstance(value, dict):
+        return {key: _cpu_state(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_cpu_state(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_cpu_state(item) for item in value)
+    return value
+
+
+def _validate_epoch_state(payload, model, optimizer, mean, scale, parameters, train_count):
+    """Reject incomplete or incompatible state before mutating the live fit."""
+    import torch
+
+    epoch = payload["completed_epoch"]
+    if (
+        isinstance(epoch, bool)
+        or not isinstance(epoch, int)
+        or not 1 <= epoch <= parameters["epochs"]
+        or payload["total_epochs"] != parameters["epochs"]
+    ):
+        raise ValueError("invalid completed epoch")
+    history = payload["history"]
+    if not isinstance(history, list) or len(history) != epoch:
+        raise ValueError("incomplete epoch history")
+    for number, record in enumerate(history, start=1):
+        if (
+            not isinstance(record, dict)
+            or record.get("epoch") != number
+            or isinstance(record.get("train_loss"), bool)
+            or not isinstance(record.get("train_loss"), (int, float))
+            or not math.isfinite(record["train_loss"])
+            or record["train_loss"] < 0
+            or record.get("lr") != parameters["lr"]
+        ):
+            raise ValueError("invalid epoch history")
+    for name, expected in (("normalization_mean", mean), ("normalization_scale", scale)):
+        actual = payload[name]
+        if (
+            not torch.is_tensor(actual)
+            or actual.dtype != expected.dtype
+            or actual.shape != expected.shape
+            or not torch.equal(actual, expected)
+        ):
+            raise ValueError("normalization does not match training data")
+    state = payload["model_state_dict"]
+    expected_state = model.state_dict()
+    if not isinstance(state, dict) or set(state) != set(expected_state):
+        raise ValueError("invalid model state")
+    for name, expected in expected_state.items():
+        actual = state[name]
+        if (
+            not torch.is_tensor(actual)
+            or actual.shape != expected.shape
+            or actual.dtype != expected.dtype
+            or not torch.isfinite(actual).all()
+        ):
+            raise ValueError("invalid model tensor")
+    saved_optimizer = payload["optimizer_state_dict"]
+    current_group = optimizer.state_dict()["param_groups"][0]
+    saved_groups = saved_optimizer["param_groups"]
+    if not isinstance(saved_groups, list) or len(saved_groups) != 1:
+        raise ValueError("invalid Adam parameter groups")
+    if saved_groups[0] != current_group:
+        raise ValueError("Adam settings do not match recipe parameters")
+    saved_states = saved_optimizer["state"]
+    identifiers = saved_groups[0]["params"]
+    if set(saved_states) != set(identifiers):
+        raise ValueError("incomplete Adam state")
+    expected_steps = epoch * math.ceil(train_count / parameters["batch_size"])
+    for identifier, parameter in zip(identifiers, model.parameters()):
+        state = saved_states[identifier]
+        for name in ("exp_avg", "exp_avg_sq"):
+            value = state[name]
+            if (
+                not torch.is_tensor(value)
+                or value.shape != parameter.shape
+                or value.dtype != parameter.dtype
+                or not torch.isfinite(value).all()
+                or (name == "exp_avg_sq" and (value < 0).any())
+            ):
+                raise ValueError("invalid Adam moments")
+        step = state["step"]
+        if not torch.is_tensor(step) or step.numel() != 1 or step.item() != expected_steps:
+            raise ValueError("invalid Adam step")
+    return epoch, [dict(record) for record in history]
+
+
 def _classification_metrics(scores, labels, threshold: float) -> dict[str, float]:
     import numpy as np
 
@@ -126,16 +241,7 @@ def _classification_metrics(scores, labels, threshold: float) -> dict[str, float
 
 def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionResult:
     """Train only normal training windows, calibrate separately, then evaluate test."""
-    import numpy as np
-    import torch
-    from torch.utils.data import DataLoader, TensorDataset
-
-    from dsnnml.models.transformer_anomaly import (
-        TransformerAnomalyConfig,
-        TransformerAnomalyDetector,
-    )
-    from dsnnml.training.anomaly_data import load_anomaly_dataset
-    from dsnnml.training.logger import TrainingLogger
+    from dsnnml.training.anomaly_data import open_anomaly_dataset
 
     if context.component != "TransformerAnomalyDetector" or context.runtime is None:
         raise ValueError("TransformerAnomalyDetector requires its node runtime resources")
@@ -158,7 +264,31 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
     if source_path is None or not source_path.is_file() or source_path.suffix.lower() != ".npz":
         raise ValueError("anomaly training_data must be one local NPZ file")
     _cancel(context, "anomaly_before_training")
-    data = load_anomaly_dataset(source_path, parameters)
+    with open_anomaly_dataset(
+        source_path,
+        parameters,
+        workspace=workspace,
+        cancellation_check=lambda: _cancel(context, "anomaly_dataset_loading"),
+    ) as data:
+        return _execute_dataset(context, parameters, source_path, data)
+
+
+def _execute_dataset(context, parameters, source_path, data):
+    import numpy as np
+    import torch
+    from torch.utils.data import DataLoader, Dataset
+
+    from dsnnml.models.transformer_anomaly import (
+        TransformerAnomalyConfig,
+        TransformerAnomalyDetector,
+    )
+    from dsnnml.service.checkpoint_index import CheckpointIndex
+    from dsnnml.training.logger import TrainingLogger
+    from dsnnml.training.resume_checkpoint import RunCheckpointStore
+
+    runtime = context.runtime
+    workspace = runtime.local_workspace()
+    artifact = context.inputs["training_data"]
     if data.seq_len != parameters["seq_len"] or data.n_sensors != len(
         parameters["sensor_variables"]
     ):
@@ -166,19 +296,37 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
     device = torch.device(runtime.device)
     if device.type not in {"cpu", "cuda"}:
         raise ValueError("anomaly training supports cpu or cuda devices")
-
-    train64 = data.train_windows.astype(np.float64)
-    mean = torch.as_tensor(train64.mean(axis=(0, 1)), dtype=torch.float32)
-    std = train64.std(axis=(0, 1), ddof=0)
-    scale = torch.as_tensor(np.where(std < 1e-6, 1.0, std), dtype=torch.float32)
+    device_index = (
+        (device.index if device.index is not None else torch.cuda.current_device())
+        if device.type == "cuda"
+        else None
+    )
+    source_run_id = runtime.metadata.get("resume_source_run_id") or ""
+    source_workspace = runtime.sibling_workspace(source_run_id) if source_run_id else None
+    fingerprint, dataset_sha256 = _training_fingerprint(context, source_path, parameters)
+    train_mean, train_scale = data.training_statistics(
+        batch_size=parameters["batch_size"],
+        cancellation_check=lambda: _cancel(context, "anomaly_training_statistics"),
+    )
+    mean = torch.as_tensor(train_mean, dtype=torch.float32)
+    scale = torch.as_tensor(train_scale, dtype=torch.float32)
 
     def normalized(values):
-        result = (torch.as_tensor(values, dtype=torch.float32) - mean) / scale
+        # One writable batch copy avoids exposing the read-only memory map to
+        # Torch; neither the training nor evaluation split is normalized whole.
+        batch = values if torch.is_tensor(values) else torch.from_numpy(np.array(values, copy=True))
+        result = (batch - mean) / scale
         if not torch.isfinite(result).all():
             raise ValueError("normalized anomaly windows contain non-finite values")
         return result
 
-    train = normalized(data.train_windows)
+    class TrainingWindows(Dataset):
+        def __len__(self):
+            return len(data.train_windows)
+
+        def __getitem__(self, index):
+            return torch.from_numpy(np.array(data.train_windows[index], copy=True))
+
     torch.manual_seed(parameters["seed"])
     config = TransformerAnomalyConfig(
         n_sensors=data.n_sensors,
@@ -193,9 +341,87 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
     optimizer = torch.optim.Adam(model.parameters(), lr=parameters["lr"])
     generator = torch.Generator().manual_seed(parameters["seed"])
     loader = DataLoader(
-        TensorDataset(train), batch_size=parameters["batch_size"], shuffle=True, generator=generator
+        TrainingWindows(), batch_size=parameters["batch_size"], shuffle=True, generator=generator
     )
     history = []
+    completed_epoch = 0
+    resume_store = RunCheckpointStore(
+        workspace / "checkpoints" / "in_progress",
+        component=context.component,
+        node_id=context.node_id,
+        execution_fingerprint=context.execution_fingerprint,
+        run_id=runtime.run_id,
+        checkpoint_index=CheckpointIndex(workspace.parent),
+    )
+    # A same-Run retry is preferred over explicit or globally indexed sources.
+    resume_payload, local_status = resume_store.load(resume_store.root)
+    resume_status = "not_requested"
+    resume_source_job_id = ""
+    if resume_payload is not None:
+        resume_status = local_status
+        resume_source_job_id = runtime.run_id
+    else:
+        restored = resume_store.restore(
+            source_workspace / "checkpoints" / "in_progress" if source_workspace else None,
+            source_job_id=source_run_id,
+        )
+        resume_payload = restored.payload
+        resume_status = restored.status
+        resume_source_job_id = restored.source_job_id
+        if resume_payload is None and local_status != "manifest_not_found":
+            resume_status = local_status
+    if resume_payload is not None:
+        if resume_payload.get("training_fingerprint") != fingerprint:
+            resume_status = "checkpoint_training_fingerprint_mismatch"
+        elif (
+            resume_payload.get("training_device_type") != device.type
+            or resume_payload.get("training_device_index") != device_index
+        ):
+            # CPU and CUDA have different RNG streams. Do not silently claim
+            # an exact continuation when moving training between device kinds.
+            resume_status = "checkpoint_device_mismatch"
+        else:
+            initial_model = _cpu_state(model.state_dict())
+            initial_rng = torch.get_rng_state()
+            initial_cuda_rng = torch.cuda.get_rng_state_all() if device.type == "cuda" else []
+            try:
+                completed_epoch, history = _validate_epoch_state(
+                    resume_payload,
+                    model,
+                    optimizer,
+                    mean,
+                    scale,
+                    parameters,
+                    len(data.train_windows),
+                )
+                model.load_state_dict(resume_payload["model_state_dict"])
+                optimizer.load_state_dict(resume_payload["optimizer_state_dict"])
+                generator.set_state(resume_payload["data_loader_generator_state"])
+                torch.set_rng_state(resume_payload["torch_rng_state"])
+                if device.type == "cuda":
+                    cuda_rng = resume_payload["cuda_rng_states"]
+                    if not isinstance(cuda_rng, list) or len(cuda_rng) != torch.cuda.device_count():
+                        raise ValueError("incompatible CUDA random state")
+                    torch.cuda.set_rng_state_all(cuda_rng)
+                # Values were checked against statistics fitted only on train.
+                mean = resume_payload["normalization_mean"].clone()
+                scale = resume_payload["normalization_scale"].clone()
+            except (KeyError, TypeError, ValueError, RuntimeError, AttributeError):
+                model.load_state_dict(initial_model)
+                optimizer = torch.optim.Adam(model.parameters(), lr=parameters["lr"])
+                generator.manual_seed(parameters["seed"])
+                torch.set_rng_state(initial_rng)
+                if device.type == "cuda":
+                    torch.cuda.set_rng_state_all(initial_cuda_rng)
+                completed_epoch, history = 0, []
+                resume_status = "checkpoint_state_invalid"
+    if completed_epoch == 0:
+        resume_source_job_id = ""
+    resume_info = {
+        "resumed_from_epoch": completed_epoch,
+        "resume_status": resume_status,
+        "resume_source_job_id": resume_source_job_id,
+    }
     with TrainingLogger(
         workspace / "events.jsonl",
         job_id=runtime.run_id,
@@ -214,15 +440,20 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
             num_params=sum(item.numel() for item in model.parameters()),
             output_variables=["anomaly_score", "is_anomaly"],
             training_mode="fixed_epochs_normal_windows",
-            resume_supported=False,
+            resume_supported=True,
+            **resume_info,
         )
-        for epoch in range(1, parameters["epochs"] + 1):
+        if completed_epoch == parameters["epochs"]:
+            # A retry that only repeats delivery still owns a recoverable epoch
+            # until its enclosing Run commits, independent of source retention.
+            resume_store.save(resume_payload, completed_epoch=completed_epoch)
+        for epoch in range(completed_epoch + 1, parameters["epochs"] + 1):
             _cancel(context, "anomaly_epoch")
             model.train()
             total_loss = 0.0
-            for (batch,) in loader:
+            for batch in loader:
                 _cancel(context, "anomaly_batch")
-                batch = batch.to(device)
+                batch = normalized(batch).to(device)
                 optimizer.zero_grad()
                 loss = (model(batch) - batch).square().mean()
                 if not torch.isfinite(loss):
@@ -230,9 +461,34 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
                 loss.backward()
                 optimizer.step()
                 total_loss += float(loss.detach()) * len(batch)
-            record = {"epoch": epoch, "train_loss": total_loss / len(train), "lr": parameters["lr"]}
+            record = {
+                "epoch": epoch,
+                "train_loss": total_loss / len(data.train_windows),
+                "lr": parameters["lr"],
+            }
             history.append(record)
+            resume_store.save(
+                {
+                    "total_epochs": parameters["epochs"],
+                    "training_fingerprint": fingerprint,
+                    "dataset_sha256": dataset_sha256,
+                    "training_device_type": device.type,
+                    "training_device_index": device_index,
+                    "model_state_dict": _cpu_state(model.state_dict()),
+                    "optimizer_state_dict": _cpu_state(optimizer.state_dict()),
+                    "normalization_mean": mean.clone(),
+                    "normalization_scale": scale.clone(),
+                    "history": history,
+                    "torch_rng_state": torch.get_rng_state(),
+                    "cuda_rng_states": torch.cuda.get_rng_state_all()
+                    if device.type == "cuda"
+                    else [],
+                    "data_loader_generator_state": generator.get_state(),
+                },
+                completed_epoch=epoch,
+            )
             log.epoch(record)
+            _cancel(context, "anomaly_epoch_complete")
         # This is a fixed-epoch fit: neither calibration nor test chooses weights.
         log.run_end(
             best_epoch=parameters["epochs"],
@@ -240,19 +496,21 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
             stopped_early=False,
             model_selection="final_epoch",
             validation_used=False,
+            **resume_info,
         )
 
     _cancel(context, "anomaly_before_calibration")
     model = model.cpu().eval()
 
     def scores_for(values, safe_point):
-        values = normalized(values)
         scores = []
         with torch.no_grad():
             for start in range(0, len(values), parameters["batch_size"]):
                 _cancel(context, safe_point)
                 scores.append(
-                    model.anomaly_score(values[start : start + parameters["batch_size"]]).numpy()
+                    model.anomaly_score(
+                        normalized(values[start : start + parameters["batch_size"]])
+                    ).numpy()
                 )
         scores = np.concatenate(scores)
         if not np.isfinite(scores).all():
@@ -281,39 +539,44 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
     model_path = runtime.workspace_path("onnx/blackbox_step.onnx")
     model_path.parent.mkdir(parents=True, exist_ok=True)
     temporary_model = model_path.with_name(f".{model_path.name}.{uuid.uuid4().hex}.tmp")
-    # Keep gradient mode enabled during tracing to avoid the eval-only fused
-    # Transformer kernel, which the legacy ONNX exporter cannot represent.
-    with torch.enable_grad():
-        torch.onnx.export(
-            WindowDetector().eval(),
-            torch.zeros(1, data.seq_len * data.n_sensors),
-            str(temporary_model),
-            input_names=["windows"],
-            output_names=["anomaly_results"],
-            dynamic_axes={"windows": {0: "batch"}, "anomaly_results": {0: "batch"}},
-            opset_version=17,
-        )
     import onnxruntime as ort
 
-    session = ort.InferenceSession(str(temporary_model), providers=["CPUExecutionProvider"])
-    delivered_scores = []
-    for start in range(0, len(data.test_windows), parameters["batch_size"]):
-        _cancel(context, "anomaly_onnx_validation")
-        batch = data.test_windows[start : start + parameters["batch_size"]]
-        result = session.run(None, {"windows": batch.reshape(len(batch), -1)})[0]
-        if result.shape != (len(batch), 2) or not np.isfinite(result).all():
-            raise ValueError("exported anomaly model returned invalid outputs")
-        if not np.allclose(
-            result[:, 0], test_scores[start : start + len(batch)], rtol=1e-4, atol=1e-5
-        ):
-            raise ValueError("exported anomaly scores do not match the trained model")
-        if not np.array_equal(result[:, 1], result[:, 0] > threshold):
-            raise ValueError("exported anomaly decisions do not match the calibrated threshold")
-        delivered_scores.append(result[:, 0])
-    test_scores = np.concatenate(delivered_scores)
-    metrics = _classification_metrics(test_scores, data.test_labels, threshold)
-    _cancel(context, "anomaly_after_export")
-    os.replace(temporary_model, model_path)
+    try:
+        # Keep gradient mode enabled during tracing to avoid the eval-only
+        # fused Transformer kernel unsupported by the legacy ONNX exporter.
+        with torch.enable_grad():
+            torch.onnx.export(
+                WindowDetector().eval(),
+                torch.zeros(1, data.seq_len * data.n_sensors),
+                str(temporary_model),
+                input_names=["windows"],
+                output_names=["anomaly_results"],
+                dynamic_axes={"windows": {0: "batch"}, "anomaly_results": {0: "batch"}},
+                opset_version=17,
+            )
+        session = ort.InferenceSession(str(temporary_model), providers=["CPUExecutionProvider"])
+        delivered_scores = []
+        for start in range(0, len(data.test_windows), parameters["batch_size"]):
+            _cancel(context, "anomaly_onnx_validation")
+            batch = data.test_windows[start : start + parameters["batch_size"]]
+            result = session.run(None, {"windows": batch.reshape(len(batch), -1)})[0]
+            if result.shape != (len(batch), 2) or not np.isfinite(result).all():
+                raise ValueError("exported anomaly model returned invalid outputs")
+            if not np.allclose(
+                result[:, 0], test_scores[start : start + len(batch)], rtol=1e-4, atol=1e-5
+            ):
+                raise ValueError("exported anomaly scores do not match the trained model")
+            if not np.array_equal(result[:, 1], result[:, 0] > threshold):
+                raise ValueError("exported anomaly decisions do not match the calibrated threshold")
+            delivered_scores.append(result[:, 0])
+        test_scores = np.concatenate(delivered_scores)
+        metrics = _classification_metrics(test_scores, data.test_labels, threshold)
+        _cancel(context, "anomaly_after_export")
+        os.replace(temporary_model, model_path)
+    finally:
+        # Only this invocation's unpublished temporary is removed. A failed
+        # exporter or canceled ORT verification cannot damage an existing model.
+        temporary_model.unlink(missing_ok=True)
     artifact_dir = workspace / "anomaly"
     artifact_dir.mkdir(parents=True, exist_ok=True)
     checkpoint_path = artifact_dir / "transformer_anomaly.pt"
@@ -329,6 +592,7 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
             "normalization_mean": mean,
             "normalization_scale": scale,
             "threshold": threshold,
+            "kind": "inference_snapshot",
             "resume_supported": False,
         },
         checkpoint_path,
@@ -378,6 +642,9 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
             "component": context.component,
             "source_artifact": artifact.to_dict(),
             "parameters": parameters,
+            "training_fingerprint": fingerprint,
+            "dataset_sha256": dataset_sha256,
+            "resume": resume_info,
             "split_sizes": split_sizes,
             "normalization": normalization,
             "calibration": calibration,
@@ -408,7 +675,10 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
             "history": history,
             "split_sizes": split_sizes,
             "device": str(device),
-            "resume_supported": False,
+            "resume_supported": True,
+            "resume_granularity": "completed_epoch",
+            "resume_device_policy": "same device type and CUDA index; incompatible states restart from epoch 1",
+            **resume_info,
             "seed": parameters["seed"],
         },
         "evaluation": {
@@ -432,7 +702,7 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
             "limitations": [
                 "Normal train/calibration data and disjoint trajectories must be supplied by the producer.",
                 "Synthetic test success does not establish engineering detection accuracy.",
-                "No epoch resume or online window accumulation in v1.",
+                "No online window accumulation; epoch resume requires identical data, parameters, device type and CUDA index.",
             ],
         },
     }
@@ -449,6 +719,7 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
         "split_sizes": split_sizes,
         "sample_count": split_sizes["test"],
         "dataset_version": artifact.metadata.get("dataset_version", artifact.version),
+        **resume_info,
         "stages": [
             {
                 "stage_id": context.stage_id,
@@ -459,7 +730,7 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
             }
         ],
     }
-    return NodeExecutionResult(
+    result = NodeExecutionResult(
         metrics=metrics,
         artifacts={
             "model": str(model_path),
@@ -483,3 +754,9 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
         },
         outputs={"summary": summary},
     )
+    # Retain the recoverable final epoch through calibration, export, and all
+    # artifact writes. Any failure or cancellation before this point can retry.
+    _cancel(context, "anomaly_complete")
+    if runtime.metadata.get("defer_anomaly_checkpoint_cleanup") is not True:
+        resume_store.clear()
+    return result

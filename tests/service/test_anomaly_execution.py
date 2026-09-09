@@ -92,7 +92,8 @@ def test_execution_delivers_calibrated_onnx_and_honest_card(tmp_path):
     assert card["architecture"] == "TransformerAnomalyDetector"
     assert card["extra"]["delivery_type"] == "offline_anomaly_detector"
     assert card["normalization"]["source"] == "train_windows_only"
-    assert card["training"]["resume_supported"] is False
+    assert card["training"]["resume_supported"] is True
+    assert card["training"]["resume_granularity"] == "completed_epoch"
     assert card["evaluation"]["source"] == "test_windows_only"
     assert card["evaluation"]["runtime"] == "onnxruntime_cpu"
     assert "scores" not in card["evaluation"]
@@ -232,3 +233,23 @@ def test_npz_media_type_matches_the_dataset_preflight_contract(tmp_path):
     with pytest.raises(ValueError, match="format must be npz"):
         execute_transformer_anomaly(context)
     assert not (context.runtime.local_workspace() / "events.jsonl").exists()
+
+
+@pytest.mark.parametrize("point", ["anomaly_onnx_validation", "anomaly_after_export"])
+def test_cancel_during_export_cleans_temporary_model_and_keeps_existing_model(tmp_path, point):
+    class StopAtPoint(CancellationToken):
+        def raise_if_requested(self, safe_point=""):
+            if safe_point == point:
+                self.request("stop export")
+            super().raise_if_requested(safe_point)
+
+    context = _context(tmp_path / "export-cancel")
+    context.cancellation_token = StopAtPoint()
+    output = context.runtime.local_workspace() / "onnx" / "blackbox_step.onnx"
+    output.parent.mkdir()
+    output.write_bytes(b"previously published model")
+    with pytest.raises(CancellationRequested):
+        execute_transformer_anomaly(context)
+    assert output.read_bytes() == b"previously published model"
+    assert list(output.parent.iterdir()) == [output]
+    assert not list(context.runtime.local_workspace().glob("anomaly-data-*"))

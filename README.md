@@ -66,7 +66,7 @@ DSNNML 独立算法服务（本仓库）
 不得直接读写，而应保存自己的业务对象以及 `order_id/job_id` 映射。平台数据库、对象存储、
 用户权限、资产发布和部署编排由外部后端负责，不作为本项目缺口。排队原子取消、运行中协作式取消、
 可选隔离进程强制终止/硬超时、失败任务原样重试、POD/DMD/Krylov/BT/GNN 来源阶段恢复及
-LSTM/GNN/FieldSurrogate epoch 续训已经实现。当前服务部署模式以单实例任务存储为基线；
+LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部署模式以单实例任务存储为基线；
 如外部平台需要多个算法服务实例，应由部署架构先完成任务路由和实例归属设计。
 
 ### 当前能力结论
@@ -115,8 +115,9 @@ LSTM/GNN/FieldSurrogate epoch 续训已经实现。当前服务部署模式以�
 - `sample_data/minimal_transformer_anomaly/`：正常训练 16 窗、正常校准 8 窗、带标签测试 8 窗，
   每窗 8 步×3 传感器，验证 `TransformerAnomalyDetector → 校准 → 测试 → ONNX 检测`。
 
-使用生产 Python 3.8 环境执行对应的 `scripts/verify_minimal_*_dataset.py`，可通过真实 HTTP 控制面
-和独立节点进程完成验证。详细用法及限制见各数据目录的 `README.md`。这些数据只证明链路可运行，
+使用生产 Python 3.8 环境执行对应的 `scripts/verify_minimal_*_dataset.py`，可验证 API handler
+和独立节点进程。异常检测脚本另支持 `--transport http`，自动启动回环地址的独立 HTTP 服务，
+通过真实 TCP 验证并关闭本次服务。详细用法及限制见各数据目录的 `README.md`。这些数据只证明链路可运行，
 不代表真实数据精度达标。`minimal_reduction_rom` 的验证脚本名称为复数
 `verify_minimal_reduction_rom_datasets.py`。
 
@@ -188,6 +189,9 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 `transformer-anomaly-v1` 配方接入生产，数据契约为 `window-anomaly-v1`；传感器归一化仅拟合
 训练集，阈值仅拟合正常校准集，带标签测试集只评估。CNN 和 SAC 仍为算法库能力。
 异常分数是标准化空间的重构 MSE，不是异常概率；分位数参数不承诺真实误报率。
+0.1.3 为异常检测补齐完整 epoch 续训、跨 Run 检查点索引、NPZ 内存映射和分批归一化；
+数据方无需改变文件契约，部署方需为预检与训练预留临时磁盘。旧合同的 float32 数值溢出
+在预检阶段拒绝，LTI 仍保持 float64。FieldSurrogate 增加 batch 取消和分批验证。
 完整接口、数据和前后端分工见 [Transformer 异常检测接入指南](design/Transformer异常检测接入指南.md)。
 前端必须以能力目录中的 `status` 和图校验结果为准。
 

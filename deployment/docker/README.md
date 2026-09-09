@@ -111,6 +111,11 @@ dsnnml-deployment-preflight \
 - `/srv/dsnnml/jobs` 必须位于本机 SSD，属主 UID/GID 为 `10001:10001`；SQLite 不放 NFS/CIFS。
 - GPU 服务通过 NVIDIA Container Toolkit 和独立 GPU 镜像部署，一块 GPU 默认只运行一个训练进程；目标机压测前保持 `DSNNML_MAX_WORKERS=1`。
 - DSNNML 容器禁止挂载 `/var/run/docker.sock`。
+- 0.1.3 的异常 NPZ 预检使用系统临时目录展开，训练则使用任务工作区临时目录。容量按解压后的
+  四数组及可能的 float32/int64 转换副本估算，不按压缩文件大小估算。模板 `/tmp` 是 1 GiB
+  tmpfs，会计入容器内存；大文件由运维将 `TMPDIR` 指向权限受控、配额足够的本地 SSD 临时
+  挂载，并维护崩溃残留清理。正常退出和协作取消会由服务清理本次展开目录。禁止为了通过
+  预检关闭只读根文件系统或扩大挂载范围。
 
 ## 宿主机隔离与恢复
 
