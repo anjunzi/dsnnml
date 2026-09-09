@@ -1,0 +1,129 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-cnn-field-v1",
+  "contract_id": "grid-supervised-v1",
+  "synthetic": true,
+  "purpose": "DSNNML CNN global-vector grid regression full-chain smoke test",
+  "file": "cnn_grids_minimal.npz",
+  "bytes": 19189,
+  "checksum": "sha256:c069b614424c76ba706910035e3d77221b0e8e1630a69a9c583933d02fd9957f",
+  "format": "npz",
+  "generator": {
+    "implementation": "scripts.generate_minimal_cnn_dataset",
+    "seed": 42
+  },
+  "arrays": {
+    "train_grids": {
+      "shape": [
+        24,
+        2,
+        8,
+        8
+      ],
+      "dtype": "float32",
+      "minimum": 280.1568298339844,
+      "maximum": 111187.9375,
+      "finite": true
+    },
+    "train_targets": {
+      "shape": [
+        24,
+        2
+      ],
+      "dtype": "float32",
+      "minimum": 283.97283935546875,
+      "maximum": 109556.125,
+      "finite": true
+    },
+    "validation_grids": {
+      "shape": [
+        8,
+        2,
+        8,
+        8
+      ],
+      "dtype": "float32",
+      "minimum": 277.0523681640625,
+      "maximum": 110372.8125,
+      "finite": true
+    },
+    "validation_targets": {
+      "shape": [
+        8,
+        2
+      ],
+      "dtype": "float32",
+      "minimum": 280.21905517578125,
+      "maximum": 108729.09375,
+      "finite": true
+    },
+    "test_grids": {
+      "shape": [
+        8,
+        2,
+        8,
+        8
+      ],
+      "dtype": "float32",
+      "minimum": 278.9806213378906,
+      "maximum": 111466.671875,
+      "finite": true
+    },
+    "test_targets": {
+      "shape": [
+        8,
+        2
+      ],
+      "dtype": "float32",
+      "minimum": 283.0745849609375,
+      "maximum": 110027.21875,
+      "finite": true
+    }
+  },
+  "variables": {
+    "inputs": [
+      "temperature",
+      "pressure"
+    ],
+    "outputs": [
+      "mean_temperature",
+      "mean_pressure"
+    ],
+    "variable_units": {
+      "temperature": "K",
+      "pressure": "Pa",
+      "mean_temperature": "K",
+      "mean_pressure": "Pa"
+    }
+  },
+  "grid": {
+    "axis_order": [
+      "sample",
+      "channel",
+      "height",
+      "width"
+    ],
+    "grid_height": 8,
+    "grid_width": 8,
+    "target_axis_order": [
+      "sample",
+      "output"
+    ],
+    "orientation": "height=y and width=x, both increasing over synthetic [0,1]"
+  },
+  "split_samples": {
+    "train": 24,
+    "validation": 8,
+    "test": 8
+  },
+  "split_provenance": "Independent synthetic samples; no source observation is reused",
+  "target_definition": "For each sample/channel, arithmetic spatial mean over H and W",
+  "max_uncompressed_bytes": 268435456,
+  "limitations": [
+    "Synthetic smoke-test data only; not valid for quality or engineering acceptance.",
+    "Targets are per-sample global vectors, not dense output fields or segmentation.",
+    "Two training epochs only verify execution, model-card and ONNX delivery paths.",
+    "Preflight cannot prove real-data source independence, grid orientation or physical units.",
+    "The 256 MiB archive budget is not a training RSS or GPU memory guarantee."
+  ]
+}

@@ -113,3 +113,12 @@ def test_executor_policy_is_pickle_safe_for_windows_spawn():
     restored = pickle.loads(pickle.dumps(policy))
 
     assert restored.node_overrides == {"pod": NodeExecutorKind.INLINE}
+
+
+def test_cnn_grid_regression_defaults_to_isolated_node_process():
+    selection = NodeExecutorPolicy().select(
+        _envelope("CNNFieldEncoder", "cnn"),
+        process_isolation_enabled=True, has_local_payload=False,
+    )
+    assert selection.executor is NodeExecutorKind.NODE_PROCESS
+    assert "CNNFieldEncoder" in PROCESS_CAPABLE_COMPONENTS

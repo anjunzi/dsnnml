@@ -149,9 +149,13 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
             "npz",
             ROOT / "sample_data/minimal_transformer_anomaly/anomaly_windows_minimal.npz",
         ),
+        "grid-supervised-v1": (
+            "npz",
+            ROOT / "sample_data/minimal_cnn_field/cnn_grids_minimal.npz",
+        ),
     }
     rows = catalog["contracts"]
-    assert len(rows) == len({row["contract_id"] for row in rows}) == 7
+    assert len(rows) == len({row["contract_id"] for row in rows}) == 8
     assert {row["contract_id"] for row in rows} == set(expected)
 
     version_schema = _load_schema("dataset-version.schema.json")
@@ -186,6 +190,7 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
         / "sample_data/minimal_rbf_reconstruction/dataset_manifest.json",
         "window-anomaly-v1": ROOT
         / "sample_data/minimal_transformer_anomaly/dataset_manifest.json",
+        "grid-supervised-v1": ROOT / "sample_data/minimal_cnn_field/dataset_manifest.json",
     }
     for contract_id, manifest_path in sample_manifests.items():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

@@ -117,6 +117,25 @@
 通用缺成员、非法 dtype、非有限值和缺参告警沿用数据预检规范。完整解释见
 [Transformer 接入指南](Transformer异常检测接入指南.md)。
 
+### CNN 规则网格预检补充
+
+`grid-supervised-v1` 沿用同一 `findings[].code/category/field/severity`，HTTP 200 后仍需检查
+`valid`。以下是新增的稳定分支，不按可变错误文本决定流程：
+
+| code | 级别 | 处理 |
+|---|---|---|
+| `DATASET_MEMBER_UNEXPECTED` | issue | 仅保留合同要求的六个 NPY 成员，不允许额外文件或路径成员 |
+| `DATASET_ARTIFACT_TOO_LARGE` | issue | 六成员未压缩合计或头部声明超出 256 MiB 读取预算；检查原文件与声明，不按压缩大小判断 |
+| `DATASET_GRID_SHAPE_INVALID` / `DATASET_TARGET_SHAPE_INVALID` | issue | 检查 NCHW/NK、最小样本数和非空轴 |
+| `DATASET_GRID_ALIGNMENT_INVALID` / `DATASET_TARGET_ALIGNMENT_INVALID` | issue | 三集合的 C/H/W/K 必须一致 |
+| `TRAINING_INPUT_COUNT_MISMATCH` / `TRAINING_OUTPUT_COUNT_MISMATCH` | issue | 通道/目标名称数量必须分别匹配 C/K |
+| `TRAINING_GRID_HEIGHT_MISMATCH` / `TRAINING_GRID_WIDTH_MISMATCH` | issue | 配方固定 H/W 与数组一致，禁止静默插值 |
+| `DATASET_GRID_SEMANTICS_UNVERIFIED` | warning | 数据方审核网格朝向、单位、目标含义和集合独立性，结构预检无法证明 |
+
+缺成员、不可读文件、非法实数类型、非有限值、float32 溢出、样本行不配对和缺参等沿用通用代码。
+图可生产不等于所有训练参数已预检；运行失败时仍用节点/阶段错误定位。
+CNN 初版失败重试会重新训练，不把 `inference_snapshot` 解释为可恢复的 epoch 状态。
+
 ## 4. 前端处理规则
 
 前端通用错误组件接收一个 `error` 对象，并按以下顺序处理：

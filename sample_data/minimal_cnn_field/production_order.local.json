@@ -1,0 +1,77 @@
+{
+  "name": "Minimal CNN grid regression smoke test",
+  "recipe_snapshot": {
+    "schema_version": "1.0",
+    "graph_id": "cnn-grid-regression-v1",
+    "name": "CNN 规则网格全局向量回归",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "cnn",
+        "component": "CNNFieldEncoder",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "predictions"
+        ],
+        "parameters": {
+          "input_variables": [
+            "temperature",
+            "pressure"
+          ],
+          "output_variables": [
+            "mean_temperature",
+            "mean_pressure"
+          ],
+          "grid_height": 8,
+          "grid_width": 8,
+          "channels": [
+            4,
+            8
+          ],
+          "kernel_size": 3,
+          "epochs": 2,
+          "batch_size": 8,
+          "lr": 0.001,
+          "seed": 42
+        }
+      }
+    ],
+    "output_node": "cnn",
+    "metadata": {
+      "scenario": "grid_regression",
+      "delivery_type": "grid_regression_model",
+      "dataset_contract": "grid-supervised-v1",
+      "note": "独立规则网格输入、全局向量输出；合成样例仅验收链路。"
+    }
+  },
+  "data_bindings": {
+    "cnn.training_data": {
+      "artifact_id": "minimal-cnn-field-v1",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_cnn_field/cnn_grids_minimal.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:c069b614424c76ba706910035e3d77221b0e8e1630a69a9c583933d02fd9957f",
+      "version": "v1",
+      "metadata": {
+        "contract_id": "grid-supervised-v1",
+        "synthetic": true,
+        "variable_units": {
+          "temperature": "K",
+          "pressure": "Pa",
+          "mean_temperature": "K",
+          "mean_pressure": "Pa"
+        },
+        "dataset_version": "v1"
+      }
+    }
+  },
+  "acceptance_criteria": {},
+  "created_by": "dsnnml-sample-generator",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "idempotency_key": "minimal-cnn-field-c069b614424c76ba"
+}

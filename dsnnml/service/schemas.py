@@ -303,6 +303,7 @@ class DatasetValidationRequest(BaseModel):
         "continuous-lti-v1",
         "rbf-interpolation-v1",
         "window-anomaly-v1",
+        "grid-supervised-v1",
     ] = Field(..., description="数据集文件契约 ID；取值来自 contracts/dataset-contracts.json")
     artifact: Dict[str, Any] = Field(
         ...,
@@ -316,7 +317,8 @@ class DatasetValidationRequest(BaseModel):
         description=(
             "可选训练适配参数；时序可用 input_variables/output_variables/seq_len/stride/"
             "train_ratio/val_ratio/test_ratio，场数据可用 columns/component、n_rings/"
-            "n_sectors/n_vars，FieldSurrogate 可用 seq_len，LTI 可用 component/order。"
+            "n_sectors/n_vars，FieldSurrogate 可用 seq_len，LTI 可用 component/order，"
+            "CNN 规则网格可用 input_variables/output_variables/grid_height/grid_width。"
             "请传实际生产配置；省略窗口或阶次时报告会告警，valid 不代表相应适配已检查"
         ),
     )

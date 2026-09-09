@@ -1,0 +1,130 @@
+# CNN 规则网格回归接入指南
+
+## 1. 给用户的解释
+
+CNN 接收一张或多通道二维规则网格，例如同一截面上按固定顺序排列的压力、温度场，
+预测与该样本对应的一个或多个监督目标值。每张生产单训练并交付一个模型版本。
+
+本轮使用已有 `CNNFieldEncoder` 的卷积编码器和回归头，生产配方为
+`cnn-grid-regression-v1`，执行形状为 `grid_regression`。它不是新的组件，也不与
+`field-surrogate-staged-v1` 的 POD/GNN/Decoder 链混用。
+
+当前输出是目标向量，不是每个网格点的稠密场。算法库 `encode()` 特征接口仍保留，
+但 CNN 特征与 GNN 等其它组件的生产组合、PINN 附加、joint 训练尚未开放。
+是否适合真实业务，要由业务目标、空间分辨率和独立测试数据决定。
+
+## 2. 数据方需要交付什么
+
+一个不可变 NPZ 文件，`contract_id=grid-supervised-v1`，仅包含下列六个数组：
+
+| 数组 | 形状 | 用途 |
+|---|---|---|
+| `train_grids` | `(N_train,C,H,W)` | 拟合输入统计量并训练网络 |
+| `train_targets` | `(N_train,K)` | 拟合输出统计量并提供监督目标 |
+| `validation_grids` | `(N_validation,C,H,W)` | 每个 epoch 验证 |
+| `validation_targets` | `(N_validation,K)` | 选择验证损失最小的 epoch |
+| `test_grids` | `(N_test,C,H,W)` | 最终交付模型评估 |
+| `test_targets` | `(N_test,K)` | 最终物理量指标参考值 |
+
+每个集合至少 2 个样本；`C,K>=1`，`H,W>=2`。三个集合的 `C/H/W/K` 必须一致，
+网格与目标按样本逐行对应。数值须为可安全转换为 float32 的有限实数，推荐原生 float32。
+禁止 object、布尔、复数、NaN/Inf、重复成员或额外成员。NPY 成员支持 1.0/2.0 头部格式。
+
+初版读取器限制六个未压缩 NPY 成员合计不超过 **256 MiB**，并在分配前检查头部声明尺寸
+与实际成员字节数。它仍是整文件加载，并非异常检测的内存映射路径；256 MiB 不是训练 RSS
+或 GPU 显存上限。网络宽度、网格大小和 batch_size 同样影响资源占用，生产方须控制并发和配额。
+
+数据方必须另行冻结：输入通道名及顺序、目标名及顺序、单位、网格朝向/坐标含义、样本来源、
+三集合划分方法和关联试验。来源相关的同一次试验、同一工况轨迹或重复观测不能跨集合泄漏。
+数组结构校验不能证明监督目标正确、单位正确或集合独立，平台须保留人工/规则审查证据。
+算法不自动重采样、插值、补网格、重排通道或重新切分。
+
+## 3. 配方参数与训练语义
+
+必填参数：
+
+- `input_variables`：长度为 C，固定输入通道顺序；
+- `output_variables`：长度为 K，固定目标顺序；
+- `grid_height`、`grid_width`：分别等于 H、W。
+
+变量名必须非空，同一列表内不得重复。`in_channels/n_outputs` 从以上参数推导，
+不要再次提交容易冲突的重复配置。
+
+可选默认值：`channels=[16,32]`、`kernel_size=3`、`epochs=20`、`batch_size=16`、
+`lr=0.001`、`seed=42`。参数的最新类型和限制读取组件目录的 `parameter_schema`。
+训练参数属于配方快照，不接受运行级非空 `overrides`；修改参数需要创建新的生产单。
+图必须是单个可训练 CNN 节点，`training_mode=staged`，输入 `training_data`，输出 `predictions`。
+
+训练采用 Adam、分批监督回归。输入按通道在训练样本和空间轴上统计均值/标准差，
+目标按训练样本轴统计每个目标的均值/标准差。验证集只选择最优 epoch，测试集只用于最终评估。
+归一化、CNN 和输出反归一化一起导出，后端不得二次归一化。
+最终指标来自 CPU ONNX Runtime 的实际测试输出，按既有回归定义使用 float64 累积，
+避免较大物理量的误差平方在 float32 内溢出；MAPE 保存为比例，不是百分数数值。
+
+支持 CPU/CUDA 训练及独立节点进程。初版 `training.resume_supported=false`：保存的是
+推理权重快照，不含用于续训的完整优化器/随机状态；故障重试创建新 Run 并重新训练。
+取消、事件、产物隔离及 succeeded-only 下载沿用现有服务机制。不可拆分的卷积/导出调用
+只能在返回后响应协作取消，硬超时需要按现有部署方式启用进程隔离。
+交付文件先暂存并校验，再提交；正常取消或提交失败会恢复已有文件。若文件系统故障连回滚也阻止，
+服务保留恢复目录及 `recovery.json` 供算法运维处理，不由外部后端清理。此时 Run 失败且不可下载。
+
+## 4. 外部后端的工作
+
+1. 扩展受控数据契约枚举，按 `dataset-version.schema.json` 保存规则网格版本和形状元数据。
+   业务数据库及对象存储仍由外部团队维护，不新增或访问算法检查点表。
+2. 将不可变文件物化到算法实例可读的本地路径，生成带版本、SHA-256、
+   `metadata.contract_id` 和 `metadata.variable_units` 的 ArtifactRef。
+3. 调用 `POST /datasets/validate`，传入实际四项绑定参数；核对摘要，保存完整报告和告警审查证据。
+   同时调用 `POST /model-graphs/validate`；`valid=true` 与 `production_ready=true` 都不代表工程精度已通过。
+4. 将 ArtifactRef 绑定到 `<node_id>.training_data`，通过 `POST /production-orders` 提交。
+   可选 `device=cpu|gpu|cuda|cuda:N`，本形状只允许 ONNX 交付，无需 `config_path`。
+5. 使用 SSE 或权威状态快照跟踪 Run；成功后获取 `/card`、`/model`，归档制品并记录血缘。
+   `delivery_type=grid_regression_model`，不归类为异常检测器或实时 FMU。
+6. 用户批准的 v2 验收需至少一个必选端到端指标，例如 R²；RMSE/MAE/最大误差按
+   `scope=output.<目标名>` 和该目标的单位填写。混合量纲的宏平均 RMSE 不宜作为统一工程阈值。
+
+仍未新增 HTTP `/predict`。推理使用现有 `InferenceEngine` 或 gRPC `Predict`：
+
+```text
+grids:       float32 (B, C*H*W) -> predictions: float32 (B, K)
+flatten:     NCHW 的 C-order，W 最快、H 次之、通道最后推进
+input:       原始物理量，已固定的通道/网格方向
+output:      output_variables 顺序的原始物理量目标
+dynamic:     仅 B 可变；C/H/W/K 固定
+```
+
+例如 NumPy 输入为 `grids.reshape(len(grids), -1)`，前提是原始轴语义已为 `(N,C,H,W)`。
+不得把 NHWC 直接 reshape 作为同一个输入。
+
+## 5. 外部前端的工作
+
+- 从能力目录展示“CNN 规则网格回归”，展示所选节点契约和必填四项绑定参数；不硬编码端口。
+- 数据预览展示 C/H/W、目标数 K、train/validation/test 样本数、通道/目标顺序与单位。
+  说明规则网格输入和目标向量输出，不显示为稠密场重建。
+- 模型详情展示训练/验证损失、best_epoch、独立测试逐目标指标、实际设备和 ONNX 下载能力。
+- 明确提示本能力失败重试会重新训练；不显示“已恢复 epoch”或把最终权重文件视作续训成功。
+- 模拟数据持续标记为演示；空验收标准保持 `not_requested`、不可发布，不自动填宽松阈值。
+
+以上均为接入要求；本仓库不实现或修改外部正式前端、业务后端。
+
+## 6. 可复现模拟数据
+
+样例位于 [minimal_cnn_field](../sample_data/minimal_cnn_field/README.md)：训练 24、验证 8、
+测试 8，共 40 个样本，每个输入为 2×8×8 网格、输出为 2 个合成监督目标。
+固定随机种子，并由生成器一并产出清单、预检报告和生产单快照。
+
+```powershell
+.\.venv38\Scripts\python.exe scripts/generate_minimal_cnn_dataset.py
+.\.venv38\Scripts\python.exe scripts/verify_minimal_cnn_dataset.py --transport http --device cpu
+.\.venv38\Scripts\python.exe scripts/verify_minimal_cnn_dataset.py --transport http --device cuda:0
+```
+
+默认不传 `--transport http` 时走同一 API handler 的进程内客户端和独立节点；
+HTTP 模式会创建仅监听回环地址的专属服务，通过真实 TCP 验证，再关闭本次服务及子进程。
+CUDA 命令需要实例实际具备可用 CUDA。测试精度、耗时和成功结果均不能替代真实工程验收。
+
+## 7. 后续顺序
+
+先用本规范收集真实网格/监督目标及独立测试集，确定目标单位与业务阈值，并验证目标机容量。
+之后可复用现有 epoch 检查点机制补 CNN 续训。若需要 CNN 特征接入 GNN、逐点场重建或物理约束，
+需另定输出含义、图边数据和训练/验收方法，不能沿用当前目标向量接口偷偷改变语义。

@@ -91,7 +91,7 @@ def test_all_public_dataset_contract_samples_pass(
 
 
 def test_contract_registry_and_validator_dispatch_are_kept_in_sync():
-    assert len(CONTRACT_IDS) == 7
+    assert len(CONTRACT_IDS) == 8
 
 
 def test_validation_rejects_remote_uri_without_downloading():

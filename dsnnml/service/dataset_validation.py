@@ -33,6 +33,7 @@ CONTRACT_IDS = (
     "continuous-lti-v1",
     "rbf-interpolation-v1",
     "window-anomaly-v1",
+    "grid-supervised-v1",
 )
 
 
@@ -699,6 +700,52 @@ def _validate_anomaly(
         )
 
 
+def _validate_cnn(
+    path: Path, parameters: dict[str, Any], report: DatasetValidationReport
+) -> None:
+    from dsnnml.training.cnn_data import (
+        MAX_UNCOMPRESSED_BYTES,
+        CnnDatasetError,
+        load_cnn_dataset,
+    )
+
+    try:
+        data = load_cnn_dataset(path, parameters)
+    except CnnDatasetError as exc:
+        report.issue(exc.code, str(exc), category=exc.category, field_name=exc.field)
+        return
+    report.observed.update({
+        "in_channels": data.in_channels,
+        "n_outputs": data.n_outputs,
+        "grid_height": data.grid_height,
+        "grid_width": data.grid_width,
+        "split_samples": {
+            split: int(getattr(data, split + "_grids").shape[0])
+            for split in ("train", "validation", "test")
+        },
+        "members": {
+            name: {"shape": list(getattr(data, name).shape),
+                   "runtime_dtype": str(getattr(data, name).dtype)}
+            for split in ("train", "validation", "test")
+            for name in (split + "_grids", split + "_targets")
+        },
+        "max_uncompressed_bytes": MAX_UNCOMPRESSED_BYTES,
+    })
+    report.warning(
+        "DATASET_GRID_SEMANTICS_UNVERIFIED",
+        "Array structure cannot prove grid orientation, variable units, target semantics, "
+        "data provenance or disjoint source observations; the dataset owner must verify them",
+        category="data_quality", field_name="artifact",
+    )
+    for name in ("input_variables", "output_variables", "grid_height", "grid_width"):
+        if name not in parameters:
+            report.warning(
+                "TRAINING_BINDING_NOT_PROVIDED",
+                f"{name} was not provided; model binding compatibility was not checked",
+                field_name="parameters." + name,
+            )
+
+
 _VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport], None]] = {
     "timeseries-supervised-v1": _validate_timeseries,
     "field-snapshots-v1": _validate_snapshots,
@@ -707,6 +754,7 @@ _VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport],
     "continuous-lti-v1": _validate_lti,
     "rbf-interpolation-v1": _validate_rbf,
     "window-anomaly-v1": _validate_anomaly,
+    "grid-supervised-v1": _validate_cnn,
 }
 
 

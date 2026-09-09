@@ -80,6 +80,18 @@
       "shape_rules": ["窗口数组分别为 (N_train,T,C)、(N_cal,T,C)、(N_test,T,C)，共享 T 和 C", "test_labels=(N_test,)，数值只允许 0/1，且测试集必须同时包含两类", "窗口数组须为实数数值型、全部有限且可表示为有限 float32；不接受 bool、complex、字符串或 object"],
       "ordering_rules": ["窗口轴顺序为 sample,time,sensor，传感器轴与 sensor_variables/variables.inputs 顺序一致", "窗口内部必须按时间升序且采样间隔一致；服务不重新划分或重排窗口", "训练与校准窗口都只能来自正常数据；训练、校准和带标签测试窗口不得共享原始样本", "只用训练窗口拟合归一化和模型；只用正常校准窗口确定阈值；带标签测试集只用于最终评估"],
       "notes": ["数据所有者负责正常性、来源、单位及跨切分不重叠的证明；结构预检无法证明这些语义", "seq_len 和 sensor_variables 可用于适配校验，省略时仅做质量预检并告警", "离线双向窗口重构，不承诺因果实时检测；最小合成样例仅验证链路"]
+    },
+    {
+      "contract_id": "grid-supervised-v1",
+      "display_name": "规则网格全局向量回归",
+      "format": "npz",
+      "consumers": ["CNNFieldEncoder"],
+      "bindings": ["<cnn-node-id>.training_data"],
+      "required_members": ["train_grids", "train_targets", "validation_grids", "validation_targets", "test_grids", "test_targets"],
+      "minimums": {"samples_per_split": 2, "input_channels": 1, "output_variables": 1, "grid_height": 2, "grid_width": 2},
+      "shape_rules": ["各切分 grids=(N,C,H,W)、targets=(N,K)，同切分 N 相等", "三个切分共享 C/H/W/K；输入为规则网格，输出为每样本的全局向量，不是逐像素场", "六数组均须为实数数值型、全部有限且可表示为有限 float32；不接受 bool、complex、字符串、object 或结构化 dtype"],
+      "ordering_rules": ["网格轴固定为 sample,channel,height,width；通道与 input_variables/variables.inputs 顺序一致", "目标轴固定为 sample,output；列与 output_variables/variables.outputs 顺序一致，并与网格逐行对应", "三个切分网格方向、空间含义、单位和变量顺序一致；算法不自动切分、补齐、插值或重排轴", "数据所有者预先隔离训练、验证和测试的原始来源；训练集拟合模型及归一化，验证集选模型，测试集只用于最终评估"],
+      "notes": ["NPZ 精确包含六个同名 .npy 成员；拒绝额外成员、重复名称及路径成员，不解压到用户目录", "仅支持 NPY 1.0/2.0；接受 C/Fortran 存储顺序但不改变逻辑轴", "六成员未压缩大小（含 NPY 头）总和不得超过 268435456 字节（256 MiB）；属于内存加载，不代表训练 RSS、转换副本或 GPU 显存上限", "生产参数必须提供 input_variables、output_variables、grid_height、grid_width 并匹配 C/K/H/W；变量名须非空且去首尾空格后不重复", "预检可省略模型参数并质量通过，但会明确告警未核对模型适配；结构预检不能证明网格方向、单位、目标物理意义、来源或无数据泄漏", "仅 npz/application/x-npz 两种运行时格式标记；最小合成数据只验收链路，不作为真实业务精度验收"]
     }
   ]
 }

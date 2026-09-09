@@ -73,25 +73,26 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 
 | 范围 | 当前结论 | 后续演进或外部责任 |
 |---|---|---|
-| 算法生产 | LSTM/PINN、POD→GNN→Decoder、固定 POD+LSTM+RBF、POD/DMD、Krylov/BT、独立 RBF、Transformer 离线窗口异常检测已形成生产链路 | 任意 DAG、joint 训练、CNN/SAC 生产接线和真实数据验收属于算法演进 |
+| 算法生产 | LSTM/PINN、POD→GNN→Decoder、固定 POD+LSTM+RBF、POD/DMD、Krylov/BT、独立 RBF、Transformer 异常检测和 CNN 网格回归已形成生产链路 | 任意 DAG、joint、CNN 特征组合、SAC 生产接线和真实数据验收属于后续演进 |
 | 服务控制面 | 图校验、生产单、内部持久化、状态/SSE、取消、重试、检查点、交付门禁已实现 | 多实例部署路由和更细粒度恢复属于算法服务演进 |
 | 交付与推理 | ONNX、降维/ROM bundle、模型卡/事件/阶段 Schema、gRPC 推理已实现 | 真实 `.fmu` 打包属于算法演进；资产发布、密钥托管和部署属于外部平台 |
 | 平台集成 | 已提供 API、错误码、文件契约、原型和对接说明 | 业务数据库、对象存储、鉴权、资产、发布、正式前端由外部团队实现 |
 
-当前 13 个预置组件中，11 个为 `production`，CNNFieldEncoder 与 SACAgent 两个为 `library`。
+当前 13 个预置组件中，12 个为 `production`，SACAgent 为 `library`。CNNFieldEncoder 的生产能力
+限定为规则网格到监督目标向量的独立回归，不等于 CNN 特征组合或稠密场重建已接通。
 组件级边界见 [组件与生产能力台账](组件开发台账.md)，负责人和验收条件见
 [V4 实施 WBS](design/DSNNML_V4实施WBS.md)。不能把“算法库中已有类”直接解释为“产品已经
 可生产”。
 
 测试、容器、发布候选和目标机待验收口径统一见
-[当前状态与交付基线](design/项目当前状态与交付基线.md)。本轮缺陷、修复证据和开发顺序见
-[整体检查报告](design/项目整体检查报告_20260909.md)。
+[当前状态与交付基线](design/项目当前状态与交付基线.md)。此前缺陷检查和修复背景见
+[历史检查报告](design/项目整体检查报告_20260909.md)，当前能力以交付基线为准。
 
 ### 技术基线
 
 - 生产环境使用经验证并以镜像 digest 固定的 CPython 3.8；Windows 回归基线为 3.8.10，当前 Linux 容器基线为 3.8.20；
 - 训练设备默认 `cpu`；服务接受 `gpu`、`cuda`、`cuda:N`，入队前检查 PyTorch CUDA 运行时和显卡索引，并把别名归一化为 `cuda:N`；
-- LSTM/PINN、固定 FieldSurrogate、显式 GNN/PINN/Decoder、Transformer 异常检测训练可使用 CUDA；POD/DMD/Krylov/BT 独立降维和独立 RBF 拟合使用 CPU 路径；
+- LSTM/PINN、固定 FieldSurrogate、显式 GNN/PINN/Decoder、Transformer 异常检测和 CNN 网格回归训练可使用 CUDA；POD/DMD/Krylov/BT 独立降维和独立 RBF 拟合使用 CPU 路径；
 - Transformer 使用完整窗口的双向注意力，交付离线检测 ONNX；最终测试指标由 CPU ONNX Runtime 计算，不承诺因果实时预测或 FMU；
 - LSTM 保持单向因果结构，归一化统计量随模型保存，推理状态显式输入输出；
 - GNN 生产路径使用固定拓扑和原生 ONNX 算子，不依赖自定义算子；
@@ -100,7 +101,7 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 
 ### 最小全链路测试数据
 
-仓库提供六组最小合成数据、数据清单和可直接提交的生产单（共 9 条生产路径）：
+仓库提供七组最小合成数据、数据清单和可直接提交的生产单（共 10 条生产路径）：
 
 - `sample_data/minimal_field_chain/`：12 行 NPZ，验证
   `PODReducer → GNNTopologyModel + PINN → PODDecoder → 模型卡 → ONNX`；
@@ -114,9 +115,11 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
   `RBFLifter → 验证 → 模型卡 → ONNX`。
 - `sample_data/minimal_transformer_anomaly/`：正常训练 16 窗、正常校准 8 窗、带标签测试 8 窗，
   每窗 8 步×3 传感器，验证 `TransformerAnomalyDetector → 校准 → 测试 → ONNX 检测`。
+- `sample_data/minimal_cnn_field/`：训练 24、验证 8、测试 8 个样本，每个输入为 2×8×8 网格，
+  输出为 2 个合成目标，验证 `CNNFieldEncoder → 验证选优 → 独立测试 → ONNX 回归`。
 
 使用生产 Python 3.8 环境执行对应的 `scripts/verify_minimal_*_dataset.py`，可验证 API handler
-和独立节点进程。异常检测脚本另支持 `--transport http`，自动启动回环地址的独立 HTTP 服务，
+和独立节点进程。异常检测和 CNN 脚本另支持 `--transport http`，自动启动回环地址的独立 HTTP 服务，
 通过真实 TCP 验证并关闭本次服务。详细用法及限制见各数据目录的 `README.md`。这些数据只证明链路可运行，
 不代表真实数据精度达标。`minimal_reduction_rom` 的验证脚本名称为复数
 `verify_minimal_reduction_rom_datasets.py`。
@@ -143,9 +146,10 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 | 状态空间降阶 | 单节点 `KrylovReducer` 或 `BalancedTruncationReducer` | 可生产；稳定 LTI `.npz` 输入，交付 ROM bundle |
 | 空间升维 | 单节点 `RBFLifter` | 可生产；NPZ 坐标/拟合/验证输入，交付无状态 ONNX |
 | 离线窗口异常检测 | 单节点 `TransformerAnomalyDetector` | 可生产；正常训练/正常校准/带标签测试 NPZ，交付整窗检测 ONNX |
+| 规则网格监督回归 | 单节点 `CNNFieldEncoder` | 可生产；三集合网格/目标 NPZ，交付目标向量 ONNX；初版不支持续训 |
 | 旧组合配置 | LSTM 与场代理兼容组合 | 仅兼容，不用于新产品设计 |
 
-以上十个生产 Runner 组件通过 `NodeRunnerRegistry` 按执行计划定位节点和阶段（PINN 为附加约束）。GNN 场代理已拆为
+以上十一个生产 Runner 组件通过 `NodeRunnerRegistry` 按执行计划定位节点和阶段（PINN 为附加约束）。GNN 场代理已拆为
 `PODReducer`、`GNNTopologyModel`、`PODDecoder` 三个显式执行步骤；节点异常会携带
 `stage_id/node_id/component`。生产单支持 `node_id.port → ArtifactRef` 命名绑定，本地
 Parquet 可直接驱动黑匣训练或纯 POD/DMD 快照拟合；显式 GNN 场代理由同一个本地 NPZ 中
@@ -187,12 +191,16 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 `surrogate.training_data` 绑定含 `conditions/coarse_fields/dense_fields/coarse_coords/dense_coords`
 的本地 NPZ，先按时间切分再生成窗口，交付有状态 ONNX step 模型。Transformer 通过独立
 `transformer-anomaly-v1` 配方接入生产，数据契约为 `window-anomaly-v1`；传感器归一化仅拟合
-训练集，阈值仅拟合正常校准集，带标签测试集只评估。CNN 和 SAC 仍为算法库能力。
+训练集，阈值仅拟合正常校准集，带标签测试集只评估。SAC 仍为算法库能力。
 异常分数是标准化空间的重构 MSE，不是异常概率；分位数参数不承诺真实误报率。
 0.1.3 为异常检测补齐完整 epoch 续训、跨 Run 检查点索引、NPZ 内存映射和分批归一化；
 数据方无需改变文件契约，部署方需为预检与训练预留临时磁盘。旧合同的 float32 数值溢出
 在预检阶段拒绝，LTI 仍保持 float64。FieldSurrogate 增加 batch 取消和分批验证。
 完整接口、数据和前后端分工见 [Transformer 异常检测接入指南](design/Transformer异常检测接入指南.md)。
+0.1.4 新增 `grid-supervised-v1` 六数组监督网格合同和 CNN 生产链路：训练集拟合输入/输出归一化，
+验证集选最优 epoch，测试集仅评估；交付接收物理值 `(B,C*H*W)`、输出物理值 `(B,K)` 的 ONNX。
+读取器初版限制六个未压缩 NPY 成员合计 256 MiB，仍为整文件加载。失败重试重新训练，不承诺
+epoch 恢复、特征组合、PINN、稠密场重建或 FMU。详见 [CNN 接入指南](design/CNN规则网格回归接入指南.md)。
 前端必须以能力目录中的 `status` 和图校验结果为准。
 
 ## 5. 用户主流程
@@ -241,7 +249,7 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 新开发优先使用：
 
 - `GET /capabilities/components`：获取真实组件能力；
-- `GET /capabilities/dataset-contracts`：获取七类数据集格式、成员、形状和端口规则；
+- `GET /capabilities/dataset-contracts`：获取八类数据集格式、成员、形状和端口规则；
 - `GET /capabilities/devices`：获取当前服务实例实际可用的 CPU/CUDA 设备、显存和支持的生产形状；
 - `GET /capabilities/acceptance-metrics`：获取验收指标、比较方向、单位策略和支持的作用域；
 - `POST /coupling/conservation`、`/coupling/redistribute`、`/coupling/time-align`：同步 CPU 耦合基础运算，不创建 Job、不需要轮询；
@@ -253,7 +261,7 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 - `POST /jobs/{job_id}/cancel`：取消排队运行，或请求运行中任务在安全点停止；
 - `POST /jobs/{job_id}/retry`：按原执行快照重试失败运行，并保留来源血缘；
 - `GET /jobs/{job_id}`、`/events`、`/logs`、`/card`：跟踪运行和读取模型卡；
-- `GET /jobs/{job_id}/model`：下载黑匣、场代理、RBF 或离线异常检测 ONNX；
+- `GET /jobs/{job_id}/model`：下载黑匣、场代理、RBF、离线异常检测或 CNN 回归 ONNX；
 - `GET /jobs/{job_id}/bundle`：下载 POD/DMD 降维包或 Krylov/BT ROM 包。
 
 全部核心 HTTP 请求/响应模型已为公开字段提供 OpenAPI `description`，覆盖字段用途、状态取值、
@@ -294,11 +302,13 @@ FMU 仅有部分 ONNX 的 FMI 生命周期模拟/时延自检，没有 `.fmu` �
 `downloadable_formats`。
 `offline_anomaly_detector` 可加载 ONNX 执行整窗批量检测，不能因此进入实时/FMU流程；未新增
 HTTP 预测端点，外部后端可复用现有推理 SDK/gRPC，按时间优先、传感器次序展平输入。
+`grid_regression_model` 使用同一无状态推理入口，按 NCHW 的 C-order 展平网格（W 最快）；
+归一化已内嵌，不得由后端重复执行，也不能误用 NHWC 的展平顺序。
 
 `POST /jobs` 是旧 YAML 兼容接口。统一生产单的 `config_path` 已变为可选：
 `POST /model-graphs/validate` 返回 `requires_legacy_config`。独立 POD/DMD/Krylov/BT/RBF、固定
-`FieldSurrogate`、声明 `training_data` 端口和输入/输出变量的完整 LSTM 图，以及输入/变量
-契约完整的显式 POD→GNN→Decoder 图均返回 false，可省略该字段；不完整的存量图和旧组合返回
+`FieldSurrogate`、完整 Transformer/CNN 独立图、声明 `training_data` 端口和输入/输出变量的完整
+LSTM 图，以及输入/变量契约完整的显式 POD→GNN→Decoder 图均返回 false，可省略该字段；不完整的存量图和旧组合返回
 true，缺少配置会在入队前返回 `EXECUTION_CONFIG_REQUIRED`。平台前端不应展示服务器路径。
 
 生产单提交支持 `idempotency_key`：相同键和相同请求返回原订单与任务，不重复执行；同一键

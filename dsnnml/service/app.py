@@ -466,13 +466,15 @@ def create_app(
                     ),
                     details={"execution_shape": profile.shape.value},
                 )
-            if profile.shape.value == "anomaly_detection" and body.overrides:
+            if profile.shape.value in {"anomaly_detection", "grid_regression"} and body.overrides:
+                component_name = profile.graph.nodes[0].component
+                node_id = profile.graph.nodes[0].node_id
                 raise ApiHTTPException(
                     422,
                     "INVALID_OVERRIDE",
-                    "TransformerAnomalyDetector 训练参数必须写入配方快照，不支持临时 overrides。",
+                    f"{component_name} 训练参数必须写入配方快照，不支持临时 overrides。",
                     field="overrides",
-                    suggestion="请将训练参数写入 detector 节点的 parameters 后重新提交。",
+                    suggestion=f"请将训练参数写入 {node_id} 节点的 parameters 后重新提交。",
                     details={"execution_shape": profile.shape.value},
                 )
             delivery_capability = delivery_capability_for_profile(profile)
@@ -813,6 +815,8 @@ def create_app(
             if component == "RBFLifter"
             else f"{job_id}_anomaly_detector.onnx"
             if component == "TransformerAnomalyDetector"
+            else f"{job_id}_cnn_regressor.onnx"
+            if component == "CNNFieldEncoder"
             else f"{job_id}_blackbox_step.onnx"
         )
         return FileResponse(

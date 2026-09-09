@@ -137,3 +137,12 @@ def test_reduction_order_rejects_cuda_before_job_creation(tmp_path):
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "COMPUTE_DEVICE_UNSUPPORTED"
     assert list((tmp_path / "jobs").glob("*/status.json")) == []
+
+
+def test_grid_regression_advertises_and_accepts_cpu_and_cuda():
+    runtime = _gpu_runtime()
+    catalog = runtime.catalog()
+    assert "grid_regression" in catalog["gpu_accelerated_execution_shapes"]
+    assert "CNNFieldEncoder" in catalog["gpu_accelerated_components"]
+    runtime.ensure_execution_shape("cpu", "grid_regression")
+    runtime.ensure_execution_shape(runtime.resolve("cuda:1"), "grid_regression")

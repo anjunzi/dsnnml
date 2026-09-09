@@ -65,7 +65,6 @@ def test_library_components_do_not_claim_unimplemented_node_contracts():
     catalog = _catalog()
 
     for name in (
-        "CNNFieldEncoder",
         "SACAgent",
     ):
         assert catalog[name]["status"] == "library"

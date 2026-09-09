@@ -187,7 +187,8 @@ workspace → ready_to_publish → published → deployed
 | RBF 空间重构 | 单节点 RBFLifter→独立验证→ONNX | production | 固定源/目标坐标；生产拟合当前限 CPU |
 | 旧主辅组合 | LSTM + 场代理 | compatibility | 只保留旧配置运行 |
 | TransformerAnomalyDetector | 单节点离线窗口检测 | production | 正常训练、独立正常校准、带标签测试及 ONNX；支持完整 epoch 续训，无因果/FMU 承诺 |
-| CNN/SAC | 单模型或组合 | library | 待场景、Runner 和验收 |
+| CNNFieldEncoder | 单节点监督网格回归 | production | 六数组 NPZ、CPU/CUDA、验证选优与目标向量 ONNX；初版无续训/特征组合 |
+| SACAgent | 单模型或组合 | library | 待环境、状态/动作/奖励、安全边界、Runner 和验收 |
 | 任意联合训练图 | 任意 DAG | planned | 不在当前版本承诺 |
 
 结构合法不等于可生产。`POST /model-graphs/validate` 同时返回 `valid` 和

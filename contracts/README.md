@@ -14,7 +14,7 @@ OpenAPI YAML，避免它与实际路由漂移。
 | 契约 | 生产者 | 主要消费者 | 用途 |
 |---|---|---|---|
 | `dataset-version.schema.json` | 外部平台数据服务 | 外部后端、数据工程、DSNNML 接入适配 | 约束平台长期保存的不可变数据集版本；不含运行时本地路径 |
-| `dataset-contract-catalog.schema.json` / `dataset-contracts.json` | DSNNML 算法团队 | 外部后端、前端、数据工程、测试 | 发布当前 7 类数据用途的格式、端口、成员、形状和顺序规则 |
+| `dataset-contract-catalog.schema.json` / `dataset-contracts.json` | DSNNML 算法团队 | 外部后端、前端、数据工程、测试 | 发布当前 8 类数据用途的格式、端口、成员、形状和顺序规则 |
 | `dataset-validation-report.schema.json` | `POST /datasets/validate` | 外部后端、数据工程、测试 | 固化校验器版本、时间、实际文件摘要、分类 findings、观察形状和汇总；示例位于 `examples/` |
 | `model-card.schema.json` | `ModelReportGenerator` | 后端模型登记、前端详情页 | 描述模型身份、结构、训练、评估和产物 |
 | `training-event.schema.json` | `TrainingLogger` | 后端日志采集、前端训练进度 | 约束 `events.jsonl` 每一行的公共字段及事件必需字段 |
@@ -41,7 +41,7 @@ OpenAPI YAML，避免它与实际路由漂移。
 
 - JSON Schema 采用 Draft 2020-12。
 - `dataset-version.schema.json` 描述平台长期业务记录，其中 `artifact.object_uri` 由平台保存；
-  生产单仍使用 ArtifactRef 的运行时本地 `uri`。两者不得混用。七个可用 `contract_id` 及文件
+  生产单仍使用 ArtifactRef 的运行时本地 `uri`。两者不得混用。八个可用 `contract_id` 及文件
   内容规则以 `dataset-contracts.json` 为准，完整解释和数据库建议见
   [数据集与数据库对接规范](../design/数据集与数据库对接规范.md)。
 - 运行时可通过 `GET /capabilities/dataset-contracts` 读取同一目录，并在平台完成本地只读物化后
@@ -55,6 +55,10 @@ OpenAPI YAML，避免它与实际路由漂移。
 - `window-anomaly-v1` 明确分开正常训练、正常校准与带标签测试窗口。
   `DATASET_ANOMALY_SEMANTICS_UNVERIFIED` 告警表示数组校验无法证明正常性、来源独立性和无泄漏；
   平台须保存数据方审查证据，不能把 `valid=true` 当成这些条件已经验证。
+- 0.1.4 新增 `grid-supervised-v1`：六个预切分网格/监督目标数组，输入为 NCHW，目标为 N×K。
+  NPZ 必须精确包含六个唯一 NPY 成员，支持 1.0/2.0 头部，未压缩合计上限 256 MiB；
+  头部/负载一致性在分配前检查，禁止 object、非有限数和 float32 溢出。这不是训练 RSS 上限。
+  集合独立性、网格朝向与监督目标含义由数据方审核，不能仅靠文件结构预检证明。
 - 0.1.3 不新增数据格式：异常 NPZ 预检/训练使用本地临时磁盘与内存映射，四个必需成员不能重复。
   现有 float32 生产链路预检拒绝有限 float64 转换后溢出的值；`continuous-lti-v1` 保留 float64
   范围。旧校验报告不能代替当前配方、当前校验器的预检，输入文件及外部数据库均不被修改。
@@ -136,7 +140,7 @@ POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
 
 | 字段 | 语义 |
 |---|---|
-| `delivery_type` | `realtime_model`、`spatial_reconstruction_operator`、`offline_anomaly_detector`、`offline_reduction_bundle` 或 `offline_rom_bundle` |
+| `delivery_type` | `realtime_model`、`spatial_reconstruction_operator`、`offline_anomaly_detector`、`grid_regression_model`、`offline_reduction_bundle` 或 `offline_rom_bundle` |
 | `primary_format` | 当前执行形状的主交付格式 |
 | `downloadable_formats` | Runner 契约允许生成的格式 |
 | `deployable_formats` | 可由对应推理运行时加载的格式；实时适用范围另看交付类型和 notes |
@@ -153,8 +157,14 @@ POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
 完整物理值窗口按时间优先、传感器次序展平，输出两列为标准化重构 MSE 与 0/1 标志。
 模型卡通过 `architecture=TransformerAnomalyDetector` 声明检测评估，`evaluation.summary`
 保存 ROC-AUC、F1、precision、recall 和实际测试误报率，`per_variable` 为空；不填伪造的回归指标。
-归一化只拟合训练集，阈值只拟合正常校准集；当前无 FMU、因果实时或 epoch 恢复承诺。接入步骤见
+归一化只拟合训练集，阈值只拟合正常校准集；支持完整 epoch 恢复，不承诺 FMU 或因果实时。接入步骤见
 [Transformer 异常检测接入指南](../design/Transformer异常检测接入指南.md)。
+
+`grid_regression_model` 的 ONNX 为 `grids (B,C*H*W) → predictions (B,K)`，输入按 NCHW
+C-order 展平，W 最快；输入归一化和目标反归一化均内嵌。模型卡保存三集合样本数、
+`best_epoch`、训练统计来源及独立测试逐目标回归指标。CNN 首版 `resume_supported=false`，
+保存的最终权重不是续训检查点，不进入 epoch 恢复索引。详见
+[CNN 规则网格回归接入指南](../design/CNN规则网格回归接入指南.md)。
 
 ## 验收结果
 

@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0",
+  "validator_version": "dsnnml-0.1.4",
+  "validated_at": "2026-09-09T08:46:55.232675+00:00",
+  "contract_id": "grid-supervised-v1",
+  "artifact_id": "minimal-cnn-field-v1",
+  "artifact_checksum": "sha256:c069b614424c76ba706910035e3d77221b0e8e1630a69a9c583933d02fd9957f",
+  "valid": true,
+  "findings": [
+    {
+      "code": "DATASET_GRID_SEMANTICS_UNVERIFIED",
+      "message": "Array structure cannot prove grid orientation, variable units, target semantics, data provenance or disjoint source observations; the dataset owner must verify them",
+      "category": "data_quality",
+      "field": "artifact",
+      "severity": "warning"
+    }
+  ],
+  "observed": {
+    "path": "C:\\Users\\anjun\\Desktop\\dsnnml\\sample_data\\minimal_cnn_field\\cnn_grids_minimal.npz",
+    "size_bytes": 19189,
+    "format": "npz",
+    "in_channels": 2,
+    "n_outputs": 2,
+    "grid_height": 8,
+    "grid_width": 8,
+    "split_samples": {
+      "train": 24,
+      "validation": 8,
+      "test": 8
+    },
+    "members": {
+      "train_grids": {
+        "shape": [
+          24,
+          2,
+          8,
+          8
+        ],
+        "runtime_dtype": "float32"
+      },
+      "train_targets": {
+        "shape": [
+          24,
+          2
+        ],
+        "runtime_dtype": "float32"
+      },
+      "validation_grids": {
+        "shape": [
+          8,
+          2,
+          8,
+          8
+        ],
+        "runtime_dtype": "float32"
+      },
+      "validation_targets": {
+        "shape": [
+          8,
+          2
+        ],
+        "runtime_dtype": "float32"
+      },
+      "test_grids": {
+        "shape": [
+          8,
+          2,
+          8,
+          8
+        ],
+        "runtime_dtype": "float32"
+      },
+      "test_targets": {
+        "shape": [
+          8,
+          2
+        ],
+        "runtime_dtype": "float32"
+      }
+    },
+    "max_uncompressed_bytes": 268435456
+  },
+  "summary": {
+    "issue_count": 0,
+    "warning_count": 1,
+    "data_quality_count": 1,
+    "training_fit_count": 0
+  }
+}

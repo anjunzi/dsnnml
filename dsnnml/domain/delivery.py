@@ -122,6 +122,21 @@ def delivery_capability_for_profile(
             ),
         )
 
+    if profile.shape is ExecutionShape.GRID_REGRESSION:
+        return DeliveryCapability(
+            execution_shape=profile.shape.value,
+            delivery_type="grid_regression_model",
+            primary_format="onnx",
+            downloadable_formats=("onnx",),
+            deployable_formats=("onnx",),
+            notes=(
+                "Supervised fixed-grid to physical-target regression; not an embedding "
+                "pipeline, an FMU, or a 1 ms real-time guarantee.",
+                "Each input row is one physical-value (C,H,W) grid flattened "
+                "channel-major then row-major; output columns follow output_variables.",
+            ),
+        )
+
     readiness_checks: tuple[str, ...] = ()
     if (
         profile.shape in (ExecutionShape.BLACKBOX, ExecutionShape.LEGACY_COMPOSITE)

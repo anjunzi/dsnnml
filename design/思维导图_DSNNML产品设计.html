@@ -30,7 +30,7 @@
 <body><main>
   <h1>DSNNML V4 产品设计导图</h1>
   <div class="sub">用于产品讲解、算法服务架构评审和外部前后端任务边界确认 · 当前有效口径</div>
-  <div class="sub">状态基线（2026-08-12）：本地发布候选已通过，目标 Ubuntu、真实数据、GPU 和 remote 生产门禁待完成；remote 未注册。</div>
+  <div class="sub">状态基线（2026-09-09）：本地发布候选已通过，目标 Ubuntu、真实数据、GPU 和 remote 生产门禁待完成；remote 未注册。</div>
   <div class="root">一张生产单 → 一个可发布模型版本
     <small>模型内部可组合神经网络、PINN、降维与重构；多模型联合仿真由外部试验平台负责</small></div>
 
@@ -59,9 +59,9 @@
   </div></section>
 
   <section class="branch delivery"><div class="head">05 能力边界</div><div class="body">
-    <div class="item"><strong>当前 production</strong><ul><li>LSTM 黑匣</li><li>LSTM + PINN</li><li>POD→GNN→POD Decoder（同一 NPZ：conditions + fields，无需 YAML）</li><li>固定 POD+LSTM+RBF 时序场代理</li><li>纯 POD / DMD 离线降维包</li><li>Krylov / BT 状态空间 ROM</li></ul></div>
+    <div class="item"><strong>当前 production</strong><ul><li>LSTM 黑匣</li><li>LSTM + PINN</li><li>POD→GNN→POD Decoder（同一 NPZ：conditions + fields，无需 YAML）</li><li>固定 POD+LSTM+RBF 时序场代理</li><li>纯 POD / DMD 离线降维包</li><li>Krylov / BT 状态空间 ROM</li><li>RBF 空间重构</li><li>Transformer 离线窗口异常检测</li><li>CNN 规则网格监督回归（目标向量 ONNX）</li></ul></div>
     <div class="item"><strong>固定复合生产</strong><ul><li>POD+LSTM+RBF FieldSurrogate</li><li>时序 NPZ → ONNX step</li><li>失败重试可从直接来源 epoch 续训</li></ul></div>
-    <div class="item"><strong>library 待接生产</strong><ul><li>Transformer/CNN/SAC</li></ul></div>
+    <div class="item"><strong>library 待接生产</strong><ul><li>SAC 环境与生产接线</li><li>CNN 回归已生产接通，特征组合待定义</li></ul></div>
     <div class="item"><strong>验收原则</strong><ul><li>结构合法 ≠ 可生产</li><li>子组件指标 ≠ 端到端指标</li><li>合成测试 ≠ 真实数据验收</li></ul></div>
   </div></section>
 
@@ -75,5 +75,5 @@
   <div class="legend"><span class="pill">一句话：用户生产完整模型</span>
     <span class="pill">前端不直连算法层</span><span class="pill">新流程不使用主辅模型</span>
     <span class="pill">能力状态由算法 API 提供</span><span class="pill">发布必须显式确认</span>
-    <span class="pill">版本 4.2 · 2026-08-12 · 详见项目当前状态与交付基线</span></div>
+    <span class="pill">版本 4.3 · 2026-09-09 · 详见项目当前状态与交付基线</span></div>
 </main></body></html>

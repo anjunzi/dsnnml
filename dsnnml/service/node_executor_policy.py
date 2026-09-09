@@ -20,6 +20,7 @@ PROCESS_CAPABLE_COMPONENTS = frozenset(
         "LSTMBlackbox",
         "RBFLifter",
         "TransformerAnomalyDetector",
+        "CNNFieldEncoder",
     }
 )
 

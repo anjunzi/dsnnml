@@ -125,6 +125,10 @@ def build_production_node_runner_registry(component: str) -> NodeRunnerRegistry:
         from dsnnml.service.anomaly_execution import execute_transformer_anomaly
 
         handler = execute_transformer_anomaly
+    elif component == "CNNFieldEncoder":
+        from dsnnml.service.cnn_execution import execute_cnn_field
+
+        handler = execute_cnn_field
     else:
         raise ValueError(f"component is not enabled for node process execution: {component}")
     registry = NodeRunnerRegistry()
@@ -228,6 +232,9 @@ class DefaultJobRunner:
             )
             self._node_runners.register(
                 FunctionNodeRunner("TransformerAnomalyDetector", self._execute_anomaly_node)
+            )
+            self._node_runners.register(
+                FunctionNodeRunner("CNNFieldEncoder", self._execute_cnn_node)
             )
         self._execution_backends = execution_backends or build_local_node_execution_backends(
             self._node_runners,
@@ -354,6 +361,13 @@ class DefaultJobRunner:
                     "snapshot; per-run overrides are not supported"
                 )
             summary = self._run_stateless_onnx_node(ctx, "TransformerAnomalyDetector")
+        elif profile.shape is ExecutionShape.GRID_REGRESSION:
+            if ctx.overrides:
+                raise ValueError(
+                    "CNNFieldEncoder parameters must be set in the recipe "
+                    "snapshot; per-run overrides are not supported"
+                )
+            summary = self._run_stateless_onnx_node(ctx, "CNNFieldEncoder")
         else:
             summary = self._run_primary_blackbox(cfg, ctx)
         self._check_cancellation(ctx, "execution_complete")
@@ -460,6 +474,9 @@ class DefaultJobRunner:
             # Batched validation changes floating-point reduction order and
             # may affect best-epoch selection; do not mix old epoch history.
             execution_parameters["__field_surrogate_execution_contract__"] = "2.0"
+        if component == "CNNFieldEncoder":
+            # The supervised regression head is distinct from the SDK feature API.
+            execution_parameters["__cnn_execution_contract__"] = "1.0"
         if dependency_artifacts:
             execution_parameters["__upstream_artifacts__"] = dict(
                 sorted(dependency_artifacts.items())
@@ -1692,6 +1709,14 @@ class DefaultJobRunner:
         from dsnnml.service.anomaly_execution import execute_transformer_anomaly
 
         return execute_transformer_anomaly(node_context)
+
+    @staticmethod
+    def _execute_cnn_node(
+        node_context: NodeExecutionContext,
+    ) -> NodeExecutionResult:
+        from dsnnml.service.cnn_execution import execute_cnn_field
+
+        return execute_cnn_field(node_context)
 
     def _execute_gnn_node(
         self,

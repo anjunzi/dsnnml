@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-cnn-field",
+  "version": "v1",
+  "contract_id": "grid-supervised-v1",
+  "status": "validated",
+  "artifact": {
+    "artifact_id": "minimal-cnn-field-v1",
+    "object_uri": "s3://example-datasets/minimal-cnn-field/v1/cnn_grids_minimal.npz",
+    "format": "npz",
+    "size_bytes": 19189,
+    "checksum": "sha256:c069b614424c76ba706910035e3d77221b0e8e1630a69a9c583933d02fd9957f"
+  },
+  "variables": {
+    "inputs": ["temperature", "pressure"],
+    "outputs": ["mean_temperature", "mean_pressure"],
+    "variable_units": {
+      "temperature": "K", "pressure": "Pa", "mean_temperature": "K", "mean_pressure": "Pa"
+    }
+  },
+  "shape_metadata": {
+    "train_grids": [24, 2, 8, 8],
+    "train_targets": [24, 2],
+    "validation_grids": [8, 2, 8, 8],
+    "validation_targets": [8, 2],
+    "test_grids": [8, 2, 8, 8],
+    "test_targets": [8, 2],
+    "grid_axis_order": ["sample", "channel", "height", "width"],
+    "target_axis_order": ["sample", "output"],
+    "orientation": "height=y and width=x, both increasing over synthetic [0,1]",
+    "target_definition": "Arithmetic spatial mean of each input channel per sample",
+    "split_provenance": "Independent synthetic samples; no source observation is reused"
+  },
+  "time_metadata": null,
+  "validation": {
+    "status": "passed",
+    "validated_at": "2026-09-09T08:43:11.487672+00:00",
+    "validator_version": "dsnnml-0.1.4",
+    "report_uri": "s3://example-datasets/minimal-cnn-field/v1/validation_report.json"
+  },
+  "created_by": "dsnnml-sample-generator",
+  "created_at": "2026-09-09T08:43:11.487672+00:00",
+  "synthetic": true,
+  "description": "Object/report URIs are illustrative placeholders. Checksum and byte size match the committed minimal CNN sample. Structural preflight passed with a semantic-provenance warning; this is smoke-only data, not engineering quality acceptance."
+}

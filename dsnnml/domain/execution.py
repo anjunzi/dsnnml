@@ -9,6 +9,7 @@ from dsnnml.domain.model_graph import (
     ComponentKind,
     ExecutionPlan,
     ModelGraph,
+    TrainingMode,
 )
 
 
@@ -18,6 +19,7 @@ class ExecutionShape(str, Enum):
     REDUCTION = "reduction"
     RECONSTRUCTION = "reconstruction"
     ANOMALY_DETECTION = "anomaly_detection"
+    GRID_REGRESSION = "grid_regression"
     LEGACY_COMPOSITE = "legacy_composite"
 
 
@@ -75,6 +77,7 @@ class GraphExecutionProfile:
         reduction_components = components & standalone_reducers
         has_standalone_rbf = components == {"RBFLifter"}
         has_anomaly_detector = components == {"TransformerAnomalyDetector"}
+        has_cnn_regressor = any(node.component == "CNNFieldEncoder" for node in graph.nodes)
         has_field = {
             "PODReducer",
             "GNNTopologyModel",
@@ -115,6 +118,7 @@ class GraphExecutionProfile:
             "FieldSurrogate",
             "RBFLifter",
             "TransformerAnomalyDetector",
+            "CNNFieldEncoder",
         }
         unsupported = sorted(components - allowed)
         if unsupported:
@@ -122,7 +126,39 @@ class GraphExecutionProfile:
                 "components are not wired into production: " + ", ".join(unsupported)
             )
 
-        if has_anomaly_detector:
+        if has_cnn_regressor:
+            node = next(node for node in graph.nodes if node.component == "CNNFieldEncoder")
+            if (
+                len(graph.nodes) != 1
+                or node.kind is not ComponentKind.NEURAL_NETWORK
+                or not node.trainable
+                or node.input_ports != ("training_data",)
+                or node.output_ports != ("predictions",)
+            ):
+                raise ProductionReadinessError(
+                    "CNNFieldEncoder must be one trainable neural_network node "
+                    "with input_ports=[training_data] and output_ports=[predictions]"
+                )
+            if graph.training_mode is not TrainingMode.STAGED:
+                raise ProductionReadinessError("CNNFieldEncoder requires training_mode=staged")
+            for name in ("input_variables", "output_variables"):
+                values = node.parameters.get(name)
+                if (
+                    not isinstance(values, list) or not values
+                    or not all(isinstance(value, str) and value.strip() for value in values)
+                    or len({value.strip() for value in values}) != len(values)
+                ):
+                    raise ProductionReadinessError(
+                        f"CNNFieldEncoder parameters.{name} must be unique non-empty variable names"
+                    )
+            for name in ("grid_height", "grid_width"):
+                value = node.parameters.get(name)
+                if isinstance(value, bool) or not isinstance(value, int) or value < 2:
+                    raise ProductionReadinessError(
+                        f"CNNFieldEncoder parameters.{name} must be an integer >= 2"
+                    )
+            shape = ExecutionShape.GRID_REGRESSION
+        elif has_anomaly_detector:
             node = next(
                 node for node in graph.nodes
                 if node.component == "TransformerAnomalyDetector"
@@ -202,7 +238,8 @@ class GraphExecutionProfile:
             raise ProductionReadinessError(
                 "unsupported production graph shape; currently supported shapes are "
                 "LSTMBlackbox, FieldSurrogate, standalone POD/DMD/Krylov/BT "
-                "reducers, standalone RBFLifter, standalone TransformerAnomalyDetector, and "
+                "reducers, standalone RBFLifter, standalone TransformerAnomalyDetector, "
+                "standalone CNNFieldEncoder, and "
                 "PODReducer -> GNNTopologyModel -> PODDecoder"
             )
         return cls(shape=shape, graph=graph, plan=plan)
@@ -297,6 +334,8 @@ class GraphExecutionProfile:
         if self.shape is ExecutionShape.RECONSTRUCTION:
             return False
         if self.shape is ExecutionShape.ANOMALY_DETECTION:
+            return False
+        if self.shape is ExecutionShape.GRID_REGRESSION:
             return False
         if self.shape is ExecutionShape.BLACKBOX:
             return not self.graph_native_blackbox

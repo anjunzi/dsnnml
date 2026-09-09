@@ -794,17 +794,76 @@ _CATALOG = (
         ),
         description=(
             "Offline bidirectional window reconstruction detector; training-only normalization, "
-            "normal-calibration-only threshold, held-out test metrics. No FMU, causal streaming "
-            "or epoch-level resume; runtime overrides are not supported."
+            "normal-calibration-only threshold, held-out test metrics, and completed-epoch "
+            "recovery. No FMU or causal streaming; runtime overrides are not supported."
         ),
     ),
     ComponentCapability(
         component="CNNFieldEncoder",
-        display_name="CNN 场模型",
+        display_name="CNN 规则网格回归",
         kind="neural_network",
-        status="library",
+        status="production",
         trainable=True,
-        node_contracts_complete=False,
+        export_formats=("onnx",),
+        required_parameters=("input_variables", "output_variables", "grid_height", "grid_width"),
+        parameters={
+            "input_variables": "list[str]",
+            "output_variables": "list[str]",
+            "grid_height": "int",
+            "grid_width": "int",
+            "channels": "list[int]",
+            "kernel_size": "int",
+            "epochs": "int",
+            "batch_size": "int",
+            "lr": "float",
+            "seed": "int",
+        },
+        default_parameters={
+            "channels": [16, 32], "kernel_size": 3, "epochs": 20,
+            "batch_size": 16, "lr": 0.001, "seed": 42,
+        },
+        parameter_descriptions={
+            "input_variables": "必填；唯一非空输入通道名，顺序对应 NPZ 的 C 维；推导 in_channels。",
+            "output_variables": "必填；唯一非空回归目标名，顺序对应 NPZ 的 K 维；推导 n_outputs。",
+            "grid_height": "必填；固定网格高度 H，非布尔整数且至少为 2，必须与数据一致。",
+            "grid_width": "必填；固定网格宽度 W，非布尔整数且至少为 2，必须与数据一致。",
+            "channels": "非空正整数列表；卷积层通道宽度，生产接口只交付回归头而非 encode 特征。",
+            "kernel_size": "正奇数卷积核尺寸；保持每层空间网格大小。",
+            "epochs": "正整数训练轮数；训练只用 train，独立 validation 选择最佳模型，不用 test 选权重。",
+            "batch_size": "正整数训练、验证和测试批量大小。",
+            "lr": "有限正数 Adam 学习率。",
+            "seed": "非负整数随机种子，必须小于 2**32；不保证跨设备逐位一致。",
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="standalone_supervised_grid_regression",
+                description="独立规则网格监督回归：train/val/test 显式分离，交付固定网格 ONNX。",
+                execution_shapes=("grid_regression",),
+                recipe_ids=("cnn-grid-regression-v1",),
+                input_ports=(
+                    _port(
+                        "training_data", "dataset", "npz",
+                        description="grid-supervised-v1：train_grids/validation_grids/test_grids (N,C,H,W) 及各集合对应的 *_targets (N,K)。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "predictions", "model", "onnx",
+                        description="物理网格按 C/H/W 顺序展平的二维输入，输出按 output_variables 排列的物理回归值。",
+                    ),
+                ),
+                parameter_names=(
+                    "input_variables", "output_variables", "grid_height", "grid_width",
+                    "channels", "kernel_size", "epochs", "batch_size", "lr", "seed",
+                ),
+            ),
+        ),
+        description=(
+            "Standalone supervised fixed-grid regression with a regression head; "
+            "train-only normalization, validation-only best-epoch selection, held-out test metrics. "
+            "CPU/CUDA training and stateless ONNX delivery; no FMU, PINN/joint graph, "
+            "runtime overrides, or epoch resume. encode() remains a library-only feature API."
+        ),
     ),
     ComponentCapability(
         component="SACAgent",

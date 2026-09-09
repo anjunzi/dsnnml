@@ -108,7 +108,7 @@ GET  /jobs/{job_id}/bundle
 |---|---|---|---|
 | GET | `/health` | 存活与活动任务数 | — |
 | GET | `/capabilities/components` | 组件目录及 `production/library/planned` 状态 | — |
-| GET | `/capabilities/dataset-contracts` | 七类数据集格式、成员、端口和形状规则 | — |
+| GET | `/capabilities/dataset-contracts` | 八类数据集格式、成员、端口和形状规则 | — |
 | GET | `/capabilities/devices` | 当前实例的 Torch/CUDA 状态、设备目录和 GPU 适用范围 | — |
 | GET | `/capabilities/acceptance-metrics` | 验收指标、方向、单位策略与作用域目录 | — |
 | POST | `/coupling/conservation` | 同步界面质量/比焓守恒校正 | 422 输入错误或数值退化 |
@@ -366,7 +366,7 @@ POD→GNN→Decoder 的运行元数据构造和阶段完成处理已从 `Default
 
 `NodeExecutorPolicy` 已把节点使用进程内执行还是独立工作进程的判断从 `DefaultJobRunner`
 分离：进程隔离关闭或存在仅本进程可用的本地 payload 时强制内联，其后才应用服务端受控的
-节点覆写和组件默认值；现有十个生产 Runner 组件默认走 `NodeProcessExecutor`。策略会拒绝未实现的
+节点覆写和组件默认值；现有十一个生产 Runner 组件默认走 `NodeProcessExecutor`。策略会拒绝未实现的
 `remote` 值和没有可启动处理器的进程覆写，用户提交的图元数据不能选择执行器。阶段清单继续
 只记录既有 `inline/node_process`，公开请求和响应 Schema 均未改变。远程执行传输、派发器及
 生产对象存储访问由 R4.3 的受控 HTTPS 对象网关适配器实现，但尚未接入公开生产任务路径。
@@ -499,7 +499,7 @@ SHA-256；`dsnnml-remote-evidence-manifest` 再按演练计划校验 13 类记�
 
 ### 5.0 图原生 LSTM/PINN
 
-外部数据库中的 DatasetVersion、七类数据格式、单位/形状/顺序规则和对象存储物化流程，统一见
+外部数据库中的 DatasetVersion、八类数据格式、单位/形状/顺序规则和对象存储物化流程，统一见
 [数据集与数据库对接规范](../../design/数据集与数据库对接规范.md)。DatasetVersion 的
 `artifact.object_uri` 是平台长期记录，ArtifactRef 的 `uri` 是一次运行可访问的本地物化路径，
 不得直接互换。
@@ -603,6 +603,24 @@ API 流程把异常检测 checkpoint 清理延后到 Run 成功持久化之后�
 `(B,2)` 为标准化重构 MSE 与 0/1 异常标志。它不是概率、因果逐步模型或 FMU；未新增 HTTP
 预测路由，使用现有推理 SDK/gRPC。完整样例、参数和分工见
 [Transformer 异常检测接入指南](../../design/Transformer异常检测接入指南.md)。
+
+### 5.5 CNN 规则网格监督回归
+
+`CNNFieldEncoder` 使用单节点 `cnn-grid-regression-v1` 配方，端口为
+`training_data → predictions`，`execution_shape=grid_regression`，无需 `config_path`。
+数据合同为 `grid-supervised-v1`，六个数组显式区分训练、验证、测试网格和目标。
+图中必填 `input_variables/output_variables/grid_height/grid_width`，只支持 staged。
+其它参数读取组件目录的 Schema；非空 `overrides` 在受理前返回 `422 INVALID_OVERRIDE`。
+
+默认独立节点进程，CPU/CUDA 训练。输入与目标的统计量仅拟合训练集，验证集选择 best_epoch，
+独立测试集计算逐目标物理量指标。下载的 ONNX 直接接收 `(B,C*H*W)` 原始物理网格，
+按 NCHW C-order 展平（W 最快），输出 `(B,K)` 物理目标；仅 batch 动态变化。
+`delivery_type=grid_regression_model`、ONNX-only，不承诺 FMU、稠密场重建或 CNN 特征组合。
+
+初版六成员未压缩合计上限 256 MiB，整文件加载，并非训练总内存限额。
+`training.resume_supported=false`，最终权重为推理快照，故障重试重新训练；不自动进入
+epoch 索引。使用既有 `Predict` SDK/gRPC，无新增 HTTP 预测路由。完整参数、模拟数据、
+前后端分工见 [CNN 接入指南](../../design/CNN规则网格回归接入指南.md)。
 
 ## 6. 统一生产单
 
