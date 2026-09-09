@@ -21,11 +21,17 @@ import torch
 from dsnnml.models.reduction import PODReducer, PODReducerConfig
 from dsnnml.models.temporal_field import TemporalFieldPredictor
 from dsnnml.training.temporal_field_data import _names
-from dsnnml.training.temporal_field_training import TemporalFieldFit, basis_identity
+from dsnnml.training.temporal_field_training import (
+    TemporalFieldFit,
+    TemporalProjection,
+    basis_identity,
+    temporal_source_identity,
+)
 
 MAX_ARTIFACT_BYTES = 128 * 1024 * 1024
 MAX_MODEL_ELEMENTS = 8_000_000
 _SCHEMA = "same-grid-temporal-final-v1"
+_PROJECTION_SCHEMA = "same-grid-temporal-projection-v1"
 
 
 def _identity(node_id, fingerprint):
@@ -55,6 +61,10 @@ def save_temporal_field(fit, path, *, node_id, execution_fingerprint):
     # Validate the same structure that a separate worker will consume before
     # publishing anything. Model construction preserves the caller's RNG state.
     _restore(payload, node_id=node_id, execution_fingerprint=execution_fingerprint)
+    return _save_payload(payload, path)
+
+
+def _save_payload(payload, path):
     path = Path(path)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
@@ -76,6 +86,11 @@ def load_temporal_field_model(path, *, sha256, node_id, execution_fingerprint):
     defense in depth, not a promise to safely deserialize arbitrary user uploads.
     """
     _identity(node_id, execution_fingerprint)
+    payload = _load_payload(path, sha256)
+    return _restore(payload, node_id=node_id, execution_fingerprint=execution_fingerprint)
+
+
+def _load_payload(path, sha256):
     if not isinstance(sha256, str) or not re.fullmatch("[0-9a-f]{64}", sha256):
         raise ValueError("sha256 must be a SHA-256 digest")
     with Path(path).open("rb") as stream:
@@ -89,8 +104,60 @@ def load_temporal_field_model(path, *, sha256, node_id, execution_fingerprint):
         if sum(item.file_size for item in archive.infolist()) > MAX_ARTIFACT_BYTES:
             raise ValueError("temporal final artifact exceeds its uncompressed size budget")
     buffer.seek(0)
-    payload = torch.load(buffer, map_location="cpu", weights_only=True)
-    return _restore(payload, node_id=node_id, execution_fingerprint=execution_fingerprint)
+    return torch.load(buffer, map_location="cpu", weights_only=True)
+
+
+def save_temporal_projection(projection, data, path, *, node_id, execution_fingerprint):
+    """Publish a completed POD stage, never an unfinished training checkpoint."""
+    _identity(node_id, execution_fingerprint)
+    payload = {
+        "schema": _PROJECTION_SCHEMA, "node_id": node_id, "execution_fingerprint": execution_fingerprint,
+        "source_identity": projection.source_identity, "basis_identity": projection.basis_identity,
+        "n_modes": projection.pod.config.n_modes, "report": projection.report,
+        "state_dict": {key: value.detach().cpu().clone() for key, value in projection.pod.state_dict().items()},
+    }
+    _restore_projection(payload, data, node_id=node_id, execution_fingerprint=execution_fingerprint)
+    return _save_payload(payload, path)
+
+
+def load_temporal_projection(path, data, *, sha256, node_id, execution_fingerprint):
+    """Recover a verified POD stage against the already validated source dataset."""
+    _identity(node_id, execution_fingerprint)
+    return _restore_projection(_load_payload(path, sha256), data, node_id=node_id,
+                                execution_fingerprint=execution_fingerprint)
+
+
+def _restore_projection(payload, data, *, node_id, execution_fingerprint):
+    if not isinstance(payload, dict) or payload.get("schema") != _PROJECTION_SCHEMA:
+        raise ValueError("unsupported temporal projection schema")
+    if payload.get("node_id") != node_id or payload.get("execution_fingerprint") != execution_fingerprint:
+        raise ValueError("temporal projection execution identity mismatch")
+    if payload.get("source_identity") != temporal_source_identity(data):
+        raise ValueError("temporal projection source identity mismatch")
+    dimension = data.flat_fields.shape[1]
+    rank = payload.get("n_modes")
+    train = data.plans["train"]
+    if type(rank) is not int or not 1 <= rank <= min(dimension, train.stop - train.start):
+        raise ValueError("invalid temporal projection rank")
+    if dimension * (rank + 1) + rank > MAX_MODEL_ELEMENTS:
+        raise ValueError("temporal projection exceeds allocation budget")
+    state = payload.get("state_dict")
+    shapes = {"field_mean": (dimension,), "basis": (dimension, rank), "explained_var": (rank,)}
+    if not isinstance(state, dict) or set(state) != set(shapes) or any(
+        not isinstance(state[name], torch.Tensor) or state[name].dtype != torch.float32
+        or tuple(state[name].shape) != shape or not torch.isfinite(state[name]).all()
+        for name, shape in shapes.items()
+    ):
+        raise ValueError("invalid temporal projection tensor state")
+    report = payload.get("report")
+    if (not isinstance(report, dict) or report.get("field_dim") != dimension
+            or report.get("n_modes") != rank or report.get("n_snapshots") != train.stop - train.start):
+        raise ValueError("invalid temporal projection report")
+    pod = PODReducer(PODReducerConfig(dimension, rank, list(data.field_variables)))
+    pod.load_state_dict(state, strict=True)
+    if basis_identity(pod, field_variables=data.field_variables, point_ids=data.point_ids) != payload.get("basis_identity"):
+        raise ValueError("temporal projection basis identity mismatch")
+    return TemporalProjection(pod, report, payload["source_identity"], payload["basis_identity"])
 
 
 def _restore(payload, *, node_id, execution_fingerprint):

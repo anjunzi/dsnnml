@@ -5,7 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import asdict, dataclass
 
 import numpy as np
 import torch
@@ -26,6 +27,54 @@ class TemporalFieldFit:
     time_step: float
 
 
+@dataclass(frozen=True)
+class TemporalProjection:
+    """Completed POD stage, bound to source values, axes and split semantics."""
+
+    pod: PODReducer
+    report: dict
+    source_identity: str
+    basis_identity: str
+
+
+def temporal_source_identity(data):
+    digest = hashlib.sha256(json.dumps({
+        "schema": "temporal-projection-source-v1",
+        "field_variables": data.field_variables, "point_ids": data.point_ids,
+        "plans": {name: asdict(plan) for name, plan in sorted(data.plans.items())},
+    }, sort_keys=True).encode("utf-8"))
+    for array in (data.times, data.snapshots):
+        digest.update(json.dumps({"shape": list(array.shape), "dtype": array.dtype.str}, sort_keys=True).encode())
+        # Bound temporary copies even for a non-contiguous internal array.
+        for start in range(0, len(array), 256):
+            digest.update(np.ascontiguousarray(array[start:start + 256]).tobytes())
+    return digest.hexdigest()
+
+
+def prepare_temporal_projection(data, *, n_modes=None, energy_threshold=0.99, check=None):
+    """Fit only the training segment. No network or optimizer is constructed."""
+    train = data.plans["train"]
+    if (isinstance(energy_threshold, bool) or not isinstance(energy_threshold, (int, float))
+            or not math.isfinite(energy_threshold) or not 0 < energy_threshold <= 1):
+        raise ValueError("energy_threshold must be finite and in (0, 1]")
+    if n_modes is not None and (type(n_modes) is not int or not 1 <= n_modes <= min(
+        train.stop - train.start - 1, data.flat_fields.shape[1]
+    )):
+        raise ValueError("n_modes exceeds centered training-data dimensions")
+    if check:
+        check("before_pod_fit")
+    fields = torch.from_numpy(np.array(data.flat_fields[train.start:train.stop], copy=True))
+    pod, report = PODReducer.fit(fields, n_modes=n_modes, energy_threshold=energy_threshold,
+                                 field_variables=list(data.field_variables))
+    if not all(torch.isfinite(value).all() for value in pod.buffers()):
+        raise ValueError("POD fitting produced nonfinite state")
+    projection = TemporalProjection(pod, report._asdict(), temporal_source_identity(data),
+                                    basis_identity(pod, field_variables=data.field_variables, point_ids=data.point_ids))
+    if check:
+        check("after_pod_fit")
+    return projection
+
+
 def basis_identity(pod, *, field_variables, point_ids):
     """Bind both numeric projection and ordered physical axes, not merely rank."""
     digest = hashlib.sha256(json.dumps({"field_variables": list(field_variables),
@@ -40,11 +89,16 @@ def basis_identity(pod, *, field_variables, point_ids):
 def fit_temporal_field(data, *, n_modes=None, energy_threshold=0.99,
                        hidden_dims=(16,), epochs=4, batch_size=8, lr=0.001,
                        seed=42, dropout=0.0, device="cpu", check=None):
-    """No test rows enter fitting or model selection; cancellation propagates.
+    """Compatibility entry point composing the two independently callable stages."""
+    _validate_training(hidden_dims, epochs, batch_size, lr, seed, dropout, device)
+    projection = prepare_temporal_projection(data, n_modes=n_modes, energy_threshold=energy_threshold, check=check)
+    return train_temporal_coefficients(data, projection, hidden_dims=hidden_dims, epochs=epochs,
+                                       batch_size=batch_size, lr=lr, seed=seed, dropout=dropout,
+                                       device=device, check=check)
 
-    Initial training kernel only: epoch/batch resume and durable stage artifacts
-    will be added by the production adapter, not falsely claimed here.
-    """
+
+def _validate_training(hidden_dims, epochs, batch_size, lr, seed, dropout, device):
+    """Reject invalid network requests before fitting a potentially costly POD."""
     for name, value, minimum in (("epochs", epochs, 1), ("batch_size", batch_size, 1), ("seed", seed, 0)):
         if type(value) is not int or value < minimum:
             raise ValueError(f"{name} must be an integer >= {minimum}")
@@ -53,33 +107,44 @@ def fit_temporal_field(data, *, n_modes=None, energy_threshold=0.99,
     if (not isinstance(hidden_dims, (list, tuple)) or not hidden_dims
             or any(type(value) is not int or value < 1 for value in hidden_dims)):
         raise ValueError("hidden_dims must contain positive integers")
-    for name, value in (("lr", lr), ("energy_threshold", energy_threshold), ("dropout", dropout)):
+    for name, value in (("lr", lr), ("dropout", dropout)):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise ValueError(f"{name} must be finite numeric")
-    if lr <= 0 or not 0 < energy_threshold <= 1 or not 0 <= dropout < 1:
-        raise ValueError("invalid learning rate, energy threshold or dropout")
-    train = data.plans["train"]
-    if n_modes is not None and (type(n_modes) is not int or not 1 <= n_modes <= min(
-        train.stop - train.start - 1, data.flat_fields.shape[1]
-    )):
-        raise ValueError("n_modes exceeds centered training-data dimensions")
+    if lr <= 0 or not 0 <= dropout < 1:
+        raise ValueError("invalid learning rate or dropout")
     selected = torch.device(device)
     if selected.type not in {"cpu", "cuda"}:
         raise ValueError("temporal training supports only CPU or CUDA")
     if selected.type == "cuda" and not torch.cuda.is_available():
         raise ValueError("CUDA unavailable; no CPU fallback")
+    return selected
+
+
+def train_temporal_coefficients(data, projection, *, hidden_dims=(16,), epochs=4,
+                                batch_size=8, lr=0.001, seed=42, dropout=0.0,
+                                device="cpu", check=None):
+    """Consume a completed projection without refitting or mutating its POD.
+
+    Only normalized coefficient learning happens here. This is not yet a durable
+    node runner or an epoch-resume implementation.
+    """
+    selected = _validate_training(hidden_dims, epochs, batch_size, lr, seed, dropout, device)
     def cancel(point):
         if check:
             check(point)
 
-    cancel("before_pod_fit")
+    cancel("before_projection_validation")
+    if not isinstance(projection, TemporalProjection) or projection.source_identity != temporal_source_identity(data):
+        raise ValueError("temporal projection source identity mismatch")
+    identity = basis_identity(projection.pod, field_variables=data.field_variables, point_ids=data.point_ids)
+    if identity != projection.basis_identity:
+        raise ValueError("temporal projection basis identity mismatch")
+    # Own the model: a CUDA transfer or later caller mutation must not modify
+    # the upstream completed stage that can be reused for another training run.
+    pod = deepcopy(projection.pod).cpu()
+    train = data.plans["train"]
     # Own memory before exposing the read-only source to PyTorch.
     fields = torch.from_numpy(np.array(data.flat_fields, copy=True))
-    pod, pod_report = PODReducer.fit(fields[train.start:train.stop], n_modes=n_modes,
-                                     energy_threshold=energy_threshold, field_variables=list(data.field_variables))
-    if not all(torch.isfinite(value).all() for value in pod.buffers()):
-        raise ValueError("POD fitting produced nonfinite state")
-    identity = basis_identity(pod, field_variables=data.field_variables, point_ids=data.point_ids)
     with torch.no_grad():
         coefficients = pod.encode(fields)
         fitted = coefficients[train.start:train.stop].double()
@@ -87,7 +152,7 @@ def fit_temporal_field(data, *, n_modes=None, energy_threshold=0.99,
         scale = torch.where(scale < 1e-6, torch.ones_like(scale), scale)
     if not torch.isfinite(coefficients).all() or not torch.isfinite(scale).all():
         raise ValueError("POD coefficients or normalization are nonfinite")
-    cancel("after_pod_fit")
+    cancel("after_projection_validation")
     # Restore RNG state for sequential callers. fork_rng is not thread isolation;
     # production integration must use the existing isolated node-worker policy.
     devices = [] if selected.type == "cpu" else [selected.index if selected.index is not None else torch.cuda.current_device()]
@@ -135,7 +200,7 @@ def fit_temporal_field(data, *, n_modes=None, energy_threshold=0.99,
             cancel("temporal_epoch_complete")
         model.load_state_dict(best_state)
         model = model.cpu().eval()
-    return TemporalFieldFit(model, history, best_epoch, identity, pod_report._asdict(),
+    return TemporalFieldFit(model, history, best_epoch, identity, deepcopy(projection.report),
                             data.field_variables, data.point_ids, float(data.times[1] - data.times[0]))
 
 

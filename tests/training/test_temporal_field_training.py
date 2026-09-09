@@ -8,12 +8,19 @@ import onnxruntime as ort
 import pytest
 import torch
 
-from dsnnml.training.temporal_field_artifact import load_temporal_field_model, save_temporal_field
+from dsnnml.training.temporal_field_artifact import (
+    load_temporal_field_model,
+    load_temporal_projection,
+    save_temporal_field,
+    save_temporal_projection,
+)
 from dsnnml.training.temporal_field_data import load_temporal_field
 from dsnnml.training.temporal_field_training import (
     basis_identity,
     evaluate_temporal_field,
     fit_temporal_field,
+    prepare_temporal_projection,
+    train_temporal_coefficients,
 )
 
 
@@ -267,3 +274,142 @@ def test_kernel_verification_retains_failure_and_does_not_fallback(tmp_path, mon
     assert "no CPU fallback" in report["error"]["message"]
     assert (tmp_path / "failed-evidence" / "report.json").is_file()
     assert not (tmp_path / "failed-evidence" / "final-model.pt").exists()
+
+
+def test_split_stages_equal_combined_without_refitting(tmp_path, monkeypatch):
+    from dsnnml.models.reduction import PODReducer
+
+    data = dataset(tmp_path)
+    combined = fit_temporal_field(data, n_modes=2, hidden_dims=[4], epochs=2)
+    projection = prepare_temporal_projection(data, n_modes=2)
+    before = {name: value.clone() for name, value in projection.pod.state_dict().items()}
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the network stage must not fit POD again")
+
+    monkeypatch.setattr(PODReducer, "fit", forbidden)
+    split = train_temporal_coefficients(data, projection, hidden_dims=[4], epochs=2)
+    assert split.history == combined.history
+    assert split.best_epoch == combined.best_epoch
+    assert split.basis_identity == combined.basis_identity
+    assert split.model.pod is not projection.pod
+    for name, value in split.model.state_dict().items():
+        torch.testing.assert_close(value, combined.model.state_dict()[name], rtol=0, atol=0)
+    split.model.pod.field_mean.add_(1)
+    for name, value in projection.pod.state_dict().items():
+        torch.testing.assert_close(value, before[name], rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("mutation", ["fields", "time", "axes", "split", "basis"])
+def test_split_stage_rejects_incompatible_upstream(tmp_path, mutation):
+    data = dataset(tmp_path)
+    projection = prepare_temporal_projection(data, n_modes=2)
+    if mutation == "fields":
+        values = np.array(data.snapshots, copy=True)
+        values[-1] += 1
+        data = replace(data, snapshots=values)
+    elif mutation == "time":
+        data = replace(data, times=data.times * 2)
+    elif mutation == "axes":
+        data = replace(data, point_ids=("b", "a", "c"))
+    elif mutation == "split":
+        data = replace(data, plans={**data.plans, "test": replace(data.plans["test"], stride=2)})
+    else:
+        projection.pod.field_mean.add_(1)
+    with pytest.raises(ValueError, match="identity mismatch"):
+        train_temporal_coefficients(data, projection, hidden_dims=[4], epochs=1)
+
+
+def test_projection_stage_does_not_construct_network(tmp_path, monkeypatch):
+    import dsnnml.training.temporal_field_training as training
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("POD stage must not construct a neural network")
+
+    monkeypatch.setattr(training, "TemporalFieldPredictor", forbidden)
+    projection = prepare_temporal_projection(dataset(tmp_path), n_modes=2)
+    assert projection.report["n_modes"] == 2
+
+
+def test_projection_file_roundtrip_and_identity_rejection(tmp_path):
+    data = dataset(tmp_path)
+    original = prepare_temporal_projection(data, n_modes=2)
+    path = tmp_path / "pod-stage.pt"
+    fingerprint = "a" * 64
+    digest = save_temporal_projection(original, data, path, node_id="pod", execution_fingerprint=fingerprint)
+    restored = load_temporal_projection(path, data, sha256=digest, node_id="pod", execution_fingerprint=fingerprint)
+    assert restored.source_identity == original.source_identity
+    assert restored.basis_identity == original.basis_identity
+    assert restored.report == original.report
+    for key, value in original.pod.state_dict().items():
+        torch.testing.assert_close(restored.pod.state_dict()[key], value, rtol=0, atol=0)
+    fit = train_temporal_coefficients(data, restored, hidden_dims=[4], epochs=1)
+    assert fit.basis_identity == original.basis_identity
+    for overrides in ({"sha256": "b" * 64}, {"node_id": "another-pod"}, {"execution_fingerprint": "b" * 64}):
+        arguments = dict(sha256=digest, node_id="pod", execution_fingerprint=fingerprint)
+        arguments.update(overrides)
+        with pytest.raises(ValueError, match="mismatch"):
+            load_temporal_projection(path, data, **arguments)
+    with pytest.raises(ValueError, match="source identity mismatch"):
+        load_temporal_projection(path, replace(data, times=data.times * 2), sha256=digest,
+                                  node_id="pod", execution_fingerprint=fingerprint)
+    with pytest.raises(ValueError, match="schema"):
+        load_temporal_field_model(path, sha256=digest, node_id="pod", execution_fingerprint=fingerprint)
+
+
+@pytest.mark.parametrize("mutation", ["rank", "shape", "nan", "report", "basis", "schema"])
+def test_projection_file_rejects_malformed_state(tmp_path, mutation):
+    import hashlib
+
+    data = dataset(tmp_path)
+    original = prepare_temporal_projection(data, n_modes=2)
+    path = tmp_path / "pod-stage.pt"
+    save_temporal_projection(original, data, path, node_id="pod", execution_fingerprint="a" * 64)
+    payload = torch.load(path, weights_only=True)
+    if mutation == "rank":
+        payload["n_modes"] = 10**9
+    elif mutation == "shape":
+        payload["state_dict"]["basis"] = torch.zeros(1, 1)
+    elif mutation == "nan":
+        payload["state_dict"]["basis"][0, 0] = float("nan")
+    elif mutation == "report":
+        payload["report"]["n_snapshots"] += 1
+    elif mutation == "basis":
+        payload["basis_identity"] = "b" * 64
+    else:
+        payload["schema"] = "same-grid-temporal-final-v1"
+    torch.save(payload, path)
+    with pytest.raises(ValueError):
+        load_temporal_projection(path, data, sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                                  node_id="pod", execution_fingerprint="a" * 64)
+
+
+def test_projection_crosses_fresh_python_process(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    data = dataset(tmp_path)
+    projection = prepare_temporal_projection(data, n_modes=2)
+    path = tmp_path / "pod-stage.pt"
+    digest = save_temporal_projection(projection, data, path, node_id="pod", execution_fingerprint="a" * 64)
+    code = """
+import sys
+from dsnnml.models.reduction import PODReducer
+from dsnnml.training.temporal_field_data import load_temporal_field
+from dsnnml.training.temporal_field_artifact import load_temporal_projection
+from dsnnml.training.temporal_field_training import train_temporal_coefficients
+def forbidden(*args, **kwargs):
+    raise AssertionError('unexpected POD refit in child process')
+PODReducer.fit = forbidden
+data = load_temporal_field(sys.argv[1], field_variables=['pressure'], point_ids=['a','b','c'], sequence_length=3)
+projection = load_temporal_projection(sys.argv[2], data, sha256=sys.argv[3], node_id='pod', execution_fingerprint='a'*64)
+fit = train_temporal_coefficients(data, projection, hidden_dims=[4], epochs=1)
+assert fit.basis_identity == sys.argv[4]
+print('cross-process-training-passed')
+"""
+    result = subprocess.run([sys.executable, "-c", code, str(tmp_path / "temporal.npz"), str(path),
+                             digest, projection.basis_identity], cwd=str(Path(__file__).resolve().parents[2]),
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "cross-process-training-passed" in result.stdout

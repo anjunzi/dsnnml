@@ -17,12 +17,15 @@ sys.path.insert(0, str(ROOT))
 
 from dsnnml.training.temporal_field_artifact import (  # noqa: E402
     load_temporal_field_model,
+    load_temporal_projection,
     save_temporal_field,
+    save_temporal_projection,
 )
 from dsnnml.training.temporal_field_data import load_temporal_field  # noqa: E402
 from dsnnml.training.temporal_field_training import (  # noqa: E402
     evaluate_temporal_field,
-    fit_temporal_field,
+    prepare_temporal_projection,
+    train_temporal_coefficients,
 )
 
 
@@ -52,7 +55,15 @@ def verify(directory, *, device="cpu"):
         fingerprint = hashlib.sha256(json.dumps({"source": hashlib.sha256(source.read_bytes()).hexdigest(),
                                                 "data": parameters, "training": training, "device": device},
                                                sort_keys=True).encode()).hexdigest()
-        fit = fit_temporal_field(data, device=device, **training)
+        projection = prepare_temporal_projection(data, n_modes=training["n_modes"])
+        projection_path = directory / "pod-stage.pt"
+        projection_digest = save_temporal_projection(projection, data, projection_path,
+                                                     node_id="temporal-pod", execution_fingerprint=fingerprint)
+        restored_projection = load_temporal_projection(projection_path, data, sha256=projection_digest,
+                                                       node_id="temporal-pod", execution_fingerprint=fingerprint)
+        network_training = {key: value for key, value in training.items() if key != "n_modes"}
+        fit = train_temporal_coefficients(data, restored_projection, device=device, **network_training)
+        report["projection_sha256"] = projection_digest
         model_path = directory / "final-model.pt"
         digest = save_temporal_field(fit, model_path, node_id="temporal-network", execution_fingerprint=fingerprint)
         restored = load_temporal_field_model(model_path, sha256=digest, node_id="temporal-network",
