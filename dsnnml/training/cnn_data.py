@@ -1,4 +1,4 @@
-"""Shared in-memory ``grid-supervised-v1`` CNN regression data contract.
+"""Shared ``grid-supervised-v1`` contract and bounded disk-backed reader.
 
 Splits and grid axes are supplied by the data owner. This loader does not split,
 pad, interpolate or reorder grid axes, and does not establish source independence.
@@ -6,17 +6,42 @@ pad, interpolate or reorder grid axes, and does not establish source independenc
 
 from __future__ import annotations
 
+import logging
 import math
+import shutil
+import tempfile
 import zipfile
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from dsnnml.domain.cancellation import CancellationRequested
+
 MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
+_CHUNK_ELEMENTS = 262144
+_LOGGER = logging.getLogger(__name__)
 _SPLITS = ("train", "validation", "test")
 _NAMES = tuple(split + suffix for split in _SPLITS for suffix in ("_grids", "_targets"))
+
+
+def _chunks(values: np.ndarray, check: Callable[[], None] | None = None):
+    """Bound working arrays by element count, including unusually large grids."""
+    iterator = np.nditer(
+        values, flags=["external_loop", "buffered", "zerosize_ok"],
+        op_flags=["readonly"], order="C", buffersize=_CHUNK_ELEMENTS,
+    )
+    for batch in iterator:
+        if check is not None:
+            check()
+        # nditer may skip buffering a contiguous operand; explicitly slice it.
+        for start in range(0, batch.size, _CHUNK_ELEMENTS):
+            if check is not None:
+                check()
+            yield batch[start : start + _CHUNK_ELEMENTS]
 
 
 @dataclass(frozen=True)
@@ -44,6 +69,39 @@ class CnnDataset:
     def grid_width(self) -> int:
         return int(self.train_grids.shape[3])
 
+    def training_statistics(
+        self, cancellation_check: Callable[[], None] | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Train-only two-pass population moments, bounded even for one large grid.
+
+        Float64 accumulation avoids E[x*x]-E[x]**2 cancellation. Conversion to
+        float32 and the near-zero scale rule match the production contract.
+        This changes reduction order versus the historical eager NumPy std.
+        """
+        def statistics(values):
+            means, scales = [], []
+            for index in range(values.shape[1]):
+                channel = values[:, index]
+                total = 0.0
+                for batch in _chunks(channel, cancellation_check):
+                    total += float(np.sum(batch, dtype=np.float64))
+                mean = total / channel.size
+                variance = 0.0
+                for batch in _chunks(channel, cancellation_check):
+                    centered = batch.astype(np.float64)
+                    centered -= mean
+                    np.square(centered, out=centered)
+                    variance += float(centered.sum())
+                std = math.sqrt(variance / channel.size)
+                means.append(mean)
+                scales.append(1.0 if std < 1e-6 else std)
+            return np.asarray(means, dtype=np.float32), np.asarray(scales, dtype=np.float32)
+
+        result = (*statistics(self.train_grids), *statistics(self.train_targets))
+        if not all(np.isfinite(values).all() for values in result):
+            raise ValueError("CNN training normalization is not finite")
+        return result
+
 
 class CnnDatasetError(ValueError):
     """A file or model binding violates the shared grid data contract."""
@@ -57,7 +115,10 @@ class CnnDatasetError(ValueError):
         self.category = category
 
 
-def _read_arrays(path: Path) -> dict[str, np.ndarray]:
+def _read_arrays(
+    path: Path, *, output_dir: Path | None = None, mapped: list[np.memmap] | None = None,
+    check: Callable[[], None] | None = None,
+) -> dict[str, np.ndarray]:
     """Check exact archive members and declared allocation sizes before loading."""
     required = {name + ".npy" for name in _NAMES}
     try:
@@ -86,6 +147,8 @@ def _read_arrays(path: Path) -> dict[str, np.ndarray]:
                     f"uncompressed NPZ members exceed {MAX_UNCOMPRESSED_BYTES} bytes", "artifact",
                 )
             for name in _NAMES:
+                if check is not None:
+                    check()
                 member = archive.getinfo(name + ".npy")
                 with archive.open(member) as source:
                     version = np.lib.format.read_magic(source)
@@ -122,11 +185,29 @@ def _read_arrays(path: Path) -> dict[str, np.ndarray]:
                             "NPY declared shape/dtype does not match member byte length", name,
                         )
             arrays = {}
+            if output_dir is not None:
+                _require_disk_space(output_dir, sum(item.file_size for item in archive.infolist()))
             for name in _NAMES:
                 with archive.open(name + ".npy") as source:
-                    arrays[name] = np.lib.format.read_array(source, allow_pickle=False)
+                    if output_dir is None:
+                        arrays[name] = np.lib.format.read_array(source, allow_pickle=False)
+                    else:
+                        target = output_dir / (name + ".npy")
+                        with target.open("wb") as output:
+                            while True:
+                                if check is not None:
+                                    check()
+                                chunk = source.read(1024 * 1024)
+                                if not chunk:
+                                    break
+                                output.write(chunk)
+                        values = np.load(target, mmap_mode="r", allow_pickle=False)
+                        assert isinstance(values, np.memmap)
+                        assert mapped is not None
+                        mapped.append(values)
+                        arrays[name] = values
             return arrays
-    except CnnDatasetError:
+    except (CnnDatasetError, CancellationRequested):
         raise
     except (OSError, TypeError, ValueError, KeyError, EOFError, RuntimeError,
             MemoryError, zipfile.BadZipFile) as exc:
@@ -183,24 +264,33 @@ def _check_binding(parameters: dict[str, Any] | None, data: CnnDataset) -> None:
 def load_cnn_dataset(path: Path, parameters: dict[str, Any] | None = None) -> CnnDataset:
     """Read exactly six NPY v1/v2 arrays; all uncompressed members total <=256 MiB.
 
-    This is an in-memory loader, not a streaming reader. The archive limit is
-    not a bound on total training RSS, conversion copies or GPU allocations.
+    Compatibility helper owning its arrays; jobs and preflight use
+    open_cnn_dataset. The archive limit is not a training RSS/VRAM guarantee.
     """
     arrays = _read_arrays(path)
+    return _validated_dataset(arrays, parameters)
+
+
+def _validated_dataset(
+    arrays: dict[str, np.ndarray], parameters: dict[str, Any] | None,
+    *, output_dir: Path | None = None, mapped: list[np.memmap] | None = None,
+    check: Callable[[], None] | None = None,
+) -> CnnDataset:
     limit = np.finfo(np.float32).max
     for name, values in arrays.items():
         if values.dtype.kind not in "iuf":
             raise CnnDatasetError(
                 "DATASET_ARRAY_NOT_REAL_NUMERIC", f"{name} must be real numeric data", name
             )
-        if not np.isfinite(values).all():
-            raise CnnDatasetError(
-                "DATASET_NON_FINITE_VALUE", f"{name} contains NaN or infinite values", name
-            )
-        if values.size and (values.min() < -limit or values.max() > limit):
-            raise CnnDatasetError(
-                "DATASET_VALUE_OUT_OF_RANGE", f"{name} exceeds the finite float32 range", name
-            )
+        for batch in _chunks(values, check):
+            if not np.isfinite(batch).all():
+                raise CnnDatasetError(
+                    "DATASET_NON_FINITE_VALUE", f"{name} contains NaN or infinite values", name
+                )
+            if batch.min() < -limit or batch.max() > limit:
+                raise CnnDatasetError(
+                    "DATASET_VALUE_OUT_OF_RANGE", f"{name} exceeds the finite float32 range", name
+                )
     for split in _SPLITS:
         grids, targets = arrays[split + "_grids"], arrays[split + "_targets"]
         if (
@@ -232,13 +322,78 @@ def load_cnn_dataset(path: Path, parameters: dict[str, Any] | None = None) -> Cn
                 "DATASET_TARGET_ALIGNMENT_INVALID", "all splits must share target count K",
                 split + "_targets",
             )
-    converted = {name: np.ascontiguousarray(values, dtype=np.float32)
-                 for name, values in arrays.items()}
-    for name, values in converted.items():
-        if not np.isfinite(values).all():
-            raise CnnDatasetError(
-                "DATASET_VALUE_OUT_OF_RANGE", f"{name} is not finite after float32 conversion", name
+    converted = {}
+    for name, values in arrays.items():
+        if output_dir is None:
+            target = np.ascontiguousarray(values, dtype=np.float32)
+        elif values.dtype == np.dtype(np.float32) and values.flags.c_contiguous:
+            target = values
+        else:
+            _require_disk_space(output_dir, values.size * 4 + 4096)
+            target = np.lib.format.open_memmap(
+                output_dir / (name + ".converted.npy"), mode="w+", dtype=np.float32,
+                shape=values.shape,
             )
+            assert mapped is not None
+            mapped.append(target)
+            flat = target.reshape(-1)
+            offset = 0
+            for batch in _chunks(values, check):
+                flat[offset : offset + len(batch)] = batch
+                offset += len(batch)
+            target.flush()
+            target.flags.writeable = False
+        converted[name] = target
     data = CnnDataset(**converted)
     _check_binding(parameters, data)
     return data
+
+
+def _require_disk_space(directory: Path, needed: int) -> None:
+    if shutil.disk_usage(directory).free < needed:
+        raise CnnDatasetError(
+            "DATASET_ARTIFACT_UNREADABLE",
+            f"insufficient temporary disk space: need at least {needed} additional bytes",
+            "artifact",
+        )
+
+
+@contextmanager
+def open_cnn_dataset(
+    path: Path, parameters: dict[str, Any] | None = None, *, workspace: Path | None = None,
+    cancellation_check: Callable[[], None] | None = None,
+) -> Iterator[CnnDataset]:
+    """Read six bounded NPY members into read-only float32 C-order memory maps.
+
+    Arrays may only be used inside the context. The caller must copy a batch
+    before handing it to a mutable tensor API. Extraction, validation and
+    conversion are cancellable; scratch needs source NPYs plus conversion copies.
+    Mapping pages, training batches and model activations are not RSS-bounded.
+    Killed processes can leave scratch under the job retention policy.
+    """
+    mapped: list[np.memmap] = []
+    directory = None
+    try:
+        try:
+            if workspace is not None:
+                workspace.mkdir(parents=True, exist_ok=True)
+            directory = Path(tempfile.mkdtemp(prefix="cnn-data-", dir=workspace))
+            arrays = _read_arrays(
+                path, output_dir=directory, mapped=mapped, check=cancellation_check,
+            )
+            data = _validated_dataset(
+                arrays, parameters, output_dir=directory, mapped=mapped, check=cancellation_check,
+            )
+        except CnnDatasetError:
+            raise
+        except OSError as exc:
+            raise CnnDatasetError("DATASET_ARTIFACT_UNREADABLE", str(exc), "artifact") from exc
+        yield data
+    finally:
+        for values in reversed(mapped):
+            values._mmap.close()
+        if directory is not None:
+            try:
+                shutil.rmtree(directory)
+            except OSError as exc:
+                _LOGGER.warning("CNN data cleanup failed for %s: %s", directory, exc)

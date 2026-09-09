@@ -706,31 +706,31 @@ def _validate_cnn(
     from dsnnml.training.cnn_data import (
         MAX_UNCOMPRESSED_BYTES,
         CnnDatasetError,
-        load_cnn_dataset,
+        open_cnn_dataset,
     )
 
     try:
-        data = load_cnn_dataset(path, parameters)
+        with open_cnn_dataset(path, parameters) as data:
+            report.observed.update({
+                "in_channels": data.in_channels,
+                "n_outputs": data.n_outputs,
+                "grid_height": data.grid_height,
+                "grid_width": data.grid_width,
+                "split_samples": {
+                    split: int(getattr(data, split + "_grids").shape[0])
+                    for split in ("train", "validation", "test")
+                },
+                "members": {
+                    name: {"shape": list(getattr(data, name).shape),
+                           "runtime_dtype": str(getattr(data, name).dtype)}
+                    for split in ("train", "validation", "test")
+                    for name in (split + "_grids", split + "_targets")
+                },
+                "max_uncompressed_bytes": MAX_UNCOMPRESSED_BYTES,
+            })
     except CnnDatasetError as exc:
         report.issue(exc.code, str(exc), category=exc.category, field_name=exc.field)
         return
-    report.observed.update({
-        "in_channels": data.in_channels,
-        "n_outputs": data.n_outputs,
-        "grid_height": data.grid_height,
-        "grid_width": data.grid_width,
-        "split_samples": {
-            split: int(getattr(data, split + "_grids").shape[0])
-            for split in ("train", "validation", "test")
-        },
-        "members": {
-            name: {"shape": list(getattr(data, name).shape),
-                   "runtime_dtype": str(getattr(data, name).dtype)}
-            for split in ("train", "validation", "test")
-            for name in (split + "_grids", split + "_targets")
-        },
-        "max_uncompressed_bytes": MAX_UNCOMPRESSED_BYTES,
-    })
     report.warning(
         "DATASET_GRID_SEMANTICS_UNVERIFIED",
         "Array structure cannot prove grid orientation, variable units, target semantics, "

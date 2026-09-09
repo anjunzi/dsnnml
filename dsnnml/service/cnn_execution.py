@@ -19,7 +19,7 @@ from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
 
 _LOGGER = logging.getLogger(__name__)
-_TRAINING_CONTRACT = "cnn-grid-epoch-v1"
+_TRAINING_CONTRACT = "cnn-grid-epoch-v2"
 
 
 class _PublicationRollbackError(RuntimeError):
@@ -348,7 +348,7 @@ def execute_cnn_field(context: NodeExecutionContext) -> NodeExecutionResult:
     """Train one CNN regression head with durable completed-epoch recovery."""
     import torch
 
-    from dsnnml.training.cnn_data import load_cnn_dataset
+    from dsnnml.training.cnn_data import open_cnn_dataset
 
     if context.component != "CNNFieldEncoder":
         raise ValueError("CNN execution requires component CNNFieldEncoder")
@@ -372,8 +372,6 @@ def execute_cnn_field(context: NodeExecutionContext) -> NodeExecutionResult:
     dataset_sha256 = _sha256(path, context)
     if artifact.checksum and artifact.checksum.split(":")[-1].lower() != dataset_sha256:
         raise ValueError("CNN training_data checksum mismatch")
-    data = load_cnn_dataset(path, parameters)
-    _cancel(context, "cnn_after_read")
     device = torch.device(context.runtime.device)
     if device.type not in {"cpu", "cuda"}:
         raise ValueError("CNN training supports only cpu or cuda")
@@ -385,7 +383,11 @@ def execute_cnn_field(context: NodeExecutionContext) -> NodeExecutionResult:
         if cuda_index >= torch.cuda.device_count():
             raise ValueError("CNN CUDA device index is unavailable")
         device = torch.device("cuda", cuda_index)
-    with torch.random.fork_rng(devices=[] if cuda_index is None else [cuda_index]):
+    with open_cnn_dataset(
+        path, parameters, workspace=context.runtime.local_workspace(),
+        cancellation_check=lambda: _cancel(context, "cnn_read_chunk"),
+    ) as data, torch.random.fork_rng(devices=[] if cuda_index is None else [cuda_index]):
+        _cancel(context, "cnn_after_read")
         # torch.manual_seed would also reseed unrelated CUDA devices.
         torch.random.default_generator.manual_seed(parameters["seed"])
         if cuda_index is not None:
@@ -398,7 +400,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
     import numpy as np
     import onnxruntime as ort
     import torch
-    from torch.utils.data import DataLoader, TensorDataset
+    from torch.utils.data import DataLoader
 
     from dsnnml.models.cnn_field import CNNFieldConfig, CNNFieldEncoder
     from dsnnml.service.checkpoint_index import CheckpointIndex
@@ -415,16 +417,11 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
         "test": len(data.test_grids),
     }
 
-    def statistics(values, axes):
-        mean = values.mean(axis=axes, dtype=np.float64).astype(np.float32)
-        scale = values.std(axis=axes, dtype=np.float64)
-        scale = np.where(scale < 1e-6, 1.0, scale).astype(np.float32)
-        if not np.isfinite(mean).all() or not np.isfinite(scale).all():
-            raise ValueError("CNN training normalization is not finite")
-        return torch.from_numpy(mean), torch.from_numpy(scale)
-
-    input_mean, input_scale = statistics(data.train_grids, (0, 2, 3))
-    output_mean, output_scale = statistics(data.train_targets, 0)
+    input_mean, input_scale, output_mean, output_scale = (
+        torch.from_numpy(values) for values in data.training_statistics(
+            cancellation_check=lambda: _cancel(context, "cnn_statistics_chunk"),
+        )
+    )
     config = CNNFieldConfig(
         in_channels=data.in_channels, n_outputs=data.n_outputs,
         channels=parameters["channels"], kernel_size=parameters["kernel_size"],
@@ -432,8 +429,17 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
     model = CNNFieldEncoder(config).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=parameters["lr"])
     generator = torch.Generator().manual_seed(parameters["seed"])
+    class TrainingPairs:
+        def __len__(self):
+            return len(data.train_grids)
+
+        def __getitem__(self, index):
+            # Own each batch row before PyTorch receives read-only mapped data.
+            return (np.array(data.train_grids[index], copy=True),
+                    np.array(data.train_targets[index], copy=True))
+
     loader = DataLoader(
-        TensorDataset(torch.from_numpy(data.train_grids), torch.from_numpy(data.train_targets)),
+        TrainingPairs(),
         batch_size=parameters["batch_size"], shuffle=True, generator=generator,
     )
     channel_mean = input_mean.to(device).reshape(1, -1, 1, 1)
@@ -544,8 +550,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
                 for start in range(0, split_sizes["validation"], parameters["batch_size"]):
                     _cancel(context, "cnn_validation_batch")
                     stop = start + parameters["batch_size"]
-                    batch_x = torch.from_numpy(data.validation_grids[start:stop])
-                    batch_y = torch.from_numpy(data.validation_targets[start:stop])
+                    batch_x = torch.from_numpy(np.array(data.validation_grids[start:stop], copy=True))
+                    batch_y = torch.from_numpy(np.array(data.validation_targets[start:stop], copy=True))
                     x, y = normalized(batch_x, batch_y)
                     loss = torch.nn.functional.mse_loss(model(x), y)
                     if not torch.isfinite(loss):
@@ -617,7 +623,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
         predictions = []
         for start in range(0, split_sizes["test"], parameters["batch_size"]):
             _cancel(context, "cnn_test_batch")
-            batch = data.test_grids[start : start + parameters["batch_size"]]
+            batch = np.array(data.test_grids[start : start + parameters["batch_size"]], copy=True)
             flat = batch.reshape(len(batch), flat_width)
             with torch.no_grad():
                 expected = export_model(torch.from_numpy(flat)).numpy()
@@ -630,7 +636,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
         # Release the session before temporary files are moved/deleted on Windows.
         del session
         prediction = torch.from_numpy(np.concatenate(predictions))
-        target = torch.from_numpy(data.test_targets)
+        target = torch.from_numpy(np.array(data.test_targets, copy=True))
         measured = _physical_metrics(prediction, target, parameters["output_variables"])
         metrics = {name: float(getattr(measured, name)) for name in (
             "r2", "rmse", "mae", "mape", "max_error",

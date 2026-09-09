@@ -113,7 +113,7 @@ def test_cnn_runner_preserves_graph_contract_and_device_in_isolated_request(
         "CNNFieldEncoder",
         node_id="cnn",
         inputs=request.envelope.inputs,
-        execution_parameters={"__cnn_execution_contract__": "2.0"},
+        execution_parameters={"__cnn_execution_contract__": "3.0"},
         config_digest=context.extra["config_digest"],
     )
     assert summary["execution_shape"] == "grid_regression"
@@ -145,7 +145,8 @@ def test_cnn_production_registry_is_spawn_serializable():
     assert restored.components() == ("CNNFieldEncoder",)
 
 
-def test_same_run_does_not_reuse_pre_resume_cnn_stage_and_card(tmp_path):
+@pytest.mark.parametrize("legacy_contract", ["1.0", "2.0"])
+def test_same_run_does_not_reuse_legacy_cnn_stage_and_card(tmp_path, legacy_contract):
     from tests.service.test_cnn_api import _dataset, _request
 
     data_path = tmp_path / "grids.npz"
@@ -162,7 +163,7 @@ def test_same_run_does_not_reuse_pre_resume_cnn_stage_and_card(tmp_path):
     legacy_fingerprint = stage_fingerprint(
         context.extra["execution_profile"], "CNNFieldEncoder", node_id="cnn",
         inputs=envelope.inputs,
-        execution_parameters={"__cnn_execution_contract__": "1.0"},
+        execution_parameters={"__cnn_execution_contract__": legacy_contract},
         config_digest=context.extra["config_digest"],
     )
     envelope = replace(envelope, execution_fingerprint=legacy_fingerprint)

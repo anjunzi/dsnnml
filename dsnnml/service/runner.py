@@ -475,9 +475,9 @@ class DefaultJobRunner:
             # may affect best-epoch selection; do not mix old epoch history.
             execution_parameters["__field_surrogate_execution_contract__"] = "2.0"
         if component == "CNNFieldEncoder":
-            # Completed-epoch recovery is distinct from the pre-resume CNN
-            # contract. Old cached cards must not bypass current execution.
-            execution_parameters["__cnn_execution_contract__"] = "2.0"
+            # Bounded two-pass moments change floating-point reduction order.
+            # Do not reuse pre-streaming stage/epoch histories after upgrade.
+            execution_parameters["__cnn_execution_contract__"] = "3.0"
             runtime_metadata = {
                 **dict(runtime_metadata or {}),
                 "defer_cnn_checkpoint_cleanup": (

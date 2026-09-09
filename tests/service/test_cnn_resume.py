@@ -232,7 +232,9 @@ def test_cnn_incompatible_training_identity_never_reuses_epochs(tmp_path, change
 
 
 def _damage(payload, fault):
-    if fault == "missing_best":
+    if fault == "legacy_training_contract":
+        payload["training_contract"] = "cnn-grid-epoch-v1"
+    elif fault == "missing_best":
         del payload["best_state_dict"]
     elif fault == "unknown_field":
         payload["unexpected"] = "not part of epoch contract"
@@ -285,6 +287,7 @@ def _damage(payload, fault):
 
 
 @pytest.mark.parametrize("fault", [
+    "legacy_training_contract",
     "missing_best", "unknown_field", "history", "boolean_epoch", "best_epoch", "best_loss",
     "normalization", "total_epochs", "parameters", "torch_rng_state",
     "data_loader_generator_state", "cuda_rng_state", "best_tensor", "best_differs_final",
