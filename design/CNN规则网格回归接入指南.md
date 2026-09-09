@@ -164,6 +164,10 @@ CUDA 命令需要实例实际具备可用 CUDA。测试精度、耗时和成功�
 
 ## 7. 后续顺序
 
+新增 `python scripts/probe_cnn_capacity_matrix.py --device cpu`（或 `--device cuda:0`）
+批量运行网格/batch/并发提交矩阵，输出各 Worker 的资源证据，失败后停止后续组。
+该工具不改变生产配额，也不测实际 API 调度或整机同时峰值，参数及边界见演进计划第 3.2 节。
+
 先用本规范收集真实网格/监督目标及独立测试集，确定目标单位与业务阈值，并验证目标机容量。
 完整 epoch 续训、分块读取及分批指标已接通；目标机 RSS/显存和并发容量仍需继续验证。
 可运行 `python scripts/probe_cnn_data_capacity.py` 比较独立进程中的整载对照路径与映射路径，

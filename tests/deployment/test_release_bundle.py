@@ -20,6 +20,7 @@ def test_release_bundle_is_deterministic_and_excludes_local_state(tmp_path):
         manifest = json.loads(archive.read("RELEASE-MANIFEST.json"))
 
     assert "README.md" in names
+    assert "scripts/probe_cnn_capacity_matrix.py" in names
     assert "deployment/docker/compose.dsnnml.yaml" in names
     assert "sample_data/minimal_field_chain/production_order.local.json" in names
     assert "sample_data/minimal_field_surrogate/production_order.local.json" in names
