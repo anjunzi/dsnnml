@@ -175,6 +175,12 @@ CUDA 命令需要实例实际具备可用 CUDA。测试精度、耗时和成功�
 目录仅用于本地排障，可能包含数据位置、参数、模型及订单信息，不上传公共仓库，也不供业务后端读取。
 服务仍会正常关闭，保留的是文件而不是运行中的进程；不复用生产 Run 目录。
 
+Windows 上可同时加 `--sample-resources`，在报告 `resources` 中记录自有 Job Object 的
+提交内存峰值、累计用户态/内核态 CPU 秒数、活动/历史进程计数以及最近 600 个轮询采样点。
+CPU 时间不是使用率，提交内存不是 RSS；即使指定 CUDA，也不表示已测量显存。
+`resources.status` 非 `complete` 时工具非零退出，不把缺失统计当作零。
+`final.active_processes=0` 只证明关闭前该组无活动进程，不证明 GPU 驱动资源完全释放。
+
 新增 `python scripts/probe_cnn_capacity_matrix.py --device cpu`（或 `--device cuda:0`）
 批量运行网格/batch/并发提交矩阵，输出各 Worker 的资源证据，失败后停止后续组。
 该工具不改变生产配额，也不测实际 API 调度或整机同时峰值，参数及边界见演进计划第 3.2 节。

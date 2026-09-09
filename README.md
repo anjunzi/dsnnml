@@ -212,6 +212,8 @@ CNN 执行契约升为 3.0，隔离旧阶段缓存和断点，升级后旧 CNN �
 实际 HTTP 调度验证使用 `scripts/verify_cnn_api_scheduling.py --max-workers 1` 或 `2`，
 只配置其自有测试实例；生产仍默认单槽位。Run 区间重叠不是 GPU 内核并行或容量验收。
 异常排查可加 `--diagnostic-dir` 指定不存在的新目录，保留 Run 文件及报告；默认仍自动清理。
+Windows 排障可再加 `--sample-resources`，记录自有进程隔离组的提交内存峰值、累计 CPU 时间和
+活动进程数；不是 RSS、整机内存或显存统计，Linux 采样尚未实现。
 详见 [CNN 接入指南](design/CNN规则网格回归接入指南.md)。
 后续优先级、容量实测口径及外部依赖见 [算法服务演进计划](design/算法服务演进计划.md)。
 前端必须以能力目录中的 `status` 和图校验结果为准。

@@ -47,7 +47,7 @@ def _serve_http(listener, jobs_dir, timeout, start_event, stop_event, max_worker
 
 
 @contextmanager
-def smoke_client(jobs_dir: Path, timeout: float, transport: str, *, max_workers: int = 1):
+def smoke_client(jobs_dir: Path, timeout: float, transport: str, *, max_workers: int = 1, resources=None):
     if type(max_workers) is not int or max_workers not in (1, 2):
         raise ValueError("smoke max_workers must be 1 or 2")
     if transport not in {"in-process", "http"}:
@@ -80,6 +80,8 @@ def smoke_client(jobs_dir: Path, timeout: float, transport: str, *, max_workers:
             windows_job, containment_error = create_windows_job(process)
             if containment_error:
                 raise RuntimeError(f"cannot contain smoke server: {containment_error}")
+            if resources is not None:
+                resources.bind(windows_job)
             start_event.set()
             with httpx.Client(
                 base_url=service_url, trust_env=False,
@@ -115,6 +117,8 @@ def smoke_client(jobs_dir: Path, timeout: float, transport: str, *, max_workers:
                             containment_error=containment_error,
                         )
             finally:
+                if resources is not None:
+                    resources.finish()
                 if windows_job is not None:
                     close_windows_job(windows_job)
             if process.pid is not None and process.is_alive():

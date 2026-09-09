@@ -5,6 +5,7 @@ import argparse
 import copy
 import json
 import math
+import os
 import sys
 import tempfile
 import time
@@ -31,7 +32,10 @@ RUNNING observations bound an interval because a Run cannot re-enter RUNNING.
     return max(0.0, min(window[-1][0] for window in windows) - max(window[0][1] for window in windows))
 
 
-def verify(request_path, jobs_dir, *, max_workers=1, timeout=120.0, device="cpu", epochs=20):
+def verify(request_path, jobs_dir, *, max_workers=1, timeout=120.0, device="cpu", epochs=20, resources=None):
+    if resources is not None and os.name != "nt":
+        resources.bind(None)
+        raise ValueError("resource sampling is currently supported only on Windows")
     if type(max_workers) is not int or max_workers not in (1, 2):
         raise ValueError("max_workers must be 1 or 2")
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
@@ -43,7 +47,7 @@ def verify(request_path, jobs_dir, *, max_workers=1, timeout=120.0, device="cpu"
     if len(nodes) != 1 or nodes[0]["component"] != "CNNFieldEncoder":
         raise ValueError("scheduling probe requires a single CNN node")
     jobs, windows, finished = [], {}, {}
-    with smoke_client(Path(jobs_dir), timeout, "http", max_workers=max_workers) as (client, metadata):
+    with smoke_client(Path(jobs_dir), timeout, "http", max_workers=max_workers, resources=resources) as (client, metadata):
         deadline = time.monotonic() + timeout
         try:
             for index in range(2):
@@ -60,6 +64,8 @@ def verify(request_path, jobs_dir, *, max_workers=1, timeout=120.0, device="cpu"
                 jobs.append(job)
                 windows[job] = []
             while len(finished) != len(jobs):
+                if resources is not None:
+                    resources.sample()
                 if time.monotonic() >= deadline:
                     raise TimeoutError("API scheduling probe deadline exceeded")
                 for job in jobs:
@@ -119,25 +125,35 @@ def main():
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--sample-resources", action="store_true",
+                        help="Read owned Windows Job Object commit/CPU/process accounting; no RSS or GPU sampling")
     parser.add_argument("--diagnostic-dir", type=Path,
                         help="Create a NEW directory and retain synthetic Run evidence on success/failure; never reuse")
     args = parser.parse_args()
     diagnostic_dir = None
+    resources = None
+    if args.sample_resources:
+        from scripts._windows_job_resources import OwnedJobResources
+        resources = OwnedJobResources()
     try:
         if args.diagnostic_dir is not None:
             candidate = args.diagnostic_dir.resolve()
             candidate.mkdir(parents=True, exist_ok=False)
             diagnostic_dir = candidate
             result = verify(args.request, diagnostic_dir / "jobs", max_workers=args.max_workers,
-                            timeout=args.timeout, device=args.device, epochs=args.epochs)
+                            timeout=args.timeout, device=args.device, epochs=args.epochs, resources=resources)
         else:
             with tempfile.TemporaryDirectory(prefix="dsnnml-cnn-api-scheduling-") as temporary:
                 result = verify(args.request, temporary, max_workers=args.max_workers,
-                                timeout=args.timeout, device=args.device, epochs=args.epochs)
+                                timeout=args.timeout, device=args.device, epochs=args.epochs, resources=resources)
     except Exception as exc:
         result = {"status": "failed", "error_type": type(exc).__name__, "error": str(exc),
                   "device": args.device, "max_workers": args.max_workers,
                   "scope": "Probe failed; no scheduling/capacity acceptance. Cleanup was attempted."}
+    if resources is not None:
+        result["resources"] = resources.report()
+        if result["resources"]["status"] != "complete":
+            result["status"] = "failed"
     if diagnostic_dir is not None:
         result["diagnostic_dir"] = str(diagnostic_dir)
         result["retained_evidence"] = True
