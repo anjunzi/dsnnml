@@ -170,9 +170,7 @@ class JobInfo(BaseModel):
     root_job_id: str = Field("", description="重试血缘根运行 ID；无血缘时通常等于 job_id")
     attempt: int = Field(1, description="当前运行在重试血缘中的序号")
     retry_reason: str = Field("", description="创建本次重试时记录的人工原因")
-    execution_mode: str = Field(
-        "thread", description="整 Job 执行隔离模式：thread | process"
-    )
+    execution_mode: str = Field("thread", description="整 Job 执行隔离模式：thread | process")
     cancel_grace_seconds: float = Field(
         30.0, description="协作取消宽限秒数；到期后进程模式可强制回收"
     )
@@ -232,18 +230,14 @@ class AcceptanceMetricCapability(BaseModel):
     operator: Literal["gte", "lte"] = Field(
         ..., description="该指标固定的通过方向：gte 为不低于，lte 为不高于"
     )
-    unit_policy: Literal[
-        "fixed", "output_variable", "output_variable_squared"
-    ] = Field(
+    unit_policy: Literal["fixed", "output_variable", "output_variable_squared"] = Field(
         ...,
         description=(
             "单位规则：fixed 使用 fixed_unit；output_variable 从数据 ArtifactRef 的"
             " metadata.variable_units 校验；squared 使用变量单位平方"
         ),
     )
-    fixed_unit: str = Field(
-        ..., description="固定单位；动态物理单位指标为空字符串"
-    )
+    fixed_unit: str = Field(..., description="固定单位；动态物理单位指标为空字符串")
     supported_scopes: List[str] = Field(
         ..., description="允许的作用域模板：end_to_end 和/或 output.*"
     )
@@ -251,9 +245,7 @@ class AcceptanceMetricCapability(BaseModel):
 
 class AcceptanceMetricCatalog(BaseModel):
     schema_version: str = Field(..., description="验收指标能力目录 Schema 版本")
-    criteria_versions: List[str] = Field(
-        ..., description="服务接受的生产单验收规则版本"
-    )
+    criteria_versions: List[str] = Field(..., description="服务接受的生产单验收规则版本")
     scope_patterns: List[str] = Field(
         ..., description="v2 作用域格式；output.<variable> 中变量名来自数据契约"
     )
@@ -300,6 +292,65 @@ class ModelGraphValidationRequest(BaseModel):
     )
 
 
+class DatasetValidationRequest(BaseModel):
+    """POST /datasets/validate request after external materialization."""
+
+    contract_id: Literal[
+        "timeseries-supervised-v1",
+        "field-snapshots-v1",
+        "annulus-field-pairs-v1",
+        "temporal-field-surrogate-v1",
+        "continuous-lti-v1",
+        "rbf-interpolation-v1",
+    ] = Field(..., description="数据集文件契约 ID；取值来自 contracts/dataset-contracts.json")
+    artifact: Dict[str, Any] = Field(
+        ...,
+        description=(
+            "外部后端已物化的不可变 ArtifactRef；必须含 artifact_id、uri，建议含 format、"
+            "checksum。uri 只允许本地路径或 file URI"
+        ),
+    )
+    parameters: Dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "可选训练适配参数；不同 contract 可用 input_variables/output_variables/seq_len、"
+            "columns/component、n_rings/n_sectors/n_vars 等"
+        ),
+    )
+
+
+class DatasetContractCatalog(BaseModel):
+    schema_version: str = Field(..., description="数据集契约目录版本")
+    contracts: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        description="六类数据集契约；包含格式、消费者、端口、成员、最小规模和形状/顺序规则",
+    )
+
+
+class DatasetValidationFinding(BaseModel):
+    code: str = Field(..., description="稳定问题码；调用方应按此字段分支")
+    message: str = Field(..., description="面向人的问题说明")
+    category: Literal["data_quality", "training_fit"] = Field(
+        ..., description="数据本身质量或面向指定训练配置的适配问题"
+    )
+    field: str = Field("", description="问题对应的请求字段、列名或数组成员；无法定位时为空")
+    severity: Literal["issue", "warning"] = Field(
+        ..., description="issue 阻止使用；warning 不阻止但建议处理"
+    )
+
+
+class DatasetValidationResult(BaseModel):
+    contract_id: str = Field(..., description="本次执行的数据集文件契约 ID")
+    artifact_id: str = Field(..., description="调用方提供的不可变制品 ID")
+    valid: bool = Field(..., description="是否没有阻塞性 issue；warning 不影响该字段")
+    findings: List[DatasetValidationFinding] = Field(
+        default_factory=list, description="全部阻塞问题与非阻塞告警"
+    )
+    observed: Dict[str, Any] = Field(
+        default_factory=dict, description="服务实际读取到的格式、大小、成员、列和形状摘要"
+    )
+
+
 class ModelGraphValidationResult(BaseModel):
     valid: bool = Field(..., description="图结构和字段契约是否有效")
     errors: List[str] = Field(
@@ -314,9 +365,7 @@ class ModelGraphValidationResult(BaseModel):
     production_ready: bool = Field(
         False, description="当前算法服务是否可按该图正式生产；与 valid 分开判断"
     )
-    execution_shape: str = Field(
-        "", description="算法服务识别出的生产执行形状；未知或无效时为空"
-    )
+    execution_shape: str = Field("", description="算法服务识别出的生产执行形状；未知或无效时为空")
     requires_legacy_config: Optional[bool] = Field(
         None,
         description="是否必须提供旧 config_path；无法判定时为 null，完整图原生形状为 false",
@@ -441,9 +490,7 @@ class AcceptanceCriterionSubmit(BaseModel):
         description="生产单内唯一且随快照冻结的验收规则 ID",
     )
     metric: str = Field(..., description="来自验收指标能力目录的稳定指标名")
-    operator: Literal["gte", "lte"] = Field(
-        ..., description="显式比较方向，必须与指标目录一致"
-    )
+    operator: Literal["gte", "lte"] = Field(..., description="显式比较方向，必须与指标目录一致")
     threshold: float = Field(..., description="有限数值阈值；NaN/Infinity 会被拒绝")
     scope: str = Field(
         ...,
@@ -454,9 +501,7 @@ class AcceptanceCriterionSubmit(BaseModel):
         min_length=1,
         description="显式单位；物理量单位须匹配 ArtifactRef.metadata.variable_units",
     )
-    required: bool = Field(
-        True, description="必选规则失败会阻止发布；可选规则失败仅形成告警"
-    )
+    required: bool = Field(True, description="必选规则失败会阻止发布；可选规则失败仅形成告警")
 
 
 class ProductionOrderSubmit(BaseModel):
@@ -474,9 +519,7 @@ class ProductionOrderSubmit(BaseModel):
     )
     data_bindings: Dict[str, Any] = Field(
         default_factory=dict,
-        description=(
-            "数据端口绑定：键为 node_id.port，值为 ArtifactRef；旧别名字符串仅为兼容。"
-        ),
+        description=("数据端口绑定：键为 node_id.port，值为 ArtifactRef；旧别名字符串仅为兼容。"),
     )
     acceptance_criteria: Union[  # noqa: UP007 - Pydantic evaluates this on Python 3.8
         Dict[str, float], List[AcceptanceCriterionSubmit]
@@ -509,8 +552,7 @@ class ProductionOrderSubmit(BaseModel):
     requested_delivery_format: Optional[str] = Field(
         None,
         description=(
-            "要求本次运行必须产生的交付格式：onnx | bundle | fmu；真实 .fmu 未生成前 "
-            "fmu 会被拒绝。"
+            "要求本次运行必须产生的交付格式：onnx | bundle | fmu；真实 .fmu 未生成前 fmu 会被拒绝。"
         ),
     )
     idempotency_key: Optional[str] = Field(

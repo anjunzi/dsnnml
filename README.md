@@ -227,10 +227,12 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 新开发优先使用：
 
 - `GET /capabilities/components`：获取真实组件能力；
+- `GET /capabilities/dataset-contracts`：获取六类数据集格式、成员、形状和端口规则；
 - `GET /capabilities/devices`：获取当前服务实例实际可用的 CPU/CUDA 设备、显存和支持的生产形状；
 - `GET /capabilities/acceptance-metrics`：获取验收指标、比较方向、单位策略和支持的作用域；
 - `POST /coupling/conservation`、`/coupling/redistribute`、`/coupling/time-align`：同步 CPU 耦合基础运算，不创建 Job、不需要轮询；
 - `POST /model-graphs/validate`：结构校验与生产就绪检查；
+- `POST /datasets/validate`：对外部后端已物化的本地单文件执行只读内容与训练适配预检；
 - `POST /production-orders`：提交统一生产单；
 - `GET /production-orders`：列出生产单及其关联运行；
 - `GET /production-orders/{order_id}`：查询不可变订单快照；

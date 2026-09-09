@@ -59,7 +59,7 @@
 | BE-08 | 发布与资产版本 | 后端 | BE-02/03 | Asset/Version API | Order→Run→Version 完整血缘 | TODO |
 | BE-09 | 部署编排 | 后端 | BE-08 | 部署、切流、回滚 | 新旧版本滚动更新成功 | TODO |
 | BE-10 | 统一错误适配 | 后端 | P0-04 | 平台错误对象与 DSNNML `error.code/location` 映射 | 不解析自由文本；未知错误有稳定兜底 | TODO |
-| BE-11 | 数据集版本、校验与物化 | 后端+数据工程 | BE-02/03 | Dataset/DatasetVersion/Artifact/Validation 持久化、六类 `contract_id`、不可变约束、质量报告、只读物化和清理 | 版本对象通过 `dataset-version.schema.json`；只有 validated 可提交；摘要、格式、单位、形状和端口适配失败关闭；对象地址/密钥/本地路径不返回前端 | TODO |
+| BE-11 | 数据集版本、校验与物化 | 后端+数据工程 | BE-02/03 | Dataset/DatasetVersion/Artifact/Validation 持久化、六类 `contract_id`、不可变约束、质量报告、只读物化和清理；算法侧已提供契约目录与只读预检 API | 版本对象通过 `dataset-version.schema.json`；物化后调用 `/datasets/validate` 并保存报告；只有 validated 可提交；摘要、格式、单位、形状和端口适配失败关闭；对象地址/密钥/本地路径不返回前端 | TODO |
 
 ## 4. P1：算法与图执行
 
@@ -68,7 +68,7 @@
 | ALG-01 | ModelGraph、计划和生产就绪 | 算法 | P0-02/03 | 图校验、ExecutionProfile | 非法图和未支持图提交前被拒绝 | DONE |
 | ALG-02 | PINN 统一约束注册 | 算法 | ALG-01 | ConstraintBundle | LSTM/GNN 同机制并绑定目标节点 | DONE |
 | ALG-03 | 节点 Runner 接口与内部远程执行 | 算法 | ALG-01 | 已有九个生产 Runner 组件（含独立 RBFLifter）、节点信封/请求、`StagedDagExecutor`、适配器/策略/本地后端注册表；remote R0-R4.3 已实现；R4.4 已增加独立 mTLS/H11 控制面、证书/CA/CRL 预检、SPIFFE/双指纹授权、受限 Prometheus 指标、安全恢复协调器、通用部署隔离适配器、Ubuntu/Docker 宿主机隔离工具、独立 Compose 模板、区分原生 Linux 生产与 WSL 非生产 scope 的 11 项只读预检、严格目标证据记录生成器、13 类记录自动组装/结论推导/摘要计算工具、写入前完整校验的一体化封存入口、首版告警规则、容量工具、本地 D1–D4 故障门禁，以及绑定预检/隔离/D1–D6 证据、SHA-256 和双人复核的统一生产门禁 | 正式门禁通过 64 Worker、32 活跃租约、1,000 初始排队和 20.0018 次/秒持续 300 秒；本地 D1–D4 及 WSL2 + Docker 11 项非生产预验证均通过，2026-08-11 已重跑。自动组装器要求 13 类记录完整唯一、同包存放并自动推导结论和摘要；一体化封存会在最终写入前拒绝 WSL 和无效源报告，统一门禁对缺失、重复、非结构化、环境/版本/kind/时间窗/结论不一致、越界或篡改证据失败关闭。目标物理服务器原生 Ubuntu/Docker 生产预检/实机隔离、D5 证书轮换/撤销和 D6 告警通知/恢复仍待实际执行；remote 仍不注册 | PARTIAL |
-| ALG-04 | 图原生数据端口 | 算法 | ALG-03 | 已有 ArtifactRef、命名输入端口、图边产物、本地文件校验、图原生训练快照、显式 GNN/POD/Decoder 检查点重建、节点信封/请求 v1；通用 DAG 内核校验直接上游结果和 source_port，适配器校验 JSON 元数据与 SHA-256 依赖 | 阶段清单不暴露 workspace URI；同任务缓存、篡改回退、跨 Run 物化、目录越界拒绝和显式三节点适配调度通过；任意组合仍需对应适配器、远程执行协议与生产验收 | PARTIAL |
+| ALG-04 | 图原生数据端口 | 算法 | ALG-03 | 已有 ArtifactRef、命名输入端口、图边产物、本地文件校验、六类数据契约目录和 `/datasets/validate` 只读预检、图原生训练快照、显式 GNN/POD/Decoder 检查点重建、节点信封/请求 v1；通用 DAG 内核校验直接上游结果和 source_port，适配器校验 JSON 元数据与 SHA-256 依赖 | 六类最小样例均通过预检；远程 URI/摘要不一致失败关闭；阶段清单不暴露 workspace URI；同任务缓存、篡改回退、跨 Run 物化、目录越界拒绝和显式三节点适配调度通过；任意组合仍需对应适配器、远程执行协议与生产验收 | PARTIAL |
 | ALG-05 | 阶段缓存与检查点 | 算法 | ALG-03/04 | 已有原子清单、指纹/摘要/受限加载、同任务恢复、失败重试、POD/DMD/Krylov/BT/GNN 已完成阶段索引，以及 LSTM/GNN/FieldSurrogate 全局 epoch 索引、断点续训与启动保留清理 | 默认不删除；显式启用后，只清理同时超期且超过每个精确身份保留数的 epoch 断点，活动 Run 受保护，异常路径不删文件；更多组件和 batch 内恢复待补 | PARTIAL |
 | ALG-06 | 纯 POD/DMD 生产 | 算法 | ALG-03 | 独立 reduction 形状、Parquet 快照输入、时间留出评估、ZIP bundle、模型卡和下载 API | POD/DMD HTTP 端到端生产、报告及内部文件校验通过 | DONE |
 | ALG-07 | Krylov/BT 生产 | 算法 | ALG-03 | 稳定 LTI 校验、频响/H2 评估、ROM 矩阵、模型卡和 bundle | Krylov/BT HTTP 端到端生产、稳定性及包内文件校验通过 | DONE |

@@ -1,0 +1,590 @@
+"""Read-only validation of materialized dataset artifacts.
+
+The external platform owns dataset records, credentials and object storage.  This
+module starts at the trust boundary after that platform has materialized one
+immutable file locally.  It never downloads, uploads or writes dataset state.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from dsnnml.domain.artifacts import ArtifactRef
+
+CONTRACT_IDS = (
+    "timeseries-supervised-v1",
+    "field-snapshots-v1",
+    "annulus-field-pairs-v1",
+    "temporal-field-surrogate-v1",
+    "continuous-lti-v1",
+    "rbf-interpolation-v1",
+)
+
+
+@dataclass(frozen=True)
+class ValidationFinding:
+    code: str
+    message: str
+    category: str = "data_quality"
+    field: str = ""
+    severity: str = "issue"
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "code": self.code,
+            "message": self.message,
+            "category": self.category,
+            "field": self.field,
+            "severity": self.severity,
+        }
+
+
+@dataclass
+class DatasetValidationReport:
+    contract_id: str
+    artifact_id: str
+    valid: bool = True
+    findings: list[ValidationFinding] = field(default_factory=list)
+    observed: dict[str, Any] = field(default_factory=dict)
+
+    def issue(
+        self,
+        code: str,
+        message: str,
+        *,
+        category: str = "data_quality",
+        field_name: str = "",
+    ) -> None:
+        self.findings.append(ValidationFinding(code, message, category, field_name, "issue"))
+        self.valid = False
+
+    def warning(
+        self,
+        code: str,
+        message: str,
+        *,
+        category: str = "training_fit",
+        field_name: str = "",
+    ) -> None:
+        self.findings.append(ValidationFinding(code, message, category, field_name, "warning"))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "contract_id": self.contract_id,
+            "artifact_id": self.artifact_id,
+            "valid": self.valid,
+            "findings": [item.to_dict() for item in self.findings],
+            "observed": self.observed,
+        }
+
+
+def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
+    value = parameters.get(name)
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(
+        isinstance(item, str) and item.strip() for item in value
+    ):
+        raise ValueError(f"{name} must be a list of non-empty strings")
+    normalized = [item.strip() for item in value]
+    if len(normalized) != len(set(normalized)):
+        raise ValueError(f"{name} must not contain duplicates")
+    return normalized
+
+
+def _numeric_finite(report: DatasetValidationReport, arrays: dict[str, Any]) -> bool:
+    import numpy as np
+
+    ok = True
+    for name, value in arrays.items():
+        if not np.issubdtype(value.dtype, np.number) or np.iscomplexobj(value):
+            report.issue(
+                "DATASET_ARRAY_NOT_REAL_NUMERIC",
+                f"array {name} must be real-valued numeric data",
+                field_name=name,
+            )
+            ok = False
+        elif not np.isfinite(value).all():
+            report.issue(
+                "DATASET_NON_FINITE_VALUE",
+                f"array {name} contains NaN or infinite values",
+                field_name=name,
+            )
+            ok = False
+    return ok
+
+
+def _load_npz(
+    path: Path,
+    required: set[str],
+    report: DatasetValidationReport,
+) -> dict[str, Any]:
+    import numpy as np
+
+    with np.load(path, allow_pickle=False) as payload:
+        missing = sorted(required - set(payload.files))
+        if missing:
+            report.issue(
+                "DATASET_MEMBER_MISSING",
+                "NPZ is missing arrays: " + ", ".join(missing),
+                field_name="artifact",
+            )
+            return {}
+        arrays = {name: np.asarray(payload[name]) for name in required}
+    report.observed["members"] = {
+        name: {"shape": list(value.shape), "dtype": str(value.dtype)}
+        for name, value in sorted(arrays.items())
+    }
+    _numeric_finite(report, arrays)
+    return arrays
+
+
+def _validate_timeseries(
+    path: Path,
+    parameters: dict[str, Any],
+    report: DatasetValidationReport,
+) -> None:
+    import numpy as np
+    import pandas as pd
+
+    frame = pd.read_parquet(path)
+    mapping = parameters.get("variable_mapping") or {}
+    if not isinstance(mapping, dict):
+        raise ValueError("variable_mapping must be an object")
+    frame = frame.rename(columns=mapping)
+    if frame.empty:
+        report.issue("DATASET_EMPTY", "Parquet must contain at least one row")
+    inputs = _string_list(parameters, "input_variables")
+    outputs = _string_list(parameters, "output_variables")
+    selected = inputs + outputs
+    if not selected:
+        selected = [str(name) for name in frame.columns]
+        report.warning(
+            "TRAINING_BINDING_NOT_PROVIDED",
+            "input_variables/output_variables were not provided; all columns were checked",
+        )
+    missing = [name for name in selected if name not in frame.columns]
+    if missing:
+        report.issue(
+            "DATASET_COLUMN_MISSING",
+            "Parquet is missing columns: " + ", ".join(missing),
+            category="training_fit",
+            field_name="parameters.input_variables",
+        )
+        return
+    for name in selected:
+        column = frame[name]
+        if not pd.api.types.is_numeric_dtype(column):
+            report.issue(
+                "DATASET_COLUMN_NOT_NUMERIC",
+                f"column {name} must be numeric",
+                field_name=name,
+            )
+            continue
+        values = column.to_numpy(dtype="float64", copy=False)
+        if not np.isfinite(values).all():
+            report.issue(
+                "DATASET_NON_FINITE_VALUE",
+                f"column {name} contains NaN or infinite values",
+                field_name=name,
+            )
+        elif len(values) > 1 and float(np.std(values)) == 0.0:
+            report.warning(
+                "DATASET_ZERO_VARIANCE",
+                f"column {name} has zero variance",
+                category="data_quality",
+                field_name=name,
+            )
+    seq_len = parameters.get("seq_len")
+    if seq_len is not None:
+        if isinstance(seq_len, bool) or not isinstance(seq_len, int) or seq_len < 1:
+            raise ValueError("seq_len must be a positive integer")
+        ratios = [
+            float(parameters.get("train_ratio", 0.7)),
+            float(parameters.get("val_ratio", 0.15)),
+        ]
+        test_ratio = float(parameters.get("test_ratio", 0.15))
+        if any(value <= 0.0 or value >= 1.0 for value in ratios + [test_ratio]):
+            raise ValueError("train_ratio, val_ratio and test_ratio must be between 0 and 1")
+        if abs(sum(ratios) + test_ratio - 1.0) > 1e-9:
+            raise ValueError("train_ratio + val_ratio + test_ratio must sum to 1")
+        segment_rows = [
+            int(len(frame) * ratios[0]),
+            int(len(frame) * ratios[1]),
+        ]
+        segment_rows.append(len(frame) - sum(segment_rows))
+        report.observed["temporal_split_rows"] = {
+            name: rows for name, rows in zip(("train", "validation", "holdout"), segment_rows)
+        }
+        for name, rows in zip(("train", "validation", "holdout"), segment_rows):
+            if rows < seq_len:
+                report.issue(
+                    "TRAINING_SPLIT_TOO_SHORT",
+                    f"{name} split has {rows} rows, below seq_len={seq_len}",
+                    category="training_fit",
+                    field_name="parameters.seq_len",
+                )
+    report.observed.update({"rows": int(len(frame)), "columns": [str(c) for c in frame.columns]})
+
+
+def _validate_snapshots(
+    path: Path,
+    parameters: dict[str, Any],
+    report: DatasetValidationReport,
+) -> None:
+    import numpy as np
+    import pandas as pd
+
+    frame = pd.read_parquet(path)
+    time_column = parameters.get("time_column")
+    if time_column is not None and (
+        not isinstance(time_column, str) or time_column not in frame.columns
+    ):
+        report.issue(
+            "DATASET_TIME_COLUMN_MISSING",
+            f"time_column does not exist: {time_column}",
+            category="training_fit",
+            field_name="parameters.time_column",
+        )
+        return
+    columns = _string_list(parameters, "columns")
+    if not columns:
+        columns = [
+            str(column)
+            for column in frame.select_dtypes(include="number").columns
+            if column != time_column
+        ]
+    missing = [name for name in columns if name not in frame.columns]
+    if missing:
+        report.issue(
+            "DATASET_COLUMN_MISSING",
+            "Parquet is missing columns: " + ", ".join(missing),
+            field_name="parameters.columns",
+        )
+        return
+    if not columns:
+        report.issue(
+            "DATASET_COLUMN_MISSING",
+            "at least one numeric field column is required",
+            field_name="parameters.columns",
+        )
+        return
+    for name in columns:
+        if not pd.api.types.is_numeric_dtype(frame[name]):
+            report.issue(
+                "DATASET_COLUMN_NOT_NUMERIC", f"column {name} must be numeric", field_name=name
+            )
+        elif not np.isfinite(frame[name].to_numpy(dtype="float64", copy=False)).all():
+            report.issue(
+                "DATASET_NON_FINITE_VALUE",
+                f"column {name} contains NaN or infinite values",
+                field_name=name,
+            )
+    component = str(parameters.get("component") or "PODReducer")
+    if component not in {"PODReducer", "DMDReducer"}:
+        raise ValueError("component must be PODReducer or DMDReducer")
+    minimum = 4 if component == "DMDReducer" else 3
+    if len(frame) < minimum:
+        report.issue(
+            "TRAINING_SAMPLE_COUNT_TOO_SMALL",
+            f"{component} requires at least {minimum} snapshots",
+            category="training_fit",
+        )
+    report.observed.update(
+        {"rows": int(len(frame)), "field_columns": columns, "component": component}
+    )
+
+
+def _validate_annulus(
+    path: Path,
+    parameters: dict[str, Any],
+    report: DatasetValidationReport,
+) -> None:
+    arrays = _load_npz(path, {"conditions", "fields"}, report)
+    if not arrays:
+        return
+    conditions, fields = arrays["conditions"], arrays["fields"]
+    if conditions.ndim != 2 or fields.ndim != 2:
+        report.issue("DATASET_SHAPE_INVALID", "conditions and fields must both be two-dimensional")
+        return
+    if conditions.shape[0] != fields.shape[0]:
+        report.issue(
+            "DATASET_ROW_ALIGNMENT_INVALID", "conditions and fields must have the same row count"
+        )
+    if conditions.shape[0] < 4 or conditions.shape[1] < 1:
+        report.issue(
+            "TRAINING_SAMPLE_COUNT_TOO_SMALL",
+            "at least four samples and one condition column are required",
+            category="training_fit",
+        )
+    dimensions = [parameters.get(name) for name in ("n_rings", "n_sectors", "n_vars")]
+    if all(value is not None for value in dimensions):
+        if any(
+            isinstance(value, bool) or not isinstance(value, int) or value < 1
+            for value in dimensions
+        ):
+            raise ValueError("n_rings, n_sectors and n_vars must be positive integers")
+        expected = dimensions[0] * dimensions[1] * dimensions[2]
+        if fields.shape[1] != expected:
+            report.issue(
+                "TRAINING_FIELD_WIDTH_MISMATCH",
+                f"fields width must equal n_rings*n_sectors*n_vars={expected}",
+                category="training_fit",
+                field_name="fields",
+            )
+    else:
+        report.warning(
+            "TRAINING_GEOMETRY_NOT_PROVIDED",
+            "n_rings/n_sectors/n_vars were not all provided; field width compatibility was not checked",
+        )
+    report.observed.update(
+        {
+            "samples": int(conditions.shape[0]),
+            "condition_columns": int(conditions.shape[1]),
+            "field_columns": int(fields.shape[1]),
+        }
+    )
+
+
+def _validate_temporal_field(
+    path: Path, _parameters: dict[str, Any], report: DatasetValidationReport
+) -> None:
+    required = {"conditions", "coarse_fields", "dense_fields", "coarse_coords", "dense_coords"}
+    arrays = _load_npz(path, required, report)
+    if not arrays:
+        return
+    if any(value.ndim != 2 for value in arrays.values()):
+        report.issue("DATASET_SHAPE_INVALID", "all arrays must be two-dimensional")
+        return
+    conditions = arrays["conditions"]
+    coarse_fields, dense_fields = arrays["coarse_fields"], arrays["dense_fields"]
+    coarse_coords, dense_coords = arrays["coarse_coords"], arrays["dense_coords"]
+    if len({conditions.shape[0], coarse_fields.shape[0], dense_fields.shape[0]}) != 1:
+        report.issue(
+            "DATASET_ROW_ALIGNMENT_INVALID",
+            "conditions, coarse_fields and dense_fields must share sample count",
+        )
+    if conditions.shape[0] < 12 or conditions.shape[1] < 1:
+        report.issue(
+            "TRAINING_SAMPLE_COUNT_TOO_SMALL",
+            "at least 12 samples and one condition column are required",
+            category="training_fit",
+        )
+    if (
+        coarse_coords.shape[0] < 2
+        or dense_coords.shape[0] < 2
+        or coarse_coords.shape[1] not in {2, 3}
+        or dense_coords.shape[1] != coarse_coords.shape[1]
+    ):
+        report.issue(
+            "DATASET_COORDINATE_SHAPE_INVALID",
+            "coarse/dense coordinates require at least two matching 2D or 3D points",
+        )
+        return
+    if coarse_fields.shape[1] % coarse_coords.shape[0]:
+        report.issue(
+            "DATASET_FIELD_WIDTH_INVALID",
+            "coarse_fields width must be divisible by coarse node count",
+        )
+        return
+    n_vars = coarse_fields.shape[1] // coarse_coords.shape[0]
+    if n_vars < 1 or dense_fields.shape[1] != dense_coords.shape[0] * n_vars:
+        report.issue(
+            "DATASET_FIELD_WIDTH_INVALID",
+            "dense_fields width must equal dense node count times field variables",
+        )
+    report.observed.update(
+        {
+            "samples": int(conditions.shape[0]),
+            "coarse_nodes": int(coarse_coords.shape[0]),
+            "dense_nodes": int(dense_coords.shape[0]),
+            "coordinate_dimensions": int(coarse_coords.shape[1]),
+            "field_variables": int(n_vars),
+        }
+    )
+
+
+def _validate_lti(path: Path, parameters: dict[str, Any], report: DatasetValidationReport) -> None:
+    import numpy as np
+
+    arrays = _load_npz(path, {"A", "B", "C", "D"}, report)
+    if not arrays:
+        return
+    if any(value.ndim != 2 for value in arrays.values()):
+        report.issue("DATASET_SHAPE_INVALID", "A/B/C/D must all be two-dimensional")
+        return
+    A, B, C, D = (arrays[name] for name in ("A", "B", "C", "D"))
+    n = A.shape[0]
+    if A.shape != (n, n) or n < 2:
+        report.issue("DATASET_LTI_SHAPE_INVALID", "A must be square with at least two states")
+        return
+    if B.shape[0] != n or C.shape[1] != n or D.shape != (C.shape[0], B.shape[1]):
+        report.issue("DATASET_LTI_SHAPE_INVALID", "B/C/D dimensions do not match A")
+    if not np.allclose(D, 0.0, rtol=0.0, atol=1e-12):
+        report.issue(
+            "TRAINING_LTI_NOT_STRICTLY_PROPER",
+            "D must be zero within absolute tolerance 1e-12",
+            category="training_fit",
+            field_name="D",
+        )
+    if _numeric_finite(report, {"A": A}) and not np.all(np.real(np.linalg.eigvals(A)) < 0.0):
+        report.issue(
+            "TRAINING_LTI_UNSTABLE",
+            "all eigenvalues of A must have negative real parts",
+            category="training_fit",
+            field_name="A",
+        )
+    component = parameters.get("component")
+    if component == "KrylovReducer" and B.shape[1] != 1:
+        report.issue(
+            "TRAINING_KRYLOV_MIMO_UNSUPPORTED",
+            "KrylovReducer currently requires one input",
+            category="training_fit",
+            field_name="B",
+        )
+    report.observed.update(
+        {"states": int(n), "inputs": int(B.shape[1]), "outputs": int(C.shape[0])}
+    )
+
+
+def _validate_rbf(path: Path, _parameters: dict[str, Any], report: DatasetValidationReport) -> None:
+    required = {
+        "source_coords",
+        "target_coords",
+        "fit_samples",
+        "validation_source_values",
+        "validation_target_values",
+    }
+    arrays = _load_npz(path, required, report)
+    if not arrays:
+        return
+    source, target = arrays["source_coords"], arrays["target_coords"]
+    fit = arrays["fit_samples"]
+    validation_source = arrays["validation_source_values"]
+    validation_target = arrays["validation_target_values"]
+    if (
+        source.ndim != 2
+        or target.ndim != 2
+        or source.shape[0] < 2
+        or target.shape[0] < 1
+        or source.shape[1] != target.shape[1]
+        or source.shape[1] not in {1, 2, 3}
+    ):
+        report.issue(
+            "DATASET_COORDINATE_SHAPE_INVALID",
+            "source/target coordinates must contain matching 1D, 2D or 3D points",
+        )
+        return
+    if fit.ndim not in {2, 3} or fit.shape[0] < 2 or fit.shape[1] != source.shape[0]:
+        report.issue(
+            "DATASET_RBF_FIT_SHAPE_INVALID",
+            "fit_samples must have shape (M,S) or (M,S,V), with M>=2",
+        )
+    if (
+        validation_source.ndim not in {2, 3}
+        or validation_target.ndim != validation_source.ndim
+        or validation_source.shape[0] < 1
+        or validation_source.shape[0] != validation_target.shape[0]
+        or validation_source.shape[1] != source.shape[0]
+        or validation_target.shape[1] != target.shape[0]
+        or (
+            validation_source.ndim == 3 and validation_source.shape[2] != validation_target.shape[2]
+        )
+    ):
+        report.issue(
+            "DATASET_RBF_VALIDATION_SHAPE_INVALID",
+            "validation source/target samples have incompatible shapes",
+        )
+    report.observed.update(
+        {
+            "source_points": int(source.shape[0]),
+            "target_points": int(target.shape[0]),
+            "coordinate_dimensions": int(source.shape[1]),
+            "fit_samples": int(fit.shape[0]) if fit.ndim else 0,
+            "validation_samples": (
+                int(validation_source.shape[0]) if validation_source.ndim else 0
+            ),
+        }
+    )
+
+
+_VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport], None]] = {
+    "timeseries-supervised-v1": _validate_timeseries,
+    "field-snapshots-v1": _validate_snapshots,
+    "annulus-field-pairs-v1": _validate_annulus,
+    "temporal-field-surrogate-v1": _validate_temporal_field,
+    "continuous-lti-v1": _validate_lti,
+    "rbf-interpolation-v1": _validate_rbf,
+}
+
+
+def validate_dataset_artifact(
+    contract_id: str,
+    artifact_value: dict[str, Any],
+    parameters: dict[str, Any] | None = None,
+) -> DatasetValidationReport:
+    """Validate one local immutable file and return all discoverable findings."""
+    artifact_id = str(artifact_value.get("artifact_id") or artifact_value.get("id") or "")
+    report = DatasetValidationReport(contract_id=contract_id, artifact_id=artifact_id)
+    if contract_id not in _VALIDATORS:
+        report.issue(
+            "DATASET_CONTRACT_UNKNOWN",
+            f"unknown dataset contract: {contract_id}",
+            field_name="contract_id",
+        )
+        return report
+    try:
+        artifact = ArtifactRef.from_value(artifact_value)
+        path = artifact.local_path()
+        if path is None:
+            report.issue(
+                "DATASET_ARTIFACT_NOT_LOCAL",
+                "artifact URI must be a local path or file URI",
+                field_name="artifact.uri",
+            )
+            return report
+        if not path.is_file():
+            report.issue(
+                "DATASET_ARTIFACT_NOT_FILE",
+                "dataset artifact must be one local file",
+                field_name="artifact.uri",
+            )
+            return report
+        expected_format = (
+            "parquet"
+            if contract_id in {"timeseries-supervised-v1", "field-snapshots-v1"}
+            else "npz"
+        )
+        accepted = (
+            {expected_format, "application/parquet"}
+            if expected_format == "parquet"
+            else {"npz", "application/x-npz", "application/npz"}
+        )
+        if artifact.format and artifact.format.lower() not in accepted:
+            report.issue(
+                "DATASET_FORMAT_MISMATCH",
+                f"artifact format must be {expected_format}",
+                field_name="artifact.format",
+            )
+            return report
+        valid_suffixes = {".parquet", ".pq"} if expected_format == "parquet" else {".npz"}
+        if path.suffix.lower() not in valid_suffixes:
+            report.issue(
+                "DATASET_FILE_EXTENSION_MISMATCH",
+                f"file extension must identify {expected_format}",
+                field_name="artifact.uri",
+            )
+            return report
+        report.observed.update(
+            {
+                "path": str(path.resolve()),
+                "size_bytes": path.stat().st_size,
+                "format": expected_format,
+            }
+        )
+        _VALIDATORS[contract_id](path, dict(parameters or {}), report)
+    except (FileNotFoundError, OSError, TypeError, ValueError) as exc:
+        report.issue("DATASET_ARTIFACT_UNREADABLE", str(exc), field_name="artifact")
+    return report

@@ -43,6 +43,8 @@ OpenAPI YAML，避免它与实际路由漂移。
   生产单仍使用 ArtifactRef 的运行时本地 `uri`。两者不得混用。六个可用 `contract_id` 及文件
   内容规则以 `dataset-contracts.json` 为准，完整解释和数据库建议见
   [数据集与数据库对接规范](../design/数据集与数据库对接规范.md)。
+- 运行时可通过 `GET /capabilities/dataset-contracts` 读取同一目录，并在平台完成本地只读物化后
+  调用 `POST /datasets/validate`。后者只返回校验报告，不改变 DatasetVersion 或任何数据库状态。
 - 模型卡、训练事件和阶段清单允许额外字段；新增可选字段属于向后兼容变更。执行信封和执行
   请求是工作进程调度输入，v1 拒绝未知顶层字段；增加字段时必须升级版本并同步生产者和消费者。
 - 删除必需字段、修改字段类型或收窄枚举属于破坏性变更，应升级业务

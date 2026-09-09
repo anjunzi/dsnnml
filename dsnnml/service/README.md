@@ -14,8 +14,8 @@
 
 新产品流程使用 V4 接口：
 
-1. `GET /capabilities/components`、`GET /capabilities/devices`
-2. `POST /model-graphs/validate`
+1. `GET /capabilities/components`、`GET /capabilities/devices`、`GET /capabilities/dataset-contracts`
+2. `POST /model-graphs/validate`、`POST /datasets/validate`
 3. `POST /production-orders`
 4. `GET /production-orders`、`GET /production-orders/{order_id}`
 5. `GET /jobs/{job_id}`、`/events`、`/logs`、`/card`、`/model`、`/bundle`
@@ -68,6 +68,10 @@ GET  /capabilities/devices
   → 后端只允许用户选择当前实例实际可用且与生产形状兼容的设备
 GET  /capabilities/acceptance-metrics
   → 后端按目录生成 v2 验收表单并校验方向、单位策略和作用域
+GET  /capabilities/dataset-contracts
+  → 后端按 contract_id 选择文件格式、成员、端口和最小规模
+POST /datasets/validate
+  → 外部后端物化本地单文件后，执行摘要、内容和训练适配预检
 POST /model-graphs/validate
   → valid=false：图结构错误
   → valid=true + production_ready=false：结构可保存，但当前不能提交生产
@@ -102,12 +106,14 @@ GET  /jobs/{job_id}/bundle
 |---|---|---|---|
 | GET | `/health` | 存活与活动任务数 | — |
 | GET | `/capabilities/components` | 组件目录及 `production/library/planned` 状态 | — |
+| GET | `/capabilities/dataset-contracts` | 六类数据集格式、成员、端口和形状规则 | — |
 | GET | `/capabilities/devices` | 当前实例的 Torch/CUDA 状态、设备目录和 GPU 适用范围 | — |
 | GET | `/capabilities/acceptance-metrics` | 验收指标、方向、单位策略与作用域目录 | — |
 | POST | `/coupling/conservation` | 同步界面质量/比焓守恒校正 | 422 输入错误或数值退化 |
 | POST | `/coupling/redistribute` | 同步抽气总流量残差重分配 | 422 输入错误或数值退化 |
 | POST | `/coupling/time-align` | 同步多速率时间对齐及可选积分守恒 | 422 输入错误或数值退化 |
 | POST | `/model-graphs/validate` | 图结构、执行计划和生产就绪检查 | 返回业务校验结果 |
+| POST | `/datasets/validate` | 已物化本地单文件的只读数据质量与训练适配预检 | 200，读取 `valid/findings`；422 请求结构错误 |
 | POST | `/production-orders` | 提交一单一模型生产 | 400 参数覆写；422 图/生产形状错误 |
 | GET | `/production-orders` | 生产单及关联运行列表 | — |
 | GET | `/production-orders/{id}` | 读取不可变订单快照 | 404 |

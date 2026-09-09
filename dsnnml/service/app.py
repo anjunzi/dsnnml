@@ -46,6 +46,9 @@ from dsnnml.service.schemas import (
     ApiErrorResponse,
     ComponentCatalog,
     ComputeDeviceCatalog,
+    DatasetContractCatalog,
+    DatasetValidationRequest,
+    DatasetValidationResult,
     Health,
     JobCancelRef,
     JobCancelRequest,
@@ -155,7 +158,8 @@ def create_app(
         validation_errors = []
         for item in exc.errors():
             location = [
-                str(part) for part in item.get("loc", ())
+                str(part)
+                for part in item.get("loc", ())
                 if str(part) not in {"body", "query", "path", "header"}
             ]
             validation_errors.append(
@@ -165,9 +169,7 @@ def create_app(
                     "type": str(item.get("type", "")),
                 }
             )
-        first_field = (
-            validation_errors[0]["field"] if validation_errors else None
-        )
+        first_field = validation_errors[0]["field"] if validation_errors else None
         return JSONResponse(
             status_code=422,
             content={
@@ -219,8 +221,10 @@ def create_app(
     @app.get("/health", response_model=Health)
     def health() -> Health:
         active = sum(
-            1 for j in manager.list()
-            if j["status"] in (
+            1
+            for j in manager.list()
+            if j["status"]
+            in (
                 JobStatus.PENDING,
                 JobStatus.RUNNING,
                 JobStatus.CANCELING,
@@ -237,12 +241,37 @@ def create_app(
 
         return ComponentCatalog(
             schema_version=COMPONENT_CATALOG_SCHEMA_VERSION,
-            components=[item.to_dict() for item in component_catalog()]
+            components=[item.to_dict() for item in component_catalog()],
         )
 
     @app.get("/capabilities/devices", response_model=ComputeDeviceCatalog)
     def list_compute_devices() -> ComputeDeviceCatalog:
         return ComputeDeviceCatalog(**compute_devices.catalog())
+
+    @app.get(
+        "/capabilities/dataset-contracts",
+        response_model=DatasetContractCatalog,
+        summary="获取算法服务支持的数据集文件契约",
+    )
+    def list_dataset_contracts() -> DatasetContractCatalog:
+        catalog_path = Path(__file__).parents[2] / "contracts" / "dataset-contracts.json"
+        return DatasetContractCatalog(**json.loads(catalog_path.read_text(encoding="utf-8")))
+
+    @app.post(
+        "/datasets/validate",
+        response_model=DatasetValidationResult,
+        responses=_error_responses(422),
+        summary="预检一个已由外部后端物化到本地的数据集文件",
+    )
+    def validate_dataset(body: DatasetValidationRequest) -> DatasetValidationResult:
+        from dsnnml.service.dataset_validation import validate_dataset_artifact
+
+        report = validate_dataset_artifact(
+            body.contract_id,
+            body.artifact,
+            body.parameters,
+        )
+        return DatasetValidationResult(**report.to_dict())
 
     @app.get(
         "/capabilities/acceptance-metrics",
@@ -320,8 +349,7 @@ def create_app(
         unknown = set(body.overrides) - _ALLOWED_OVERRIDES
         if unknown:
             message = (
-                f"未知的 overrides 字段: {sorted(unknown)}；"
-                f"允许: {sorted(_ALLOWED_OVERRIDES)}"
+                f"未知的 overrides 字段: {sorted(unknown)}；允许: {sorted(_ALLOWED_OVERRIDES)}"
             )
             raise ApiHTTPException(
                 400,
@@ -416,15 +444,11 @@ def create_app(
                     str(exc),
                     field="device",
                     suggestion=(
-                        "独立降维/ROM/RBF 拟合使用 cpu；"
-                        "神经网络和场代理训练可使用 cuda:N。"
+                        "独立降维/ROM/RBF 拟合使用 cpu；神经网络和场代理训练可使用 cuda:N。"
                     ),
                     details={"requested": exc.requested, **exc.details},
                 ) from exc
-            if (
-                profile.requires_legacy_config
-                and not str(body.config_path or "").strip()
-            ):
+            if profile.requires_legacy_config and not str(body.config_path or "").strip():
                 raise ApiHTTPException(
                     422,
                     "EXECUTION_CONFIG_REQUIRED",
@@ -434,8 +458,7 @@ def create_app(
                     ),
                     field="config_path",
                     suggestion=(
-                        "请由平台后端提供算法服务可访问的配置快照，"
-                        "或改用已经图原生化的生产形状。"
+                        "请由平台后端提供算法服务可访问的配置快照，或改用已经图原生化的生产形状。"
                     ),
                     details={"execution_shape": profile.shape.value},
                 )
@@ -459,9 +482,7 @@ def create_app(
                 created_by=body.created_by,
             )
             order_snapshot = order.to_dict()
-            order_snapshot["requested_delivery_format"] = (
-                requested_delivery_format
-            )
+            order_snapshot["requested_delivery_format"] = requested_delivery_format
             info, persisted_order_id, replayed = manager.submit_production_order(
                 order=order_snapshot,
                 config_path=body.config_path,
@@ -698,7 +719,8 @@ def create_app(
                 f"job is not succeeded: {job_id}",
                 field="job_id",
                 suggestion="Wait for success or inspect the run events and status.",
-                retryable=info["status"] in (
+                retryable=info["status"]
+                in (
                     JobStatus.PENDING,
                     JobStatus.RUNNING,
                     JobStatus.CANCELING,
@@ -749,7 +771,8 @@ def create_app(
                 f"job is not succeeded: {job_id}",
                 field="job_id",
                 suggestion="Wait for success or inspect the run events and status.",
-                retryable=info["status"] in (
+                retryable=info["status"]
+                in (
                     JobStatus.PENDING,
                     JobStatus.RUNNING,
                     JobStatus.CANCELING,
@@ -797,7 +820,8 @@ def create_app(
                 f"job is not succeeded: {job_id}",
                 field="job_id",
                 suggestion="Wait for success or inspect the run events and status.",
-                retryable=info["status"] in (
+                retryable=info["status"]
+                in (
                     JobStatus.PENDING,
                     JobStatus.RUNNING,
                     JobStatus.CANCELING,
