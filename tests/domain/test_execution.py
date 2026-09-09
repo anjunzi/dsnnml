@@ -186,6 +186,38 @@ def test_shipped_rbf_recipe_compiles_to_reconstruction_shape():
     assert profile.requires_legacy_config is False
 
 
+def test_shipped_anomaly_recipe_has_distinct_offline_delivery():
+    from dsnnml.domain.delivery import DeliveryCapabilityError, delivery_capability_for_profile
+
+    graph, plan = _recipe("transformer_anomaly.yaml")
+    profile = GraphExecutionProfile.compile(graph, plan)
+    assert profile.shape is ExecutionShape.ANOMALY_DETECTION
+    assert profile.requires_legacy_config is False
+    capability = delivery_capability_for_profile(profile)
+    assert capability.delivery_type == "offline_anomaly_detector"
+    assert capability.require("onnx") == "onnx"
+    assert capability.readiness_checks == ()
+    assert capability.planned_formats == ()
+    for format_name in ("fmu", "bundle"):
+        with pytest.raises(DeliveryCapabilityError):
+            capability.require(format_name)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("trainable", False),
+    ("kind", "reconstruction"),
+    ("input_ports", ["windows"]),
+    ("output_ports", ["prediction"]),
+])
+def test_anomaly_recipe_rejects_incompatible_node_contract(field, value):
+    graph, _ = _recipe("transformer_anomaly.yaml")
+    raw = graph.to_dict()
+    raw["nodes"][0][field] = value
+    graph = ModelGraph.from_dict(raw)
+    with pytest.raises(ProductionReadinessError, match="one trainable neural_network"):
+        GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+
+
 def test_standalone_reduction_requires_explicit_snapshot_port():
     graph = ModelGraph(
         graph_id="dmd",

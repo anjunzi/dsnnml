@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0",
+  "validator_version": "dsnnml-0.1.2",
+  "validated_at": "2026-09-09T07:03:48.941032+00:00",
+  "contract_id": "window-anomaly-v1",
+  "artifact_id": "minimal-transformer-anomaly-v1",
+  "artifact_checksum": "sha256:0c525b58ffcb6fbba3cf4db1b3cdb96940e8988bee1bc07ba93197cf0b8eb87e",
+  "valid": true,
+  "findings": [
+    {
+      "code": "DATASET_ANOMALY_SEMANTICS_UNVERIFIED",
+      "message": "Array structure cannot prove normality of train/calibration windows, data provenance or disjoint source observations; the dataset owner must verify these requirements",
+      "category": "data_quality",
+      "field": "artifact",
+      "severity": "warning"
+    }
+  ],
+  "observed": {
+    "path": "C:\\Users\\anjun\\Desktop\\dsnnml\\sample_data\\minimal_transformer_anomaly\\anomaly_windows_minimal.npz",
+    "size_bytes": 3863,
+    "format": "npz",
+    "seq_len": 8,
+    "n_sensors": 3,
+    "split_windows": {
+      "train": 16,
+      "calibration": 8,
+      "test": 8
+    },
+    "test_label_counts": {
+      "normal": 4,
+      "anomalous": 4
+    },
+    "members": {
+      "train_windows": {
+        "shape": [
+          16,
+          8,
+          3
+        ],
+        "runtime_dtype": "float32"
+      },
+      "calibration_windows": {
+        "shape": [
+          8,
+          8,
+          3
+        ],
+        "runtime_dtype": "float32"
+      },
+      "test_windows": {
+        "shape": [
+          8,
+          8,
+          3
+        ],
+        "runtime_dtype": "float32"
+      },
+      "test_labels": {
+        "shape": [
+          8
+        ],
+        "runtime_dtype": "int64"
+      }
+    }
+  },
+  "summary": {
+    "issue_count": 0,
+    "warning_count": 1,
+    "data_quality_count": 1,
+    "training_fit_count": 0
+  }
+}

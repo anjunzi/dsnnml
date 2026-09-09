@@ -65,7 +65,6 @@ def test_library_components_do_not_claim_unimplemented_node_contracts():
     catalog = _catalog()
 
     for name in (
-        "TransformerAnomalyDetector",
         "CNNFieldEncoder",
         "SACAgent",
     ):
@@ -84,3 +83,19 @@ def test_rbf_lifter_exposes_complete_production_contract():
     assert contract["contract_id"] == "standalone_spatial_reconstruction"
     assert contract["input_ports"][0]["name"] == "interpolation_data"
     assert contract["output_ports"][0]["name"] == "dense_field"
+
+
+def test_anomaly_detector_exposes_offline_production_contract():
+    detector = _catalog()["TransformerAnomalyDetector"]
+    assert detector["status"] == "production"
+    assert detector["export_formats"] == ["onnx"]
+    assert detector["planned_formats"] == []
+    assert detector["node_contracts_complete"] is True
+    contract = detector["node_contracts"][0]
+    assert contract["execution_shapes"] == ["anomaly_detection"]
+    assert contract["recipe_ids"] == ["transformer-anomaly-v1"]
+    assert contract["input_ports"][0]["name"] == "training_data"
+    assert contract["output_ports"][0]["name"] == "anomaly_scores"
+    assert detector["default_parameters"]["threshold_quantile"] == 0.99
+    assert "seq_len" not in detector["default_parameters"]
+    assert detector["parameter_schema"]["required"] == ["sensor_variables", "seq_len"]

@@ -121,6 +121,10 @@ def build_production_node_runner_registry(component: str) -> NodeRunnerRegistry:
         from dsnnml.service.rbf_execution import execute_rbf_lifter
 
         handler = execute_rbf_lifter
+    elif component == "TransformerAnomalyDetector":
+        from dsnnml.service.anomaly_execution import execute_transformer_anomaly
+
+        handler = execute_transformer_anomaly
     else:
         raise ValueError(f"component is not enabled for node process execution: {component}")
     registry = NodeRunnerRegistry()
@@ -221,6 +225,9 @@ class DefaultJobRunner:
             )
             self._node_runners.register(
                 FunctionNodeRunner("RBFLifter", self._execute_rbf_node)
+            )
+            self._node_runners.register(
+                FunctionNodeRunner("TransformerAnomalyDetector", self._execute_anomaly_node)
             )
         self._execution_backends = execution_backends or build_local_node_execution_backends(
             self._node_runners,
@@ -339,7 +346,14 @@ class DefaultJobRunner:
         elif profile.shape is ExecutionShape.REDUCTION:
             summary = self._run_reduction(cfg, ctx)
         elif profile.shape is ExecutionShape.RECONSTRUCTION:
-            summary = self._run_reconstruction(ctx)
+            summary = self._run_stateless_onnx_node(ctx, "RBFLifter")
+        elif profile.shape is ExecutionShape.ANOMALY_DETECTION:
+            if ctx.overrides:
+                raise ValueError(
+                    "TransformerAnomalyDetector parameters must be set in the recipe "
+                    "snapshot; per-run overrides are not supported"
+                )
+            summary = self._run_stateless_onnx_node(ctx, "TransformerAnomalyDetector")
         else:
             summary = self._run_primary_blackbox(cfg, ctx)
         self._check_cancellation(ctx, "execution_complete")
@@ -1086,13 +1100,13 @@ class DefaultJobRunner:
             return summary
         return dict(result.outputs["summary"])
 
-    def _run_reconstruction(self, ctx: JobContext) -> dict[str, Any]:
-        """Execute one standalone spatial reconstruction node."""
+    def _run_stateless_onnx_node(self, ctx: JobContext, component: str) -> dict[str, Any]:
+        """Execute and restore the delivery of a standalone stateless ONNX node."""
         import json
         import shutil
 
         profile = ctx.extra["execution_profile"]
-        result = self._execute_registered_node(profile, "RBFLifter", ctx)
+        result = self._execute_registered_node(profile, component, ctx)
         summary = dict(result.outputs["summary"])
         if not result.cache_hit:
             return summary
@@ -1110,6 +1124,8 @@ class DefaultJobRunner:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, destination)
         card = json.loads(ctx.card_path.read_text(encoding="utf-8"))
+        card["job_id"] = ctx.job_id
+        card["subject_id"] = ctx.job_id
         card["artifacts"]["onnx_step_model"] = str(model_path)
         ctx.card_path.write_text(
             json.dumps(card, ensure_ascii=False, indent=2),
@@ -1648,6 +1664,14 @@ class DefaultJobRunner:
         from dsnnml.service.rbf_execution import execute_rbf_lifter
 
         return execute_rbf_lifter(node_context)
+
+    @staticmethod
+    def _execute_anomaly_node(
+        node_context: NodeExecutionContext,
+    ) -> NodeExecutionResult:
+        from dsnnml.service.anomaly_execution import execute_transformer_anomaly
+
+        return execute_transformer_anomaly(node_context)
 
     def _execute_gnn_node(
         self,

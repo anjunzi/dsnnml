@@ -4,8 +4,8 @@
 > [项目当前状态与交付基线](项目当前状态与交付基线.md)。
 
 > 用途：作为产品、前端、平台后端和算法服务之间的共同契约。  
-> 状态：错误响应 v1 及 OpenAPI 响应模型已在当前 HTTP 控制面落地；验收标准 v2 是后续实现目标，现有
-> `Dict[str, float]` 请求继续兼容。
+> 状态：错误响应 v1、OpenAPI 响应模型和验收标准 v2 已落地，现有
+> `Dict[str, float]` 请求继续作为 v1 兼容。
 
 ## 1. 基本原则
 
@@ -69,7 +69,7 @@
 | `INVALID_COMPUTE_DEVICE` | 422 | 已实现 | 定位 `device`；刷新设备目录并只提交合法设备 `id` |
 | `COMPUTE_DEVICE_UNAVAILABLE` | 422 | 已实现 | 当前实例无可用 CUDA 或索引不存在；允许用户改选 CPU，运维检查驱动/镜像/路由 |
 | `COMPUTE_DEVICE_UNSUPPORTED` | 422 | 已实现 | 当前生产形状只支持 CPU；禁用 GPU 并解释算法路径限制 |
-| `INVALID_OVERRIDE` | 400 | 已实现 | 定位参数覆写区，展示允许字段 |
+| `INVALID_OVERRIDE` | 400/422 | 已实现 | 定位参数覆写区；Transformer 首版不接受任何覆写，必须修改配方快照参数 |
 | `CONFIG_NOT_FOUND` | 400 | 已实现 | 定位旧配置路径；新生产向导不应暴露本地路径 |
 | `EXECUTION_CONFIG_REQUIRED` | 422 | 已实现 | 当前图仍依赖旧执行配置；补齐 LSTM 数据端口及输入/输出变量，或由平台后端提供存量配置快照 |
 | `JOB_CONFLICT` | 409 | 已实现 | 提示查询原任务或更换任务标识 |
@@ -90,7 +90,7 @@
 | `PRODUCTION_ORDER_INVALID` | 422 | 已实现 | 定位生产向导对应步骤 |
 | `DATA_BINDING_INVALID` | 422 | 待细分 | 定位数据端口 |
 | `STAGE_EXECUTION_FAILED` | 运行事件 | 待实现 | 定位阶段和节点，展示重试入口 |
-| `ACCEPTANCE_FAILED` | 运行结果 | 已实现 v1 | 展示未通过/缺失指标，禁止发布；不改变成功 Run 终态 |
+| `ACCEPTANCE_FAILED` | 运行结果 | 已实现 v1/v2 | 展示未通过/缺失指标，禁止发布；不改变成功 Run 终态 |
 | `PERMISSION_DENIED` | 403 | 待后端鉴权 | 隐藏无权限动作并说明所需角色 |
 | `RESOURCE_EXHAUSTED` | 429/503 | 待调度器 | 展示排队/配额，按建议时间重试 |
 
@@ -98,6 +98,24 @@
 
 耦合 API 的 `action=recompute` 是 HTTP 200 下的计算门禁结果，不是任务失败或 HTTP 错误。
 即使 HTTP 成功也必须阻止自动推进下游，具体动作和原因见 [耦合运算 API 对接指南](耦合运算API对接指南.md)。
+
+### 3.1 异常检测数据预检 findings
+
+以下是 `POST /datasets/validate` 的报告条目代码，不是 HTTP 请求错误。合法请求的预检报告返回
+200；有 issue 时 `valid=false`，warning 不等于相关业务语义已验证。
+
+| 代码 | 级别 | 处理要求 |
+|---|---|---|
+| `DATASET_ANOMALY_WINDOW_SHAPE_INVALID` | issue | 三个窗口数组必须为非空 `(N,T,C)`，`T>=2`，训练/校准至少各 2 窗 |
+| `DATASET_ANOMALY_WINDOW_ALIGNMENT_INVALID` | issue | 三个集合的时间步和传感器轴必须一致 |
+| `DATASET_ANOMALY_LABEL_INVALID` | issue | 测试标签长度对齐，仅 0/1 且两类都存在 |
+| `DATASET_VALUE_OUT_OF_RANGE` | issue | 数值必须能安全转为有限 float32；不能用截断掩盖溢出 |
+| `TRAINING_WINDOW_LENGTH_MISMATCH` | issue | 配方 `seq_len` 必须与窗口时间轴一致 |
+| `TRAINING_SENSOR_COUNT_MISMATCH` | issue | 配方传感器名称数量必须匹配最后一轴 |
+| `DATASET_ANOMALY_SEMANTICS_UNVERIFIED` | warning | 平台/数据方审核训练与校准正常性、切分独立性和来源血缘；结构检查无法证明这些条件 |
+
+通用缺成员、非法 dtype、非有限值和缺参告警沿用数据预检规范。完整解释见
+[Transformer 接入指南](Transformer异常检测接入指南.md)。
 
 ## 4. 前端处理规则
 
@@ -143,10 +161,13 @@
 | 指标 | 默认比较 | 默认单位 |
 |---|---|---|
 | `r2`、`holdout_field_r2` | `gte` | `1` |
+| `roc_auc`、`f1`、`precision`、`recall` | `gte` | `1` |
+| `false_positive_rate` | `lte` | `1` |
 | `rmse`、`mae`、`mse`、`relative_l2` | `lte` | 由数据字段 Schema 决定 |
 | `max_abs_error` | `lte` | 由数据字段 Schema 决定 |
 
-如果指标单位不能从数据字段 Schema 唯一确定，提交预检必须失败，而不是按无量纲处理。
+异常检测五项指标仅支持 `end_to_end` 作用域，按测试窗口统计。`anomaly_score` 不是概率，
+校准阈值不作为精度指标。其余指标如需物理单位且不能从数据字段 Schema 唯一确定，v2 提交预检必须失败。
 
 ### 6.1 当前 v1 执行边界
 

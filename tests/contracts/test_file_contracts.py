@@ -79,9 +79,11 @@ def _validate(schema: Any, value: Any, path: str = "$") -> None:
         if "pattern" in schema:
             assert re.search(schema["pattern"], value), f"{path}: pattern mismatch"
 
-    if isinstance(value, int) and not isinstance(value, bool):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
         if "minimum" in schema:
             assert value >= schema["minimum"], f"{path}: value is below minimum"
+        if "maximum" in schema:
+            assert value <= schema["maximum"], f"{path}: value is above maximum"
 
     if isinstance(value, dict):
         missing = set(schema.get("required", ())) - set(value)
@@ -143,9 +145,13 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
             "npz",
             ROOT / "sample_data/minimal_rbf_reconstruction/rbf_reconstruction_minimal.npz",
         ),
+        "window-anomaly-v1": (
+            "npz",
+            ROOT / "sample_data/minimal_transformer_anomaly/anomaly_windows_minimal.npz",
+        ),
     }
     rows = catalog["contracts"]
-    assert len(rows) == len({row["contract_id"] for row in rows}) == 6
+    assert len(rows) == len({row["contract_id"] for row in rows}) == 7
     assert {row["contract_id"] for row in rows} == set(expected)
 
     version_schema = _load_schema("dataset-version.schema.json")
@@ -178,6 +184,8 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
         / "sample_data/minimal_field_surrogate/dataset_manifest.json",
         "rbf-interpolation-v1": ROOT
         / "sample_data/minimal_rbf_reconstruction/dataset_manifest.json",
+        "window-anomaly-v1": ROOT
+        / "sample_data/minimal_transformer_anomaly/dataset_manifest.json",
     }
     for contract_id, manifest_path in sample_manifests.items():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -190,6 +198,24 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
     )
     assert grouped["files"]["snapshots_minimal.parquet"]["contract_id"] == ("field-snapshots-v1")
     assert grouped["files"]["lti_system_minimal.npz"]["contract_id"] == ("continuous-lti-v1")
+
+
+def test_model_card_contract_distinguishes_anomaly_and_regression_metrics():
+    schema = _load_schema("model-card.schema.json")
+    detection = dict.fromkeys(("roc_auc", "f1", "precision", "recall", "false_positive_rate"), 0.5)
+    card = {
+        "schema_version": "1.0", "generated_at": "2026-09-09T00:00:00Z",
+        "job_id": "run", "subject_id": "run", "subject_name": "Anomaly detector",
+        "architecture": "TransformerAnomalyDetector", "framework": "PyTorch",
+        "num_params": 1, "input_variables": ["sensor"],
+        "output_variables": ["anomaly_score", "is_anomaly"],
+        "normalization": {}, "training": {}, "physics": {}, "artifacts": {},
+        "evaluation": {"summary": detection, "per_variable": {}},
+    }
+    _validate(schema, card)
+    assert not _matches(schema, {**card, "architecture": "LSTMBlackbox"})
+    for invalid in ({"r2": 1, "rmse": 0, "mape": 0, "max_error": 0}, {**detection, "f1": 1.1}):
+        assert not _matches(schema, {**card, "evaluation": {"summary": invalid, "per_variable": {}}})
 
 
 def test_dataset_validation_report_example_matches_public_contract():

@@ -14,7 +14,7 @@ OpenAPI YAML，避免它与实际路由漂移。
 | 契约 | 生产者 | 主要消费者 | 用途 |
 |---|---|---|---|
 | `dataset-version.schema.json` | 外部平台数据服务 | 外部后端、数据工程、DSNNML 接入适配 | 约束平台长期保存的不可变数据集版本；不含运行时本地路径 |
-| `dataset-contract-catalog.schema.json` / `dataset-contracts.json` | DSNNML 算法团队 | 外部后端、前端、数据工程、测试 | 发布当前 6 类数据用途的格式、端口、成员、形状和顺序规则 |
+| `dataset-contract-catalog.schema.json` / `dataset-contracts.json` | DSNNML 算法团队 | 外部后端、前端、数据工程、测试 | 发布当前 7 类数据用途的格式、端口、成员、形状和顺序规则 |
 | `dataset-validation-report.schema.json` | `POST /datasets/validate` | 外部后端、数据工程、测试 | 固化校验器版本、时间、实际文件摘要、分类 findings、观察形状和汇总；示例位于 `examples/` |
 | `model-card.schema.json` | `ModelReportGenerator` | 后端模型登记、前端详情页 | 描述模型身份、结构、训练、评估和产物 |
 | `training-event.schema.json` | `TrainingLogger` | 后端日志采集、前端训练进度 | 约束 `events.jsonl` 每一行的公共字段及事件必需字段 |
@@ -41,7 +41,7 @@ OpenAPI YAML，避免它与实际路由漂移。
 
 - JSON Schema 采用 Draft 2020-12。
 - `dataset-version.schema.json` 描述平台长期业务记录，其中 `artifact.object_uri` 由平台保存；
-  生产单仍使用 ArtifactRef 的运行时本地 `uri`。两者不得混用。六个可用 `contract_id` 及文件
+  生产单仍使用 ArtifactRef 的运行时本地 `uri`。两者不得混用。七个可用 `contract_id` 及文件
   内容规则以 `dataset-contracts.json` 为准，完整解释和数据库建议见
   [数据集与数据库对接规范](../design/数据集与数据库对接规范.md)。
 - 运行时可通过 `GET /capabilities/dataset-contracts` 读取同一目录，并在平台完成本地只读物化后
@@ -52,6 +52,9 @@ OpenAPI YAML，避免它与实际路由漂移。
 - 数据预检的 `valid=true` 仅表示已执行检查没有阻塞项。提交生产前须带实际窗口、切分、拓扑或
   阶次参数；`TRAINING_WINDOW_NOT_PROVIDED` / `TRAINING_ORDER_NOT_PROVIDED` 表示相应训练适配
   尚未检查，不能作为该配方适配通过的证明。请求缺少有效制品 ID/URI 时返回 HTTP 422。
+- `window-anomaly-v1` 明确分开正常训练、正常校准与带标签测试窗口。
+  `DATASET_ANOMALY_SEMANTICS_UNVERIFIED` 告警表示数组校验无法证明正常性、来源独立性和无泄漏；
+  平台须保存数据方审查证据，不能把 `valid=true` 当成这些条件已经验证。
 - 模型卡、训练事件和阶段清单允许额外字段；新增可选字段属于向后兼容变更。执行信封和执行
   请求是工作进程调度输入，v1 拒绝未知顶层字段；增加字段时必须升级版本并同步生产者和消费者。
 - 删除必需字段、修改字段类型或收窄枚举属于破坏性变更，应升级业务
@@ -84,7 +87,7 @@ OpenAPI YAML，避免它与实际路由漂移。
 - `execution_runtime` 是阶段清单的安全审计摘要，仅包含 `run_id/device/executor`；不得把请求中的
   `workspace_uri` 复制到阶段清单或外部接口。`executor=node_process` 当前用于独立
   POD/DMD/Krylov/BT、固定 `FieldSurrogate`、显式 POD→GNN→Decoder 的全部三个节点，以及完整
-  图原生 LSTM/PINN；旧 YAML/旧组合兼容路径仍为 `inline`。
+  图原生 LSTM/PINN、独立 RBF 和 Transformer 离线窗口异常检测；旧 YAML/旧组合兼容路径仍为 `inline`。
 - `process_termination` 是节点进程强制取消、硬超时或异常清理时的可选审计证据，结构与任务
   详情同名字段一致；消费者应在 `tree_termination_succeeded=false` 或
   `process_terminated=false` 时告警，并兼容正常完成、协作取消和旧清单没有该字段。
@@ -130,10 +133,10 @@ POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
 
 | 字段 | 语义 |
 |---|---|
-| `delivery_type` | `realtime_model`、`spatial_reconstruction_operator`、`offline_reduction_bundle` 或 `offline_rom_bundle` |
+| `delivery_type` | `realtime_model`、`spatial_reconstruction_operator`、`offline_anomaly_detector`、`offline_reduction_bundle` 或 `offline_rom_bundle` |
 | `primary_format` | 当前执行形状的主交付格式 |
 | `downloadable_formats` | Runner 契约允许生成的格式 |
-| `deployable_formats` | 可进入实时部署的格式 |
+| `deployable_formats` | 可由对应推理运行时加载的格式；实时适用范围另看交付类型和 notes |
 | `readiness_checks` | 兼容性/时延检查；不是文件格式 |
 | `planned_formats` | 尚未实现的规划格式 |
 | `requested_format` | 当前生产单显式要求的格式；可为空 |
@@ -142,6 +145,13 @@ POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
 
 当前实时模型只生成 ONNX。`fmu_emulation` 是以 ONNX 驱动的 FMI 生命周期模拟检查，不产生
 `.fmu`，因此 FMU 只出现在 `planned_formats`，不能进入下载、登记或发布流程。
+
+`offline_anomaly_detector` 的 ONNX 接口为 `windows (B,T*C) → anomaly_results (B,2)`：
+完整物理值窗口按时间优先、传感器次序展平，输出两列为标准化重构 MSE 与 0/1 标志。
+模型卡通过 `architecture=TransformerAnomalyDetector` 声明检测评估，`evaluation.summary`
+保存 ROC-AUC、F1、precision、recall 和实际测试误报率，`per_variable` 为空；不填伪造的回归指标。
+归一化只拟合训练集，阈值只拟合正常校准集；当前无 FMU、因果实时或 epoch 恢复承诺。接入步骤见
+[Transformer 异常检测接入指南](../design/Transformer异常检测接入指南.md)。
 
 ## 验收结果
 
@@ -153,6 +163,9 @@ POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
 Job 的 `succeeded` 终态，但 `publishable=false`，外部平台不得登记或发布该模型；空标准返回
 `not_requested`，同样不能作为自动发布依据。v2 至少要求一个必选端到端指标；物理量规则的
 单位在订单提交时与 ArtifactRef `metadata.variable_units` 校验，可选项失败只告警。
+检测指标 `roc_auc/f1/precision/recall` 的比较方向为 `gte`，`false_positive_rate` 为 `lte`，
+全部只支持 `scope=end_to_end, unit=1`。分数不表示概率，`threshold_quantile=0.99` 也不承诺
+未来业务数据的误报率为 1%。
 
 ## 验证
 

@@ -1,0 +1,67 @@
+{
+  "name": "Minimal Transformer anomaly smoke test",
+  "recipe_snapshot": {
+    "schema_version": "1.0",
+    "graph_id": "transformer-anomaly-v1",
+    "name": "Transformer 离线窗口异常检测",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "detector",
+        "component": "TransformerAnomalyDetector",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "anomaly_scores"
+        ],
+        "parameters": {
+          "sensor_variables": [
+            "sensor_1",
+            "sensor_2",
+            "sensor_3"
+          ],
+          "seq_len": 8,
+          "d_model": 8,
+          "n_heads": 2,
+          "n_layers": 1,
+          "ffn_dim": 16,
+          "dropout": 0.0,
+          "epochs": 2,
+          "batch_size": 8,
+          "lr": 0.001,
+          "threshold_quantile": 0.95,
+          "seed": 42
+        }
+      }
+    ],
+    "output_node": "detector",
+    "metadata": {
+      "scenario": "offline_window_anomaly_detection",
+      "delivery_type": "offline_anomaly_detector",
+      "dataset_contract": "window-anomaly-v1",
+      "note": "双向窗口重构，不是因果实时预测；训练/正常校准/带标签测试数据必须独立。"
+    }
+  },
+  "data_bindings": {
+    "detector.training_data": {
+      "artifact_id": "minimal-transformer-anomaly-v1",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_transformer_anomaly/anomaly_windows_minimal.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:0c525b58ffcb6fbba3cf4db1b3cdb96940e8988bee1bc07ba93197cf0b8eb87e",
+      "version": "v1",
+      "metadata": {
+        "contract_id": "window-anomaly-v1",
+        "synthetic": true
+      }
+    }
+  },
+  "acceptance_criteria": {},
+  "created_by": "dsnnml-sample-generator",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "idempotency_key": "minimal-transformer-anomaly-0c525b58ffcb6fbb"
+}

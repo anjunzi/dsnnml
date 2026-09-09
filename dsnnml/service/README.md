@@ -108,7 +108,7 @@ GET  /jobs/{job_id}/bundle
 |---|---|---|---|
 | GET | `/health` | 存活与活动任务数 | — |
 | GET | `/capabilities/components` | 组件目录及 `production/library/planned` 状态 | — |
-| GET | `/capabilities/dataset-contracts` | 六类数据集格式、成员、端口和形状规则 | — |
+| GET | `/capabilities/dataset-contracts` | 七类数据集格式、成员、端口和形状规则 | — |
 | GET | `/capabilities/devices` | 当前实例的 Torch/CUDA 状态、设备目录和 GPU 适用范围 | — |
 | GET | `/capabilities/acceptance-metrics` | 验收指标、方向、单位策略与作用域目录 | — |
 | POST | `/coupling/conservation` | 同步界面质量/比焓守恒校正 | 422 输入错误或数值退化 |
@@ -209,6 +209,10 @@ CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/�
 目录声明支持 `v1/v2`。v1 对象只为存量客户端保留；新客户端不得自行推断指标方向、单位或
 作用域，也不得把目录数组二次序列化为字符串。
 
+Transformer 异常检测的 `roc_auc/f1/precision/recall` 固定为 `gte`，
+`false_positive_rate` 固定为 `lte`；五者只支持 `end_to_end`，单位均为 `1`。最终指标来自独立
+测试窗口上的 CPU ONNX Runtime 预测，不能用校准分位数代替测试误报率。
+
 当前已有排队原子取消、运行中协作式取消、可选隔离进程强制终止/硬超时、任务级故障重试，
 以及 LSTM/GNN/FieldSurrogate 的 epoch 边界断点续训。暂停、batch 内恢复和更多组件恢复属于
 算法服务演进；调参业务流程、资产发布和部署属于外部平台。前端不得用删除任务代替取消，
@@ -300,7 +304,7 @@ Content-Type: application/json
 | `errors` | 可定位的结构错误 |
 | `execution_plan` | 拓扑阶段和节点顺序 |
 | `production_ready` | 当前 Runner 是否已支持该完整形状 |
-| `execution_shape` | `blackbox`、`field_surrogate`、`reduction`、`reconstruction`、`legacy_composite` |
+| `execution_shape` | `blackbox`、`field_surrogate`、`reduction`、`reconstruction`、`anomaly_detection`、`legacy_composite` |
 | `requires_legacy_config` | 生产提交是否仍必须提供 `config_path`；图不合法/未就绪时为 null |
 | `readiness_errors` | 未接生产组件或不支持拓扑的原因 |
 
@@ -317,6 +321,7 @@ Content-Type: application/json
 - `GNNTopologyModel`
 - `PODDecoder`
 - `RBFLifter`
+- `TransformerAnomalyDetector`
 
 注册表根据模型图补充 `stage_id/node_id/component`，并将组件异常包装为可定位的节点错误。
 GNN 场代理按三个节点顺序执行；固定 POD+LSTM+RBF 场代理由一个 `FieldSurrogate` 复合节点执行；
@@ -361,7 +366,7 @@ POD→GNN→Decoder 的运行元数据构造和阶段完成处理已从 `Default
 
 `NodeExecutorPolicy` 已把节点使用进程内执行还是独立工作进程的判断从 `DefaultJobRunner`
 分离：进程隔离关闭或存在仅本进程可用的本地 payload 时强制内联，其后才应用服务端受控的
-节点覆写和组件默认值；现有九个生产 Runner 组件仍默认走 `NodeProcessExecutor`。策略会拒绝未实现的
+节点覆写和组件默认值；现有十个生产 Runner 组件默认走 `NodeProcessExecutor`。策略会拒绝未实现的
 `remote` 值和没有可启动处理器的进程覆写，用户提交的图元数据不能选择执行器。阶段清单继续
 只记录既有 `inline/node_process`，公开请求和响应 Schema 均未改变。远程执行传输、派发器及
 生产对象存储访问由 R4.3 的受控 HTTPS 对象网关适配器实现，但尚未接入公开生产任务路径。
@@ -494,7 +499,7 @@ SHA-256；`dsnnml-remote-evidence-manifest` 再按演练计划校验 13 类记�
 
 ### 5.0 图原生 LSTM/PINN
 
-外部数据库中的 DatasetVersion、六类数据格式、单位/形状/顺序规则和对象存储物化流程，统一见
+外部数据库中的 DatasetVersion、七类数据格式、单位/形状/顺序规则和对象存储物化流程，统一见
 [数据集与数据库对接规范](../../design/数据集与数据库对接规范.md)。DatasetVersion 的
 `artifact.object_uri` 是平台长期记录，ArtifactRef 的 `uri` 是一次运行可访问的本地物化路径，
 不得直接互换。
@@ -575,6 +580,22 @@ Krylov/BT 使用同一 `reduction` 执行形状，但输入契约不同：
   检查点都会进入全局 SQLite 索引；直接重试来源优先，无可用直接来源时选择相同执行身份下
   完成 epoch 最高的候选。组件/节点/执行指纹、目录边界、大小和 SHA-256 全部一致后才恢复；
   batch 内恢复、分节点可视化和任意 DAG 联合训练尚未承诺。
+
+### 5.4 Transformer 离线窗口异常检测
+
+单节点 `TransformerAnomalyDetector` 使用 `transformer-anomaly-v1` 配方，声明
+`training_data → anomaly_scores`，对应 `window-anomaly-v1` NPZ 数据契约。图校验返回
+`execution_shape=anomaly_detection, requires_legacy_config=false`，默认由独立节点进程执行。
+
+正常训练窗口只用于归一化和重构训练，正常校准窗口只拟合阈值，带标签测试窗口只用于最终
+评估；三集合来源独立性、正常性及窗口时间语义由平台数据方审查。所有参数写入节点快照，
+非空 `overrides` 在受理前返回 `422 INVALID_OVERRIDE`。当前不提供 epoch 续训。
+
+训练可使用 CPU/CUDA，交付验证和报告使用 CPU ONNX Runtime。交付类型为
+`offline_anomaly_detector`，只提供 ONNX；输入为完整物理值窗口展平后的 `(B,T*C)`，输出
+`(B,2)` 为标准化重构 MSE 与 0/1 异常标志。它不是概率、因果逐步模型或 FMU；未新增 HTTP
+预测路由，使用现有推理 SDK/gRPC。完整样例、参数和分工见
+[Transformer 异常检测接入指南](../../design/Transformer异常检测接入指南.md)。
 
 ## 6. 统一生产单
 

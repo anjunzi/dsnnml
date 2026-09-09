@@ -20,7 +20,9 @@
 
 2026-09-09 检查与稳定性开发已补齐原子受理/重启恢复、验收阶段取消、数据预检参数与空数组边界、
 安装包契约分发和 Transformer 基础模型缺陷。详见 [整体检查报告](项目整体检查报告_20260909.md)。
-这些是既有 ALG-03/04 能力的完善，不代表 remote 门禁或新增模型生产接线已完成，工作包状态计数不变。
+0.1.2 又补齐 Transformer 离线窗口异常检测的生产接线、七类数据预检、检测验收与 ONNX
+交付，归入既有 ALG-04。该工作包还包含任意组合及其它模型，继续为 PARTIAL；48 个跨团队
+工作包的状态计数不变，remote 门禁仍未通过。详见 [异常检测指南](Transformer异常检测接入指南.md)。
 
 外部后端/前端任务统一以 `TODO` 作为待分配基线，实际进度由对应团队确认；这些统计不能用于
 判断 DSNNML 算法服务是否完整。正式筛选以同目录 `神经网络_WBS分解.xlsx` 为准。
@@ -64,7 +66,7 @@
 | BE-08 | 发布与资产版本 | 后端 | BE-02/03 | Asset/Version API | Order→Run→Version 完整血缘 | TODO |
 | BE-09 | 部署编排 | 后端 | BE-08 | 部署、切流、回滚 | 新旧版本滚动更新成功 | TODO |
 | BE-10 | 统一错误适配 | 后端 | P0-04 | 平台错误对象与 DSNNML `error.code/location` 映射 | 不解析自由文本；未知错误有稳定兜底 | TODO |
-| BE-11 | 数据集版本、校验与物化 | 后端+数据工程 | BE-02/03 | Dataset/DatasetVersion/Artifact/Validation 持久化、六类 `contract_id`、不可变约束、质量报告、只读物化和清理；算法侧已提供契约目录、只读预检 API 和报告 Schema | 版本对象通过 `dataset-version.schema.json`；完整报告通过 `dataset-validation-report.schema.json`，响应摘要与版本摘要一致；只有 validated 可提交；格式、单位、形状和端口适配失败关闭；对象地址/密钥/本地路径不返回前端 | TODO |
+| BE-11 | 数据集版本、校验与物化 | 后端+数据工程 | BE-02/03 | Dataset/DatasetVersion/Artifact/Validation 持久化、七类 `contract_id`、不可变约束、质量报告、只读物化和清理；算法侧已提供契约目录、只读预检 API 和报告 Schema | 版本对象通过 `dataset-version.schema.json`；完整报告通过 `dataset-validation-report.schema.json`，响应摘要与版本摘要一致；只有 validated 可提交；格式、单位、形状和端口适配失败关闭；对象地址/密钥/本地路径不返回前端 | TODO |
 
 ## 4. P1：算法与图执行
 
@@ -72,8 +74,8 @@
 |---|---|---|---|---|---|---|
 | ALG-01 | ModelGraph、计划和生产就绪 | 算法 | P0-02/03 | 图校验、ExecutionProfile | 非法图和未支持图提交前被拒绝 | DONE |
 | ALG-02 | PINN 统一约束注册 | 算法 | ALG-01 | ConstraintBundle | LSTM/GNN 同机制并绑定目标节点 | DONE |
-| ALG-03 | 节点 Runner 接口与内部远程执行 | 算法 | ALG-01 | 已有九个生产 Runner 组件（含独立 RBFLifter）、节点信封/请求、`StagedDagExecutor`、适配器/策略/本地后端注册表；remote R0-R4.3 已实现；R4.4 已增加独立 mTLS/H11 控制面、证书/CA/CRL 预检、SPIFFE/双指纹授权、受限 Prometheus 指标、安全恢复协调器、通用部署隔离适配器、Ubuntu/Docker 宿主机隔离工具、独立 Compose 模板、区分原生 Linux 生产与 WSL 非生产 scope 的 11 项只读预检、严格目标证据记录生成器、13 类记录自动组装/结论推导/摘要计算工具、写入前完整校验的一体化封存入口、首版告警规则、容量工具、本地 D1–D4 故障门禁，以及绑定预检/隔离/D1–D6 证据、SHA-256 和双人复核的统一生产门禁 | 正式门禁通过 64 Worker、32 活跃租约、1,000 初始排队和 20.0018 次/秒持续 300 秒；本地 D1–D4 及 WSL2 + Docker 11 项非生产预验证均通过，2026-08-11 已重跑。自动组装器要求 13 类记录完整唯一、同包存放并自动推导结论和摘要；一体化封存会在最终写入前拒绝 WSL 和无效源报告，统一门禁对缺失、重复、非结构化、环境/版本/kind/时间窗/结论不一致、越界或篡改证据失败关闭。目标物理服务器原生 Ubuntu/Docker 生产预检/实机隔离、D5 证书轮换/撤销和 D6 告警通知/恢复仍待实际执行；remote 仍不注册 | PARTIAL |
-| ALG-04 | 图原生数据端口 | 算法 | ALG-03 | 已有 ArtifactRef、命名输入端口、图边产物、本地文件校验、六类数据契约目录和 `/datasets/validate` 只读预检、图原生训练快照、显式 GNN/POD/Decoder 检查点重建、节点信封/请求 v1；新增窗口/切分/步长/阶次/空轴检查、缺参告警和安装包契约分发 | 六类样例及无效适配参数、LTI稳定裕度、安装后目录读取通过回归；缺参告警不得视为配方适配通过；阶段缓存、跨 Run 物化和显式三节点调度已验证；任意组合仍需对应适配器与生产验收 | PARTIAL |
+| ALG-03 | 节点 Runner 接口与内部远程执行 | 算法 | ALG-01 | 已有十个生产 Runner 组件（含独立 RBFLifter 和 TransformerAnomalyDetector）、节点信封/请求、`StagedDagExecutor`、适配器/策略/本地后端注册表；remote R0-R4.3 已实现；R4.4 已增加独立 mTLS/H11 控制面、证书/CA/CRL 预检、SPIFFE/双指纹授权、受限 Prometheus 指标、安全恢复协调器、通用部署隔离适配器、Ubuntu/Docker 宿主机隔离工具、独立 Compose 模板、区分原生 Linux 生产与 WSL 非生产 scope 的 11 项只读预检、严格目标证据记录生成器、13 类记录自动组装/结论推导/摘要计算工具、写入前完整校验的一体化封存入口、首版告警规则、容量工具、本地 D1–D4 故障门禁，以及绑定预检/隔离/D1–D6 证据、SHA-256 和双人复核的统一生产门禁 | 正式门禁通过 64 Worker、32 活跃租约、1,000 初始排队和 20.0018 次/秒持续 300 秒；本地 D1–D4 及 WSL2 + Docker 11 项非生产预验证均通过，2026-08-11 已重跑。自动组装器要求 13 类记录完整唯一、同包存放并自动推导结论和摘要；一体化封存会在最终写入前拒绝 WSL 和无效源报告，统一门禁对缺失、重复、非结构化、环境/版本/kind/时间窗/结论不一致、越界或篡改证据失败关闭。目标物理服务器原生 Ubuntu/Docker 生产预检/实机隔离、D5 证书轮换/撤销和 D6 告警通知/恢复仍待实际执行；remote 仍不注册 | PARTIAL |
+| ALG-04 | 图原生数据端口 | 算法 | ALG-03 | 已有 ArtifactRef、命名输入端口、图边产物、本地文件校验、七类数据契约目录和 `/datasets/validate` 只读预检、图原生训练快照、显式 GNN/POD/Decoder 检查点重建、节点信封/请求 v1；新增窗口/切分/步长/阶次/空轴检查、缺参告警和安装包契约分发 | 七类样例及无效适配参数、LTI稳定裕度、安装后目录读取通过回归；缺参告警不得视为配方适配通过；阶段缓存、跨 Run 物化和显式三节点调度已验证；任意组合仍需对应适配器与生产验收 | PARTIAL |
 | ALG-05 | 阶段缓存与检查点 | 算法 | ALG-03/04 | 已有原子清单、指纹/摘要/受限加载、同任务恢复、失败重试、POD/DMD/Krylov/BT/GNN 已完成阶段索引，以及 LSTM/GNN/FieldSurrogate 全局 epoch 索引、断点续训与启动保留清理 | 默认不删除；显式启用后，只清理同时超期且超过每个精确身份保留数的 epoch 断点，活动 Run 受保护，异常路径不删文件；更多组件和 batch 内恢复待补 | PARTIAL |
 | ALG-06 | 纯 POD/DMD 生产 | 算法 | ALG-03 | 独立 reduction 形状、Parquet 快照输入、时间留出评估、ZIP bundle、模型卡和下载 API | POD/DMD HTTP 端到端生产、报告及内部文件校验通过 | DONE |
 | ALG-07 | Krylov/BT 生产 | 算法 | ALG-03 | 稳定 LTI 校验、频响/H2 评估、ROM 矩阵、模型卡和 bundle | Krylov/BT HTTP 端到端生产、稳定性及包内文件校验通过 | DONE |

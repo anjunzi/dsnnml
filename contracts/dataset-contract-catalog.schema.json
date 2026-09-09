@@ -8,8 +8,7 @@
     "schema_version": {"const": "1.0"},
     "contracts": {
       "type": "array",
-      "minItems": 6,
-      "maxItems": 6,
+      "minItems": 1,
       "items": {
         "type": "object",
         "required": [
@@ -34,4 +33,3 @@
   },
   "additionalProperties": false
 }
-

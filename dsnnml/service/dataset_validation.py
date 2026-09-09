@@ -32,6 +32,7 @@ CONTRACT_IDS = (
     "temporal-field-surrogate-v1",
     "continuous-lti-v1",
     "rbf-interpolation-v1",
+    "window-anomaly-v1",
 )
 
 
@@ -614,6 +615,55 @@ def _validate_rbf(path: Path, _parameters: dict[str, Any], report: DatasetValida
     )
 
 
+def _validate_anomaly(
+    path: Path, parameters: dict[str, Any], report: DatasetValidationReport
+) -> None:
+    from dsnnml.training.anomaly_data import AnomalyDatasetError, load_anomaly_dataset
+
+    try:
+        data = load_anomaly_dataset(path, parameters)
+    except AnomalyDatasetError as exc:
+        report.issue(exc.code, str(exc), category=exc.category, field_name=exc.field)
+        return
+    report.observed.update({
+        "seq_len": data.seq_len,
+        "n_sensors": data.n_sensors,
+        "split_windows": {
+            "train": int(data.train_windows.shape[0]),
+            "calibration": int(data.calibration_windows.shape[0]),
+            "test": int(data.test_windows.shape[0]),
+        },
+        "test_label_counts": {
+            "normal": int((data.test_labels == 0).sum()),
+            "anomalous": int((data.test_labels == 1).sum()),
+        },
+        "members": {
+            name: {"shape": list(getattr(data, name).shape),
+                   "runtime_dtype": str(getattr(data, name).dtype)}
+            for name in ("train_windows", "calibration_windows", "test_windows", "test_labels")
+        },
+    })
+    report.warning(
+        "DATASET_ANOMALY_SEMANTICS_UNVERIFIED",
+        "Array structure cannot prove normality of train/calibration windows, data provenance "
+        "or disjoint source observations; the dataset owner must verify these requirements",
+        category="data_quality",
+        field_name="artifact",
+    )
+    if "seq_len" not in parameters:
+        report.warning(
+            "TRAINING_WINDOW_NOT_PROVIDED",
+            "seq_len was not provided; model window length compatibility was not checked",
+            field_name="parameters.seq_len",
+        )
+    if "sensor_variables" not in parameters:
+        report.warning(
+            "TRAINING_BINDING_NOT_PROVIDED",
+            "sensor_variables was not provided; model sensor binding compatibility was not checked",
+            field_name="parameters.sensor_variables",
+        )
+
+
 _VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport], None]] = {
     "timeseries-supervised-v1": _validate_timeseries,
     "field-snapshots-v1": _validate_snapshots,
@@ -621,6 +671,7 @@ _VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport],
     "temporal-field-surrogate-v1": _validate_temporal_field,
     "continuous-lti-v1": _validate_lti,
     "rbf-interpolation-v1": _validate_rbf,
+    "window-anomaly-v1": _validate_anomaly,
 }
 
 

@@ -17,6 +17,7 @@ class ExecutionShape(str, Enum):
     FIELD_SURROGATE = "field_surrogate"
     REDUCTION = "reduction"
     RECONSTRUCTION = "reconstruction"
+    ANOMALY_DETECTION = "anomaly_detection"
     LEGACY_COMPOSITE = "legacy_composite"
 
 
@@ -73,6 +74,7 @@ class GraphExecutionProfile:
         }
         reduction_components = components & standalone_reducers
         has_standalone_rbf = components == {"RBFLifter"}
+        has_anomaly_detector = components == {"TransformerAnomalyDetector"}
         has_field = {
             "PODReducer",
             "GNNTopologyModel",
@@ -112,6 +114,7 @@ class GraphExecutionProfile:
             "PODDecoder",
             "FieldSurrogate",
             "RBFLifter",
+            "TransformerAnomalyDetector",
         }
         unsupported = sorted(components - allowed)
         if unsupported:
@@ -119,7 +122,24 @@ class GraphExecutionProfile:
                 "components are not wired into production: " + ", ".join(unsupported)
             )
 
-        if has_temporal_field:
+        if has_anomaly_detector:
+            node = next(
+                node for node in graph.nodes
+                if node.component == "TransformerAnomalyDetector"
+            )
+            if (
+                len(graph.nodes) != 1
+                or node.kind is not ComponentKind.NEURAL_NETWORK
+                or not node.trainable
+                or node.input_ports != ("training_data",)
+                or node.output_ports != ("anomaly_scores",)
+            ):
+                raise ProductionReadinessError(
+                    "TransformerAnomalyDetector must be one trainable neural_network "
+                    "node with input_ports=[training_data] and output_ports=[anomaly_scores]"
+                )
+            shape = ExecutionShape.ANOMALY_DETECTION
+        elif has_temporal_field:
             node = next(
                 node for node in graph.nodes if node.component == "FieldSurrogate"
             )
@@ -182,7 +202,7 @@ class GraphExecutionProfile:
             raise ProductionReadinessError(
                 "unsupported production graph shape; currently supported shapes are "
                 "LSTMBlackbox, FieldSurrogate, standalone POD/DMD/Krylov/BT "
-                "reducers, standalone RBFLifter, and "
+                "reducers, standalone RBFLifter, standalone TransformerAnomalyDetector, and "
                 "PODReducer -> GNNTopologyModel -> PODDecoder"
             )
         return cls(shape=shape, graph=graph, plan=plan)
@@ -275,6 +295,8 @@ class GraphExecutionProfile:
         if self.shape is ExecutionShape.REDUCTION:
             return False
         if self.shape is ExecutionShape.RECONSTRUCTION:
+            return False
+        if self.shape is ExecutionShape.ANOMALY_DETECTION:
             return False
         if self.shape is ExecutionShape.BLACKBOX:
             return not self.graph_native_blackbox

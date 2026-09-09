@@ -94,6 +94,7 @@ class ComponentCapability:
     readiness_checks: tuple[str, ...] = ()
     parameters: dict[str, Any] = field(default_factory=dict)
     default_parameters: dict[str, Any] = field(default_factory=dict)
+    required_parameters: tuple[str, ...] = ()
     parameter_descriptions: dict[str, str] = field(default_factory=dict)
     node_contracts_complete: bool = True
     node_contracts: tuple[NodeContractCapability, ...] = ()
@@ -123,6 +124,7 @@ class ComponentCapability:
             "parameters": dict(self.parameters),
             "parameter_schema": {
                 "type": "object",
+                **({"required": list(self.required_parameters)} if self.required_parameters else {}),
                 "additionalProperties": False,
                 "properties": properties,
             },
@@ -719,11 +721,82 @@ _CATALOG = (
     ),
     ComponentCapability(
         component="TransformerAnomalyDetector",
-        display_name="Transformer 长序列模型",
+        display_name="Transformer 离线窗口异常检测",
         kind="neural_network",
-        status="library",
+        status="production",
         trainable=True,
-        node_contracts_complete=False,
+        export_formats=("onnx",),
+        required_parameters=("sensor_variables", "seq_len"),
+        parameters={
+            "sensor_variables": "list[str]",
+            "seq_len": "int",
+            "d_model": "int",
+            "n_heads": "int",
+            "n_layers": "int",
+            "ffn_dim": "int",
+            "dropout": "float",
+            "epochs": "int",
+            "batch_size": "int",
+            "lr": "float",
+            "threshold_quantile": "float",
+            "seed": "int",
+        },
+        default_parameters={
+            "d_model": 32,
+            "n_heads": 4,
+            "n_layers": 2,
+            "ffn_dim": 64,
+            "dropout": 0.1,
+            "epochs": 20,
+            "batch_size": 16,
+            "lr": 0.001,
+            "threshold_quantile": 0.99,
+            "seed": 42,
+        },
+        parameter_descriptions={
+            "sensor_variables": "必填；唯一非空传感器名称，顺序必须与 NPZ 最后一轴一致。",
+            "seq_len": "必填；每窗时间步数，整数且至少为 2，与三个窗口数组一致。",
+            "d_model": "正整数隐藏宽度，须被 n_heads 整除。",
+            "n_heads": "正整数注意力头数。",
+            "n_layers": "正整数编码器层数；双向注意力，不是因果实时预测。",
+            "ffn_dim": "正整数前馈网络宽度。",
+            "dropout": "丢弃率，有限数值且 0 <= dropout < 1。",
+            "epochs": "正整数固定训练轮数；仅使用 train_windows，不在测试集早停。",
+            "batch_size": "正整数训练与评分批量大小。",
+            "lr": "有限正学习率。",
+            "threshold_quantile": "0 到 1 之间的正常校准分数分位数，不保证真实误报率。",
+            "seed": "非负整数随机种子；不保证不同设备逐位一致。",
+        },
+        node_contracts=(
+            NodeContractCapability(
+                contract_id="standalone_window_anomaly_detection",
+                description="训练、正常窗口阈值校准、独立测试与离线检测 ONNX 交付。",
+                execution_shapes=("anomaly_detection",),
+                recipe_ids=("transformer-anomaly-v1",),
+                input_ports=(
+                    _port(
+                        "training_data", "dataset", "npz",
+                        description="window-anomaly-v1：正常训练/校准窗口、独立测试窗口及二分类标签。",
+                    ),
+                ),
+                output_ports=(
+                    _port(
+                        "anomaly_scores", "model", "onnx",
+                        description="整窗按时间优先展平输入，输出两列异常分数和 0/1 标志；分数不是概率。",
+                    ),
+                ),
+                parameter_names=(
+                    "sensor_variables", "seq_len", "d_model", "n_heads", "n_layers",
+                    "ffn_dim", "dropout", "epochs", "batch_size", "lr",
+                    "threshold_quantile", "seed",
+                ),
+            ),
+        ),
+        description=(
+            "Offline bidirectional window reconstruction detector; training-only normalization, "
+            "normal-calibration-only threshold, held-out test metrics. No FMU, causal streaming "
+            "or epoch-level resume; runtime overrides are not supported."
+        ),
     ),
     ComponentCapability(
         component="CNNFieldEncoder",

@@ -68,6 +68,18 @@
       "minimums": {"source_points": 2, "target_points": 1, "fit_samples": 2, "validation_samples": 1, "coordinate_dimensions": [1, 2, 3]},
       "shape_rules": ["source_coords=(S,d), target_coords=(G,d)", "fit_samples=(M,S) 或 (M,S,V)", "validation_source_values=(K,S) 或 (K,S,V)", "validation_target_values=(K,G) 或 (K,G,V)", "所有数组只含有限值"],
       "ordering_rules": ["源/目标值的点维分别与 source_coords/target_coords 行序一致", "三维样本采用 sample、point、variable 顺序", "拟合样本与验证样本职责分离"]
+    },
+    {
+      "contract_id": "window-anomaly-v1",
+      "display_name": "独立窗口异常检测",
+      "format": "npz",
+      "consumers": ["TransformerAnomalyDetector"],
+      "bindings": ["<detector-node-id>.training_data"],
+      "required_members": ["train_windows", "calibration_windows", "test_windows", "test_labels"],
+      "minimums": {"train_windows": 2, "calibration_windows": 2, "test_windows": 2, "seq_len": 2, "sensors": 1},
+      "shape_rules": ["窗口数组分别为 (N_train,T,C)、(N_cal,T,C)、(N_test,T,C)，共享 T 和 C", "test_labels=(N_test,)，数值只允许 0/1，且测试集必须同时包含两类", "窗口数组须为实数数值型、全部有限且可表示为有限 float32；不接受 bool、complex、字符串或 object"],
+      "ordering_rules": ["窗口轴顺序为 sample,time,sensor，传感器轴与 sensor_variables/variables.inputs 顺序一致", "窗口内部必须按时间升序且采样间隔一致；服务不重新划分或重排窗口", "训练与校准窗口都只能来自正常数据；训练、校准和带标签测试窗口不得共享原始样本", "只用训练窗口拟合归一化和模型；只用正常校准窗口确定阈值；带标签测试集只用于最终评估"],
+      "notes": ["数据所有者负责正常性、来源、单位及跨切分不重叠的证明；结构预检无法证明这些语义", "seq_len 和 sensor_variables 可用于适配校验，省略时仅做质量预检并告警", "离线双向窗口重构，不承诺因果实时检测；最小合成样例仅验证链路"]
     }
   ]
 }

@@ -74,12 +74,6 @@
       "properties": {
         "summary": {
           "type": "object",
-          "required": [
-            "r2",
-            "rmse",
-            "mape",
-            "max_error"
-          ],
           "properties": {
             "r2": {
               "type": "number"
@@ -132,5 +126,33 @@
       "additionalProperties": true
     }
   },
+  "allOf": [
+    {
+      "if": {"properties": {"architecture": {"const": "TransformerAnomalyDetector"}}, "required": ["architecture"]},
+      "then": {
+        "properties": {
+          "evaluation": {
+            "properties": {
+              "summary": {
+                "required": ["roc_auc", "f1", "precision", "recall", "false_positive_rate"],
+                "properties": {
+                  "roc_auc": {"type": "number", "minimum": 0, "maximum": 1},
+                  "f1": {"type": "number", "minimum": 0, "maximum": 1},
+                  "precision": {"type": "number", "minimum": 0, "maximum": 1},
+                  "recall": {"type": "number", "minimum": 0, "maximum": 1},
+                  "false_positive_rate": {"type": "number", "minimum": 0, "maximum": 1}
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "evaluation": {"properties": {"summary": {"required": ["r2", "rmse", "mape", "max_error"]}}}
+        }
+      }
+    }
+  ],
   "additionalProperties": true
 }

@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-transformer-anomaly",
+  "version": "v1",
+  "contract_id": "window-anomaly-v1",
+  "status": "validated",
+  "artifact": {
+    "artifact_id": "minimal-transformer-anomaly-v1",
+    "object_uri": "s3://example-private-datasets/minimal-transformer-anomaly/v1/anomaly-windows.npz",
+    "format": "npz",
+    "size_bytes": 3863,
+    "checksum": "sha256:0c525b58ffcb6fbba3cf4db1b3cdb96940e8988bee1bc07ba93197cf0b8eb87e"
+  },
+  "variables": {
+    "inputs": ["sensor_1", "sensor_2", "sensor_3"],
+    "variable_units": {"sensor_1": "1", "sensor_2": "1", "sensor_3": "1"}
+  },
+  "shape_metadata": {
+    "train_windows": [16, 8, 3],
+    "calibration_windows": [8, 8, 3],
+    "test_windows": [8, 8, 3],
+    "test_labels": [8],
+    "axis_order": ["sample", "time", "sensor"],
+    "ordering_scope": "within_each_window",
+    "label_meaning": {"0": "normal", "1": "anomalous"},
+    "split_provenance": "Independently generated synthetic windows without shared source observations"
+  },
+  "time_metadata": {"ordering": "row_order", "time_column": null, "unit": "s", "expected_dt": 0.1},
+  "validation": {
+    "status": "passed",
+    "validated_at": "2026-09-09T06:54:12.095980+00:00",
+    "validator_version": "dsnnml-0.1.2",
+    "report_uri": "s3://example-private-datasets/minimal-transformer-anomaly/v1/validation.json"
+  },
+  "created_by": "example-generator",
+  "created_at": "2026-09-09T06:54:12+00:00",
+  "synthetic": true,
+  "description": "Synthetic smoke-only example. Object and report URIs illustrate external-platform records; they are not published objects. The structure report retains its semantic-provenance warning."
+}

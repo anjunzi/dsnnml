@@ -49,6 +49,11 @@ def _paths(metric: str, *extra: Sequence[str]) -> tuple[tuple[str, ...], ...]:
 
 
 _METRICS = {
+    "roc_auc": MetricDefinition("gte", "1", _paths("roc_auc")),
+    "f1": MetricDefinition("gte", "1", _paths("f1")),
+    "precision": MetricDefinition("gte", "1", _paths("precision")),
+    "recall": MetricDefinition("gte", "1", _paths("recall")),
+    "false_positive_rate": MetricDefinition("lte", "1", _paths("false_positive_rate")),
     "r2": MetricDefinition(
         "gte", "1", _paths("r2", ("card", "r2")), ("end_to_end", "output.*")
     ),

@@ -302,6 +302,7 @@ class DatasetValidationRequest(BaseModel):
         "temporal-field-surrogate-v1",
         "continuous-lti-v1",
         "rbf-interpolation-v1",
+        "window-anomaly-v1",
     ] = Field(..., description="数据集文件契约 ID；取值来自 contracts/dataset-contracts.json")
     artifact: Dict[str, Any] = Field(
         ...,

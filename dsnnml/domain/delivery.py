@@ -106,6 +106,22 @@ def delivery_capability_for_profile(
             ),
         )
 
+    if profile.shape is ExecutionShape.ANOMALY_DETECTION:
+        return DeliveryCapability(
+            execution_shape=profile.shape.value,
+            delivery_type="offline_anomaly_detector",
+            primary_format="onnx",
+            downloadable_formats=("onnx",),
+            deployable_formats=("onnx",),
+            notes=(
+                "Bidirectional fixed-window anomaly detection, not causal streaming "
+                "prediction, an FMU, or a 1 ms real-time guarantee.",
+                "Each input row is a complete physical-value window flattened "
+                "time-major/sensor-minor; outputs are anomaly_score and is_anomaly.",
+                "The score is standardized-space reconstruction MSE, not a probability.",
+            ),
+        )
+
     readiness_checks: tuple[str, ...] = ()
     if (
         profile.shape in (ExecutionShape.BLACKBOX, ExecutionShape.LEGACY_COMPOSITE)

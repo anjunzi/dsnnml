@@ -1,0 +1,30 @@
+schema_version: "1.0"
+graph_id: transformer-anomaly-v1
+name: Transformer 离线窗口异常检测
+training_mode: staged
+nodes:
+  - node_id: detector
+    component: TransformerAnomalyDetector
+    kind: neural_network
+    trainable: true
+    input_ports: [training_data]
+    output_ports: [anomaly_scores]
+    parameters:
+      sensor_variables: [sensor_1, sensor_2, sensor_3]
+      seq_len: 8
+      d_model: 32
+      n_heads: 4
+      n_layers: 2
+      ffn_dim: 64
+      dropout: 0.1
+      epochs: 20
+      batch_size: 16
+      lr: 0.001
+      threshold_quantile: 0.99
+      seed: 42
+output_node: detector
+metadata:
+  scenario: offline_window_anomaly_detection
+  delivery_type: offline_anomaly_detector
+  dataset_contract: window-anomaly-v1
+  note: 双向窗口重构，不是因果实时预测；训练/正常校准/带标签测试数据必须独立。

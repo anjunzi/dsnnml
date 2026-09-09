@@ -19,6 +19,7 @@ PROCESS_CAPABLE_COMPONENTS = frozenset(
         "PODDecoder",
         "LSTMBlackbox",
         "RBFLifter",
+        "TransformerAnomalyDetector",
     }
 )
 

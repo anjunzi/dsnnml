@@ -20,6 +20,29 @@ def test_empty_criteria_are_not_requested_and_not_publishable():
     assert result["error"] is None
 
 
+@pytest.mark.parametrize("metric,operator", [
+    ("roc_auc", "gte"), ("f1", "gte"), ("precision", "gte"),
+    ("recall", "gte"), ("false_positive_rate", "lte"),
+])
+def test_anomaly_metrics_are_dimensionless_end_to_end_only(metric, operator):
+    catalog = {item["metric"]: item for item in acceptance_metric_catalog()["metrics"]}
+    assert catalog[metric]["fixed_unit"] == "1"
+    assert catalog[metric]["operator"] == operator
+    assert catalog[metric]["supported_scopes"] == ["end_to_end"]
+    criterion = {
+        "criterion_id": "anomaly-check", "metric": metric, "operator": operator,
+        "threshold": 0.5, "unit": "1", "scope": "end_to_end", "required": True,
+    }
+    result = evaluate_acceptance(
+        [criterion], {metric: 0.5, "sample_count": 8, "dataset_version": "test-v1"}
+    )
+    assert result["status"] == "passed"
+    assert result["criteria"][0]["sample_count"] == 8
+    assert result["criteria"][0]["dataset_version"] == "test-v1"
+    with pytest.raises(AcceptanceCriteriaError, match="output scope"):
+        normalize_acceptance_criteria([{**criterion, "scope": "output.sensor_1"}])
+
+
 def test_known_criteria_pass_with_explicit_results():
     result = evaluate_acceptance(
         {"r2_min": 0.9, "relative_l2_max": 0.2},

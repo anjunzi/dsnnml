@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-transformer-anomaly-v1",
+  "contract_id": "window-anomaly-v1",
+  "purpose": "DSNNML offline Transformer anomaly detector full-chain smoke test",
+  "file": "anomaly_windows_minimal.npz",
+  "bytes": 3863,
+  "checksum": "sha256:0c525b58ffcb6fbba3cf4db1b3cdb96940e8988bee1bc07ba93197cf0b8eb87e",
+  "format": "npz",
+  "synthetic": true,
+  "generator": {
+    "implementation": "scripts.generate_minimal_anomaly_dataset",
+    "seed": 42
+  },
+  "arrays": {
+    "train_windows": {
+      "shape": [
+        16,
+        8,
+        3
+      ],
+      "dtype": "float32",
+      "minimum": -1.1537861824035645,
+      "maximum": 1.1597310304641724,
+      "finite": true
+    },
+    "calibration_windows": {
+      "shape": [
+        8,
+        8,
+        3
+      ],
+      "dtype": "float32",
+      "minimum": -1.1812392473220825,
+      "maximum": 1.1959787607192993,
+      "finite": true
+    },
+    "test_windows": {
+      "shape": [
+        8,
+        8,
+        3
+      ],
+      "dtype": "float32",
+      "minimum": -1.1088745594024658,
+      "maximum": 6.490578651428223,
+      "finite": true
+    },
+    "test_labels": {
+      "shape": [
+        8
+      ],
+      "dtype": "int64",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "finite": true
+    }
+  },
+  "variables": {
+    "inputs": [
+      "sensor_1",
+      "sensor_2",
+      "sensor_3"
+    ],
+    "variable_units": {
+      "sensor_1": "1",
+      "sensor_2": "1",
+      "sensor_3": "1"
+    }
+  },
+  "windowing": {
+    "seq_len": 8,
+    "sample_interval_seconds": 0.1,
+    "axis_order": [
+      "sample",
+      "time",
+      "sensor"
+    ]
+  },
+  "split_windows": {
+    "train": 16,
+    "calibration": 8,
+    "test": 8
+  },
+  "test_label_counts": {
+    "normal": 4,
+    "anomalous": 4
+  },
+  "split_provenance": {
+    "method": "Independent synthetic windows with no shared source observations",
+    "train_and_calibration_normal": true,
+    "test_anomalies": "Positive spikes in two time steps of one sensor in labelled windows"
+  },
+  "limitations": [
+    "Synthetic smoke-test data only; not valid for quality or engineering acceptance.",
+    "Training and normal-only calibration are separate from the labelled holdout.",
+    "The tiny calibration set cannot support a reliable operational false-alarm estimate.",
+    "Structural preflight cannot establish real-data normality, provenance or independence."
+  ]
+}
