@@ -162,8 +162,9 @@ POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
 
 `grid_regression_model` 的 ONNX 为 `grids (B,C*H*W) → predictions (B,K)`，输入按 NCHW
 C-order 展平，W 最快；输入归一化和目标反归一化均内嵌。模型卡保存三集合样本数、
-`best_epoch`、训练统计来源及独立测试逐目标回归指标。CNN 首版 `resume_supported=false`，
-保存的最终权重不是续训检查点，不进入 epoch 恢复索引。详见
+`best_epoch`、训练统计来源及独立测试逐目标回归指标。0.1.5 起 CNN 的
+`training.resume_supported=true`，并报告 `resumed_from_epoch/resume_status/resume_source_job_id`。
+完整 epoch 状态进入内部恢复索引；交付的最终权重仍是 `resume_supported=false` 的推理快照。详见
 [CNN 规则网格回归接入指南](../design/CNN规则网格回归接入指南.md)。
 
 ## 验收结果

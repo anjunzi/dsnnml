@@ -134,7 +134,9 @@
 
 缺成员、不可读文件、非法实数类型、非有限值、float32 溢出、样本行不配对和缺参等沿用通用代码。
 图可生产不等于所有训练参数已预检；运行失败时仍用节点/阶段错误定位。
-CNN 初版失败重试会重新训练，不把 `inference_snapshot` 解释为可恢复的 epoch 状态。
+CNN 0.1.5 起按兼容的完整 epoch 续训，实际命中由
+`resumed_from_epoch/resume_status/resume_source_job_id` 表示；不兼容则重新训练。
+这些是恢复审计字段，不是 HTTP 错误码。不把最终 `inference_snapshot` 解释为可恢复的 epoch 状态。
 
 ## 4. 前端处理规则
 

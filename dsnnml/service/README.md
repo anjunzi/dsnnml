@@ -618,8 +618,10 @@ API 流程把异常检测 checkpoint 清理延后到 Run 成功持久化之后�
 `delivery_type=grid_regression_model`、ONNX-only，不承诺 FMU、稠密场重建或 CNN 特征组合。
 
 初版六成员未压缩合计上限 256 MiB，整文件加载，并非训练总内存限额。
-`training.resume_supported=false`，最终权重为推理快照，故障重试重新训练；不自动进入
-epoch 索引。使用既有 `Predict` SDK/gRPC，无新增 HTTP 预测路由。完整参数、模拟数据、
+0.1.5 起 `training.resume_supported=true`，复用完整 epoch 索引恢复当前/最佳权重、Adam、
+归一化和随机状态；同数据/参数/设备才恢复。最终交付权重仍为不可续训的推理快照。
+最终 epoch 保留到 Run 成功持久化，导出/模型卡收尾失败可重试；仅清理本 Run 的 CNN 断点。
+使用既有 retry 和 `Predict` SDK/gRPC，无新增续训或 HTTP 预测路由。完整参数、模拟数据、
 前后端分工见 [CNN 接入指南](../../design/CNN规则网格回归接入指南.md)。
 
 ## 6. 统一生产单

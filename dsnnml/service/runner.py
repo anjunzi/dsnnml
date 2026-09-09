@@ -475,8 +475,15 @@ class DefaultJobRunner:
             # may affect best-epoch selection; do not mix old epoch history.
             execution_parameters["__field_surrogate_execution_contract__"] = "2.0"
         if component == "CNNFieldEncoder":
-            # The supervised regression head is distinct from the SDK feature API.
-            execution_parameters["__cnn_execution_contract__"] = "1.0"
+            # Completed-epoch recovery is distinct from the pre-resume CNN
+            # contract. Old cached cards must not bypass current execution.
+            execution_parameters["__cnn_execution_contract__"] = "2.0"
+            runtime_metadata = {
+                **dict(runtime_metadata or {}),
+                "defer_cnn_checkpoint_cleanup": (
+                    ctx.extra.get("defer_cnn_checkpoint_cleanup") is True
+                ),
+            }
         if dependency_artifacts:
             execution_parameters["__upstream_artifacts__"] = dict(
                 sorted(dependency_artifacts.items())
@@ -1138,7 +1145,7 @@ class DefaultJobRunner:
 
         profile = ctx.extra["execution_profile"]
         runtime_metadata = None
-        if component == "TransformerAnomalyDetector":
+        if component in {"TransformerAnomalyDetector", "CNNFieldEncoder"}:
             resume_source_job_id, _resume_source_root = self._resume_source(ctx)
             runtime_metadata = {"resume_source_run_id": resume_source_job_id}
         result = self._execute_registered_node(

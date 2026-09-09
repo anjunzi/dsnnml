@@ -727,8 +727,9 @@ class JobManager:
             cancellation_token=cancellation_token,
             extra={
                 # Internal lifecycle ownership, never a production-order option.
-                # Anomaly checkpoints must survive stage/card/final-state writes.
+                # Epoch checkpoints must survive stage/card/final-state writes.
                 "defer_anomaly_checkpoint_cleanup": True,
+                "defer_cnn_checkpoint_cleanup": True,
                 "production_order": production_order,
                 "model_graph": production_order.get("recipe_snapshot"),
                 "stage_restore_sources": (
@@ -830,14 +831,30 @@ class JobManager:
             # Cleanup is outside the failure-to-FAILED transition above. Once
             # SQLite commits success, maintenance errors cannot reverse it.
             if succeeded_persisted:
-                self._cleanup_succeeded_anomaly_checkpoints(job_id)
+                self._cleanup_succeeded_deferred_checkpoints(
+                    job_id, recipe=production_order.get("recipe_snapshot"),
+                )
             with self._lock:
                 self._futures.pop(job_id, None)
                 self._cancel_tokens.pop(job_id, None)
 
-    def _cleanup_succeeded_anomaly_checkpoints(self, job_id: str) -> None:
-        """Best-effort cleanup of this Run's anomaly epochs, never source Runs."""
+    def _cleanup_succeeded_deferred_checkpoints(
+        self, job_id: str, *, recipe: dict[str, Any] | None,
+    ) -> None:
+        """Clean only this successful recipe's deferred epochs, never source Runs."""
         try:
+            if not isinstance(recipe, dict) or not isinstance(recipe.get("nodes"), list):
+                return
+            owned_nodes = {
+                (node["component"], node["node_id"])
+                for node in recipe["nodes"]
+                if isinstance(node, dict)
+                and isinstance(node.get("component"), str)
+                and node["component"] in {"TransformerAnomalyDetector", "CNNFieldEncoder"}
+                and isinstance(node.get("node_id"), str) and node["node_id"]
+            }
+            if not owned_nodes:
+                return
             job_root = self._job_dir(job_id).resolve(strict=True)
             if job_root.parent != self.jobs_dir.resolve() or job_root.name != job_id:
                 raise ValueError("checkpoint cleanup Run is outside jobs directory")
@@ -852,9 +869,9 @@ class JobManager:
                     if path.resolve(strict=True) != path or not path.is_file():
                         raise ValueError("checkpoint cleanup manifest is not Run-owned")
                     manifest = json.loads(path.read_text(encoding="utf-8"))
-                    if not isinstance(manifest, dict) or manifest.get("component") != (
-                        "TransformerAnomalyDetector"
-                    ):
+                    if not isinstance(manifest, dict) or (
+                        manifest.get("component"), manifest.get("node_id"),
+                    ) not in owned_nodes:
                         continue
                     if (
                         manifest.get("schema_version") != "1.0"
@@ -869,7 +886,7 @@ class JobManager:
 
                     store = RunCheckpointStore(
                         root,
-                        component="TransformerAnomalyDetector",
+                        component=manifest["component"],
                         node_id=manifest["node_id"],
                         execution_fingerprint=manifest["execution_fingerprint"],
                         run_id=job_id,
@@ -889,12 +906,12 @@ class JobManager:
                     store.clear()
                 except Exception as exc:  # noqa: BLE001 - post-commit maintenance only
                     _LOGGER.warning(
-                        "Could not clean anomaly checkpoint %s for succeeded Run %s: %s",
+                        "Could not clean deferred checkpoint %s for succeeded Run %s: %s",
                         path, job_id, exc,
                     )
         except Exception as exc:  # noqa: BLE001 - never reverse durable Run success
             _LOGGER.warning(
-                "Could not clean anomaly checkpoints for succeeded Run %s: %s", job_id, exc,
+                "Could not clean deferred checkpoints for succeeded Run %s: %s", job_id, exc,
             )
 
     def _invoke_runner(self, context: JobContext) -> dict[str, Any]:

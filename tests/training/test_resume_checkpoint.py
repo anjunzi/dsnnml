@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -257,6 +258,67 @@ def test_successful_clear_removes_epoch_index_entry(tmp_path):
 
     assert CheckpointIndex(jobs_root).epoch_count() == 0
     assert not store.manifest_path.exists()
+
+
+@pytest.mark.parametrize("archive", [b"", b"x", b"bad"])
+def test_unreadable_archive_uses_next_global_candidate(tmp_path, archive):
+    jobs_root = tmp_path / "jobs"
+    fingerprint = "e" * 64
+    fallback = _indexed_store(jobs_root, "fallback", fingerprint)
+    broken = _indexed_store(jobs_root, "broken", fingerprint)
+    fallback.save({"value": torch.tensor(1)}, completed_epoch=1)
+    generation = broken.save({"value": torch.tensor(2)}, completed_epoch=2)
+    generation.write_bytes(archive)
+    manifest = json.loads(broken.manifest_path.read_text(encoding="utf-8"))
+    manifest.update(size_bytes=len(archive), sha256=hashlib.sha256(archive).hexdigest())
+    broken.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    restored = _indexed_store(jobs_root, "target", fingerprint).restore(None)
+
+    assert restored.status == "restored"
+    assert restored.source_job_id == "fallback"
+    assert restored.payload["value"].item() == 1
+    assert CheckpointIndex(jobs_root).epoch_count() == 1
+
+
+def test_non_utf8_manifest_is_an_unreadable_candidate(tmp_path):
+    source = _store(tmp_path / "source")
+    source.manifest_path.write_bytes(b"\xff")
+
+    payload, status = _store(tmp_path / "target").load(source.root)
+
+    assert payload is None
+    assert status == "manifest_unreadable"
+
+
+@pytest.mark.parametrize("operation", ["stat", "hash"])
+def test_generation_disappearing_during_read_is_rejected(tmp_path, monkeypatch, operation):
+    source = _store(tmp_path / "source")
+    generation = source.save({"value": torch.tensor(1)}, completed_epoch=1)
+    original_stat = Path.stat
+    calls = 0
+
+    def failing_stat(path, *args, **kwargs):
+        nonlocal calls
+        if path == generation:
+            calls += 1
+            # resolve/is_file succeed; the size lookup loses the race.
+            if calls == 2:
+                raise FileNotFoundError("checkpoint generation was replaced")
+        return original_stat(path, *args, **kwargs)
+
+    def failing_hash(path):
+        raise PermissionError("checkpoint generation is temporarily unreadable")
+
+    if operation == "stat":
+        monkeypatch.setattr(Path, "stat", failing_stat)
+    else:
+        monkeypatch.setattr(RunCheckpointStore, "_sha256", staticmethod(failing_hash))
+
+    payload, status = _store(tmp_path / "target").load(source.root)
+
+    assert payload is None
+    assert status == "checkpoint_unreadable"
 
 
 def test_trainer_restores_global_epoch_candidate_and_reports_actual_source(

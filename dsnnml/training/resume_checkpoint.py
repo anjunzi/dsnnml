@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import pickle
 import re
 import uuid
 from dataclasses import dataclass
@@ -137,7 +138,7 @@ class RunCheckpointStore:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return None, "manifest_not_found"
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return None, "manifest_unreadable"
         if not isinstance(manifest, dict):
             return None, "manifest_invalid"
@@ -173,12 +174,17 @@ class RunCheckpointStore:
             checkpoint_path.relative_to(source)
         except (OSError, ValueError):
             return None, "checkpoint_missing_or_external"
-        if not checkpoint_path.is_file():
-            return None, "checkpoint_missing_or_external"
-        if checkpoint_path.stat().st_size != manifest.get("size_bytes"):
-            return None, "checkpoint_size_mismatch"
-        if self._sha256(checkpoint_path) != manifest.get("sha256"):
-            return None, "checkpoint_digest_mismatch"
+        try:
+            if not checkpoint_path.is_file():
+                return None, "checkpoint_missing_or_external"
+            if checkpoint_path.stat().st_size != manifest.get("size_bytes"):
+                return None, "checkpoint_size_mismatch"
+            if self._sha256(checkpoint_path) != manifest.get("sha256"):
+                return None, "checkpoint_digest_mismatch"
+        except OSError:
+            # A source Run can replace and prune a generation after discovery.
+            # Reject that candidate instead of aborting the new Run.
+            return None, "checkpoint_unreadable"
 
         try:
             checkpoint = torch.load(
@@ -186,7 +192,8 @@ class RunCheckpointStore:
                 map_location="cpu",
                 weights_only=True,
             )
-        except (OSError, RuntimeError, ValueError):
+        except (OSError, RuntimeError, ValueError, EOFError, pickle.UnpicklingError, IndexError):
+            # Keep weights_only=True even for legacy or malformed archives.
             return None, "checkpoint_load_failed"
         if not isinstance(checkpoint, dict):
             return None, "checkpoint_invalid"

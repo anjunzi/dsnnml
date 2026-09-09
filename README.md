@@ -146,7 +146,7 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 | 状态空间降阶 | 单节点 `KrylovReducer` 或 `BalancedTruncationReducer` | 可生产；稳定 LTI `.npz` 输入，交付 ROM bundle |
 | 空间升维 | 单节点 `RBFLifter` | 可生产；NPZ 坐标/拟合/验证输入，交付无状态 ONNX |
 | 离线窗口异常检测 | 单节点 `TransformerAnomalyDetector` | 可生产；正常训练/正常校准/带标签测试 NPZ，交付整窗检测 ONNX |
-| 规则网格监督回归 | 单节点 `CNNFieldEncoder` | 可生产；三集合网格/目标 NPZ，交付目标向量 ONNX；初版不支持续训 |
+| 规则网格监督回归 | 单节点 `CNNFieldEncoder` | 可生产；三集合网格/目标 NPZ，交付目标向量 ONNX；支持兼容完整 epoch 续训 |
 | 旧组合配置 | LSTM 与场代理兼容组合 | 仅兼容，不用于新产品设计 |
 
 以上十一个生产 Runner 组件通过 `NodeRunnerRegistry` 按执行计划定位节点和阶段（PINN 为附加约束）。GNN 场代理已拆为
@@ -199,8 +199,10 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 完整接口、数据和前后端分工见 [Transformer 异常检测接入指南](design/Transformer异常检测接入指南.md)。
 0.1.4 新增 `grid-supervised-v1` 六数组监督网格合同和 CNN 生产链路：训练集拟合输入/输出归一化，
 验证集选最优 epoch，测试集仅评估；交付接收物理值 `(B,C*H*W)`、输出物理值 `(B,K)` 的 ONNX。
-读取器初版限制六个未压缩 NPY 成员合计 256 MiB，仍为整文件加载。失败重试重新训练，不承诺
-epoch 恢复、特征组合、PINN、稠密场重建或 FMU。详见 [CNN 接入指南](design/CNN规则网格回归接入指南.md)。
+读取器初版限制六个未压缩 NPY 成员合计 256 MiB，仍为整文件加载。0.1.5 补齐 CNN 完整 epoch
+续训，保存当前/最优权重、Adam、归一化与随机状态，并保留断点直到 Run 成功持久化。
+同数据/参数/设备才恢复；最终推理快照自身不能续训。不承诺特征组合、PINN、稠密场重建或 FMU。
+详见 [CNN 接入指南](design/CNN规则网格回归接入指南.md)。
 前端必须以能力目录中的 `status` 和图校验结果为准。
 
 ## 5. 用户主流程
@@ -452,7 +454,7 @@ python -m ruff check dsnnml tests
 
 1. 通用分阶段 DAG 调度内核、每节点适配器、执行器选择策略、本地执行后端注册表、显式 POD→GNN→Decoder 迁移，以及 remote R0-R4.3 均已完成；R4.4 已完成独立 mTLS/H11 控制面入口、证书/CA/CRL 预检、SPIFFE SAN 身份、双指纹轮换授权、受限 Prometheus 指标、带 dry-run/证据新鲜度/显式 apply 的安全失联恢复协调器、首版告警规则、Ubuntu 物理机 Docker Worker 标签保护隔离工具、11 项只读部署预检、严格目标证据记录生成器、13 类记录自动组装/结论推导/摘要计算工具、写入前完整校验的一体化封存入口，以及绑定预检/D1–D6/目标隔离证据和双人复核的统一生产门禁报告；门禁现校验记录环境、代码版本、场景、kind、时间窗、结论及附件哈希，并通过 64 Worker、32 活跃租约、1,000 初始排队、20 次/秒持续 5 分钟的单调度器容量门禁。本机 WSL2 + Docker 11 项非生产预验证已于 2026-08-11 重新通过，生产门禁会在最终封存前拒绝 WSL 报告；下一步是在目标 Ubuntu/Docker 物理服务器实际运行原生 Linux 预检、隔离、D5 证书轮换/撤销和 D6 告警送达/恢复演练，再由统一门禁验收；R5 灰度前仍不注册 remote；
 2. v1/v2 验收标准执行器、版本化指标/单位/作用域目录、逐项结果契约和合成数据冒烟门禁已完成；下一步由外部平台接入 v2 模板版本、阈值审批与审计，并用真实数据填充变量单位元数据；
-3. 全局检查点索引已覆盖 POD/DMD/Krylov/BT/GNN 已完成阶段和 LSTM/GNN/FieldSurrogate
+3. 全局检查点索引已覆盖 POD/DMD/Krylov/BT/GNN 已完成阶段和 LSTM/GNN/FieldSurrogate/Transformer/CNN
    训练中 epoch：服务启动时从历史清单重建，运行中增量登记，直接重试来源优先；只有节点
    身份、执行指纹、目录边界、大小和 SHA-256 全部一致才恢复。epoch 保留清理默认关闭，可在
    启动时显式设置保留天数和每个精确身份的最少候选数；只有同时超期且超额的断点会被

@@ -118,7 +118,8 @@ def test_cnn_api_exports_physical_predictions_and_scoped_acceptance(tmp_path):
         assert card["model_contract"]["execution_shape"] == "grid_regression"
         assert card["evaluation"]["sample_count"] == 4
         assert card["training"]["split_sizes"] == {"train": 10, "validation": 4, "test": 4}
-        assert card["training"]["resume_supported"] is False
+        assert card["training"]["resume_supported"] is True
+        assert card["training"]["resume_granularity"] == "completed_epoch"
         normalization = card["normalization"]
         assert normalization["source"] == "train_grids_and_train_targets_only"
         assert card["evaluation"]["source"] == "test_grids_only"

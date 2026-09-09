@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 
+import pytest
+
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.job_manager import JobManager
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
@@ -82,11 +84,33 @@ def test_index_rejects_non_reusable_and_external_manifests(tmp_path):
     assert index.count() == 0
 
 
-def test_rebuild_indexes_existing_epoch_manifest(tmp_path):
+def test_rebuild_skips_non_utf8_stage_and_epoch_manifests(tmp_path):
+    jobs_root = tmp_path / "jobs"
+    for relative in ("broken/stages/pod.json", "broken/checkpoints/in_progress/cnn-resume.json"):
+        path = jobs_root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\xff\xfeinvalid-utf8")
+    valid = RunCheckpointStore(
+        jobs_root / "valid" / "checkpoints" / "in_progress",
+        component="CNNFieldEncoder", node_id="cnn", execution_fingerprint="c" * 64,
+    )
+    valid.save({"value": 1}, completed_epoch=1)
+    index = CheckpointIndex(jobs_root)
+
+    assert index.rebuild() == 1
+    assert index.epoch_count() == 1
+    assert index.count() == 0
+    assert index.epoch_candidates(
+        component="CNNFieldEncoder", node_id="cnn", execution_fingerprint="c" * 64,
+    )[0].source_job_id == "valid"
+
+
+@pytest.mark.parametrize("component", ["LSTMBlackbox", "CNNFieldEncoder"])
+def test_rebuild_indexes_existing_epoch_manifest(tmp_path, component):
     jobs_root = tmp_path / "jobs"
     store = RunCheckpointStore(
         jobs_root / "failed" / "checkpoints" / "in_progress",
-        component="LSTMBlackbox",
+        component=component,
         node_id="network",
         execution_fingerprint="e" * 64,
     )
@@ -95,13 +119,21 @@ def test_rebuild_indexes_existing_epoch_manifest(tmp_path):
 
     assert index.rebuild() == 1
     candidates = index.epoch_candidates(
-        component="LSTMBlackbox",
+        component=component,
         node_id="network",
         execution_fingerprint="e" * 64,
     )
     assert len(candidates) == 1
     assert candidates[0].source_job_id == "failed"
     assert candidates[0].completed_epoch == 3
+
+    # Index identities never mix algorithm components, nodes or graph versions.
+    for identity in (
+        {"component": "unrelated", "node_id": "network", "execution_fingerprint": "e" * 64},
+        {"component": component, "node_id": "other", "execution_fingerprint": "e" * 64},
+        {"component": component, "node_id": "network", "execution_fingerprint": "f" * 64},
+    ):
+        assert index.epoch_candidates(**identity) == []
 
 
 def _epoch_store(jobs_root, run_id, epoch, *, fingerprint="f" * 64):

@@ -99,7 +99,8 @@ def test_cnn_exports_physical_flat_grid_predictions_and_train_only_normalization
     assert card["extra"]["delivery_type"] == "grid_regression_model"
     assert card["extra"]["input_shape"] == [None, 2, 3, 4]
     assert card["extra"]["flatten_order"] == "NCHW_C_order"
-    assert card["training"]["resume_supported"] is False
+    assert card["training"]["resume_supported"] is True
+    assert card["training"]["resume_granularity"] == "completed_epoch"
     assert card["training"]["split_sizes"] == {"train": 12, "validation": 6, "test": 6}
     assert card["evaluation"]["source"] == "test_grids_only"
     assert card["evaluation"]["runtime"] == "onnxruntime_cpu"

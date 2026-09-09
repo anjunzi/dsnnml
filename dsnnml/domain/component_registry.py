@@ -829,7 +829,7 @@ _CATALOG = (
             "grid_width": "必填；固定网格宽度 W，非布尔整数且至少为 2，必须与数据一致。",
             "channels": "非空正整数列表；卷积层通道宽度，生产接口只交付回归头而非 encode 特征。",
             "kernel_size": "正奇数卷积核尺寸；保持每层空间网格大小。",
-            "epochs": "正整数训练轮数；训练只用 train，独立 validation 选择最佳模型，不用 test 选权重。",
+            "epochs": "正整数总训练轮数（非追加轮数）；完整 epoch 可续训，改变此值会重新训练。validation 选优，不用 test 选权重。",
             "batch_size": "正整数训练、验证和测试批量大小。",
             "lr": "有限正数 Adam 学习率。",
             "seed": "非负整数随机种子，必须小于 2**32；不保证跨设备逐位一致。",
@@ -861,8 +861,8 @@ _CATALOG = (
         description=(
             "Standalone supervised fixed-grid regression with a regression head; "
             "train-only normalization, validation-only best-epoch selection, held-out test metrics. "
-            "CPU/CUDA training and stateless ONNX delivery; no FMU, PINN/joint graph, "
-            "runtime overrides, or epoch resume. encode() remains a library-only feature API."
+            "CPU/CUDA training, compatible completed-epoch resume and stateless ONNX delivery; "
+            "no FMU, PINN/joint graph or runtime overrides. encode() remains a library-only feature API."
         ),
     ),
     ComponentCapability(

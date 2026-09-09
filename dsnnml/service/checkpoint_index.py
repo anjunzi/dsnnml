@@ -30,6 +30,7 @@ _EPOCH_COMPONENTS = {
     "GNNTopologyModel",
     "FieldSurrogate",
     "TransformerAnomalyDetector",
+    "CNNFieldEncoder",
 }
 
 
@@ -414,7 +415,7 @@ class CheckpointIndex:
         """Delete only a manifest-bound local file; never follow unsafe input."""
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return True, 0, 0, 0
         expected = {
             "component": str(row["component"]),
@@ -565,7 +566,7 @@ class CheckpointIndex:
         for manifest_path in self.jobs_root.glob("*/stages/*.json"):
             try:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 continue
             if isinstance(manifest, dict) and self.register(manifest_path, manifest):
                 registered += 1
@@ -574,7 +575,7 @@ class CheckpointIndex:
         ):
             try:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 continue
             if isinstance(manifest, dict) and self.register_epoch(
                 manifest_path,
