@@ -119,15 +119,39 @@ def main():
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--diagnostic-dir", type=Path,
+                        help="Create a NEW directory and retain synthetic Run evidence on success/failure; never reuse")
     args = parser.parse_args()
+    diagnostic_dir = None
     try:
-        with tempfile.TemporaryDirectory(prefix="dsnnml-cnn-api-scheduling-") as temporary:
-            result = verify(args.request, temporary, max_workers=args.max_workers,
+        if args.diagnostic_dir is not None:
+            candidate = args.diagnostic_dir.resolve()
+            candidate.mkdir(parents=True, exist_ok=False)
+            diagnostic_dir = candidate
+            result = verify(args.request, diagnostic_dir / "jobs", max_workers=args.max_workers,
                             timeout=args.timeout, device=args.device, epochs=args.epochs)
+        else:
+            with tempfile.TemporaryDirectory(prefix="dsnnml-cnn-api-scheduling-") as temporary:
+                result = verify(args.request, temporary, max_workers=args.max_workers,
+                                timeout=args.timeout, device=args.device, epochs=args.epochs)
     except Exception as exc:
         result = {"status": "failed", "error_type": type(exc).__name__, "error": str(exc),
                   "device": args.device, "max_workers": args.max_workers,
                   "scope": "Probe failed; no scheduling/capacity acceptance. Cleanup was attempted."}
+    if diagnostic_dir is not None:
+        result["diagnostic_dir"] = str(diagnostic_dir)
+        result["retained_evidence"] = True
+        result["diagnostic_report_saved"] = True
+        # This is an opt-in, freshly created local directory, not a production Run.
+        try:
+            (diagnostic_dir / "report.json").write_text(
+                json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8",
+            )
+        except OSError as exc:
+            # Disk/permission failure must not hide the original training error.
+            result["status"] = "failed"
+            result["diagnostic_report_saved"] = False
+            result["diagnostic_write_error"] = f"{type(exc).__name__}: {exc}"
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     return 0 if result["status"] == "succeeded" else 1
 

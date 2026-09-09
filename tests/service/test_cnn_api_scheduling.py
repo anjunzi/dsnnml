@@ -120,3 +120,57 @@ def test_real_failed_two_slot_run_stops_owned_processes(tmp_path):
     with pytest.raises(RuntimeError, match="CNN Run"):
         verify(request, tmp_path / "jobs", max_workers=2, epochs=2)
     assert {p.pid for p in multiprocessing.active_children()} <= baseline
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_cli_retains_opt_in_diagnostics_on_success_and_failure(tmp_path, monkeypatch, capsys, fail):
+    from scripts import verify_cnn_api_scheduling as script
+
+    directory = tmp_path / "evidence"
+    monkeypatch.setattr(script.sys, "argv", ["probe", "--diagnostic-dir", str(directory)])
+
+    def fake_verify(request, jobs, **kwargs):
+        jobs.mkdir()
+        (jobs / "evidence.txt").write_text("synthetic failure evidence", encoding="utf-8")
+        if fail:
+            raise RuntimeError("native exit")
+        return {"status": "succeeded"}
+
+    monkeypatch.setattr(script, "verify", fake_verify)
+    assert script.main() == int(fail)
+    assert (directory / "jobs/evidence.txt").exists()
+    report = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    assert report == json.loads(capsys.readouterr().out)
+    assert report["retained_evidence"] is True
+
+
+def test_cli_never_reuses_existing_diagnostic_directory(tmp_path, monkeypatch, capsys):
+    from scripts import verify_cnn_api_scheduling as script
+
+    marker = tmp_path / "report.json"
+    marker.write_text("existing evidence", encoding="utf-8")
+    monkeypatch.setattr(script.sys, "argv", ["probe", "--diagnostic-dir", str(tmp_path)])
+    monkeypatch.setattr(script, "verify", lambda *a, **kw: pytest.fail("must not run"))
+    assert script.main() == 1
+    assert json.loads(capsys.readouterr().out)["error_type"] == "FileExistsError"
+    assert marker.read_text(encoding="utf-8") == "existing evidence"
+
+
+def test_diagnostic_write_failure_preserves_original_failure_on_stdout(tmp_path, monkeypatch, capsys):
+    from scripts import verify_cnn_api_scheduling as script
+
+    monkeypatch.setattr(script.sys, "argv", ["probe", "--diagnostic-dir", str(tmp_path / "evidence")])
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("original worker error")
+
+    def disk_full(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(script, "verify", fail)
+    monkeypatch.setattr(script.Path, "write_text", disk_full)
+    assert script.main() == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["error"] == "original worker error"
+    assert report["diagnostic_report_saved"] is False
+    assert "disk full" in report["diagnostic_write_error"]
