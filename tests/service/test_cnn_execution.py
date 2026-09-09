@@ -231,7 +231,7 @@ class _CancelAt(CancellationToken):
 @pytest.mark.parametrize("point", [
     "cnn_before_read", "cnn_after_read", "cnn_before_training", "cnn_train_batch",
     "cnn_after_train_batch", "cnn_validation_batch", "cnn_epoch_complete",
-    "cnn_before_export", "cnn_after_export", "cnn_test_batch", "cnn_before_publish",
+    "cnn_before_export", "cnn_after_export", "cnn_test_batch", "cnn_test_metrics_batch", "cnn_before_publish",
     "cnn_publish", "cnn_after_publish",
 ])
 def test_cancellation_never_overwrites_existing_model_or_card(tmp_path, point):
@@ -395,3 +395,45 @@ def test_cleanup_failure_does_not_turn_a_published_delivery_into_training_failur
     result = execute_cnn_field(context)
     assert Path(result.artifacts["model"]).is_file()
     assert (context.runtime.local_workspace() / "card.json").is_file()
+
+
+def test_cnn_evaluates_actual_onnx_predictions_in_bounded_batches(tmp_path, monkeypatch):
+    from dsnnml.service.cnn_execution import execute_cnn_field
+    from dsnnml.training import streaming_regression
+
+    original = streaming_regression.RegressionAccumulator
+    counts = []
+
+    class ObservedAccumulator(original):
+        def update(self, prediction, target):
+            assert len(prediction) <= 5
+            counts.append(len(prediction))
+            super().update(prediction, target)
+
+    monkeypatch.setattr(streaming_regression, "RegressionAccumulator", ObservedAccumulator)
+    result = execute_cnn_field(_context(tmp_path / "run"))
+    assert counts == [5, 1]
+    assert result.metrics["rmse"] > 0
+
+
+def test_metric_failure_retains_epoch_and_retry_only_repeats_delivery(tmp_path, monkeypatch):
+    from dsnnml.service.cnn_execution import execute_cnn_field
+    from dsnnml.training.streaming_regression import RegressionAccumulator
+
+    context = _context(tmp_path / "run")
+    workspace = context.runtime.local_workspace()
+    original = RegressionAccumulator.update
+
+    def fail(self, prediction, target):
+        raise ValueError("metric accumulation unavailable")
+
+    monkeypatch.setattr(RegressionAccumulator, "update", fail)
+    with pytest.raises(ValueError, match="metric accumulation unavailable"):
+        execute_cnn_field(context)
+    assert not (workspace / "card.json").exists()
+    assert not list(workspace.glob("cnn-data-*"))
+    assert not list(workspace.glob(".cnn-delivery-*"))
+    assert list((workspace / "checkpoints/in_progress").glob("*-resume.json"))
+    monkeypatch.setattr(RegressionAccumulator, "update", original)
+    result = execute_cnn_field(context)
+    assert result.outputs["summary"]["resumed_from_epoch"] == 2

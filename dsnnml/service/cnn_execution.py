@@ -269,33 +269,6 @@ def _resume_payload(store, runtime):
         return None, "checkpoint_load_failed", ""
 
 
-def _physical_metrics(prediction, target, names):
-    """The shared regression definitions, accumulated in stable float64."""
-    from dsnnml.training.metrics import MetricResult
-
-    predicted, actual = prediction.double(), target.double()
-    error = predicted - actual
-    square, absolute = error.square(), error.abs()
-    by_metric = {
-        "r2": 1.0 - square.sum(dim=0) / (
-            (actual - actual.mean(dim=0)).square().sum(dim=0) + 1e-8
-        ),
-        "rmse": square.mean(dim=0).sqrt(),
-        "mae": absolute.mean(dim=0),
-        "mape": (absolute / (actual.abs() + 1e-8)).mean(dim=0),
-        "max_error": absolute.max(dim=0).values,
-    }
-    per_variable = {
-        name: {metric: float(values[index]) for metric, values in by_metric.items()}
-        for index, name in enumerate(names)
-    }
-    return MetricResult(
-        **{metric: float(values.max() if metric == "max_error" else values.mean())
-           for metric, values in by_metric.items()},
-        per_variable=per_variable,
-    )
-
-
 def _publish(staged: list[tuple[Path, Path]], context: NodeExecutionContext) -> None:
     """Commit one delivery, restoring pre-existing files on a failed commit."""
     touched = []
@@ -406,6 +379,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
     from dsnnml.service.checkpoint_index import CheckpointIndex
     from dsnnml.training.logger import TrainingLogger
     from dsnnml.training.resume_checkpoint import RunCheckpointStore
+    from dsnnml.training.streaming_regression import RegressionAccumulator
 
     runtime = context.runtime
     workspace = runtime.local_workspace()
@@ -620,7 +594,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
         )
         _cancel(context, "cnn_after_export")
         session = ort.InferenceSession(str(temporary_model), providers=["CPUExecutionProvider"])
-        predictions = []
+        accumulator = RegressionAccumulator(parameters["output_variables"])
         for start in range(0, split_sizes["test"], parameters["batch_size"]):
             _cancel(context, "cnn_test_batch")
             batch = np.array(data.test_grids[start : start + parameters["batch_size"]], copy=True)
@@ -632,19 +606,17 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
                 raise ValueError("CNN exported model produced invalid predictions")
             if not np.allclose(actual, expected, rtol=1e-4, atol=1e-5):
                 raise ValueError("CNN exported model does not match PyTorch predictions")
-            predictions.append(actual)
+            accumulator.update(actual, data.test_targets[start : start + len(batch)])
+            _cancel(context, "cnn_test_metrics_batch")
         # Release the session before temporary files are moved/deleted on Windows.
         del session
-        prediction = torch.from_numpy(np.concatenate(predictions))
-        target = torch.from_numpy(np.array(data.test_targets, copy=True))
-        measured = _physical_metrics(prediction, target, parameters["output_variables"])
+        if accumulator.sample_count != split_sizes["test"]:
+            raise ValueError("CNN evaluation did not cover every test sample")
+        measured, relative_l2 = accumulator.finalize()
         metrics = {name: float(getattr(measured, name)) for name in (
             "r2", "rmse", "mae", "mape", "max_error",
         )}
-        metrics["relative_l2"] = float(
-            torch.linalg.norm(prediction.double() - target.double())
-            / torch.linalg.norm(target.double()).clamp_min(1e-12)
-        )
+        metrics["relative_l2"] = relative_l2
         if not all(math.isfinite(value) for value in metrics.values()):
             raise ValueError("CNN physical evaluation metrics are not finite")
         normalization = {
