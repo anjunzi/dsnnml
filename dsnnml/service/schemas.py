@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Literal, Optional, Union
 
 # 注意：pydantic 运行时求值注解——Python 3.8 兼容必须用 typing.Dict/List（builtin 泛型 3.9+）
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class JobSubmit(BaseModel):
@@ -313,10 +313,25 @@ class DatasetValidationRequest(BaseModel):
     parameters: Dict[str, Any] = Field(
         default_factory=dict,
         description=(
-            "可选训练适配参数；不同 contract 可用 input_variables/output_variables/seq_len、"
-            "columns/component、n_rings/n_sectors/n_vars 等"
+            "可选训练适配参数；时序可用 input_variables/output_variables/seq_len/stride/"
+            "train_ratio/val_ratio/test_ratio，场数据可用 columns/component、n_rings/"
+            "n_sectors/n_vars，FieldSurrogate 可用 seq_len，LTI 可用 component/order。"
+            "请传实际生产配置；省略窗口或阶次时报告会告警，valid 不代表相应适配已检查"
         ),
     )
+
+    @field_validator("artifact")
+    @classmethod
+    def identifiable_artifact(cls, value: Dict[str, Any]) -> Dict[str, Any]:
+        # An unidentified request cannot produce a persistable validation
+        # report. Keep ArtifactRef's legacy id alias without coercing objects.
+        artifact_id = value.get("artifact_id") or value.get("id")
+        if not isinstance(artifact_id, str) or not artifact_id.strip():
+            raise ValueError("artifact.artifact_id must be a non-empty string")
+        uri = value.get("uri")
+        if not isinstance(uri, str) or not uri.strip():
+            raise ValueError("artifact.uri must be a non-empty string")
+        return value
 
 
 class DatasetContractCatalog(BaseModel):
@@ -349,7 +364,13 @@ class DatasetValidationResult(BaseModel):
         "",
         description="服务对实际读取文件计算的 sha256 摘要；未完成摘要计算时为空",
     )
-    valid: bool = Field(..., description="是否没有阻塞性 issue；warning 不影响该字段")
+    valid: bool = Field(
+        ...,
+        description=(
+            "本次已执行检查是否没有阻塞性 issue；warning 不影响该字段。"
+            "须同时查看缺参告警，不能据此推断省略的训练适配检查已经通过"
+        ),
+    )
     findings: List[DatasetValidationFinding] = Field(
         default_factory=list, description="全部阻塞问题与非阻塞告警"
     )

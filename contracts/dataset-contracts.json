@@ -54,7 +54,7 @@
       "bindings": ["<reducer-node-id>.lti_system"],
       "required_members": ["A", "B", "C", "D"],
       "minimums": {"states": 2, "inputs": 1, "outputs": 1},
-      "shape_rules": ["A=(n,n), B=(n,m), C=(p,n), D=(p,m)", "矩阵二维、实数且只含有限值", "A 的全部特征值实部小于 0", "D 在绝对容差 1e-12 下为零"],
+      "shape_rules": ["A=(n,n), B=(n,m), C=(p,n), D=(p,m)", "矩阵二维、实数且只含有限值", "生产数值检查要求 A 的全部特征值实部小于 -1e-9", "D 在绝对容差 1e-12 下为零"],
       "ordering_rules": ["A/B/C/D 必须使用同一状态、输入和输出变量顺序"],
       "notes": ["Krylov 当前只支持 m=1", "生产单 order 必须位于 1..n-1"]
     },

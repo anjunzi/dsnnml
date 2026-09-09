@@ -5,6 +5,51 @@ import sys
 from pathlib import Path
 
 
+def test_packaged_dataset_catalog_matches_public_contract():
+    import json
+    from importlib import resources
+
+    project_root = Path(__file__).resolve().parents[1]
+    public = json.loads((project_root / "contracts/dataset-contracts.json").read_text("utf-8"))
+    packaged = json.loads(resources.read_text("dsnnml.domain", "dataset-contracts.json", "utf-8"))
+    assert packaged == public
+
+
+def test_dataset_catalog_api_works_without_source_checkout(tmp_path):
+    """An installed package must serve capabilities without repository files."""
+    import shutil
+
+    project_root = Path(__file__).resolve().parents[1]
+    shutil.copytree(
+        project_root / "dsnnml",
+        tmp_path / "dsnnml",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from fastapi.testclient import TestClient; "
+                "from dsnnml.service.app import create_app; "
+                "app = create_app(jobs_dir='jobs'); "
+                "client = TestClient(app); "
+                "response = client.get('/capabilities/dataset-contracts'); "
+                "assert response.status_code == 200; "
+                "assert len(response.json()['contracts']) == 6; "
+                "app.state.manager.shutdown(wait=True)"
+            ),
+        ],
+        cwd=str(tmp_path),
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=30,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
 def test_standard_library_operational_clis_import_without_torch_site_packages():
     project_root = Path(__file__).resolve().parents[1]
 

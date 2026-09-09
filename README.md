@@ -73,7 +73,7 @@ LSTM/GNN/FieldSurrogate epoch 续训已经实现。当前服务部署模式以�
 
 | 范围 | 当前结论 | 后续演进或外部责任 |
 |---|---|---|
-| 算法生产 | LSTM/PINN、POD→GNN→Decoder、固定 POD+LSTM+RBF、POD/DMD、Krylov/BT 已形成生产链路 | 任意 DAG、joint 训练、Transformer/CNN/SAC 生产接线和真实数据验收属于算法演进 |
+| 算法生产 | LSTM/PINN、POD→GNN→Decoder、固定 POD+LSTM+RBF、POD/DMD、Krylov/BT、独立 RBF 已形成生产链路 | 任意 DAG、joint 训练、Transformer/CNN/SAC 生产接线和真实数据验收属于算法演进 |
 | 服务控制面 | 图校验、生产单、内部持久化、状态/SSE、取消、重试、检查点、交付门禁已实现 | 多实例部署路由和更细粒度恢复属于算法服务演进 |
 | 交付与推理 | ONNX、降维/ROM bundle、模型卡/事件/阶段 Schema、gRPC 推理已实现 | 真实 `.fmu` 打包属于算法演进；资产发布、密钥托管和部署属于外部平台 |
 | 平台集成 | 已提供 API、错误码、文件契约、原型和对接说明 | 业务数据库、对象存储、鉴权、资产、发布、正式前端由外部团队实现 |
@@ -82,8 +82,9 @@ LSTM/GNN/FieldSurrogate epoch 续训已经实现。当前服务部署模式以�
 [V4 实施 WBS](design/DSNNML_V4实施WBS.md)。不能把“算法库中已有类”直接解释为“产品已经
 可生产”。
 
-截至 2026-08-31 的测试、容器、发布候选和目标机待验收口径统一见
-[当前状态与交付基线](design/项目当前状态与交付基线.md)。
+测试、容器、发布候选和目标机待验收口径统一见
+[当前状态与交付基线](design/项目当前状态与交付基线.md)。本轮缺陷、修复证据和开发顺序见
+[整体检查报告](design/项目整体检查报告_20260909.md)。
 
 ### 技术基线
 
@@ -398,8 +399,8 @@ python -m ruff check dsnnml tests
 实际值和 `ACCEPTANCE_FAILED` 写入任务状态与模型卡；运行成功不等于验收通过。空标准保持
 `not_requested`，未知指标在提交阶段拒绝。
 
-当前 Python 3.8 组合回归基线：1004 项通过、1 项跳过（2026-09-08）；Windows `spawn` 测试窗口
-已覆盖 Torch 导入成本，8 项隔离进程测试和全量高负载回归均通过。Linux CPU 生产依赖已完成
+当前 Python 3.8 回归结果以 [交付基线](design/项目当前状态与交付基线.md) 为准；Windows `spawn`
+测试窗口已覆盖 Torch 导入成本。Linux CPU 生产依赖已完成
 47-wheel 哈希清单、断网安装及 `Dockerfile.offline` BuildKit 命名上下文构建验证。真实数据精度、目标硬件时延和工程适用边界仍需在客户
 数据与部署环境到位后重新验收，不能用合成数据测试替代。
 

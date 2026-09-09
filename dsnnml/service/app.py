@@ -12,6 +12,7 @@ import json
 import time
 import uuid
 from contextlib import asynccontextmanager
+from importlib import resources
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -20,6 +21,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from dsnnml import __version__
 from dsnnml.service.acceptance import (
     AcceptanceCriteriaError,
     acceptance_metric_catalog,
@@ -127,7 +129,7 @@ def create_app(
 
     app = FastAPI(
         title="DSNNML 训练控制面",
-        version="0.1.0",
+        version=__version__,
         lifespan=lifespan,
     )
     app.state.manager = manager
@@ -254,8 +256,10 @@ def create_app(
         summary="获取算法服务支持的数据集文件契约",
     )
     def list_dataset_contracts() -> DatasetContractCatalog:
-        catalog_path = Path(__file__).parents[2] / "contracts" / "dataset-contracts.json"
-        return DatasetContractCatalog(**json.loads(catalog_path.read_text(encoding="utf-8")))
+        # Runtime data ships in the wheel; the repository root is not an
+        # installation contract. File-contract tests guard the public copy.
+        catalog = resources.read_text("dsnnml.domain", "dataset-contracts.json", encoding="utf-8")
+        return DatasetContractCatalog(**json.loads(catalog))
 
     @app.post(
         "/datasets/validate",

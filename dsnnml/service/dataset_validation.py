@@ -8,6 +8,7 @@ immutable file locally.  It never downloads, uploads or writes dataset state.
 from __future__ import annotations
 
 import hashlib
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -120,17 +121,45 @@ def _sha256(path: Path) -> str:
 
 
 def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
-    value = parameters.get(name)
-    if value is None:
+    if name not in parameters:
         return []
-    if not isinstance(value, list) or not all(
+    value = parameters[name]
+    if not isinstance(value, list) or not value or not all(
         isinstance(item, str) and item.strip() for item in value
     ):
-        raise DatasetValidationParameterError(f"{name} must be a list of non-empty strings")
+        raise DatasetValidationParameterError(f"{name} must be a non-empty list of strings")
     normalized = [item.strip() for item in value]
     if len(normalized) != len(set(normalized)):
         raise DatasetValidationParameterError(f"{name} must not contain duplicates")
     return normalized
+
+
+def _optional_positive_int(parameters: dict[str, Any], name: str) -> int | None:
+    if name not in parameters:
+        return None
+    value = parameters[name]
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise DatasetValidationParameterError(f"{name} must be a positive integer")
+    return value
+
+
+def _temporal_ratios(parameters: dict[str, Any]) -> tuple[float, float, float]:
+    ratios = []
+    for name, default in (("train_ratio", 0.7), ("val_ratio", 0.15), ("test_ratio", 0.15)):
+        value = parameters.get(name, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise DatasetValidationParameterError(f"{name} must be a finite number")
+        try:
+            value = float(value)
+        except (ValueError, OverflowError) as exc:
+            raise DatasetValidationParameterError(f"{name} must be a finite number") from exc
+        if not math.isfinite(value) or not 0.0 < value < 1.0:
+            raise DatasetValidationParameterError(f"{name} must be between 0 and 1")
+        ratios.append(value)
+    # Match graph-native LSTM configuration validation and the Parquet loader.
+    if not math.isclose(sum(ratios), 1.0, rel_tol=0.0, abs_tol=1e-8):
+        raise DatasetValidationParameterError("train_ratio + val_ratio + test_ratio must sum to 1")
+    return tuple(ratios)
 
 
 def _numeric_finite(report: DatasetValidationReport, arrays: dict[str, Any]) -> bool:
@@ -138,7 +167,14 @@ def _numeric_finite(report: DatasetValidationReport, arrays: dict[str, Any]) -> 
 
     ok = True
     for name, value in arrays.items():
-        if not np.issubdtype(value.dtype, np.number) or np.iscomplexobj(value):
+        if value.size == 0:
+            report.issue(
+                "DATASET_ARRAY_EMPTY",
+                f"array {name} must not contain an empty axis",
+                field_name=name,
+            )
+            ok = False
+        elif not np.issubdtype(value.dtype, np.number) or np.iscomplexobj(value):
             report.issue(
                 "DATASET_ARRAY_NOT_REAL_NUMERIC",
                 f"array {name} must be real-valued numeric data",
@@ -189,9 +225,12 @@ def _validate_timeseries(
     import pandas as pd
 
     frame = pd.read_parquet(path)
-    mapping = parameters.get("variable_mapping") or {}
-    if not isinstance(mapping, dict):
-        raise DatasetValidationParameterError("variable_mapping must be an object")
+    mapping = parameters.get("variable_mapping", {})
+    if not isinstance(mapping, dict) or not all(
+        isinstance(source, str) and isinstance(target, str)
+        for source, target in mapping.items()
+    ):
+        raise DatasetValidationParameterError("variable_mapping must be an object of string values")
     frame = frame.rename(columns=mapping)
     if frame.empty:
         report.issue("DATASET_EMPTY", "Parquet must contain at least one row")
@@ -236,39 +275,17 @@ def _validate_timeseries(
                 category="data_quality",
                 field_name=name,
             )
-    seq_len = parameters.get("seq_len")
+    seq_len = _optional_positive_int(parameters, "seq_len")
+    _optional_positive_int(parameters, "stride")
+    train_ratio, val_ratio, _ = _temporal_ratios(parameters)
     if seq_len is not None:
-        if isinstance(seq_len, bool) or not isinstance(seq_len, int) or seq_len < 1:
-            raise DatasetValidationParameterError("seq_len must be a positive integer")
-        ratios = [
-            float(parameters.get("train_ratio", 0.7)),
-            float(parameters.get("val_ratio", 0.15)),
-        ]
-        test_ratio = float(parameters.get("test_ratio", 0.15))
-        if any(value <= 0.0 or value >= 1.0 for value in ratios + [test_ratio]):
-            raise DatasetValidationParameterError(
-                "train_ratio, val_ratio and test_ratio must be between 0 and 1"
-            )
-        if abs(sum(ratios) + test_ratio - 1.0) > 1e-9:
-            raise DatasetValidationParameterError(
-                "train_ratio + val_ratio + test_ratio must sum to 1"
-            )
-        segment_rows = [
-            int(len(frame) * ratios[0]),
-            int(len(frame) * ratios[1]),
-        ]
-        segment_rows.append(len(frame) - sum(segment_rows))
-        report.observed["temporal_split_rows"] = {
-            name: rows for name, rows in zip(("train", "validation", "holdout"), segment_rows)
-        }
-        for name, rows in zip(("train", "validation", "holdout"), segment_rows):
-            if rows < seq_len:
-                report.issue(
-                    "TRAINING_SPLIT_TOO_SHORT",
-                    f"{name} split has {rows} rows, below seq_len={seq_len}",
-                    category="training_fit",
-                    field_name="parameters.seq_len",
-                )
+        _check_temporal_split(report, len(frame), seq_len, train_ratio, val_ratio)
+    else:
+        report.warning(
+            "TRAINING_WINDOW_NOT_PROVIDED",
+            "seq_len was not provided; window compatibility was not checked",
+            field_name="parameters.seq_len",
+        )
     report.observed.update({"rows": int(len(frame)), "columns": [str(c) for c in frame.columns]})
 
 
@@ -292,7 +309,11 @@ def _validate_snapshots(
             field_name="parameters.time_column",
         )
         return
-    columns = _string_list(parameters, "columns")
+    columns = (
+        _string_list(parameters, "columns")
+        if parameters.get("columns") is not None
+        else []
+    )
     if not columns:
         columns = [
             str(column)
@@ -362,15 +383,11 @@ def _validate_annulus(
             "at least four samples and one condition column are required",
             category="training_fit",
         )
-    dimensions = [parameters.get(name) for name in ("n_rings", "n_sectors", "n_vars")]
+    dimensions = [
+        _optional_positive_int(parameters, name)
+        for name in ("n_rings", "n_sectors", "n_vars")
+    ]
     if all(value is not None for value in dimensions):
-        if any(
-            isinstance(value, bool) or not isinstance(value, int) or value < 1
-            for value in dimensions
-        ):
-            raise DatasetValidationParameterError(
-                "n_rings, n_sectors and n_vars must be positive integers"
-            )
         expected = dimensions[0] * dimensions[1] * dimensions[2]
         if fields.shape[1] != expected:
             report.issue(
@@ -394,7 +411,7 @@ def _validate_annulus(
 
 
 def _validate_temporal_field(
-    path: Path, _parameters: dict[str, Any], report: DatasetValidationReport
+    path: Path, parameters: dict[str, Any], report: DatasetValidationReport
 ) -> None:
     required = {"conditions", "coarse_fields", "dense_fields", "coarse_coords", "dense_coords"}
     arrays = _load_npz(path, required, report)
@@ -449,6 +466,39 @@ def _validate_temporal_field(
             "field_variables": int(n_vars),
         }
     )
+    seq_len = _optional_positive_int(parameters, "seq_len")
+    _optional_positive_int(parameters, "stride")
+    if seq_len is not None:
+        # FieldSurrogate uses a fixed 70/15/remainder split in production.
+        _check_temporal_split(report, int(conditions.shape[0]), seq_len, 0.7, 0.15)
+    else:
+        report.warning(
+            "TRAINING_WINDOW_NOT_PROVIDED",
+            "seq_len was not provided; window compatibility was not checked",
+            field_name="parameters.seq_len",
+        )
+
+
+def _check_temporal_split(
+    report: DatasetValidationReport,
+    rows: int,
+    seq_len: int,
+    train_ratio: float,
+    val_ratio: float,
+) -> None:
+    segment_rows = [int(rows * train_ratio), int(rows * val_ratio)]
+    segment_rows.append(rows - sum(segment_rows))
+    report.observed["temporal_split_rows"] = dict(
+        zip(("train", "validation", "holdout"), segment_rows)
+    )
+    for name, count in report.observed["temporal_split_rows"].items():
+        if count < seq_len:
+            report.issue(
+                "TRAINING_SPLIT_TOO_SHORT",
+                f"{name} split has {count} rows, below seq_len={seq_len}",
+                category="training_fit",
+                field_name="parameters.seq_len",
+            )
 
 
 def _validate_lti(path: Path, parameters: dict[str, Any], report: DatasetValidationReport) -> None:
@@ -474,10 +524,10 @@ def _validate_lti(path: Path, parameters: dict[str, Any], report: DatasetValidat
             category="training_fit",
             field_name="D",
         )
-    if _numeric_finite(report, {"A": A}) and not np.all(np.real(np.linalg.eigvals(A)) < 0.0):
+    if _numeric_finite(report, {"A": A}) and not np.all(np.real(np.linalg.eigvals(A)) < -1e-9):
         report.issue(
             "TRAINING_LTI_UNSTABLE",
-            "all eigenvalues of A must have negative real parts",
+            "all eigenvalues of A must have real parts below -1e-9 for production stability",
             category="training_fit",
             field_name="A",
         )
@@ -492,6 +542,15 @@ def _validate_lti(path: Path, parameters: dict[str, Any], report: DatasetValidat
     report.observed.update(
         {"states": int(n), "inputs": int(B.shape[1]), "outputs": int(C.shape[0])}
     )
+    order = _optional_positive_int(parameters, "order")
+    if order is not None and order >= n:
+        raise DatasetValidationParameterError(f"order must be in 1..{n - 1}")
+    if order is None:
+        report.warning(
+            "TRAINING_ORDER_NOT_PROVIDED",
+            "order was not provided; reduced-order compatibility was not checked",
+            field_name="parameters.order",
+        )
 
 
 def _validate_rbf(path: Path, _parameters: dict[str, Any], report: DatasetValidationReport) -> None:
@@ -573,14 +632,14 @@ def validate_dataset_artifact(
     """Validate one local immutable file and return all discoverable findings."""
     artifact_id = str(artifact_value.get("artifact_id") or artifact_value.get("id") or "")
     report = DatasetValidationReport(contract_id=contract_id, artifact_id=artifact_id)
-    if contract_id not in _VALIDATORS:
-        report.issue(
-            "DATASET_CONTRACT_UNKNOWN",
-            f"unknown dataset contract: {contract_id}",
-            field_name="contract_id",
-        )
-        return report
     try:
+        if contract_id not in _VALIDATORS:
+            report.issue(
+                "DATASET_CONTRACT_UNKNOWN",
+                f"unknown dataset contract: {contract_id}",
+                field_name="contract_id",
+            )
+            return report
         artifact = ArtifactRef.from_value(artifact_value)
         path = artifact.local_path()
         if path is None:
@@ -613,8 +672,10 @@ def validate_dataset_artifact(
         accepted = (
             {expected_format, "application/parquet"}
             if expected_format == "parquet"
-            else {"npz", "application/x-npz", "application/npz"}
+            else {"npz", "application/x-npz"}
         )
+        if contract_id == "annulus-field-pairs-v1":
+            accepted.add("application/npz")
         if artifact.format and artifact.format.lower() not in accepted:
             report.issue(
                 "DATASET_FORMAT_MISMATCH",
@@ -648,4 +709,6 @@ def validate_dataset_artifact(
         )
     except (FileNotFoundError, OSError, TypeError, ValueError) as exc:
         report.issue("DATASET_ARTIFACT_UNREADABLE", str(exc), field_name="artifact")
+    finally:
+        report.validated_at = datetime.now(timezone.utc).isoformat()
     return report

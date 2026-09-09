@@ -78,8 +78,46 @@ class TestForward:
         with pytest.raises(ValueError, match="整除"):
             TransformerAnomalyDetector(_cfg(d_model=30, n_heads=4))
 
+    @pytest.mark.parametrize(
+        "name, value",
+        [
+            ("n_sensors", 0),
+            ("d_model", 0),
+            ("n_heads", 0),
+            ("n_heads", -1),
+            ("n_heads", 1.5),
+            ("n_heads", True),
+            ("n_layers", 0),
+            ("ffn_dim", 0),
+            ("max_len", 0),
+        ],
+    )
+    def test_invalid_dimensions_rejected_before_model_construction(self, name, value):
+        config = _cfg()
+        setattr(config, name, value)
+        with pytest.raises(ValueError, match=name):
+            TransformerAnomalyDetector(config)
+
+    def test_non_finite_dropout_rejected_before_training(self):
+        config = _cfg()
+        config.dropout = float("nan")
+        with pytest.raises(ValueError, match="dropout"):
+            TransformerAnomalyDetector(config)
+
 
 class TestPositionalEncoding:
+    @pytest.mark.parametrize("d_model", [1, 3, 15])
+    def test_odd_embedding_dimension_preserves_forward_and_backward(self, d_model):
+        model = TransformerAnomalyDetector(_cfg(d_model=d_model, n_heads=1))
+        x = torch.randn(2, 8, 3, requires_grad=True)
+
+        reconstruction = model(x)
+        assert reconstruction.shape == x.shape
+        assert torch.isfinite(reconstruction).all()
+        reconstruction.square().mean().backward()
+        assert x.grad is not None
+        assert torch.isfinite(x.grad).all()
+
     def test_adds_position_dependent_signal(self):
         pe = DualPositionalEncoding(16, 32)
         x = torch.zeros(1, 10, 16)

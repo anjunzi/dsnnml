@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import multiprocessing
 import os
 import queue
@@ -55,6 +56,7 @@ from dsnnml.service.runner import DefaultJobRunner, JobContext, JobRunner
 from dsnnml.service.stage_manifest import StageManifestStore
 
 _BEIJING_TIMEZONE = timezone(timedelta(hours=8))
+_LOGGER = logging.getLogger(__name__)
 
 
 def _beijing_now() -> str:
@@ -273,10 +275,23 @@ class JobManager:
 
     # ── 状态读写 ────────────────────────────────────────────────
     def _persist(self, info: dict[str, Any]) -> None:
-        self._status_path(info["job_id"]).write_text(
-            json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        # SQLite owns run state. A missing/unwritable compatibility directory
+        # must not prevent admission failures or restart recovery from persisting.
         self._orders.upsert_run(info)
+        path = self._status_path(info["job_id"])
+        temporary = path.with_name(f".status-{uuid.uuid4().hex}.tmp")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_text(
+                json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            temporary.replace(path)
+        except OSError as exc:
+            _LOGGER.warning("Could not write run status snapshot %s: %s", path, exc)
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def _set(self, job_id: str, **changes: Any) -> dict[str, Any]:
         with self._lock:
@@ -296,6 +311,29 @@ class JobManager:
         production_order: dict[str, Any] | None = None,
         lineage: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        info = self._build_submission_info(
+            config_path=config_path,
+            device=device,
+            shared_defaults_path=shared_defaults_path,
+            job_id=job_id,
+            overrides=overrides,
+            production_order=production_order,
+            lineage=lineage,
+        )
+        return self._enqueue_run(info, production_order)
+
+    def _build_submission_info(
+        self,
+        *,
+        config_path: str | None,
+        device: str,
+        shared_defaults_path: str | None = None,
+        job_id: str | None = None,
+        overrides: dict[str, Any] | None = None,
+        production_order: dict[str, Any] | None = None,
+        lineage: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Freeze the complete run snapshot before durable admission."""
         device = self._compute_devices.resolve(device)
         job_id = job_id or uuid.uuid4().hex[:12]
         config_path = self._validate_execution_config(
@@ -308,7 +346,7 @@ class JobManager:
             else ""
         )
         lineage = dict(lineage or {})
-        info = {
+        return {
             "job_id": job_id,
             "status": JobStatus.PENDING,
             "subject_id": "",
@@ -343,31 +381,55 @@ class JobManager:
             "run_timeout_seconds": self._run_timeout_seconds,
             "process_termination": {},
         }
+
+    def _enqueue_run(
+        self,
+        info: dict[str, Any],
+        production_order: dict[str, Any] | None,
+        *,
+        reserved: bool = False,
+    ) -> dict[str, Any]:
+        """Dispatch an admitted run once; synchronous failures remain retryable."""
+        job_id = info["job_id"]
         with self._lock:
             if (
                 job_id in self._jobs
-                or self._orders.get_run(job_id) is not None
-                or self._status_path(job_id).exists()
+                or (not reserved and (
+                    self._orders.get_run(job_id) is not None
+                    or self._status_path(job_id).exists()
+                ))
             ):
                 raise OrderConflictError(f"job_id already exists: {job_id}")
-            jd = self._job_dir(job_id)
-            jd.mkdir(parents=True, exist_ok=True)
+            if reserved and self._orders.get_run(job_id) != info:
+                raise OrderConflictError(f"reserved run changed before dispatch: {job_id}")
             self._jobs[job_id] = info
             token = CancellationToken()
             self._cancel_tokens[job_id] = token
-            self._persist(info)
-            if production_order is not None:
-                self.order_path(job_id).write_text(
-                    json.dumps(production_order, ensure_ascii=False, indent=2),
-                    encoding="utf-8",
+            try:
+                self._job_dir(job_id).mkdir(parents=True, exist_ok=True)
+                if production_order is not None:
+                    self.order_path(job_id).write_text(
+                        json.dumps(production_order, ensure_ascii=False, indent=2),
+                        encoding="utf-8",
+                    )
+                self._persist(info)
+                future = self._pool.submit(
+                    self._run, job_id, info["config_path"],
+                    info["shared_defaults_path"], info["device"],
+                    dict(info["overrides"]), dict(production_order or {}),
+                    info["source_job_id"], token,
                 )
-            future = self._pool.submit(
-                self._run, job_id, config_path,
-                resolved_shared_defaults, device,
-                dict(overrides or {}), dict(production_order or {}),
-                info["source_job_id"], token,
-            )
-            self._futures[job_id] = future
+                self._futures[job_id] = future
+            except Exception as exc:
+                info.update(
+                    status=JobStatus.FAILED,
+                    finished_at=_beijing_now(),
+                    error=f"Run dispatch failed: {type(exc).__name__}: {exc}",
+                )
+                self._futures.pop(job_id, None)
+                self._cancel_tokens.pop(job_id, None)
+                self._persist(info)
+                raise
         return dict(info)
 
     def cancel(self, job_id: str, *, reason: str = "") -> dict[str, Any]:
@@ -456,29 +518,46 @@ class JobManager:
         )
         with self._order_submit_lock:
             proposed_job_id = uuid.uuid4().hex[:12]
+            initial_run = self._build_submission_info(
+                config_path=config_path,
+                device=device,
+                shared_defaults_path=shared_defaults_path,
+                job_id=proposed_job_id,
+                overrides=normalized_overrides,
+                production_order=order,
+            )
             record, replayed = self._orders.reserve(
                 order=order,
                 job_id=proposed_job_id,
                 request_fingerprint=fingerprint,
                 idempotency_key=idempotency_key,
+                initial_run=initial_run,
             )
             order_id = record["order"]["order_id"]
             job_id = record["latest_job_id"]
             if replayed:
                 existing = self.get(job_id)
                 if existing is None:
-                    raise RuntimeError(
-                        f"idempotent order has no persisted job: {order_id}"
+                    # Older releases could commit the order without its run.
+                    # reserve() has already proved an identical request under
+                    # the submission lock, so its execution snapshot is usable
+                    # for an explicit retry, never for automatic dispatch.
+                    existing = dict(initial_run)
+                    existing.update(
+                        job_id=job_id,
+                        root_job_id=job_id,
+                        order_id=order_id,
+                        order_name=str(record["order"].get("name") or ""),
+                        submitted_at=(
+                            record.get("created_at") or initial_run["submitted_at"]
+                        ),
+                        status=JobStatus.FAILED,
+                        finished_at=_beijing_now(),
+                        error="Run admission interrupted before initial run persistence",
                     )
+                    self._persist(existing)
                 return existing, order_id, True
-            info = self.submit(
-                config_path=config_path,
-                device=device,
-                shared_defaults_path=shared_defaults_path,
-                job_id=job_id,
-                overrides=normalized_overrides,
-                production_order=order,
-            )
+            info = self._enqueue_run(initial_run, order, reserved=True)
             return info, order_id, False
 
     @staticmethod
@@ -686,6 +765,11 @@ class JobManager:
                     summary=summary,
                 )
                 with self._lock:
+                    # cancel() uses this same lock to accept a stop request.
+                    # Decide the terminal state atomically; cancellation may
+                    # arrive while acceptance is evaluating or writing a card.
+                    # Raising here releases the lock before artifact quarantine.
+                    cancellation_token.raise_if_requested("acceptance_complete")
                     info = self._jobs[job_id]
                     info.update(
                         status=JobStatus.SUCCEEDED,

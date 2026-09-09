@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from numbers import Integral
 
 import torch
 import torch.nn as nn
@@ -38,7 +39,7 @@ class DualPositionalEncoding(nn.Module):
         pos = torch.arange(max_len).unsqueeze(1).float()
         div = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model))
         pe[:, 0::2] = torch.sin(pos * div)
-        pe[:, 1::2] = torch.cos(pos * div)
+        pe[:, 1::2] = torch.cos(pos * div[: d_model // 2])
         self.register_buffer("sinusoidal", pe)                 # (max_len, d_model)
         self.learnable = nn.Parameter(torch.zeros(max_len, d_model))
 
@@ -55,8 +56,16 @@ class TransformerAnomalyDetector(nn.Module):
 
     def __init__(self, config: TransformerAnomalyConfig):
         super().__init__()
+        for name in (
+            "n_sensors", "d_model", "n_heads", "n_layers", "ffn_dim", "max_len",
+        ):
+            value = getattr(config, name)
+            if isinstance(value, bool) or not isinstance(value, Integral) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
         if config.d_model % config.n_heads != 0:
             raise ValueError(f"d_model {config.d_model} 须整除 n_heads {config.n_heads}")
+        if not math.isfinite(config.dropout):
+            raise ValueError("dropout must be finite")
         self.config = config
         self.input_proj = nn.Linear(config.n_sensors, config.d_model)
         self.pos_enc = DualPositionalEncoding(config.d_model, config.max_len)

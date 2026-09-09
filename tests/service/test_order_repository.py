@@ -62,6 +62,92 @@ def test_sqlite_schema_and_run_roundtrip(tmp_path):
     assert version == 1
 
 
+def test_order_and_initial_run_commit_together(tmp_path, monkeypatch):
+    repository = ProductionOrderRepository(tmp_path)
+    order = _order()
+    initial_run = {
+        "job_id": "initial-run",
+        "order_id": order["order_id"],
+        "status": "pending",
+        "submitted_at": "2026-09-09T00:00:00Z",
+    }
+    request = dict(
+        order=order,
+        job_id=initial_run["job_id"],
+        request_fingerprint=_fingerprint(repository, order),
+        idempotency_key="atomic-admission",
+        initial_run=initial_run,
+    )
+    with monkeypatch.context() as patch:
+        def fail_run_insert(*_args):
+            raise sqlite3.OperationalError("interrupted run insert")
+
+        patch.setattr(repository, "_upsert_run", fail_run_insert)
+        with pytest.raises(sqlite3.OperationalError, match="interrupted"):
+            repository.reserve(**request)
+    assert repository.list() == []
+    assert repository.list_runs() == []
+
+    record, replayed = repository.reserve(**request)
+    assert replayed is False
+    assert record["job_ids"] == [initial_run["job_id"]]
+    assert repository.get_run(initial_run["job_id"]) == initial_run
+
+
+def test_legacy_status_cannot_overwrite_authoritative_run(tmp_path):
+    repository = ProductionOrderRepository(tmp_path)
+    job_dir = tmp_path / "persisted-run"
+    job_dir.mkdir()
+    stale = {"job_id": job_dir.name, "status": "pending"}
+    (job_dir / "status.json").write_text(json.dumps(stale), encoding="utf-8")
+    repository.upsert_run({**stale, "status": "failed", "error": "admission failed"})
+
+    restarted = ProductionOrderRepository(tmp_path)
+    assert restarted.get_run(job_dir.name)["status"] == "failed"
+    assert restarted.get_run(job_dir.name)["error"] == "admission failed"
+
+
+@pytest.mark.parametrize("changed", [
+    {"job_id": "different-run"},
+    {"order_id": "different-order"},
+    {"status": "succeeded"},
+])
+def test_initial_run_identity_must_match_reservation(tmp_path, changed):
+    repository = ProductionOrderRepository(tmp_path)
+    order = _order()
+    initial_run = {
+        "job_id": "initial-run", "order_id": order["order_id"], "status": "pending"
+    }
+    initial_run.update(changed)
+    with pytest.raises(ValueError, match="initial_run"):
+        repository.reserve(
+            order=order,
+            job_id="initial-run",
+            request_fingerprint=_fingerprint(repository, order),
+            idempotency_key="identity",
+            initial_run=initial_run,
+        )
+    assert repository.list() == []
+    assert repository.list_runs() == []
+
+
+def test_initial_run_cannot_overwrite_existing_run(tmp_path):
+    repository = ProductionOrderRepository(tmp_path)
+    original = {"job_id": "existing-run", "status": "succeeded"}
+    repository.upsert_run(original)
+    order = _order()
+    with pytest.raises(OrderConflictError, match="job_id already exists"):
+        repository.reserve(
+            order=order,
+            job_id=original["job_id"],
+            request_fingerprint=_fingerprint(repository, order),
+            idempotency_key="collision",
+            initial_run={**original, "order_id": order["order_id"], "status": "pending"},
+        )
+    assert repository.list() == []
+    assert repository.get_run(original["job_id"]) == original
+
+
 def test_legacy_json_is_imported_idempotently(tmp_path):
     order = _order("po-legacy")
     legacy_orders = tmp_path / "_orders"

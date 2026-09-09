@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
 from dsnnml.service.job_manager import JobManager, JobStatus
+from dsnnml.service.order_repository import ProductionOrderRepository
 from dsnnml.service.runner import JobContext
 
 
@@ -948,6 +949,181 @@ class TestModelGraphContract:
         assert client.get("/production-orders/invalid!id").status_code == 404
 
 
+class TestProductionOrderAdmission:
+    @staticmethod
+    def _request():
+        return {
+            "order": {
+                "order_id": "atomic-order",
+                "name": "Atomic admission",
+                "recipe_snapshot": {
+                    "graph_id": "atomic-pod",
+                    "name": "POD",
+                    "nodes": [{
+                        "node_id": "pod",
+                        "component": "PODReducer",
+                        "kind": "reduction",
+                        "input_ports": ["snapshots"],
+                    }],
+                    "output_node": "pod",
+                },
+            },
+            "config_path": None,
+            "idempotency_key": "atomic-submit",
+        }
+
+    def test_dispatch_failure_is_durable_and_only_explicit_retry_runs(
+        self, tmp_path, monkeypatch
+    ):
+        calls = []
+        manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
+        try:
+            with monkeypatch.context() as patch:
+                def fail_dispatch(*_args, **_kwargs):
+                    raise RuntimeError("queue unavailable")
+
+                patch.setattr(manager._pool, "submit", fail_dispatch)
+                with pytest.raises(RuntimeError, match="queue unavailable"):
+                    manager.submit_production_order(**self._request())
+
+            failed, _, replayed = manager.submit_production_order(**self._request())
+            assert replayed is True
+            assert failed["status"] == JobStatus.FAILED
+            assert "queue unavailable" in failed["error"]
+            assert calls == []
+            assert manager._futures == {}
+            assert manager._cancel_tokens == {}
+
+            retried, replayed = manager.retry(failed["job_id"])
+            assert replayed is False
+            assert retried["job_id"] != failed["job_id"]
+        finally:
+            manager.shutdown()
+        assert calls == [retried["job_id"]]
+
+    def test_restart_recovers_reserved_run_without_any_job_directory(
+        self, tmp_path, monkeypatch
+    ):
+        calls = []
+        manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
+        try:
+            reserve = manager._orders.reserve
+
+            def interrupt_before_snapshot(**kwargs):
+                reserve(**kwargs)
+                raise SystemExit("simulated process interruption")
+
+            monkeypatch.setattr(manager._orders, "reserve", interrupt_before_snapshot)
+            with pytest.raises(SystemExit, match="process interruption"):
+                manager.submit_production_order(**self._request())
+            # A process can die immediately after the transaction, before
+            # creating either the directory or status/order compatibility files.
+            record = manager._orders.get("atomic-order")
+            job_id = record["latest_job_id"]
+            persisted = manager._orders.get_run(job_id)
+            assert persisted is not None
+            assert persisted["status"] == JobStatus.PENDING
+            assert not (tmp_path / job_id).exists()
+        finally:
+            manager.shutdown()
+
+        restarted = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
+        try:
+            failed, _, replayed = restarted.submit_production_order(**self._request())
+            assert failed["job_id"] == job_id
+            assert failed["status"] == JobStatus.FAILED
+            assert replayed is True
+            assert calls == []
+            retried, _ = restarted.retry(job_id)
+        finally:
+            restarted.shutdown()
+        assert calls == [retried["job_id"]]
+
+    def test_job_directory_failure_still_persists_failed_run(
+        self, tmp_path, monkeypatch
+    ):
+        calls = []
+        manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
+        mkdir = Path.mkdir
+
+        def unavailable_directory(path, *args, **kwargs):
+            if path.parent == tmp_path and len(path.name) == 12:
+                raise PermissionError("run directory unavailable")
+            return mkdir(path, *args, **kwargs)
+
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(Path, "mkdir", unavailable_directory)
+                with pytest.raises(PermissionError, match="directory unavailable"):
+                    manager.submit_production_order(**self._request())
+                failed, _, replayed = manager.submit_production_order(**self._request())
+                assert replayed is True
+                assert failed["status"] == JobStatus.FAILED
+                assert manager._orders.get_run(failed["job_id"])["status"] == "failed"
+                assert not (tmp_path / failed["job_id"]).exists()
+                assert manager._cancel_tokens == {}
+        finally:
+            manager.shutdown()
+        assert calls == []
+
+    def test_legacy_reservation_is_recovered_by_matching_replay_only(
+        self, tmp_path
+    ):
+        request = self._request()
+        repository = ProductionOrderRepository(tmp_path)
+        repository.reserve(
+            order=request["order"],
+            job_id="legacy-reserved-run",
+            request_fingerprint=repository.request_fingerprint(
+                request["order"], config_path=None, shared_defaults_path=None,
+                device="cpu", overrides={},
+            ),
+            idempotency_key=request["idempotency_key"],
+        )
+        calls = []
+        manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
+        try:
+            conflicting = {**request, "overrides": {"epochs": 7}}
+            with pytest.raises(ValueError, match="different request"):
+                manager.submit_production_order(**conflicting)
+            assert manager.get("legacy-reserved-run") is None
+
+            # Server-generated order IDs may differ across identical HTTP retries.
+            replay_request = {
+                **request,
+                "order": {**request["order"], "order_id": "new-generated-id"},
+            }
+            failed, order_id, replayed = manager.submit_production_order(**replay_request)
+            assert replayed is True
+            assert order_id == "atomic-order"
+            assert failed["job_id"] == "legacy-reserved-run"
+            assert failed["root_job_id"] == "legacy-reserved-run"
+            assert failed["order_id"] == "atomic-order"
+            assert failed["status"] == JobStatus.FAILED
+            assert failed["config_path"] == ""
+            assert "admission interrupted" in failed["error"]
+            assert calls == []
+            retried, _ = manager.retry(failed["job_id"])
+        finally:
+            manager.shutdown()
+        assert calls == [retried["job_id"]]
+
+    def test_concurrent_replay_dispatches_only_one_run(self, tmp_path):
+        calls = []
+        manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
+        try:
+            with ThreadPoolExecutor(max_workers=8) as clients:
+                results = list(clients.map(
+                    lambda _: manager.submit_production_order(**self._request()),
+                    range(8),
+                ))
+            assert sum(not replayed for _, _, replayed in results) == 1
+            assert len({info["job_id"] for info, _, _ in results}) == 1
+        finally:
+            manager.shutdown()
+        assert calls == [results[0][0]["job_id"]]
+
+
 class TestSubmitAndStatus:
     def test_submit_returns_202_and_job_id(self, client, cfg_file):
         r = client.post("/jobs", json={"config_path": str(cfg_file)})
@@ -1592,6 +1768,61 @@ class TestFailureRetry:
 
 
 class TestJobCancellation:
+    def test_cancel_during_acceptance_cannot_be_overwritten_by_success(
+        self, tmp_path, cfg_file, monkeypatch
+    ):
+        jobs_dir = tmp_path / "cancel-during-acceptance"
+        acceptance_ready = threading.Event()
+        release_acceptance = threading.Event()
+        apply_acceptance = JobManager._apply_acceptance
+
+        def pause_after_acceptance(manager, **kwargs):
+            result = apply_acceptance(manager, **kwargs)
+            acceptance_ready.set()
+            if not release_acceptance.wait(timeout=5):
+                raise RuntimeError("acceptance test timed out")
+            return result
+
+        monkeypatch.setattr(
+            JobManager, "_apply_acceptance", pause_after_acceptance
+        )
+        app = create_app(jobs_dir=jobs_dir, runner=_fake_runner)
+        with TestClient(app) as client:
+            job_id = client.post(
+                "/jobs", json={"config_path": str(cfg_file)}
+            ).json()["job_id"]
+            try:
+                assert acceptance_ready.wait(timeout=5)
+                response = client.post(
+                    f"/jobs/{job_id}/cancel",
+                    json={"reason": "stop before completion"},
+                )
+                assert response.status_code == 200
+                assert response.json()["status"] == "canceling"
+            finally:
+                release_acceptance.set()
+
+            detail = _wait_terminal(client, job_id)
+            assert detail["status"] == "canceled"
+            assert detail["cancel_reason"] == "stop before completion"
+            assert detail["cancel_safe_point"] == "acceptance_complete"
+            assert detail["summary"] == {}
+            assert detail["artifact_quarantine"]["complete"] is True
+            assert client.get(f"/jobs/{job_id}/card").status_code == 409
+            assert not (jobs_dir / job_id / "card.json").exists()
+            assert (
+                jobs_dir / job_id / "_incomplete" / "final-artifacts" / "card.json"
+            ).is_file()
+            assert client.get(f"/jobs/{job_id}/events").json()[-1]["event"] == (
+                "run_canceled"
+            )
+
+        restarted = JobManager(jobs_dir=jobs_dir, runner=_fake_runner)
+        try:
+            assert restarted.get(job_id)["status"] == JobStatus.CANCELED
+        finally:
+            restarted.shutdown()
+
     def test_pending_order_run_is_canceled_atomically_and_persists(
         self, tmp_path, cfg_file
     ):

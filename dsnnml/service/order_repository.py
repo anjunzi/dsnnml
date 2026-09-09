@@ -172,7 +172,12 @@ class ProductionOrderRepository:
             for status_path in self.jobs_dir.glob("*/status.json"):
                 try:
                     info = json.loads(status_path.read_text(encoding="utf-8"))
-                    self._upsert_run(connection, info)
+                    existing = connection.execute(
+                        "SELECT 1 FROM training_runs WHERE job_id = ?",
+                        (str(info["job_id"]),),
+                    ).fetchone()
+                    if existing is None:
+                        self._upsert_run(connection, info)
                     self._import_order_snapshot(connection, info)
                 except (
                     OSError,
@@ -221,11 +226,18 @@ class ProductionOrderRepository:
         job_id: str,
         request_fingerprint: str,
         idempotency_key: str | None,
+        initial_run: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], bool]:
-        """Reserve an immutable order and return ``(record, replayed)``."""
+        """Reserve an order and optionally its pending run in one transaction."""
         order_id = str(order["order_id"])
         if not self._valid_id(order_id):
             raise ValueError("invalid order_id")
+        if initial_run is not None and (
+            initial_run.get("job_id") != job_id
+            or initial_run.get("order_id") != order_id
+            or initial_run.get("status") != "pending"
+        ):
+            raise ValueError("initial_run must be pending and match job_id/order_id")
         key = idempotency_key or ""
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -276,6 +288,13 @@ class ProductionOrderRepository:
                 raise OrderConflictError(
                     "order or idempotency key was reserved concurrently"
                 ) from exc
+            if initial_run is not None:
+                existing_run = connection.execute(
+                    "SELECT 1 FROM training_runs WHERE job_id = ?", (job_id,)
+                ).fetchone()
+                if existing_run is not None:
+                    raise OrderConflictError(f"job_id already exists: {job_id}")
+                self._upsert_run(connection, initial_run)
             row = connection.execute(
                 "SELECT * FROM production_orders WHERE order_id = ?",
                 (order_id,),

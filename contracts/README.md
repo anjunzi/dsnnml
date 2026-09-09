@@ -47,6 +47,11 @@ OpenAPI YAML，避免它与实际路由漂移。
 - 运行时可通过 `GET /capabilities/dataset-contracts` 读取同一目录，并在平台完成本地只读物化后
   调用 `POST /datasets/validate`。后者返回符合 `dataset-validation-report.schema.json` 的报告，
   不改变 DatasetVersion 或任何数据库状态。
+- 目录的运行副本位于 `dsnnml/domain/dataset-contracts.json` 并随 wheel 分发，接口不依赖源码
+  仓库路径。修改本目录的公开目录时须同步该副本；自动测试逐项校验两者相同。
+- 数据预检的 `valid=true` 仅表示已执行检查没有阻塞项。提交生产前须带实际窗口、切分、拓扑或
+  阶次参数；`TRAINING_WINDOW_NOT_PROVIDED` / `TRAINING_ORDER_NOT_PROVIDED` 表示相应训练适配
+  尚未检查，不能作为该配方适配通过的证明。请求缺少有效制品 ID/URI 时返回 HTTP 422。
 - 模型卡、训练事件和阶段清单允许额外字段；新增可选字段属于向后兼容变更。执行信封和执行
   请求是工作进程调度输入，v1 拒绝未知顶层字段；增加字段时必须升级版本并同步生产者和消费者。
 - 删除必需字段、修改字段类型或收窄枚举属于破坏性变更，应升级业务
@@ -125,7 +130,7 @@ POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
 
 | 字段 | 语义 |
 |---|---|
-| `delivery_type` | `realtime_model`、`offline_reduction_bundle` 或 `offline_rom_bundle` |
+| `delivery_type` | `realtime_model`、`spatial_reconstruction_operator`、`offline_reduction_bundle` 或 `offline_rom_bundle` |
 | `primary_format` | 当前执行形状的主交付格式 |
 | `downloadable_formats` | Runner 契约允许生成的格式 |
 | `deployable_formats` | 可进入实时部署的格式 |

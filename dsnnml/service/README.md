@@ -41,7 +41,9 @@ python scripts/serve.py --checkpoint-retention-days 30 \
 `http://dsnnml-api:8080` 调用。上述命令用于本地开发，前端和浏览器不得直接访问算法容器。
 
 `jobs_dir` 必须使用持久盘。算法订单与运行状态以内部 `control_plane.sqlite3` 为主存储，
-`status.json/order.json` 为兼容和恢复副本。外部后端不得直接读写这些内部文件，应在自己的
+`status.json/order.json` 为兼容和恢复副本；已有数据库记录不会被陈旧的 `status.json` 覆盖。
+订单与首个 pending Run 在同一 SQLite 事务中保存，之后才派发；受理中断不会丢失任务身份，
+重启后标记 failed，由现有 retry 接口显式创建新 Run。外部后端不得直接读写这些内部文件，应在自己的
 数据库中保存业务对象以及 `order_id/job_id` 映射；需要留存的大文件由外部平台通过下载接口
 获取后写入其对象存储。
 
@@ -114,11 +116,6 @@ GET  /jobs/{job_id}/bundle
 | POST | `/coupling/time-align` | 同步多速率时间对齐及可选积分守恒 | 422 输入错误或数值退化 |
 | POST | `/model-graphs/validate` | 图结构、执行计划和生产就绪检查 | 返回业务校验结果 |
 | POST | `/datasets/validate` | 已物化本地单文件的只读数据质量与训练适配预检 | 200，读取 `valid/findings/artifact_checksum`；422 请求结构错误 |
-
-数据预检响应是可持久化审计报告：`schema_version` 表示报告结构版本，`validator_version` 和
-`validated_at` 标识执行者与时间，`artifact_checksum` 是服务对实际读取字节计算的摘要。
-后端必须将它与 DatasetVersion 摘要比对，并保存完整 `findings/observed/summary`；不能只保存
-`valid`。ArtifactRef 的 `metadata.contract_id` 如存在，必须与请求 `contract_id` 一致。
 | POST | `/production-orders` | 提交一单一模型生产 | 400 参数覆写；422 图/生产形状错误 |
 | GET | `/production-orders` | 生产单及关联运行列表 | — |
 | GET | `/production-orders/{id}` | 读取不可变订单快照 | 404 |
@@ -132,6 +129,18 @@ GET  /jobs/{job_id}/bundle
 | GET | `/jobs/{id}/card` | succeeded Run 的模型卡 | 404 未生成；409 Run 未成功 |
 | GET | `/jobs/{id}/model` | succeeded Run 的主 ONNX 交付物 | 404 未生成；409 Run 未成功 |
 | GET | `/jobs/{id}/bundle` | succeeded Run 的离线降维/ROM 包 | 404 非离线包任务/未生成；409 Run 未成功 |
+
+数据预检响应是可持久化审计报告：`schema_version` 表示报告结构版本，`validator_version` 和
+`validated_at` 标识执行者与校验完成时间，`artifact_checksum` 是服务计算的文件摘要。
+后端必须将它与 DatasetVersion 摘要比对，并保存完整 `findings/observed/summary`；不能只保存
+`valid`。ArtifactRef 的 `metadata.contract_id` 如存在，必须与请求 `contract_id` 一致。
+有效请求必须提供非空字符串制品 ID 与 URI；请求结构无效返回 422，文件内容/训练适配问题仍
+返回 200 报告。`valid=true` 不代表省略的适配检查已执行：缺少窗口或阶次时分别返回
+`TRAINING_WINDOW_NOT_PROVIDED` / `TRAINING_ORDER_NOT_PROVIDED`。生产前须携带实际参数并
+处理缺参告警；参数范围和示例见 [数据接入规范](../../design/数据集与数据库对接规范.md)。
+
+取消请求在验收过程中也有效：一旦接受取消，就不会被随后的成功结果覆盖。前端保持
+`canceling` 展示，直到收到权威终态；只有 succeeded Run 允许下载和登记交付物。
 
 所有 HTTP 错误保留旧 `detail`，并增加稳定的 `error` 对象：
 `code/message/location/suggestion/retryable/details`。前端只能按 `error.code` 分支，

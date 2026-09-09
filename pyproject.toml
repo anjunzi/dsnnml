@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dsnnml"
-version = "0.1.0"
+version = "0.1.1"
 description = "Domain-Specific Neural Network Mechanism Library for aero-engine simulation"
 requires-python = ">=3.8"
 dependencies = [
@@ -84,6 +84,9 @@ dsnnml-verify-wheelhouse = "dsnnml.service.wheelhouse_verify_cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["dsnnml*"]
+
+[tool.setuptools.package-data]
+"dsnnml.domain" = ["dataset-contracts.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
