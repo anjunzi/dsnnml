@@ -214,6 +214,8 @@ CNN 执行契约升为 3.0，隔离旧阶段缓存和断点，升级后旧 CNN �
 异常排查可加 `--diagnostic-dir` 指定不存在的新目录，保留 Run 文件及报告；默认仍自动清理。
 排障可再加 `--sample-resources`：Windows 记录自有隔离组的提交内存峰值/累计 CPU；
 Linux 记录已观察到的子进程 RSS 采样/最后观察到的 CPU 时间。两者口径不同，均非整机或显存统计。
+整卡显存可另行运行 `python scripts/probe_gpu_memory.py --samples 60 --interval 0.5`，
+只读查询 NVIDIA 驱动并输出 JSON，包含其它应用占用，不能归因到本服务或当作严格峰值。
 详见 [CNN 接入指南](design/CNN规则网格回归接入指南.md)。
 后续优先级、容量实测口径及外部依赖见 [算法服务演进计划](design/算法服务演进计划.md)。
 前端必须以能力目录中的 `status` 和图校验结果为准。

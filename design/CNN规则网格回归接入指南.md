@@ -186,6 +186,13 @@ Linux 同一开关使用 `/proc`，沿自有服务各线程的子进程关系发
 完整生命周期 CPU 统计；短命进程、未被发现就失去父进程的子进程可能漏采，共享页也可能重复计数。
 `final.observed_live_processes=0` 不代表严格证明整个进程树或显存已释放，详见演进计划第 3.5 节。
 
+整卡显存使用独立工具 `python scripts/probe_gpu_memory.py --samples 60 --interval 0.5`。
+需系统已有可调用的 `nvidia-smi`；不安装驱动，不修改显卡配置。可与上述 API 探针同时运行，
+JSON 保留 UTC 查询起始时间和查询耗时，但两个工具不保证同步覆盖整个训练生命周期。
+按 GPU UUID 标识，不能直接认定对应服务内 `cuda:0`；包含其它应用占用，不是本服务显存配额。
+`status=partial` 表示有缺失读数，`failed` 表示查询/配置错误，两者均非零退出；不可用值为 null。
+完整参数和证据口径见演进计划第 3.6 节。
+
 新增 `python scripts/probe_cnn_capacity_matrix.py --device cpu`（或 `--device cuda:0`）
 批量运行网格/batch/并发提交矩阵，输出各 Worker 的资源证据，失败后停止后续组。
 该工具不改变生产配额，也不测实际 API 调度或整机同时峰值，参数及边界见演进计划第 3.2 节。
