@@ -1,0 +1,214 @@
+"""Train-only POD fitting and one-step coefficient learning, not an API runner."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from dataclasses import dataclass
+
+import numpy as np
+import torch
+
+from dsnnml.models.reduction import PODReducer
+from dsnnml.models.temporal_field import TemporalFieldPredictor
+
+
+@dataclass(frozen=True)
+class TemporalFieldFit:
+    model: TemporalFieldPredictor
+    history: list[dict]
+    best_epoch: int
+    basis_identity: str
+    pod_report: dict
+    field_variables: tuple[str, ...]
+    point_ids: tuple[str, ...]
+    time_step: float
+
+
+def basis_identity(pod, *, field_variables, point_ids):
+    """Bind both numeric projection and ordered physical axes, not merely rank."""
+    digest = hashlib.sha256(json.dumps({"field_variables": list(field_variables),
+                                       "point_ids": list(point_ids)}, sort_keys=True).encode("utf-8"))
+    for tensor in (pod.field_mean, pod.basis):
+        array = tensor.detach().cpu().numpy().astype("<f4", copy=False)
+        digest.update(json.dumps(list(array.shape)).encode("ascii"))
+        digest.update(array.tobytes(order="C"))
+    return digest.hexdigest()
+
+
+def fit_temporal_field(data, *, n_modes=None, energy_threshold=0.99,
+                       hidden_dims=(16,), epochs=4, batch_size=8, lr=0.001,
+                       seed=42, dropout=0.0, device="cpu", check=None):
+    """No test rows enter fitting or model selection; cancellation propagates.
+
+    Initial training kernel only: epoch/batch resume and durable stage artifacts
+    will be added by the production adapter, not falsely claimed here.
+    """
+    for name, value, minimum in (("epochs", epochs, 1), ("batch_size", batch_size, 1), ("seed", seed, 0)):
+        if type(value) is not int or value < minimum:
+            raise ValueError(f"{name} must be an integer >= {minimum}")
+    if seed >= 2**32:
+        raise ValueError("seed must be below 2**32")
+    if (not isinstance(hidden_dims, (list, tuple)) or not hidden_dims
+            or any(type(value) is not int or value < 1 for value in hidden_dims)):
+        raise ValueError("hidden_dims must contain positive integers")
+    for name, value in (("lr", lr), ("energy_threshold", energy_threshold), ("dropout", dropout)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"{name} must be finite numeric")
+    if lr <= 0 or not 0 < energy_threshold <= 1 or not 0 <= dropout < 1:
+        raise ValueError("invalid learning rate, energy threshold or dropout")
+    train = data.plans["train"]
+    if n_modes is not None and (type(n_modes) is not int or not 1 <= n_modes <= min(
+        train.stop - train.start - 1, data.flat_fields.shape[1]
+    )):
+        raise ValueError("n_modes exceeds centered training-data dimensions")
+    selected = torch.device(device)
+    if selected.type not in {"cpu", "cuda"}:
+        raise ValueError("temporal training supports only CPU or CUDA")
+    if selected.type == "cuda" and not torch.cuda.is_available():
+        raise ValueError("CUDA unavailable; no CPU fallback")
+    def cancel(point):
+        if check:
+            check(point)
+
+    cancel("before_pod_fit")
+    # Own memory before exposing the read-only source to PyTorch.
+    fields = torch.from_numpy(np.array(data.flat_fields, copy=True))
+    pod, pod_report = PODReducer.fit(fields[train.start:train.stop], n_modes=n_modes,
+                                     energy_threshold=energy_threshold, field_variables=list(data.field_variables))
+    if not all(torch.isfinite(value).all() for value in pod.buffers()):
+        raise ValueError("POD fitting produced nonfinite state")
+    identity = basis_identity(pod, field_variables=data.field_variables, point_ids=data.point_ids)
+    with torch.no_grad():
+        coefficients = pod.encode(fields)
+        fitted = coefficients[train.start:train.stop].double()
+        mean, scale = fitted.mean(dim=0).float(), fitted.std(dim=0, unbiased=False).float()
+        scale = torch.where(scale < 1e-6, torch.ones_like(scale), scale)
+    if not torch.isfinite(coefficients).all() or not torch.isfinite(scale).all():
+        raise ValueError("POD coefficients or normalization are nonfinite")
+    cancel("after_pod_fit")
+    # Restore RNG state for sequential callers. fork_rng is not thread isolation;
+    # production integration must use the existing isolated node-worker policy.
+    devices = [] if selected.type == "cpu" else [selected.index if selected.index is not None else torch.cuda.current_device()]
+    with torch.random.fork_rng(devices=devices):
+        torch.random.default_generator.manual_seed(seed)
+        if devices:
+            with torch.cuda.device(devices[0]):
+                torch.cuda.manual_seed(seed)
+        model = TemporalFieldPredictor(pod, sequence_length=train.sequence_length,
+                                       hidden_dims=hidden_dims, coefficient_mean=mean.tolist(),
+                                       coefficient_scale=scale.tolist(), dropout=dropout).to(selected)
+        optimizer = torch.optim.Adam(model.network.parameters(), lr=lr)
+        generator = torch.Generator().manual_seed(seed)
+        history, best_state = [], None
+        best_epoch, best_loss = 0, float("inf")
+        loss_scale = scale.to(selected)
+        for epoch in range(1, epochs + 1):
+            totals = {}
+            for split in ("train", "validation"):
+                plan = data.plans[split]
+                training = split == "train"
+                model.train(training)
+                order = torch.randperm(len(plan), generator=generator).tolist() if training else range(len(plan))
+                total = 0.0
+                for offset in range(0, len(plan), batch_size):
+                    cancel("temporal_" + split + "_batch")
+                    pairs = [plan[index] for index in order[offset:offset + batch_size]]
+                    x = torch.stack([coefficients[window] for window, _ in pairs]).to(selected)
+                    y = torch.stack([coefficients[target] for _, target in pairs]).to(selected)
+                    with torch.set_grad_enabled(training):
+                        predicted = model.predict_coefficients(x)
+                        loss = torch.nn.functional.mse_loss(predicted / loss_scale, y / loss_scale)
+                        if not torch.isfinite(loss):
+                            raise ValueError("temporal training or validation loss is nonfinite")
+                        if training:
+                            optimizer.zero_grad()
+                            loss.backward()
+                            optimizer.step()
+                    total += float(loss.detach()) * len(pairs)
+                totals[split] = total / len(plan)
+            history.append({"epoch": epoch, "train_loss": totals["train"], "val_loss": totals["validation"]})
+            if totals["validation"] < best_loss:
+                best_epoch, best_loss = epoch, totals["validation"]
+                best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+            cancel("temporal_epoch_complete")
+        model.load_state_dict(best_state)
+        model = model.cpu().eval()
+    return TemporalFieldFit(model, history, best_epoch, identity, pod_report._asdict(),
+                            data.field_variables, data.point_ids, float(data.times[1] - data.times[0]))
+
+
+def evaluate_temporal_field(fit, data, *, batch_size=64, check=None):
+    """Physical test error with observed histories, not recursive rollout.
+
+    Keep aggregation in float64 and retain no full prediction array. Per-variable
+    errors retain their physical units; aggregate errors mix variables and must
+    not be used as an engineering acceptance threshold for heterogeneous units.
+    """
+    if type(batch_size) is not int or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer")
+    if fit.field_variables != data.field_variables or fit.point_ids != data.point_ids:
+        raise ValueError("evaluation physical axes differ from the fitted axes")
+    if not np.isclose(fit.time_step, float(data.times[1] - data.times[0]), rtol=1e-6, atol=0):
+        raise ValueError("evaluation sampling interval differs from training")
+    model = fit.model
+    if basis_identity(model.pod, field_variables=fit.field_variables,
+                      point_ids=fit.point_ids) != fit.basis_identity:
+        raise ValueError("evaluation POD basis identity mismatch")
+    plan = data.plans["test"]
+    if plan.sequence_length != model.sequence_length:
+        raise ValueError("evaluation sequence_length differs from the model")
+    variables = len(data.field_variables)
+    squared, absolute = np.zeros(variables), np.zeros(variables)
+    maximum = np.zeros(variables)
+    projection_squared = np.zeros(variables)
+    persistence_squared = np.zeros(variables)
+    count = 0
+    # Preserve heterogeneous submodule modes even if an evaluation fails.
+    modes = [(module, module.training) for module in model.modules()]
+    device = next(model.parameters()).device
+    try:
+        model.eval()
+        with torch.no_grad():
+            for offset in range(0, len(plan), batch_size):
+                if check:
+                    check("temporal_test_batch")
+                pairs = [plan[index] for index in range(offset, min(offset + batch_size, len(plan)))]
+                histories = np.stack([data.flat_fields[window] for window, _ in pairs])
+                target = np.stack([data.flat_fields[index] for _, index in pairs])
+                x = torch.from_numpy(histories.reshape(len(pairs), -1)).to(device)
+                y = torch.from_numpy(target).to(device)
+                predicted = model(x).cpu().numpy()
+                projected = model.pod(y).cpu().numpy()
+                if not np.isfinite(predicted).all() or not np.isfinite(projected).all():
+                    raise ValueError("temporal evaluation produced nonfinite predictions")
+                target64 = target.astype(np.float64)
+                error = (predicted.astype(np.float64) - target64).reshape(-1, variables)
+                squared += np.square(error).sum(axis=0)
+                absolute += np.abs(error).sum(axis=0)
+                maximum = np.maximum(maximum, np.abs(error).max(axis=0))
+                projection_squared += np.square(
+                    (projected.astype(np.float64) - target64).reshape(-1, variables)).sum(axis=0)
+                persistence_squared += np.square(
+                    (histories[:, -1].astype(np.float64) - target64).reshape(-1, variables)).sum(axis=0)
+                count += len(error)
+    finally:
+        for module, training in modes:
+            module.training = training
+    return {
+        "split": "test", "evaluation_mode": "observed_history_one_step",
+        "sample_count": len(plan), "point_count": len(data.point_ids),
+        "basis_identity": fit.basis_identity, "time_step": fit.time_step,
+        "aggregate_mse": float(squared.sum() / (count * variables)),
+        "aggregate_mae": float(absolute.sum() / (count * variables)),
+        "per_variable": {
+            name: {"mse": float(squared[index] / count),
+                   "rmse": float(np.sqrt(squared[index] / count)),
+                   "mae": float(absolute[index] / count),
+                   "max_absolute_error": float(maximum[index]),
+                   "pod_projection_mse": float(projection_squared[index] / count),
+                   "persistence_mse": float(persistence_squared[index] / count)}
+            for index, name in enumerate(data.field_variables)
+        },
+    }
