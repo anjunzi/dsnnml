@@ -4,6 +4,7 @@ import json
 import multiprocessing
 import os
 import socket
+import sys
 from contextlib import contextmanager
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -12,6 +13,16 @@ import pytest
 
 from scripts.verify_cnn_api_scheduling import confirmed_overlap, verify
 from tests.service.test_cnn_api import _dataset, _request
+
+
+def native_resources():
+    if os.name == "nt":
+        from scripts._windows_job_resources import OwnedJobResources
+        return OwnedJobResources()
+    if sys.platform.startswith("linux"):
+        from scripts._linux_process_resources import OwnedLinuxResources
+        return OwnedLinuxResources()
+    return None
 
 
 @pytest.mark.parametrize("windows, expected", [
@@ -40,8 +51,7 @@ def test_real_api_scheduling_and_owned_server_cleanup(tmp_path, slots):
     request = tmp_path / "order.json"
     request.write_text(json.dumps(_request(path)), encoding="utf-8")
     baseline = {p.pid for p in multiprocessing.active_children()}
-    from scripts._windows_job_resources import OwnedJobResources
-    resources = OwnedJobResources() if os.name == "nt" else None
+    resources = native_resources()
     result = verify(request, tmp_path / "jobs", max_workers=slots, epochs=4, resources=resources)
     assert len({item["job_id"] for item in result["deliveries"]}) == 2
     assert all(item["onnx_bytes"] > 0 for item in result["deliveries"])
@@ -52,7 +62,7 @@ def test_real_api_scheduling_and_owned_server_cleanup(tmp_path, slots):
         connection.settimeout(0.5)
         assert connection.connect_ex((address.hostname, address.port)) != 0
     assert {p.pid for p in multiprocessing.active_children()} <= baseline
-    if resources is not None:
+    if resources is not None and os.name == "nt":
         report = resources.report()
         assert report["status"] == "complete", report
         assert report["final"]["active_processes"] == 0
@@ -60,6 +70,12 @@ def test_real_api_scheduling_and_owned_server_cleanup(tmp_path, slots):
         assert report["final"]["cpu_user_seconds"] > 0
         assert report["final"]["total_processes"] >= 5
         assert report["sample_count"] > 2
+    elif resources is not None:
+        report = resources.report()
+        assert report["status"] == "complete", report
+        assert report["final"]["observed_live_processes"] == 0
+        assert report["max_sampled_rss_sum_bytes"] > 0
+        assert report["observed_identities"] >= 3
 
 
 @pytest.mark.parametrize("second_submit_fails", [False, True])
@@ -128,14 +144,14 @@ def test_real_failed_two_slot_run_stops_owned_processes(tmp_path):
     request = tmp_path / "order.json"
     request.write_text(json.dumps(order), encoding="utf-8")
     baseline = {p.pid for p in multiprocessing.active_children()}
-    from scripts._windows_job_resources import OwnedJobResources
-    resources = OwnedJobResources() if os.name == "nt" else None
+    resources = native_resources()
     with pytest.raises(RuntimeError, match="CNN Run"):
         verify(request, tmp_path / "jobs", max_workers=2, epochs=2, resources=resources)
     assert {p.pid for p in multiprocessing.active_children()} <= baseline
     if resources is not None:
         assert resources.report()["status"] == "complete"
-        assert resources.report()["final"]["active_processes"] == 0
+        field = "active_processes" if os.name == "nt" else "observed_live_processes"
+        assert resources.report()["final"][field] == 0
 
 
 @pytest.mark.parametrize("fail", [False, True])
@@ -196,10 +212,12 @@ def test_diagnostic_write_failure_preserves_original_failure_on_stdout(tmp_path,
 def test_requested_resource_failure_cannot_be_reported_as_success(monkeypatch, capsys, status):
     from scripts import _windows_job_resources as native
     from scripts import verify_cnn_api_scheduling as script
+    from scripts._linux_process_resources import OwnedLinuxResources
 
     monkeypatch.setattr(script.sys, "argv", ["probe", "--sample-resources"])
     monkeypatch.setattr(script, "verify", lambda *a, **kw: {"status": "succeeded"})
     monkeypatch.setattr(native.OwnedJobResources, "report", lambda self: {"status": status})
+    monkeypatch.setattr(OwnedLinuxResources, "report", lambda self: {"status": status})
     assert script.main() == 1
     result = json.loads(capsys.readouterr().out)
     assert result["status"] == "failed" and result["resources"]["status"] == status
@@ -210,6 +228,7 @@ def test_non_windows_resource_request_rejected_before_file_or_service_access(mon
     from scripts._windows_job_resources import OwnedJobResources
 
     monkeypatch.setattr(script.os, "name", "posix")
+    monkeypatch.setattr(script.sys, "platform", "darwin")
     monitor = OwnedJobResources()
     with pytest.raises(ValueError, match="only on Windows"):
         verify("missing.json", "unused", resources=monitor)

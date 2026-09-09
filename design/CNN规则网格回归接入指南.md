@@ -181,6 +181,11 @@ CPU 时间不是使用率，提交内存不是 RSS；即使指定 CUDA，也不�
 `resources.status` 非 `complete` 时工具非零退出，不把缺失统计当作零。
 `final.active_processes=0` 只证明关闭前该组无活动进程，不证明 GPU 驱动资源完全释放。
 
+Linux 同一开关使用 `/proc`，沿自有服务各线程的子进程关系发现后代，按 PID/启动时间校验身份。
+报告是已观察范围的 RSS 采样总和与最后观察到的 CPU 时间，不能当作 Windows 提交内存或
+完整生命周期 CPU 统计；短命进程、未被发现就失去父进程的子进程可能漏采，共享页也可能重复计数。
+`final.observed_live_processes=0` 不代表严格证明整个进程树或显存已释放，详见演进计划第 3.5 节。
+
 新增 `python scripts/probe_cnn_capacity_matrix.py --device cpu`（或 `--device cuda:0`）
 批量运行网格/batch/并发提交矩阵，输出各 Worker 的资源证据，失败后停止后续组。
 该工具不改变生产配额，也不测实际 API 调度或整机同时峰值，参数及边界见演进计划第 3.2 节。

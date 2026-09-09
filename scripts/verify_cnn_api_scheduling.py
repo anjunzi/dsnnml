@@ -33,9 +33,9 @@ RUNNING observations bound an interval because a Run cannot re-enter RUNNING.
 
 
 def verify(request_path, jobs_dir, *, max_workers=1, timeout=120.0, device="cpu", epochs=20, resources=None):
-    if resources is not None and os.name != "nt":
+    if resources is not None and os.name != "nt" and not sys.platform.startswith("linux"):
         resources.bind(None)
-        raise ValueError("resource sampling is currently supported only on Windows")
+        raise ValueError("resource sampling is supported only on Windows or Linux")
     if type(max_workers) is not int or max_workers not in (1, 2):
         raise ValueError("max_workers must be 1 or 2")
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
@@ -126,15 +126,19 @@ def main():
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--sample-resources", action="store_true",
-                        help="Read owned Windows Job Object commit/CPU/process accounting; no RSS or GPU sampling")
+                        help="Read Windows Job Object accounting or Linux observed /proc tree RSS/CPU; no GPU sampling")
     parser.add_argument("--diagnostic-dir", type=Path,
                         help="Create a NEW directory and retain synthetic Run evidence on success/failure; never reuse")
     args = parser.parse_args()
     diagnostic_dir = None
     resources = None
     if args.sample_resources:
-        from scripts._windows_job_resources import OwnedJobResources
-        resources = OwnedJobResources()
+        if sys.platform.startswith("linux"):
+            from scripts._linux_process_resources import OwnedLinuxResources
+            resources = OwnedLinuxResources()
+        else:
+            from scripts._windows_job_resources import OwnedJobResources
+            resources = OwnedJobResources()
     try:
         if args.diagnostic_dir is not None:
             candidate = args.diagnostic_dir.resolve()

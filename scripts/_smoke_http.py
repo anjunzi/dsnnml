@@ -81,7 +81,7 @@ def smoke_client(jobs_dir: Path, timeout: float, transport: str, *, max_workers:
             if containment_error:
                 raise RuntimeError(f"cannot contain smoke server: {containment_error}")
             if resources is not None:
-                resources.bind(windows_job)
+                resources.bind(windows_job if os.name == "nt" else process.pid)
             start_event.set()
             with httpx.Client(
                 base_url=service_url, trust_env=False,
