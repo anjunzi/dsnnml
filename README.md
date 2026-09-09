@@ -232,7 +232,7 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 - `GET /capabilities/acceptance-metrics`：获取验收指标、比较方向、单位策略和支持的作用域；
 - `POST /coupling/conservation`、`/coupling/redistribute`、`/coupling/time-align`：同步 CPU 耦合基础运算，不创建 Job、不需要轮询；
 - `POST /model-graphs/validate`：结构校验与生产就绪检查；
-- `POST /datasets/validate`：对外部后端已物化的本地单文件执行只读内容与训练适配预检；
+- `POST /datasets/validate`：对已物化本地单文件执行只读预检，返回带校验器版本、时间和实际 SHA-256 的可审计报告；
 - `POST /production-orders`：提交统一生产单；
 - `GET /production-orders`：列出生产单及其关联运行；
 - `GET /production-orders/{order_id}`：查询不可变订单快照；

@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/dataset-validation-report.schema.json",
+  "title": "DSNNML dataset preflight validation report",
+  "description": "POST /datasets/validate 的可持久化只读校验结果。",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "validator_version",
+    "validated_at",
+    "contract_id",
+    "artifact_id",
+    "artifact_checksum",
+    "valid",
+    "findings",
+    "observed",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "validator_version": {"type": "string", "minLength": 1},
+    "validated_at": {"type": "string", "format": "date-time"},
+    "contract_id": {
+      "enum": [
+        "timeseries-supervised-v1",
+        "field-snapshots-v1",
+        "annulus-field-pairs-v1",
+        "temporal-field-surrogate-v1",
+        "continuous-lti-v1",
+        "rbf-interpolation-v1"
+      ]
+    },
+    "artifact_id": {"type": "string", "minLength": 1},
+    "artifact_checksum": {
+      "type": "string",
+      "pattern": "^(?:|sha256:[0-9a-f]{64})$",
+      "description": "服务实际读取字节的摘要；未完成摘要计算时为空。"
+    },
+    "valid": {"type": "boolean"},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "message", "category", "field", "severity"],
+        "properties": {
+          "code": {"type": "string", "minLength": 1},
+          "message": {"type": "string", "minLength": 1},
+          "category": {"enum": ["data_quality", "training_fit"]},
+          "field": {"type": "string"},
+          "severity": {"enum": ["issue", "warning"]}
+        },
+        "additionalProperties": false
+      }
+    },
+    "observed": {
+      "type": "object",
+      "description": "按 contract_id 返回的文件格式、大小、成员、列和形状观察值。"
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "issue_count",
+        "warning_count",
+        "data_quality_count",
+        "training_fit_count"
+      ],
+      "properties": {
+        "issue_count": {"type": "integer", "minimum": 0},
+        "warning_count": {"type": "integer", "minimum": 0},
+        "data_quality_count": {"type": "integer", "minimum": 0},
+        "training_fit_count": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"valid": {"const": true}}},
+      "then": {"properties": {"summary": {"properties": {"issue_count": {"const": 0}}}}}
+    }
+  ],
+  "additionalProperties": false
+}

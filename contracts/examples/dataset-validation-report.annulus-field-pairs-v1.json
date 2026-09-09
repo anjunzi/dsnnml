@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "validator_version": "dsnnml-0.1.0",
+  "validated_at": "2026-09-09T10:00:00+00:00",
+  "contract_id": "annulus-field-pairs-v1",
+  "artifact_id": "minimal-field-chain-v1",
+  "artifact_checksum": "sha256:a8098fb4fa828af673d0ab389d26e08dd257e20d959122b467a33aaf3ab3fcb0",
+  "valid": true,
+  "findings": [],
+  "observed": {
+    "size_bytes": 1008,
+    "format": "npz",
+    "members": {
+      "conditions": {"shape": [12, 4], "dtype": "float32"},
+      "fields": {"shape": [12, 8], "dtype": "float32"}
+    },
+    "samples": 12,
+    "condition_columns": 4,
+    "field_columns": 8
+  },
+  "summary": {
+    "issue_count": 0,
+    "warning_count": 0,
+    "data_quality_count": 0,
+    "training_fit_count": 0
+  }
+}

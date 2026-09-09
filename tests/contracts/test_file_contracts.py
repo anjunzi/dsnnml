@@ -133,8 +133,7 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
         ),
         "temporal-field-surrogate-v1": (
             "npz",
-            ROOT
-            / "sample_data/minimal_field_surrogate/field_surrogate_training_minimal.npz",
+            ROOT / "sample_data/minimal_field_surrogate/field_surrogate_training_minimal.npz",
         ),
         "continuous-lti-v1": (
             "npz",
@@ -159,9 +158,9 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
         assert example["contract_id"] == contract_id
         assert artifact["format"] == format_name
         assert artifact["size_bytes"] == sample_path.stat().st_size
-        assert artifact["checksum"] == "sha256:" + hashlib.sha256(
-            sample_path.read_bytes()
-        ).hexdigest()
+        assert (
+            artifact["checksum"] == "sha256:" + hashlib.sha256(sample_path.read_bytes()).hexdigest()
+        )
 
         wrong_format = json.loads(json.dumps(example))
         wrong_format["artifact"]["format"] = "npz" if format_name == "parquet" else "parquet"
@@ -174,8 +173,7 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
     sample_manifests = {
         "timeseries-supervised-v1": ROOT
         / "sample_data/minimal_lstm_blackbox/dataset_manifest.json",
-        "annulus-field-pairs-v1": ROOT
-        / "sample_data/minimal_field_chain/dataset_manifest.json",
+        "annulus-field-pairs-v1": ROOT / "sample_data/minimal_field_chain/dataset_manifest.json",
         "temporal-field-surrogate-v1": ROOT
         / "sample_data/minimal_field_surrogate/dataset_manifest.json",
         "rbf-interpolation-v1": ROOT
@@ -190,11 +188,24 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
             encoding="utf-8"
         )
     )
-    assert grouped["files"]["snapshots_minimal.parquet"]["contract_id"] == (
-        "field-snapshots-v1"
+    assert grouped["files"]["snapshots_minimal.parquet"]["contract_id"] == ("field-snapshots-v1")
+    assert grouped["files"]["lti_system_minimal.npz"]["contract_id"] == ("continuous-lti-v1")
+
+
+def test_dataset_validation_report_example_matches_public_contract():
+    report = json.loads(
+        (CONTRACTS / "examples/dataset-validation-report.annulus-field-pairs-v1.json").read_text(
+            encoding="utf-8"
+        )
     )
-    assert grouped["files"]["lti_system_minimal.npz"]["contract_id"] == (
-        "continuous-lti-v1"
+
+    _validate(_load_schema("dataset-validation-report.schema.json"), report)
+    assert (
+        report["artifact_checksum"]
+        == "sha256:"
+        + hashlib.sha256(
+            (ROOT / "sample_data/minimal_field_chain/field_training_minimal.npz").read_bytes()
+        ).hexdigest()
     )
 
 

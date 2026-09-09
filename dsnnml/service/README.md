@@ -113,7 +113,12 @@ GET  /jobs/{job_id}/bundle
 | POST | `/coupling/redistribute` | 同步抽气总流量残差重分配 | 422 输入错误或数值退化 |
 | POST | `/coupling/time-align` | 同步多速率时间对齐及可选积分守恒 | 422 输入错误或数值退化 |
 | POST | `/model-graphs/validate` | 图结构、执行计划和生产就绪检查 | 返回业务校验结果 |
-| POST | `/datasets/validate` | 已物化本地单文件的只读数据质量与训练适配预检 | 200，读取 `valid/findings`；422 请求结构错误 |
+| POST | `/datasets/validate` | 已物化本地单文件的只读数据质量与训练适配预检 | 200，读取 `valid/findings/artifact_checksum`；422 请求结构错误 |
+
+数据预检响应是可持久化审计报告：`schema_version` 表示报告结构版本，`validator_version` 和
+`validated_at` 标识执行者与时间，`artifact_checksum` 是服务对实际读取字节计算的摘要。
+后端必须将它与 DatasetVersion 摘要比对，并保存完整 `findings/observed/summary`；不能只保存
+`valid`。ArtifactRef 的 `metadata.contract_id` 如存在，必须与请求 `contract_id` 一致。
 | POST | `/production-orders` | 提交一单一模型生产 | 400 参数覆写；422 图/生产形状错误 |
 | GET | `/production-orders` | 生产单及关联运行列表 | — |
 | GET | `/production-orders/{id}` | 读取不可变订单快照 | 404 |

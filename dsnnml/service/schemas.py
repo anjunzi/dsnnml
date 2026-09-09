@@ -340,14 +340,25 @@ class DatasetValidationFinding(BaseModel):
 
 
 class DatasetValidationResult(BaseModel):
+    schema_version: str = Field(..., description="数据集预检报告 Schema 版本")
+    validator_version: str = Field(..., description="执行预检的 DSNNML 校验器版本")
+    validated_at: str = Field(..., description="校验完成时间，ISO 8601 UTC 时间")
     contract_id: str = Field(..., description="本次执行的数据集文件契约 ID")
     artifact_id: str = Field(..., description="调用方提供的不可变制品 ID")
+    artifact_checksum: str = Field(
+        "",
+        description="服务对实际读取文件计算的 sha256 摘要；未完成摘要计算时为空",
+    )
     valid: bool = Field(..., description="是否没有阻塞性 issue；warning 不影响该字段")
     findings: List[DatasetValidationFinding] = Field(
         default_factory=list, description="全部阻塞问题与非阻塞告警"
     )
     observed: Dict[str, Any] = Field(
         default_factory=dict, description="服务实际读取到的格式、大小、成员、列和形状摘要"
+    )
+    summary: Dict[str, int] = Field(
+        default_factory=dict,
+        description="阻塞项、告警及 data_quality/training_fit 分类数量",
     )
 
 

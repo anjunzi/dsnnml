@@ -59,7 +59,7 @@
 | BE-08 | 发布与资产版本 | 后端 | BE-02/03 | Asset/Version API | Order→Run→Version 完整血缘 | TODO |
 | BE-09 | 部署编排 | 后端 | BE-08 | 部署、切流、回滚 | 新旧版本滚动更新成功 | TODO |
 | BE-10 | 统一错误适配 | 后端 | P0-04 | 平台错误对象与 DSNNML `error.code/location` 映射 | 不解析自由文本；未知错误有稳定兜底 | TODO |
-| BE-11 | 数据集版本、校验与物化 | 后端+数据工程 | BE-02/03 | Dataset/DatasetVersion/Artifact/Validation 持久化、六类 `contract_id`、不可变约束、质量报告、只读物化和清理；算法侧已提供契约目录与只读预检 API | 版本对象通过 `dataset-version.schema.json`；物化后调用 `/datasets/validate` 并保存报告；只有 validated 可提交；摘要、格式、单位、形状和端口适配失败关闭；对象地址/密钥/本地路径不返回前端 | TODO |
+| BE-11 | 数据集版本、校验与物化 | 后端+数据工程 | BE-02/03 | Dataset/DatasetVersion/Artifact/Validation 持久化、六类 `contract_id`、不可变约束、质量报告、只读物化和清理；算法侧已提供契约目录、只读预检 API 和报告 Schema | 版本对象通过 `dataset-version.schema.json`；完整报告通过 `dataset-validation-report.schema.json`，响应摘要与版本摘要一致；只有 validated 可提交；格式、单位、形状和端口适配失败关闭；对象地址/密钥/本地路径不返回前端 | TODO |
 
 ## 4. P1：算法与图执行
 

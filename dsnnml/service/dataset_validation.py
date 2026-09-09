@@ -7,11 +7,22 @@ immutable file locally.  It never downloads, uploads or writes dataset state.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from dsnnml import __version__
 from dsnnml.domain.artifacts import ArtifactRef
+
+REPORT_SCHEMA_VERSION = "1.0"
+VALIDATOR_VERSION = f"dsnnml-{__version__}"
+
+
+class DatasetValidationParameterError(ValueError):
+    """The artifact is readable, but training-fit parameters are invalid."""
+
 
 CONTRACT_IDS = (
     "timeseries-supervised-v1",
@@ -45,6 +56,10 @@ class ValidationFinding:
 class DatasetValidationReport:
     contract_id: str
     artifact_id: str
+    schema_version: str = REPORT_SCHEMA_VERSION
+    validator_version: str = VALIDATOR_VERSION
+    validated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    artifact_checksum: str = ""
     valid: bool = True
     findings: list[ValidationFinding] = field(default_factory=list)
     observed: dict[str, Any] = field(default_factory=dict)
@@ -71,13 +86,37 @@ class DatasetValidationReport:
         self.findings.append(ValidationFinding(code, message, category, field_name, "warning"))
 
     def to_dict(self) -> dict[str, Any]:
+        issue_count = sum(item.severity == "issue" for item in self.findings)
+        warning_count = sum(item.severity == "warning" for item in self.findings)
         return {
+            "schema_version": self.schema_version,
+            "validator_version": self.validator_version,
+            "validated_at": self.validated_at,
             "contract_id": self.contract_id,
             "artifact_id": self.artifact_id,
+            "artifact_checksum": self.artifact_checksum,
             "valid": self.valid,
             "findings": [item.to_dict() for item in self.findings],
             "observed": self.observed,
+            "summary": {
+                "issue_count": issue_count,
+                "warning_count": warning_count,
+                "data_quality_count": sum(
+                    item.category == "data_quality" for item in self.findings
+                ),
+                "training_fit_count": sum(
+                    item.category == "training_fit" for item in self.findings
+                ),
+            },
         }
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return f"sha256:{digest.hexdigest()}"
 
 
 def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
@@ -87,10 +126,10 @@ def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
     if not isinstance(value, list) or not all(
         isinstance(item, str) and item.strip() for item in value
     ):
-        raise ValueError(f"{name} must be a list of non-empty strings")
+        raise DatasetValidationParameterError(f"{name} must be a list of non-empty strings")
     normalized = [item.strip() for item in value]
     if len(normalized) != len(set(normalized)):
-        raise ValueError(f"{name} must not contain duplicates")
+        raise DatasetValidationParameterError(f"{name} must not contain duplicates")
     return normalized
 
 
@@ -152,7 +191,7 @@ def _validate_timeseries(
     frame = pd.read_parquet(path)
     mapping = parameters.get("variable_mapping") or {}
     if not isinstance(mapping, dict):
-        raise ValueError("variable_mapping must be an object")
+        raise DatasetValidationParameterError("variable_mapping must be an object")
     frame = frame.rename(columns=mapping)
     if frame.empty:
         report.issue("DATASET_EMPTY", "Parquet must contain at least one row")
@@ -200,16 +239,20 @@ def _validate_timeseries(
     seq_len = parameters.get("seq_len")
     if seq_len is not None:
         if isinstance(seq_len, bool) or not isinstance(seq_len, int) or seq_len < 1:
-            raise ValueError("seq_len must be a positive integer")
+            raise DatasetValidationParameterError("seq_len must be a positive integer")
         ratios = [
             float(parameters.get("train_ratio", 0.7)),
             float(parameters.get("val_ratio", 0.15)),
         ]
         test_ratio = float(parameters.get("test_ratio", 0.15))
         if any(value <= 0.0 or value >= 1.0 for value in ratios + [test_ratio]):
-            raise ValueError("train_ratio, val_ratio and test_ratio must be between 0 and 1")
+            raise DatasetValidationParameterError(
+                "train_ratio, val_ratio and test_ratio must be between 0 and 1"
+            )
         if abs(sum(ratios) + test_ratio - 1.0) > 1e-9:
-            raise ValueError("train_ratio + val_ratio + test_ratio must sum to 1")
+            raise DatasetValidationParameterError(
+                "train_ratio + val_ratio + test_ratio must sum to 1"
+            )
         segment_rows = [
             int(len(frame) * ratios[0]),
             int(len(frame) * ratios[1]),
@@ -284,7 +327,7 @@ def _validate_snapshots(
             )
     component = str(parameters.get("component") or "PODReducer")
     if component not in {"PODReducer", "DMDReducer"}:
-        raise ValueError("component must be PODReducer or DMDReducer")
+        raise DatasetValidationParameterError("component must be PODReducer or DMDReducer")
     minimum = 4 if component == "DMDReducer" else 3
     if len(frame) < minimum:
         report.issue(
@@ -325,7 +368,9 @@ def _validate_annulus(
             isinstance(value, bool) or not isinstance(value, int) or value < 1
             for value in dimensions
         ):
-            raise ValueError("n_rings, n_sectors and n_vars must be positive integers")
+            raise DatasetValidationParameterError(
+                "n_rings, n_sectors and n_vars must be positive integers"
+            )
         expected = dimensions[0] * dimensions[1] * dimensions[2]
         if fields.shape[1] != expected:
             report.issue(
@@ -552,6 +597,14 @@ def validate_dataset_artifact(
                 field_name="artifact.uri",
             )
             return report
+        metadata_contract = artifact.metadata.get("contract_id")
+        if metadata_contract is not None and metadata_contract != contract_id:
+            report.issue(
+                "DATASET_CONTRACT_MISMATCH",
+                "artifact metadata contract_id does not match the requested contract",
+                category="training_fit",
+                field_name="artifact.metadata.contract_id",
+            )
         expected_format = (
             "parquet"
             if contract_id in {"timeseries-supervised-v1", "field-snapshots-v1"}
@@ -584,7 +637,15 @@ def validate_dataset_artifact(
                 "format": expected_format,
             }
         )
+        report.artifact_checksum = _sha256(path)
         _VALIDATORS[contract_id](path, dict(parameters or {}), report)
+    except DatasetValidationParameterError as exc:
+        report.issue(
+            "DATASET_VALIDATION_PARAMETER_INVALID",
+            str(exc),
+            category="training_fit",
+            field_name="parameters",
+        )
     except (FileNotFoundError, OSError, TypeError, ValueError) as exc:
         report.issue("DATASET_ARTIFACT_UNREADABLE", str(exc), field_name="artifact")
     return report

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -80,6 +81,13 @@ def test_all_public_dataset_contract_samples_pass(
     assert report.valid, [item.to_dict() for item in report.findings]
     assert report.observed["size_bytes"] == path.stat().st_size
     assert report.observed["format"] in {"parquet", "npz"}
+    payload = report.to_dict()
+    assert payload["schema_version"] == "1.0"
+    assert payload["validator_version"].startswith("dsnnml-")
+    assert payload["artifact_checksum"].startswith("sha256:")
+    assert len(payload["artifact_checksum"]) == 71
+    assert datetime.fromisoformat(payload["validated_at"])
+    assert payload["summary"]["issue_count"] == 0
 
 
 def test_contract_registry_and_validator_dispatch_are_kept_in_sync():
@@ -114,6 +122,38 @@ def test_validation_reports_checksum_mismatch():
 
     assert not report.valid
     assert report.findings[0].code == "DATASET_ARTIFACT_UNREADABLE"
+    assert report.artifact_checksum == ""
+
+
+def test_validation_rejects_contract_metadata_mismatch():
+    path = ROOT / "sample_data/minimal_reduction_rom/lti_system_minimal.npz"
+    report = validate_dataset_artifact(
+        "continuous-lti-v1",
+        {
+            "artifact_id": "wrong-contract",
+            "uri": str(path),
+            "format": "npz",
+            "metadata": {"contract_id": "rbf-interpolation-v1"},
+        },
+    )
+
+    assert not report.valid
+    assert {item.code for item in report.findings} == {"DATASET_CONTRACT_MISMATCH"}
+    assert report.artifact_checksum.startswith("sha256:")
+
+
+def test_invalid_training_fit_parameters_have_a_distinct_error_code():
+    path = ROOT / "sample_data/minimal_lstm_blackbox/lstm_training_minimal.parquet"
+    report = validate_dataset_artifact(
+        "timeseries-supervised-v1",
+        {"artifact_id": "bad-parameters", "uri": str(path), "format": "parquet"},
+        {"seq_len": 0},
+    )
+
+    assert not report.valid
+    assert report.findings[-1].code == "DATASET_VALIDATION_PARAMETER_INVALID"
+    assert report.findings[-1].category == "training_fit"
+    assert report.artifact_checksum.startswith("sha256:")
 
 
 def test_malformed_rbf_scalar_returns_report_instead_of_raising(tmp_path):
