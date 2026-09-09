@@ -342,6 +342,10 @@ def build_graph_native_blackbox_config(
 
 def execute_graph_native_blackbox(context):
     """Train and deliver a graph-native LSTM from a JSON config snapshot."""
+    if context.runtime is not None and context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1":
+        from dsnnml.service.temporal_field_execution import execute_temporal_node
+
+        return execute_temporal_node(context)
     import torch
     import torch.nn as nn
 

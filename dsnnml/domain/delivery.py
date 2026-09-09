@@ -122,6 +122,14 @@ def delivery_capability_for_profile(
             ),
         )
 
+    if profile.shape is ExecutionShape.TEMPORAL_FIELD:
+        return DeliveryCapability(
+            execution_shape=profile.shape.value, delivery_type="same_grid_temporal_predictor",
+            primary_format="onnx", downloadable_formats=("onnx",), deployable_formats=("onnx",),
+            notes=("Observed-history one-step same-grid prediction, not recursive rollout or FMU.",
+                   "Input rows flatten time/point/variable; output rows flatten point/variable in C order.",
+                   "Completed-stage reuse only; interrupted LSTM training restarts from epoch one."),
+        )
     if profile.shape is ExecutionShape.GRID_REGRESSION:
         return DeliveryCapability(
             execution_shape=profile.shape.value,

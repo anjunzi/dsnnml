@@ -2,6 +2,18 @@
   "schema_version": "1.0",
   "contracts": [
     {
+      "contract_id": "same-grid-temporal-v1",
+      "display_name": "同网格时序场一步预测",
+      "format": "npz",
+      "consumers": ["PODReducer", "LSTMBlackbox", "PODDecoder"],
+      "bindings": ["<pod-node-id>.snapshots"],
+      "required_members": ["times", "snapshots"],
+      "minimums": {"rows_per_split": "sequence_length+1", "points": 1, "field_variables": 1},
+      "shape_rules": ["times=(T)，snapshots=(T,P,V)，仅 float32/float64，有限且场值可表示为 float32", "NPZ 精确两成员；NPY 1.0/2.0；未压缩成员合计不超过 67108864 字节"],
+      "ordering_rules": ["单轨迹严格递增等间隔时间；测点、变量顺序来自 graph.metadata.temporal_data", "先按时间划分训练/验证/测试，各段独立造窗；使用观测历史预测下一条场", "POD 和归一化只用训练段，验证段选优，测试段仅评估"],
+      "notes": ["生产绑定要求本地 NPZ 和 SHA-256；平台负责不可变数据物化、单位和来源审核", "预检参数为 graph.metadata.temporal_data，必须提供 field_variables、point_ids、sequence_length", "不支持跨网格、外部条件、多轨迹或长期递推验收；64 MiB 不是训练内存上限"]
+    },
+    {
       "contract_id": "timeseries-supervised-v1",
       "display_name": "监督时序轨迹",
       "format": "parquet",

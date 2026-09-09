@@ -25,6 +25,7 @@ class TemporalFieldFit:
     field_variables: tuple[str, ...]
     point_ids: tuple[str, ...]
     time_step: float
+    source_identity: str = ""
 
 
 @dataclass(frozen=True)
@@ -201,10 +202,10 @@ def train_temporal_coefficients(data, projection, *, hidden_dims=(16,), epochs=4
         model.load_state_dict(best_state)
         model = model.cpu().eval()
     return TemporalFieldFit(model, history, best_epoch, identity, deepcopy(projection.report),
-                            data.field_variables, data.point_ids, float(data.times[1] - data.times[0]))
+                            data.field_variables, data.point_ids, float(data.times[1] - data.times[0]), projection.source_identity)
 
 
-def evaluate_temporal_field(fit, data, *, batch_size=64, check=None):
+def evaluate_temporal_field(fit, data, *, batch_size=64, check=None, predict=None):
     """Physical test error with observed histories, not recursive rollout.
 
     Keep aggregation in float64 and retain no full prediction array. Per-variable
@@ -244,7 +245,9 @@ def evaluate_temporal_field(fit, data, *, batch_size=64, check=None):
                 target = np.stack([data.flat_fields[index] for _, index in pairs])
                 x = torch.from_numpy(histories.reshape(len(pairs), -1)).to(device)
                 y = torch.from_numpy(target).to(device)
-                predicted = model(x).cpu().numpy()
+                predicted = model(x).cpu().numpy() if predict is None else np.asarray(predict(x))
+                if predicted.shape != target.shape:
+                    raise ValueError("temporal prediction shape differs from target")
                 projected = model.pod(y).cpu().numpy()
                 if not np.isfinite(predicted).all() or not np.isfinite(projected).all():
                     raise ValueError("temporal evaluation produced nonfinite predictions")

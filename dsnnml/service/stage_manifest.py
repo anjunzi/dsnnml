@@ -300,6 +300,30 @@ class StageManifestStore:
         result: NodeExecutionResult,
     ) -> bool:
         descriptor = result.outputs.get("stage_state")
+        from dsnnml.domain.temporal_graph import SHAPE
+
+        if context.runtime is not None and context.runtime.metadata.get("execution_shape") == SHAPE:
+            port = {"PODReducer": "coefficients", "LSTMBlackbox": "predicted_coefficients"}.get(context.component)
+            ref = result.output_artifacts.get(port) if port else None
+            if not isinstance(descriptor, dict) or ref is None:
+                return False
+            return (
+                descriptor.get("schema_version") == "1.0"
+                and descriptor.get("execution_shape") == SHAPE
+                and descriptor.get("component") == context.component
+                and descriptor.get("node_id") == context.node_id
+                and descriptor.get("execution_fingerprint") == context.execution_fingerprint
+                and ref.kind == "stage_output" and ref.format == "pytorch"
+                and bool(ref.checksum) and descriptor.get("checksum") == ref.checksum
+                and descriptor.get("checkpoint") == result.artifacts.get("checkpoint") == str(ref.local_path())
+                and all(descriptor.get(key) == ref.metadata.get(key) for key in (
+                    "execution_shape", "node_id", "execution_fingerprint", "source_identity", "basis_identity"
+                ))
+                and all(isinstance(descriptor.get(key), str) and len(descriptor[key]) == 64
+                        for key in ("source_identity", "basis_identity"))
+            )
+        if isinstance(descriptor, dict) and descriptor.get("execution_shape") == SHAPE:
+            return False
         return (
             isinstance(descriptor, dict)
             and descriptor.get("schema_version") == "1.0"

@@ -43,7 +43,8 @@
         "continuous-lti-v1",
         "rbf-interpolation-v1",
         "window-anomaly-v1",
-        "grid-supervised-v1"
+        "grid-supervised-v1",
+        "same-grid-temporal-v1"
       ]
     },
     "status": {
@@ -197,6 +198,11 @@
           "time_metadata": {"type": "object"}
         }
       }
+    },
+    {
+      "if": {"properties": {"contract_id": {"const": "same-grid-temporal-v1"}}},
+      "then": {"properties": {"artifact": {"properties": {"format": {"const": "npz"}}},
+                              "variables": {"required": ["fields", "variable_units"]}}, "required": ["time_metadata"]}
     },
     {
       "if": {"properties": {"contract_id": {"const": "grid-supervised-v1"}}},

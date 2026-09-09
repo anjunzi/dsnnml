@@ -108,7 +108,7 @@ GET  /jobs/{job_id}/bundle
 |---|---|---|---|
 | GET | `/health` | 存活与活动任务数 | — |
 | GET | `/capabilities/components` | 组件目录及 `production/library/planned` 状态 | — |
-| GET | `/capabilities/dataset-contracts` | 八类数据集格式、成员、端口和形状规则 | — |
+| GET | `/capabilities/dataset-contracts` | 九类数据集格式、成员、端口和形状规则 | — |
 | GET | `/capabilities/devices` | 当前实例的 Torch/CUDA 状态、设备目录和 GPU 适用范围 | — |
 | GET | `/capabilities/acceptance-metrics` | 验收指标、方向、单位策略与作用域目录 | — |
 | POST | `/coupling/conservation` | 同步界面质量/比焓守恒校正 | 422 输入错误或数值退化 |
@@ -499,7 +499,9 @@ SHA-256；`dsnnml-remote-evidence-manifest` 再按演练计划校验 13 类记�
 
 ### 5.0 图原生 LSTM/PINN
 
-外部数据库中的 DatasetVersion、八类数据格式、单位/形状/顺序规则和对象存储物化流程，统一见
+0.1.8 新增 `same-grid-temporal-v1`，接入步骤及参数位置见
+[同网格时序场指南](../../design/同网格时序场开发与验证说明.md)。原八类合同保留。
+外部数据库中的 DatasetVersion、九类数据格式、单位/形状/顺序规则和对象存储物化流程，统一见
 [数据集与数据库对接规范](../../design/数据集与数据库对接规范.md)。DatasetVersion 的
 `artifact.object_uri` 是平台长期记录，ArtifactRef 的 `uri` 是一次运行可访问的本地物化路径，
 不得直接互换。

@@ -1,0 +1,110 @@
+{
+  "name": "Synthetic same-grid temporal test",
+  "recipe_snapshot": {
+    "graph_id": "same-grid-temporal-staged-v1",
+    "name": "同网格时序场一步预测",
+    "training_mode": "staged",
+    "output_node": "decoder",
+    "metadata": {
+      "temporal_data": {
+        "field_variables": [
+          "pressure"
+        ],
+        "point_ids": [
+          "a",
+          "b",
+          "c"
+        ],
+        "sequence_length": 3,
+        "stride": 1,
+        "train_fraction": 0.7,
+        "validation_fraction": 0.15
+      }
+    },
+    "nodes": [
+      {
+        "node_id": "pod",
+        "component": "PODReducer",
+        "kind": "reduction",
+        "trainable": false,
+        "input_ports": [
+          "snapshots"
+        ],
+        "output_ports": [
+          "coefficients"
+        ],
+        "parameters": {
+          "n_modes": 2,
+          "energy_threshold": 0.99
+        }
+      },
+      {
+        "node_id": "network",
+        "component": "LSTMBlackbox",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "coefficients"
+        ],
+        "output_ports": [
+          "predicted_coefficients"
+        ],
+        "parameters": {
+          "hidden_dims": [
+            4
+          ],
+          "epochs": 2,
+          "batch_size": 8,
+          "lr": 0.001,
+          "seed": 42,
+          "dropout": 0.0
+        }
+      },
+      {
+        "node_id": "decoder",
+        "component": "PODDecoder",
+        "kind": "reconstruction",
+        "trainable": false,
+        "input_ports": [
+          "coefficients"
+        ],
+        "output_ports": [
+          "reconstructed_field"
+        ],
+        "parameters": {}
+      }
+    ],
+    "edges": [
+      {
+        "source_node": "pod",
+        "source_port": "coefficients",
+        "target_node": "network",
+        "target_port": "coefficients"
+      },
+      {
+        "source_node": "network",
+        "source_port": "predicted_coefficients",
+        "target_node": "decoder",
+        "target_port": "coefficients"
+      }
+    ]
+  },
+  "data_bindings": {
+    "pod.snapshots": {
+      "artifact_id": "minimal-same-grid-temporal-v1",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_same_grid_temporal/snapshots_minimal.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:4656679ec2c7c454081345c23376888c3d3774a97f5a5b9d7b832d5d7214fb0b",
+      "version": "1.0",
+      "metadata": {
+        "contract_id": "same-grid-temporal-v1",
+        "variable_units": {
+          "pressure": "1"
+        }
+      }
+    }
+  },
+  "device": "cpu",
+  "requested_delivery_format": "onnx"
+}

@@ -53,6 +53,7 @@ def save_temporal_field(fit, path, *, node_id, execution_fingerprint):
         "schema": _SCHEMA, "node_id": node_id, "execution_fingerprint": execution_fingerprint,
         "field_variables": list(fit.field_variables), "point_ids": list(fit.point_ids),
         "basis_identity": fit.basis_identity, "time_step": fit.time_step,
+        "source_identity": fit.source_identity,
         "sequence_length": model.sequence_length, "n_modes": model.pod.config.n_modes,
         "hidden_dims": list(config.hidden_dims), "dropout": config.dropout,
         "state_dict": {name: value.detach().cpu().clone() for name, value in model.state_dict().items()},
@@ -231,5 +232,8 @@ def _restore(payload, *, node_id, execution_fingerprint):
     report = payload.get("pod_report")
     if not isinstance(report, dict) or report.get("field_dim") != field_dim or report.get("n_modes") != rank:
         raise ValueError("invalid temporal artifact POD report")
+    source_identity = payload.get("source_identity", "")
+    if not isinstance(source_identity, str) or (source_identity and not re.fullmatch("[0-9a-f]{64}", source_identity)):
+        raise ValueError("invalid temporal artifact source identity")
     return TemporalFieldFit(model.eval(), history, best_epoch, payload["basis_identity"], report,
-                            variables, points, float(payload["time_step"]))
+                            variables, points, float(payload["time_step"]), source_identity)

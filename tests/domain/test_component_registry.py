@@ -36,7 +36,7 @@ def test_pod_reducer_declares_context_specific_ports_instead_of_one_global_pair(
     contracts = {item["contract_id"]: item for item in pod["node_contracts"]}
 
     assert pod["node_contracts_complete"] is True
-    assert set(contracts) == {"standalone_reduction", "staged_field_encoder"}
+    assert set(contracts) == {"standalone_reduction", "staged_field_encoder", "same_grid_temporal_projection"}
     assert contracts["standalone_reduction"]["recipe_ids"] == ["reduction-pod-v1"]
     assert contracts["standalone_reduction"]["input_ports"][0]["name"] == "snapshots"
     assert contracts["standalone_reduction"]["input_ports"][0][

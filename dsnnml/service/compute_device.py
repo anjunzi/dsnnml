@@ -7,7 +7,7 @@ from typing import Any
 
 _CUDA_PATTERN = re.compile(r"^cuda(?::([0-9]+))?$")
 GPU_ACCELERATED_EXECUTION_SHAPES = frozenset(
-    {"blackbox", "field_surrogate", "legacy_composite", "anomaly_detection", "grid_regression"}
+    {"blackbox", "field_surrogate", "legacy_composite", "anomaly_detection", "grid_regression", "same_grid_temporal_v1"}
 )
 GPU_ACCELERATED_COMPONENTS = (
     "LSTMBlackbox",

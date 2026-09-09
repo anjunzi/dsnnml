@@ -34,6 +34,7 @@ CONTRACT_IDS = (
     "rbf-interpolation-v1",
     "window-anomaly-v1",
     "grid-supervised-v1",
+    "same-grid-temporal-v1",
 )
 
 
@@ -746,6 +747,28 @@ def _validate_cnn(
             )
 
 
+def _validate_same_grid_temporal(path, parameters, report):
+    import zipfile
+
+    from dsnnml.domain.temporal_graph import DATA_PARAMETERS
+    from dsnnml.training.temporal_field_data import load_temporal_field
+
+    if set(parameters) - DATA_PARAMETERS or not {"field_variables", "point_ids", "sequence_length"}.issubset(parameters):
+        report.issue("DATASET_TEMPORAL_PARAMETERS_REQUIRED", "Provide graph.metadata.temporal_data only, including axes and sequence_length",
+                     category="training_fit", field_name="parameters")
+        return
+    try:
+        data = load_temporal_field(path, **parameters)
+    except zipfile.BadZipFile as exc:
+        report.issue("DATASET_ARTIFACT_UNREADABLE", str(exc), field_name="artifact")
+        return
+    report.observed.update({"snapshots_shape": list(data.snapshots.shape),
+                            "time_step": float(data.times[1] - data.times[0]),
+                            "split_windows": {name: len(plan) for name, plan in data.plans.items()}})
+    report.warning("DATASET_TEMPORAL_SEMANTICS_UNVERIFIED", "The dataset owner must verify point identity, units and provenance",
+                   category="data_quality", field_name="artifact")
+
+
 _VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport], None]] = {
     "timeseries-supervised-v1": _validate_timeseries,
     "field-snapshots-v1": _validate_snapshots,
@@ -755,6 +778,7 @@ _VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport],
     "rbf-interpolation-v1": _validate_rbf,
     "window-anomaly-v1": _validate_anomaly,
     "grid-supervised-v1": _validate_cnn,
+    "same-grid-temporal-v1": _validate_same_grid_temporal,
 }
 
 
@@ -775,6 +799,9 @@ def validate_dataset_artifact(
             )
             return report
         artifact = ArtifactRef.from_value(artifact_value)
+        if contract_id == "same-grid-temporal-v1" and not artifact.checksum:
+            report.issue("DATASET_TEMPORAL_CHECKSUM_REQUIRED", "same-grid temporal production requires a checksum-pinned source",
+                         category="training_fit", field_name="artifact.checksum")
         path = artifact.local_path()
         if path is None:
             report.issue(

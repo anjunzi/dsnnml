@@ -404,6 +404,10 @@ def execute_pod_component(context):
     )
     if execution_shape == "graph_native_explicit_field":
         return execute_graph_field_pod(context)
+    if execution_shape == "same_grid_temporal_v1":
+        from dsnnml.service.temporal_field_execution import execute_temporal_node
+
+        return execute_temporal_node(context)
 
     from dsnnml.service.reduction_execution import execute_reduction
 
@@ -956,6 +960,10 @@ def execute_graph_field_gnn(context):
 
 def execute_graph_field_decoder(context):
     """Evaluate and deliver a graph-native field model from its GNN artifact."""
+    if context.runtime is not None and context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1":
+        from dsnnml.service.temporal_field_execution import execute_temporal_node
+
+        return execute_temporal_node(context)
     from types import SimpleNamespace
 
     from dsnnml.domain.artifacts import ArtifactRef

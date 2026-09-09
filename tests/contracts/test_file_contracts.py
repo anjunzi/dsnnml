@@ -109,12 +109,13 @@ def _validate(schema: Any, value: Any, path: str = "$") -> None:
             for index, item in enumerate(value[len(prefix) :], len(prefix)):
                 _validate(schema["items"], item, f"{path}[{index}]")
 
+    if "if" in schema:
+        if _matches(schema["if"], value):
+            _validate(schema.get("then", {}), value, path)
+        elif "else" in schema:
+            _validate(schema["else"], value, path)
     for branch in schema.get("allOf", ()):
-        condition = branch.get("if")
-        if condition is None or _matches(condition, value):
-            _validate(branch.get("then", {}), value, path)
-        elif "else" in branch:
-            _validate(branch["else"], value, path)
+        _validate(branch, value, path)
 
 
 def test_dataset_contract_catalog_and_examples_match_public_contracts():
@@ -154,8 +155,9 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
             ROOT / "sample_data/minimal_cnn_field/cnn_grids_minimal.npz",
         ),
     }
+    expected["same-grid-temporal-v1"] = ("npz", ROOT / "sample_data/minimal_same_grid_temporal/snapshots_minimal.npz")
     rows = catalog["contracts"]
-    assert len(rows) == len({row["contract_id"] for row in rows}) == 8
+    assert len(rows) == len({row["contract_id"] for row in rows}) == 9
     assert {row["contract_id"] for row in rows} == set(expected)
 
     version_schema = _load_schema("dataset-version.schema.json")

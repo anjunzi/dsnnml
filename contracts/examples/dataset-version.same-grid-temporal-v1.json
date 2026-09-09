@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0", "dataset_id": "minimal-same-grid-temporal", "version": "v1",
+  "contract_id": "same-grid-temporal-v1", "status": "validated",
+  "artifact": {"artifact_id": "minimal-same-grid-temporal-v1",
+    "object_uri": "s3://example-private-datasets/minimal-same-grid-temporal/v1/snapshots.npz",
+    "format": "npz", "size_bytes": 1314,
+    "checksum": "sha256:4656679ec2c7c454081345c23376888c3d3774a97f5a5b9d7b832d5d7214fb0b"},
+  "variables": {"fields": ["pressure"], "variable_units": {"pressure": "1"}},
+  "shape_metadata": {"snapshots": [40, 3, 1], "point_ids": ["a", "b", "c"], "axis_order": "time,point,variable"},
+  "time_metadata": {"ordering": "row_order", "time_column": null, "unit": "s", "expected_dt": 0.1},
+  "validation": {"status": "passed", "validated_at": "2026-09-10T10:00:00+08:00",
+    "validator_version": "example-only", "report_uri": "s3://example-private-datasets/minimal-same-grid-temporal/v1/validation.json"},
+  "created_by": "example-generator", "created_at": "2026-09-10T09:59:00+08:00", "synthetic": true
+}

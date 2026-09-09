@@ -161,6 +161,7 @@ _CATALOG = (
         readiness_checks=("fmu_emulation",),
         parameters={
             "input_variables": "list[str]",
+            "seed": "int",
             "output_variables": "list[str]",
             "hidden_dims": "list[int]",
             "attention_heads": "int",
@@ -182,6 +183,14 @@ _CATALOG = (
             "lr": 0.0003,
         },
         node_contracts=(
+            NodeContractCapability(
+                contract_id="same_grid_temporal_network",
+                description="同网格时序场系数一步预测；POD 基底冻结，完整阶段可复用，暂不支持 epoch 续训。",
+                execution_shapes=("same_grid_temporal_v1",), recipe_ids=("same-grid-temporal-staged-v1",),
+                input_ports=(_port("coefficients", "stage_output", "pytorch", description="绑定源数据和轴顺序的已拟合 POD 阶段文件。"),),
+                output_ports=(_port("predicted_coefficients", "stage_output", "pytorch", description="自包含 POD/LSTM 推理权重，不是裸系数数组或训练中检查点。"),),
+                parameter_names=("hidden_dims", "epochs", "batch_size", "lr", "seed", "dropout"),
+            ),
             NodeContractCapability(
                 contract_id="blackbox_training",
                 description="单节点时序黑匣训练与 ONNX 交付。",
@@ -455,6 +464,14 @@ _CATALOG = (
                 ),
             ),
             NodeContractCapability(
+                contract_id="same_grid_temporal_projection",
+                description="同网格时序场训练段拟合 POD；数据轴和切分参数位于 graph.metadata.temporal_data。",
+                execution_shapes=("same_grid_temporal_v1",), recipe_ids=("same-grid-temporal-staged-v1",),
+                input_ports=(_port("snapshots", "dataset", "npz", description="same-grid-temporal-v1：times(T)、snapshots(T,P,V)，要求 SHA-256。"),),
+                output_ports=(_port("coefficients", "stage_output", "pytorch", description="固定基底及源数据身份；下游从同源数据投影得到系数，不重复拟合。"),),
+                parameter_names=("n_modes", "energy_threshold"),
+            ),
+            NodeContractCapability(
                 contract_id="staged_field_encoder",
                 description="显式场代理的编码阶段，输出供下游 GNN 使用的系数制品。",
                 execution_shapes=("field_surrogate",),
@@ -486,6 +503,14 @@ _CATALOG = (
         status="production",
         export_formats=("bundle",),
         node_contracts=(
+            NodeContractCapability(
+                contract_id="same_grid_temporal_decoder",
+                description="同网格一步预测的独立测试评估和 ONNX 交付；不交付 FMU。",
+                execution_shapes=("same_grid_temporal_v1",), recipe_ids=("same-grid-temporal-staged-v1",),
+                input_ports=(_port("coefficients", "stage_output", "pytorch", description="LSTM 节点生成的自包含时序预测模型。"),),
+                output_ports=(_port("reconstructed_field", "model", "onnx", description="完整物理历史到下一时刻同网格物理场；无状态整窗调用。"),),
+                parameter_names=(),
+            ),
             NodeContractCapability(
                 contract_id="staged_field_decoder",
                 description="显式场代理的终端重构与 ONNX 交付节点。",

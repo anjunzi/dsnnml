@@ -352,6 +352,8 @@ class DefaultJobRunner:
                 summary = self._run_auxiliary_surrogate(cfg, ctx)
         elif profile.shape is ExecutionShape.REDUCTION:
             summary = self._run_reduction(cfg, ctx)
+        elif profile.shape is ExecutionShape.TEMPORAL_FIELD:
+            summary = self._run_same_grid_temporal(ctx)
         elif profile.shape is ExecutionShape.RECONSTRUCTION:
             summary = self._run_stateless_onnx_node(ctx, "RBFLifter")
         elif profile.shape is ExecutionShape.ANOMALY_DETECTION:
@@ -452,6 +454,8 @@ class DefaultJobRunner:
             else ctx.extra["artifact_bindings"].for_node(node_id)
         )
         execution_parameters = dict(ctx.overrides)
+        if profile.shape.value == "same_grid_temporal_v1":
+            execution_parameters["__temporal_artifact_contract__"] = "1.0"
         if profile.graph_native_explicit_field and component in {
             "PODReducer",
             "GNNTopologyModel",
@@ -783,6 +787,10 @@ class DefaultJobRunner:
         self,
         node_context: NodeExecutionContext,
     ) -> NodeExecutionResult:
+        if node_context.runtime is not None and node_context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1":
+            from dsnnml.service.temporal_field_execution import execute_temporal_node
+
+            return execute_temporal_node(node_context)
         cfg = node_context.payload["cfg"]
         ctx = node_context.payload["job_context"]
         import torch
@@ -1060,6 +1068,48 @@ class DefaultJobRunner:
             ),
         )
         return dict(outcome.output_result.outputs["summary"])
+
+    def _run_same_grid_temporal(self, ctx: JobContext) -> dict[str, Any]:
+        import json
+        import shutil
+
+        from dsnnml.service.dag_executor import StagedDagExecutor
+
+        if ctx.overrides:
+            raise ValueError("same-grid temporal parameters must be set in the recipe; overrides are not supported")
+        profile = ctx.extra["execution_profile"]
+        source = ctx.extra["artifact_bindings"].for_node(profile.node_id("PODReducer"))["snapshots"]
+        model_path = ctx.model_path or ctx.job_dir / "onnx" / "blackbox_step.onnx"
+        model_relative = model_path.resolve().relative_to(ctx.job_dir.resolve()).as_posix()
+        results = []
+
+        def execute(node, completed):
+            result = self._execute_registered_node(profile, node.component, ctx, node_id=node.node_id,
+                runtime_metadata={"execution_shape": profile.shape.value,
+                                  "source_artifact": source.to_dict(),
+                                  "data_parameters": dict(profile.graph.metadata["temporal_data"]),
+                                  "model_relative_path": model_relative})
+            results.append(result)
+            return result
+
+        outcome = StagedDagExecutor(profile.graph, profile.plan).execute(execute,
+            check_cancellation=lambda point: self._check_cancellation(ctx, point))
+        final = outcome.output_result
+        # Restored artifacts may live in an imported stage directory.
+        for key, destination in (("model", model_path), ("base_card", ctx.card_path)):
+            source_path = Path(final.artifacts[key])
+            if source_path.resolve() != destination.resolve():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source_path, destination)
+        summary = dict(final.outputs["summary"])
+        summary["onnx_step_model"] = str(model_path)
+        summary["stages"] = [result.stage_result() for result in results]
+        card = json.loads(ctx.card_path.read_text(encoding="utf-8"))
+        card.update(job_id=ctx.job_id, subject_id=ctx.job_id)
+        card["artifacts"]["onnx_step_model"] = str(model_path)
+        card["evaluation"]["summary"]["onnx_step_model"] = str(model_path)
+        ctx.card_path.write_text(json.dumps(card, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+        return summary
 
     def _run_temporal_field_surrogate(
         self,
@@ -1609,6 +1659,10 @@ class DefaultJobRunner:
         self,
         node_context: NodeExecutionContext,
     ) -> NodeExecutionResult:
+        if node_context.runtime is not None and node_context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1":
+            from dsnnml.service.temporal_field_execution import execute_temporal_node
+
+            return execute_temporal_node(node_context)
         if "state" not in node_context.payload:
             return self._execute_reduction_node(node_context)
         import torch
@@ -2020,6 +2074,10 @@ class DefaultJobRunner:
         self,
         node_context: NodeExecutionContext,
     ) -> NodeExecutionResult:
+        if node_context.runtime is not None and node_context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1":
+            from dsnnml.service.temporal_field_execution import execute_temporal_node
+
+            return execute_temporal_node(node_context)
         import torch
 
         from dsnnml.training.metrics import compute_metrics

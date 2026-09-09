@@ -101,7 +101,7 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 
 ### 最小全链路测试数据
 
-仓库提供七组最小合成数据、数据清单和可直接提交的生产单（共 10 条生产路径）：
+仓库提供八组最小合成数据、数据清单和可直接提交的生产单（共 11 条生产路径）：
 
 - `sample_data/minimal_field_chain/`：12 行 NPZ，验证
   `PODReducer → GNNTopologyModel + PINN → PODDecoder → 模型卡 → ONNX`；
@@ -126,6 +126,11 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 
 ## 4. 一单一模型与内部组合
 
+0.1.8 源码新增 `sample_data/minimal_same_grid_temporal/`：40 行同网格时间场，验证
+`PODReducer → LSTMBlackbox → PODDecoder` 三阶段及 ONNX；外部合同为 `same-grid-temporal-v1`。
+运行 `scripts/verify_minimal_same_grid_temporal_dataset.py` 可执行双 Run 真实 HTTP 冒烟。
+训练中恢复仍待补，当前仅复用已完成阶段；原七组样例保留。
+
 `ModelGraph` 是模型配方快照。它由节点、边、输出节点和训练模式组成：
 
 - 网络节点：LSTM、GNN 等可训练模型；
@@ -142,6 +147,7 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 | PINN 黑匣 | `LSTMBlackbox + PINNConstraint` | 可生产 |
 | 畸变场代理 | `PODReducer → GNNTopologyModel → PODDecoder`，可附加 PINN | 可生产 |
 | 时序场代理 | 复合组件 `FieldSurrogate`（内部 POD+LSTM+RBF） | 可生产；NPZ 时序场输入，交付 ONNX |
+| 同网格时序场 | `PODReducer → LSTMBlackbox → PODDecoder` | 0.1.8 源码接通；观测历史到下一时刻物理场，ONNX；仅已完成阶段复用 |
 | 独立降维分析 | 单节点 `PODReducer` 或 `DMDReducer` | 可生产；交付 bundle，不交付 ONNX/FMU |
 | 状态空间降阶 | 单节点 `KrylovReducer` 或 `BalancedTruncationReducer` | 可生产；稳定 LTI `.npz` 输入，交付 ROM bundle |
 | 空间升维 | 单节点 `RBFLifter` | 可生产；NPZ 坐标/拟合/验证输入，交付无状态 ONNX |
@@ -221,9 +227,9 @@ Linux 记录已观察到的子进程 RSS 采样/最后观察到的 CPU 时间。
 统一 HTTP 容量矩阵、显存生命周期采样与显式阈值比较见 [容量验证操作指南](design/CNN容量验证操作指南.md)；
 业务选择与外部输入集中记录在 [未完成开发与待确认清单](design/未完成开发与待确认清单.md)。
 集中确认后的开发顺序与首条新组合范围见 [执行方案](design/集中确认后的开发执行方案.md)；
-同网格 POD→LSTM→PODDecoder 已完成内部训练、保存重载、物理场评估和 ONNX 验证，
-但尚未接入生产 API；[内核验证说明](design/同网格时序场开发与验证说明.md)给出模拟验证入口
-及精度限制。方案中未接通的能力不会提前出现在生产目录中。
+同网格 POD→LSTM→PODDecoder 已接入生产单 API、三个独立节点、数据预检和 ONNX 交付；
+[接入说明](design/同网格时序场开发与验证说明.md)给出模拟验证入口、恢复边界及精度限制。
+epoch/batch 恢复、joint 等未完成能力不因新配方接通而标记完成。
 前端必须以能力目录中的 `status` 和图校验结果为准。
 
 ## 5. 用户主流程
@@ -272,7 +278,7 @@ Linux 记录已观察到的子进程 RSS 采样/最后观察到的 CPU 时间。
 新开发优先使用：
 
 - `GET /capabilities/components`：获取真实组件能力；
-- `GET /capabilities/dataset-contracts`：获取八类数据集格式、成员、形状和端口规则；
+- `GET /capabilities/dataset-contracts`：获取九类数据集格式、成员、形状和端口规则；
 - `GET /capabilities/devices`：获取当前服务实例实际可用的 CPU/CUDA 设备、显存和支持的生产形状；
 - `GET /capabilities/acceptance-metrics`：获取验收指标、比较方向、单位策略和支持的作用域；
 - `POST /coupling/conservation`、`/coupling/redistribute`、`/coupling/time-align`：同步 CPU 耦合基础运算，不创建 Job、不需要轮询；

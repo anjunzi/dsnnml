@@ -20,6 +20,7 @@ class ExecutionShape(str, Enum):
     RECONSTRUCTION = "reconstruction"
     ANOMALY_DETECTION = "anomaly_detection"
     GRID_REGRESSION = "grid_regression"
+    TEMPORAL_FIELD = "same_grid_temporal_v1"
     LEGACY_COMPOSITE = "legacy_composite"
 
 
@@ -126,7 +127,15 @@ class GraphExecutionProfile:
                 "components are not wired into production: " + ", ".join(unsupported)
             )
 
-        if has_cnn_regressor:
+        if components == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
+            from dsnnml.domain.temporal_graph import validate_temporal_graph
+
+            try:
+                validate_temporal_graph(graph)
+            except ValueError as exc:
+                raise ProductionReadinessError(str(exc)) from exc
+            shape = ExecutionShape.TEMPORAL_FIELD
+        elif has_cnn_regressor:
             node = next(node for node in graph.nodes if node.component == "CNNFieldEncoder")
             if (
                 len(graph.nodes) != 1
@@ -336,6 +345,8 @@ class GraphExecutionProfile:
         if self.shape is ExecutionShape.ANOMALY_DETECTION:
             return False
         if self.shape is ExecutionShape.GRID_REGRESSION:
+            return False
+        if self.shape is ExecutionShape.TEMPORAL_FIELD:
             return False
         if self.shape is ExecutionShape.BLACKBOX:
             return not self.graph_native_blackbox

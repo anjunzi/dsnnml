@@ -29,7 +29,8 @@
         "continuous-lti-v1",
         "rbf-interpolation-v1",
         "window-anomaly-v1",
-        "grid-supervised-v1"
+        "grid-supervised-v1",
+        "same-grid-temporal-v1"
       ]
     },
     "artifact_id": {"type": "string", "minLength": 1},

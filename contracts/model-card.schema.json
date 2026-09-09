@@ -148,8 +148,15 @@
         }
       },
       "else": {
-        "properties": {
-          "evaluation": {"properties": {"summary": {"required": ["r2", "rmse", "mape", "max_error"]}}}
+        "if": {"properties": {"architecture": {"const": "POD-LSTM-PODDecoder"}}, "required": ["architecture"]},
+        "then": {"properties": {"evaluation": {"properties": {"summary": {
+          "required": ["mse", "mae", "rmse", "max_error"],
+          "properties": {"mse": {"type": "number", "minimum": 0}, "mae": {"type": "number", "minimum": 0}}
+        }}}}},
+        "else": {
+          "properties": {
+            "evaluation": {"properties": {"summary": {"required": ["r2", "rmse", "mape", "max_error"]}}}
+          }
         }
       }
     }

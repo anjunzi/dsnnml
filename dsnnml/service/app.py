@@ -466,7 +466,7 @@ def create_app(
                     ),
                     details={"execution_shape": profile.shape.value},
                 )
-            if profile.shape.value in {"anomaly_detection", "grid_regression"} and body.overrides:
+            if profile.shape.value in {"anomaly_detection", "grid_regression", "same_grid_temporal_v1"} and body.overrides:
                 component_name = profile.graph.nodes[0].component
                 node_id = profile.graph.nodes[0].node_id
                 raise ApiHTTPException(
