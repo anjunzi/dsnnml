@@ -209,6 +209,8 @@ CNN 执行契约升为 3.0，隔离旧阶段缓存和断点，升级后旧 CNN �
 `scripts/probe_cnn_training_capacity.py`，本机观测不代替目标机或并发验收。
 规模/并发提交矩阵使用 `scripts/probe_cnn_capacity_matrix.py`，逐组保留各 Worker 的指标与失败证据；
 不会自动修改生产配额，各 Worker 峰值不能相加当作整机同时峰值。
+实际 HTTP 调度验证使用 `scripts/verify_cnn_api_scheduling.py --max-workers 1` 或 `2`，
+只配置其自有测试实例；生产仍默认单槽位。Run 区间重叠不是 GPU 内核并行或容量验收。
 详见 [CNN 接入指南](design/CNN规则网格回归接入指南.md)。
 后续优先级、容量实测口径及外部依赖见 [算法服务演进计划](design/算法服务演进计划.md)。
 前端必须以能力目录中的 `status` 和图校验结果为准。

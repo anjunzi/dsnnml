@@ -23,14 +23,14 @@ from dsnnml.service.process_tree import (
 )
 
 
-def _serve_http(listener, jobs_dir, timeout, start_event, stop_event) -> None:
+def _serve_http(listener, jobs_dir, timeout, start_event, stop_event, max_workers=1) -> None:
     """Spawn-safe server entry point; every worker belongs to this smoke only."""
     import uvicorn
 
     isolate_current_process_group()
     start_event.wait()
     app = create_app(
-        jobs_dir=jobs_dir, max_workers=1, execution_mode="process",
+        jobs_dir=jobs_dir, max_workers=max_workers, execution_mode="process",
         cancel_grace_seconds=2.0, run_timeout_seconds=timeout,
     )
     server = uvicorn.Server(uvicorn.Config(
@@ -47,13 +47,15 @@ def _serve_http(listener, jobs_dir, timeout, start_event, stop_event) -> None:
 
 
 @contextmanager
-def smoke_client(jobs_dir: Path, timeout: float, transport: str):
+def smoke_client(jobs_dir: Path, timeout: float, transport: str, *, max_workers: int = 1):
+    if type(max_workers) is not int or max_workers not in (1, 2):
+        raise ValueError("smoke max_workers must be 1 or 2")
     if transport not in {"in-process", "http"}:
         raise ValueError("transport must be in-process or http")
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite positive number")
     if transport == "in-process":
-        with TestClient(create_app(jobs_dir=jobs_dir, max_workers=1)) as client:
+        with TestClient(create_app(jobs_dir=jobs_dir, max_workers=max_workers)) as client:
             yield client, {"transport": transport}
         return
 
@@ -69,7 +71,7 @@ def smoke_client(jobs_dir: Path, timeout: float, transport: str):
         service_url = f"http://127.0.0.1:{listener.getsockname()[1]}"
         process = context.Process(
             target=_serve_http, name="dsnnml-smoke-http",
-            args=(listener, str(jobs_dir), timeout, start_event, stop_event),
+            args=(listener, str(jobs_dir), timeout, start_event, stop_event, max_workers),
         )
         windows_job = None
         containment_error = ""

@@ -164,6 +164,12 @@ CUDA 命令需要实例实际具备可用 CUDA。测试精度、耗时和成功�
 
 ## 7. 后续顺序
 
+`python scripts/verify_cnn_api_scheduling.py --max-workers 1` 验证默认单槽位，
+`--max-workers 2 --device cuda:0` 验证自有 HTTP 测试实例的双槽位。每次提交两个不同随机种子的
+独立生产单，默认各 20 epoch，检查独立 Run、node_process 和有效 ONNX；退出时关闭自己的服务。
+运行状态区间的重叠不等同于 GPU 内核并行。多项训练压力测试不宜同时在开发机运行，
+当前有一次并行回归期间的原生进程退出待排查，详见演进计划第 3.3 节。
+
 新增 `python scripts/probe_cnn_capacity_matrix.py --device cpu`（或 `--device cuda:0`）
 批量运行网格/batch/并发提交矩阵，输出各 Worker 的资源证据，失败后停止后续组。
 该工具不改变生产配额，也不测实际 API 调度或整机同时峰值，参数及边界见演进计划第 3.2 节。
