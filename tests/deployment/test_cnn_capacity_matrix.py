@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import threading
 
@@ -61,11 +62,23 @@ def test_failure_waits_for_group_and_stops_later_cases(monkeypatch, error, field
 
 def test_real_cpu_concurrent_training_matrix():
     report = matrix.run_matrix(grid_sizes=[4], batch_sizes=[4], concurrency=[2])
-    assert report["status"] == "succeeded", report
+    if report["status"] != "succeeded":
+        # An assertion's abbreviated dict repr can hide the child-process traceback.
+        pytest.fail(json.dumps(report, ensure_ascii=False, indent=2))
     workers = report["cases"][0]["workers"]
     assert len(workers) == 2
     assert all(worker["result"]["scratch_cleaned"] for worker in workers)
     assert all(worker["result"]["onnx_bytes"] > 0 for worker in workers)
+
+
+def test_real_matrix_failure_message_preserves_child_traceback(monkeypatch):
+    report = {"status": "failed", "cases": [{"errors": [{
+        "returncode": 1, "stderr_tail": "child traceback\nlast diagnostic line",
+    }]}]}
+    monkeypatch.setattr(matrix, "run_matrix", lambda **kw: report)
+    with pytest.raises(pytest.fail.Exception) as failure:
+        test_real_cpu_concurrent_training_matrix()
+    assert json.loads(str(failure.value)) == report
 
 
 @pytest.mark.parametrize("status, expected", [("succeeded", 0), ("failed", 1)])

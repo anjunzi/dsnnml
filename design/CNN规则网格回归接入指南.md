@@ -192,6 +192,8 @@ JSON 保留 UTC 查询起始时间和查询耗时，但两个工具不保证同�
 按 GPU UUID 标识，不能直接认定对应服务内 `cuda:0`；包含其它应用占用，不是本服务显存配额。
 `status=partial` 表示有缺失读数，`failed` 表示查询/配置错误，两者均非零退出；不可用值为 null。
 完整参数和证据口径见演进计划第 3.6 节。
+无需分别启动工具时，可使用 `scripts/verify_cnn_capacity.py` 一次执行真实 HTTP 矩阵、
+服务生命周期显存采样和可选阈值判定。操作、保护上限及证据保留见 [容量验证操作指南](CNN容量验证操作指南.md)。
 
 新增 `python scripts/probe_cnn_capacity_matrix.py --device cpu`（或 `--device cuda:0`）
 批量运行网格/batch/并发提交矩阵，输出各 Worker 的资源证据，失败后停止后续组。

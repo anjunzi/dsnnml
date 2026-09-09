@@ -25,6 +25,8 @@ def test_release_bundle_is_deterministic_and_excludes_local_state(tmp_path):
     assert "scripts/_windows_job_resources.py" in names
     assert "scripts/_linux_process_resources.py" in names
     assert "scripts/probe_gpu_memory.py" in names
+    assert "scripts/_gpu_memory_session.py" in names
+    assert "scripts/verify_cnn_capacity.py" in names
     assert "deployment/docker/compose.dsnnml.yaml" in names
     assert "sample_data/minimal_field_chain/production_order.local.json" in names
     assert "sample_data/minimal_field_surrogate/production_order.local.json" in names

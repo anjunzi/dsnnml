@@ -32,21 +32,25 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
     )
 
 
-def _grids(rng, count: int) -> np.ndarray:
+def _grids(rng, count: int, grid_size: int = 8) -> np.ndarray:
     """Independent synthetic samples; channels deliberately have different units/scales."""
-    y, x = np.meshgrid(np.linspace(0, 1, 8), np.linspace(0, 1, 8), indexing="ij")
+    y, x = np.meshgrid(np.linspace(0, 1, grid_size), np.linspace(0, 1, grid_size), indexing="ij")
     spatial = np.sin(2 * np.pi * x) + 0.5 * np.cos(2 * np.pi * y)
     offsets = rng.uniform(-1, 1, size=(count, 2, 1, 1))
-    noise = rng.normal(0, 0.025, size=(count, 2, 8, 8))
+    noise = rng.normal(0, 0.025, size=(count, 2, grid_size, grid_size))
     units_scale = np.array([20.0, 10000.0])[None, :, None, None]
     baseline = np.array([300.0, 100000.0])[None, :, None, None]
     return (baseline + units_scale * (offsets + 0.1 * spatial + noise)).astype(np.float32)
 
 
-def generate(output_dir: Path, seed: int = 42) -> dict[str, Path]:
+def generate(output_dir: Path, seed: int = 42, *, grid_size: int = 8, batch_size: int = 8) -> dict[str, Path]:
     """Create independently drawn 24 train, 8 validation and 8 holdout grid/target pairs."""
     if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
         raise ValueError("seed must be an integer in [0, 2**32)")
+    if type(grid_size) is not int or not 2 <= grid_size <= 256:
+        raise ValueError("grid_size must be an integer in [2, 256]")
+    if type(batch_size) is not int or not 1 <= batch_size <= 24:
+        raise ValueError("batch_size must be an integer in [1, 24]")
     output_dir.mkdir(parents=True, exist_ok=True)
     dataset_path = output_dir / "cnn_grids_minimal.npz"
     manifest_path = output_dir / "dataset_manifest.json"
@@ -55,15 +59,15 @@ def generate(output_dir: Path, seed: int = 42) -> dict[str, Path]:
     rng = np.random.default_rng(seed)
     arrays = {}
     for split, count in (("train", 24), ("validation", 8), ("test", 8)):
-        grids = _grids(rng, count)
+        grids = _grids(rng, count, grid_size)
         arrays[split + "_grids"] = grids
         arrays[split + "_targets"] = grids.mean(axis=(2, 3), dtype=np.float64).astype(np.float32)
     np.savez_compressed(dataset_path, **arrays)
     checksum = "sha256:" + hashlib.sha256(dataset_path.read_bytes()).hexdigest()
     parameters = {
         "input_variables": list(INPUTS), "output_variables": list(OUTPUTS),
-        "grid_height": 8, "grid_width": 8, "channels": [4, 8], "kernel_size": 3,
-        "epochs": 2, "batch_size": 8, "lr": 0.001, "seed": seed,
+        "grid_height": grid_size, "grid_width": grid_size, "channels": [4, 8], "kernel_size": 3,
+        "epochs": 2, "batch_size": batch_size, "lr": 0.001, "seed": seed,
     }
     load_cnn_dataset(dataset_path, parameters)
     artifact = {
@@ -82,7 +86,8 @@ def generate(output_dir: Path, seed: int = 42) -> dict[str, Path]:
         "purpose": "DSNNML CNN global-vector grid regression full-chain smoke test",
         "file": dataset_path.name, "bytes": dataset_path.stat().st_size,
         "checksum": checksum, "format": "npz",
-        "generator": {"implementation": "scripts.generate_minimal_cnn_dataset", "seed": seed},
+        "generator": {"implementation": "scripts.generate_minimal_cnn_dataset", "seed": seed,
+                      "grid_size": grid_size, "batch_size": batch_size},
         "arrays": {
             name: {"shape": list(value.shape), "dtype": str(value.dtype),
                    "minimum": float(value.min()), "maximum": float(value.max()),
@@ -92,7 +97,7 @@ def generate(output_dir: Path, seed: int = 42) -> dict[str, Path]:
         "variables": {"inputs": list(INPUTS), "outputs": list(OUTPUTS),
                       "variable_units": dict(VARIABLE_UNITS)},
         "grid": {"axis_order": ["sample", "channel", "height", "width"],
-                 "grid_height": 8, "grid_width": 8,
+                 "grid_height": grid_size, "grid_width": grid_size,
                  "target_axis_order": ["sample", "output"],
                  "orientation": "height=y and width=x, both increasing over synthetic [0,1]"},
         "split_samples": {"train": 24, "validation": 8, "test": 8},
@@ -136,8 +141,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--grid-size", type=int, default=8)
+    parser.add_argument("--batch-size", type=int, default=8)
     args = parser.parse_args()
-    for name, path in generate(args.output_dir.resolve(), args.seed).items():
+    for name, path in generate(args.output_dir.resolve(), args.seed,
+                               grid_size=args.grid_size, batch_size=args.batch_size).items():
         print(f"{name}={path.resolve()}")
 
 
