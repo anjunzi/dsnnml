@@ -1,5 +1,10 @@
 # DSNNML HTTP 训练控制面
 
+0.1.12：`POST /jobs/{id}/candidates` 新增可选 `assessment`，包含版本与 SHA-256 固定的
+`retention_data`、`adaptation_data`。完成选优后比较父子 ONNX，结果位于任务摘要和模型卡的
+`candidate_assessment`；只提供待审核证据，不自动发布。详见
+[CNN 候选模型对比评估接入指南](../../design/CNN候选模型对比评估接入指南.md)。
+
 当前工作区新增：固定 `JointTemporalField` 联合训练、`SACAgent` 模拟训练，复用生产单接口；
 `POST /jobs/{id}/candidates` 创建独立 CNN 增量候选，`GET /jobs/{id}/fmu` 下载显式请求的真实 FMU。
 这些是受限首版，不自动发布模型；实现范围、运行依赖和前后端分工见

@@ -213,7 +213,7 @@ class GraphExecutionProfile:
                 from dsnnml.domain.incremental import validate_incremental
 
                 try:
-                    validate_incremental(node.parameters["incremental"])
+                    validate_incremental(node.parameters["incremental"], node.parameters)
                 except ValueError as exc:
                     raise ProductionReadinessError(str(exc)) from exc
         elif has_anomaly_detector:

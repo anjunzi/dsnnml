@@ -18,6 +18,9 @@ python38 scripts/verify_installed_evolution.py --source <源码绝对路径> --i
 验证程序将安装目录置于导入路径首位并排除源码根目录，检查实际导入路径；逐字节对照包内文件、
 安装文件与源码，强制要求 FMU 模板入包。随后经 API 完成 JointTemporalField、SAC、CNN 三张生产单，
 校验 ONNX 和 FMU 下载，并创建 CNN 候选、检查父模型字节不变。
+0.1.12 起该程序还检查候选配对评估与待审批边界；应使用与受测源码对应版本的验证程序，
+不能用新程序声称旧版本支持新接口。本安装冒烟复用一个合成测试集作为两个角色，
+只验合同；独立种子场景与逐项 RMSE 重算由 `verify_candidate_assessment.py` 验证。
 使用已有运行依赖，因此不等同于完整依赖离线引导验收。
 
 ## Linux 原生 FMU
@@ -44,7 +47,16 @@ Windows 跨平台 pip 解析可能仍按宿主选择 pywin32，不要将 Windows
 节点缓存。当前 CNN/JointTemporalField/SAC 不支持跨 Run 已完成 FMU 阶段直接导入；
 重试会重新执行交付（CNN 可按既有训练断点规则恢复），不能宣传成 FMU 跨任务缓存恢复。
 
-## 0.1.11 本地验证记录
+## 0.1.12 本地安装包验证记录
+
+最终 wheel：501101 字节，167 个包文件与源码/安装目录逐字节一致。
+SHA-256：`435edf5569d2970cda58fce54cc5404f9f0cfe7a5d3176f602180babdf68c02d`。
+文件位于 `.codex-tmp/release0112-final/dsnnml-0.1.12-py3-none-any.whl`。
+Windows Python 3.8.10 / 断网只读 Linux Python 3.8.20 的三类 FMU、CNN 候选配对评估、
+父模型隔离与四个取消点全部通过。CPU/CUDA 真实 HTTP 候选评估及独立 RMSE 重算通过。
+未上传包仓库或部署生产；全量回归记录以 [交付基线](项目当前状态与交付基线.md)为准。
+
+## 0.1.11 历史本地验证记录
 
 最终候选 wheel：497373 字节，165 个包文件与源码/安装目录逐字节一致。
 SHA-256：`ffce7951abd23c699ee38a54ceb6798d30153a8712a337336042ae06481fef25`。

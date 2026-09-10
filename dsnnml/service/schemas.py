@@ -541,9 +541,16 @@ class AcceptanceCriterionSubmit(BaseModel):
     required: bool = Field(True, description="必选规则失败会阻止发布；可选规则失败仅形成告警")
 
 
+class CandidateAssessmentSubmit(BaseModel):
+    model_config = {"extra": "forbid"}
+    retention_data: Dict[str, Any] = Field(..., description="旧场景评估 ArtifactRef；grid-supervised-v1，仅 test 切分；SHA-256 与 metadata.dataset_version/input_variables/output_variables 必填")
+    adaptation_data: Dict[str, Any] = Field(..., description="新场景评估 ArtifactRef；同样仅 test 切分；父子模型使用同一数据，不参与选优，不自动发布")
+
+
 class IncrementalCandidateSubmit(BaseModel):
     model_config = {"extra": "forbid"}
     artifact: Dict[str, Any] = Field(..., description="新增 grid-supervised-v1 数据 ArtifactRef；必须与父数据摘要不同，来源隔离由数据方负责")
+    assessment: Optional[CandidateAssessmentSubmit] = Field(None, description="可选训练后父子对比；省略不评估旧场景退化；数据来源独立性由平台审核")
     reason: str = Field(..., min_length=1, max_length=1000, description="增量候选训练原因；不代表发布批准")
     epochs: int = Field(2, strict=True, ge=1, le=256, description="候选的新训练总轮次，不是父任务追加轮次")
     batch_size: int = Field(16, strict=True, ge=1, le=1024, description="候选训练批量大小")

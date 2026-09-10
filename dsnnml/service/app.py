@@ -856,6 +856,8 @@ def create_app(
         node["parameters"].update(epochs=body.epochs, batch_size=body.batch_size, lr=body.lr, seed=body.seed,
             incremental={"parent_job_id": job_id, "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
                          "model_sha256": hashlib.sha256(model.read_bytes()).hexdigest(), "reason": body.reason})
+        if body.assessment is not None:
+            node["parameters"]["incremental"]["assessment"] = body.assessment.model_dump()
         return submit_production_order(ProductionOrderSubmit(name="Incremental candidate of " + job_id,
             recipe_snapshot=recipe, data_bindings={node["node_id"] + ".training_data": body.artifact},
             device=body.device or parent.get("device", "cpu"), requested_delivery_format="onnx",

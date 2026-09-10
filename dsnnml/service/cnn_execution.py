@@ -70,7 +70,7 @@ def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
     if "incremental" in parameters:
         from dsnnml.domain.incremental import validate_incremental
 
-        validate_incremental(parameters["incremental"])
+        validate_incremental(parameters["incremental"], parameters)
     interval = parameters.get("checkpoint_interval_batches", 0)
     if type(interval) is not int or interval < 0:
         raise ValueError("checkpoint_interval_batches must be a nonnegative integer")
@@ -741,6 +741,13 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             "summary": metrics, "per_variable": measured.per_variable,
             "onnx_parity": {"rtol": 1e-4, "atol": 1e-5, "passed": True},
         }
+        assessment = None
+        if lineage is not None and "assessment" in parameters["incremental"]:
+            from dsnnml.service.candidate_assessment import assess_candidate
+
+            assessment = assess_candidate(context, parameters, temporary_model)
+            evaluation["candidate_assessment"] = assessment
+            lineage["retention_regression_evaluated"] = True
         card = {
             "schema_version": "1.0", "generated_at": datetime.now(timezone.utc).isoformat(),
             "job_id": runtime.run_id, "subject_id": runtime.run_id,
@@ -804,6 +811,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
         )
         if lineage is not None:
             summary["incremental"] = lineage
+        if assessment is not None:
+            summary["candidate_assessment"] = assessment
         _publish([
             (staging / "checkpoint.pt", checkpoint_path), (staging / "report.json", report_path),
             (staging / "base-card.json", base_card_path), (staging / "card.json", root_card_path),

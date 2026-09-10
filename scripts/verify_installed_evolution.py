@@ -90,12 +90,20 @@ def main():
                 arrays["train_targets"] = arrays["train_targets"] + .1
                 np.savez(root / "candidate.npz", **arrays)
                 artifact = ArtifactRef.from_local_file("candidate-synthetic", root / "candidate.npz", kind="dataset", format="npz")
-                response = client.post("/jobs/" + job + "/candidates", json={"artifact": artifact.to_dict(), "reason": "installed package smoke", "epochs": 1})
+                parameters = body["recipe_snapshot"]["nodes"][0]["parameters"]
+                evaluation = ArtifactRef.from_local_file("installed-assessment", data, kind="dataset", format="npz", metadata={
+                    "contract_id": "grid-supervised-v1", "dataset_version": "installed-synthetic-v1",
+                    "input_variables": parameters["input_variables"], "output_variables": parameters["output_variables"]}).to_dict()
+                response = client.post("/jobs/" + job + "/candidates", json={"artifact": artifact.to_dict(), "reason": "installed package smoke", "epochs": 1,
+                    "assessment": {"retention_data": evaluation, "adaptation_data": evaluation}})
                 response.raise_for_status()
                 child = response.json()["job_id"]
                 status = wait(client, child)
                 if child == job or status["summary"]["incremental"]["auto_publish"]:
                     raise ValueError("candidate isolation contract failed")
+                assessment = status["summary"]["candidate_assessment"]
+                if assessment["status"] != "review_required" or assessment["production_approved"]:
+                    raise ValueError("assessment approval boundary failed")
                 if client.get("/jobs/" + job + "/model").content != parent_model:
                     raise ValueError("parent was modified")
                 client.get("/jobs/" + child + "/model").raise_for_status()
