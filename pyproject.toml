@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dsnnml"
-version = "0.1.12"
+version = "0.1.13"
 description = "Domain-Specific Neural Network Mechanism Library for aero-engine simulation"
 requires-python = ">=3.8"
 dependencies = [

@@ -1,5 +1,9 @@
 # DSNNML HTTP 训练控制面
 
+0.1.13：CNN/JointTemporalField/SAC 的 FMU 成功节点支持在既有 retry 来源链中复用。
+无需新增请求字段，实际命中见 `/jobs/{id}/stages` 的 `cache_origin`、`cache_hit_count`；
+不匹配则重算，不开放独立订单全局 FMU 缓存。见 [复用说明](../../design/FMU重试阶段复用说明.md)。
+
 0.1.12：`POST /jobs/{id}/candidates` 新增可选 `assessment`，包含版本与 SHA-256 固定的
 `retention_data`、`adaptation_data`。完成选优后比较父子 ONNX，结果位于任务摘要和模型卡的
 `candidate_assessment`；只提供待审核证据，不自动发布。详见

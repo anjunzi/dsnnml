@@ -103,6 +103,9 @@ def execute_optional_fmu(context, *, handler):
     report = build_verified_fmu(result.artifacts["model"], destination, check=check)
     result.artifacts["fmu"] = str(destination)
     result.outputs["summary"]["fmu_package"] = report
+    from dsnnml.fmu.reuse import descriptor
+
+    result.outputs["fmu_reuse"] = descriptor(context, report)
     from dsnnml.service.temporal_field_execution import _json
     for path in {Path(result.artifacts["base_card"]), root / "card.json"}:
         card = json.loads(path.read_text(encoding="utf-8"))

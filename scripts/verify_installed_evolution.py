@@ -16,14 +16,14 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 
-def wait(client, job):
+def wait(client, job, expected="succeeded"):
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
         response = client.get("/jobs/" + job)
         response.raise_for_status()
         status = response.json()
         if status["status"] in {"succeeded", "failed", "canceled"}:
-            if status["status"] != "succeeded":
+            if status["status"] != expected:
                 raise RuntimeError(str(status))
             return status
         time.sleep(.1)
@@ -48,6 +48,7 @@ def main():
     import dsnnml
     from dsnnml.domain.artifacts import ArtifactRef
     from dsnnml.service.app import create_app
+    from dsnnml.service.order_repository import ProductionOrderRepository
 
     Path(dsnnml.__file__).resolve().relative_to(installed)
     report = {"status": "failed", "python": sys.version, "package": dsnnml.__file__,
@@ -73,16 +74,44 @@ def main():
                         binding["uri"] = (source / "sample_data" / group / filename).as_uri()
                     body["device"] = "cpu"
                     body["requested_delivery_format"] = "fmu" if args.fmu else "onnx"
+                    original_upsert = ProductionOrderRepository.upsert_run
+                    failures = []
+
+                    def fail_final_commit(repository, info):
+                        if info["status"] == "succeeded" and not failures:
+                            failures.append(True)
+                            raise OSError("installed FMU lineage smoke final commit fault")
+                        return original_upsert(repository, info)
+
+                    if args.fmu:
+                        ProductionOrderRepository.upsert_run = fail_final_commit
                     response = client.post("/production-orders", json=body)
                     response.raise_for_status()
                     job = response.json()["job_id"]
+                    source_job = None
+                    if args.fmu:
+                        try:
+                            wait(client, job, expected="failed")
+                        finally:
+                            ProductionOrderRepository.upsert_run = original_upsert
+                        if client.get("/jobs/" + job + "/fmu").status_code != 409:
+                            raise ValueError("failed source FMU was downloadable")
+                        source_job = job
+                        source_fmu = (root / "jobs" / job / "fmu/model.fmu").read_bytes()
+                        response = client.post("/jobs/" + job + "/retry", json={"reason": "installed lineage validation"})
+                        response.raise_for_status()
+                        job = response.json()["job_id"]
                     wait(client, job)
                     model = client.get("/jobs/" + job + "/model")
                     model.raise_for_status()
                     onnx.checker.check_model(onnx.load_from_string(model.content))
                     if args.fmu:
-                        client.get("/jobs/" + job + "/fmu").raise_for_status()
-                    report["runs"].append({"component": group, "job_id": job, "fmu": args.fmu})
+                        delivered = client.get("/jobs/" + job + "/fmu")
+                        delivered.raise_for_status()
+                        stages = client.get("/jobs/" + job + "/stages").json()
+                        if delivered.content != source_fmu or stages[0]["cache_origin"]["source_job_id"] != source_job or stages[0]["cache_hit_count"] != 1:
+                            raise ValueError("installed FMU lineage reuse failed")
+                    report["runs"].append({"component": group, "job_id": job, "fmu": args.fmu, "reused_from": source_job})
                 parent_model = model.content
                 data = ArtifactRef.from_value(next(iter(body["data_bindings"].values()))).local_path()
                 with np.load(data, allow_pickle=False) as archive:

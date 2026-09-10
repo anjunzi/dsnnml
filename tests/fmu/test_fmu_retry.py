@@ -1,4 +1,6 @@
-"""Retry delivery isolation and same-Run verified FMU node caching."""
+"""Retry delivery isolation and verified FMU lineage reuse."""
+
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +19,8 @@ pytestmark = pytest.mark.skipif(not available(), reason="optional real FMU build
 
 
 @pytest.mark.parametrize("component", ["cnn", "joint", "sac"])
-def test_retry_regenerates_verified_fmu_with_new_run_identity(tmp_path, monkeypatch, component):
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_retry_reuses_only_verified_fmu_with_new_run_identity(tmp_path, monkeypatch, component, corrupt):
     if component == "cnn":
         _dataset(tmp_path / "data.npz")
         body = _request(tmp_path / "data.npz")
@@ -43,19 +46,47 @@ def test_retry_regenerates_verified_fmu_with_new_run_identity(tmp_path, monkeypa
         status = wait(client, first)
         assert status["status"] == "failed", status
         assert client.get(f"/jobs/{first}/fmu").status_code == 409
+        first_model = (tmp_path / "jobs" / first / "onnx/blackbox_step.onnx").read_bytes()
+        first_fmu = (tmp_path / "jobs" / first / "fmu/model.fmu").read_bytes()
+        if corrupt:
+            (tmp_path / "jobs" / first / "fmu/model.fmu").write_bytes(b"corrupt")
         response = client.post(f"/jobs/{first}/retry", json={"reason": "storage restored"})
         assert response.status_code == 202, response.text
         second = response.json()["job_id"]
         status = wait(client, second)
         assert status["status"] == "succeeded", status
         stages = client.get(f"/jobs/{second}/stages").json()
-        # Cross-Run completed-stage import is not enabled for these components.
-        assert stages[0]["cache_hit_count"] == 0, stages
+        assert stages[0]["cache_hit_count"] == (0 if corrupt else 1), stages
+        if not corrupt:
+            assert stages[0]["cache_origin"]["source_job_id"] == first
+            assert client.get(f"/jobs/{second}/model").content == first_model
+            assert client.get(f"/jobs/{second}/fmu").content == first_fmu
         card = client.get(f"/jobs/{second}/card").json()
         assert card["job_id"] == second != first
         assert second in card["artifacts"]["fmu"]
         assert first not in card["artifacts"]["fmu"]
         assert client.get(f"/jobs/{second}/fmu").status_code == 200
+        for value in card["artifacts"].values():
+            if isinstance(value, str) and str(tmp_path) in value:
+                assert first not in value
+                assert second in value
+        if component == "cnn":
+            assert Path(card["artifacts"]["checkpoint"]).is_file()
+            assert Path(card["artifacts"]["report"]).is_file()
+            if not corrupt:
+                import numpy as np
+
+                from dsnnml.domain.artifacts import ArtifactRef
+
+                with np.load(tmp_path / "data.npz") as archive:
+                    arrays = {key: archive[key] for key in archive.files}
+                arrays["train_targets"] += .1
+                candidate_data = tmp_path / "candidate.npz"
+                np.savez(candidate_data, **arrays)
+                artifact = ArtifactRef.from_local_file("new", candidate_data, kind="dataset", format="npz")
+                response = client.post(f"/jobs/{second}/candidates", json={"artifact": artifact.to_dict(), "epochs": 1, "reason": "cached parent regression"})
+                assert response.status_code == 202, response.text
+                assert wait(client, response.json()["job_id"])["status"] == "succeeded"
 
 
 def test_same_run_joint_node_reuses_verified_fmu(tmp_path):

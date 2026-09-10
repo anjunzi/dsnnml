@@ -488,7 +488,9 @@ class DefaultJobRunner:
         execution_parameters = dict(ctx.overrides)
         requested_format = (ctx.extra.get("production_order") or {}).get("requested_delivery_format")
         if requested_format == "fmu":
-            execution_parameters["__fmu_package_contract__"] = "stateless-fmi2-v1"
+            from dsnnml.fmu.reuse import environment_identity
+
+            execution_parameters["__fmu_package_contract__"] = environment_identity()
             runtime_metadata = {**dict(runtime_metadata or {}), "requested_delivery_format": "fmu"}
         if profile.shape.value == "same_grid_temporal_v1":
             execution_parameters["__temporal_artifact_contract__"] = "1.0"
@@ -1250,12 +1252,19 @@ class DefaultJobRunner:
         }
         if "fmu" in result.artifacts:
             copies["fmu"] = ctx.job_dir / "fmu/model.fmu"
+            if component == "CNNFieldEncoder":
+                copies["checkpoint"] = ctx.job_dir / "cnn/cnn_field.pt"
+                copies["report"] = ctx.job_dir / "cnn/report.json"
         for name, destination in copies.items():
             source = Path(result.artifacts[name])
             if source.resolve() != destination.resolve():
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, destination)
         card = json.loads(ctx.card_path.read_text(encoding="utf-8"))
+        if "fmu" in copies:
+            card = StageManifestStore._rewrite_paths(card, {
+                str(result.artifacts[name]): str(destination) for name, destination in copies.items()
+            })
         card["job_id"] = ctx.job_id
         card["subject_id"] = ctx.job_id
         card["artifacts"]["onnx_step_model"] = str(model_path)

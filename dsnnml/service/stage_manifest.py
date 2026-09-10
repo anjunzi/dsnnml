@@ -300,6 +300,10 @@ class StageManifestStore:
         result: NodeExecutionResult,
     ) -> bool:
         descriptor = result.outputs.get("stage_state")
+        from dsnnml.fmu.reuse import supports
+
+        if supports(context, result):
+            return True
         from dsnnml.domain.temporal_graph import SHAPE
 
         if context.runtime is not None and context.runtime.metadata.get("execution_shape") == SHAPE:
@@ -358,6 +362,8 @@ class StageManifestStore:
         imported_artifacts: dict[str, str] = {}
         replacements: dict[str, str] = {}
         for artifact_name, raw_path in sorted(artifacts.items()):
+            if context.cancellation_token is not None:
+                context.cancellation_token.raise_if_requested("lineage_before_copy")
             source_path = source_store._local_artifact_path(raw_path)
             expected = source_integrity.get(artifact_name) or {}
             if source_path is None or not isinstance(expected, dict):
@@ -388,6 +394,13 @@ class StageManifestStore:
         imported_output_artifacts = self._output_artifacts_from_manifest(
             imported_output_artifacts_raw
         )
+        if "fmu_reuse" in result.outputs:
+            from dsnnml.fmu.reuse import rebind_imported_card
+
+            rebind_imported_card(Path(imported_artifacts["base_card"]), replacements,
+                                 context.runtime.run_id, self.root.parent, self._rewrite_paths)
+        if context.cancellation_token is not None:
+            context.cancellation_token.raise_if_requested("lineage_before_commit")
         imported_integrity = self._artifact_integrity(imported_artifacts)
         if imported_integrity is None:
             raise ValueError("imported lineage artifacts failed validation")
