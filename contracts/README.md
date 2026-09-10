@@ -155,8 +155,10 @@ POD+LSTM+RBF 时序场代理使用一个 NPZ 数据对象，固定数组为
 | `available_formats` | 运行结束后实际存在的交付文件 |
 | `primary_artifact_ready` | 主交付文件是否实际存在 |
 
-当前实时模型只生成 ONNX。`fmu_emulation` 是以 ONNX 驱动的 FMI 生命周期模拟检查，不产生
-`.fmu`，因此 FMU 只出现在 `planned_formats`，不能进入下载、登记或发布流程。
+`fmu_emulation` 是以 ONNX 驱动的 FMI 生命周期模拟检查，不产生 `.fmu`。
+CNN、JointTemporalField、SAC 的无状态路径另提供真实 FMU 打包：可选依赖可用时由图能力声明，
+显式请求且成功生成后出现在 `available_formats`，可通过 `/jobs/{id}/fmu` 下载。
+FMU 下载不代表目标宿主或生产发布已获批准；其余路径不能把模拟检查当作真实包。
 
 `offline_anomaly_detector` 的 ONNX 接口为 `windows (B,T*C) → anomaly_results (B,2)`：
 完整物理值窗口按时间优先、传感器次序展平，输出两列为标准化重构 MSE 与 0/1 标志。

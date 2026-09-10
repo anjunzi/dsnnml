@@ -1,0 +1,139 @@
+"""Validate a checkpoint wheel from a separate installation, without source imports.
+
+Run with the deployment Python. Existing dependencies may come from its environment;
+this is package-content and API verification, not an offline dependency bootstrap.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+
+def wait(client, job):
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        response = client.get("/jobs/" + job)
+        response.raise_for_status()
+        status = response.json()
+        if status["status"] in {"succeeded", "failed", "canceled"}:
+            if status["status"] != "succeeded":
+                raise RuntimeError(str(status))
+            return status
+        time.sleep(.1)
+    raise TimeoutError(job)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installed", type=Path, required=True)
+    parser.add_argument("--wheel", type=Path, required=True)
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--fmu", action="store_true")
+    args = parser.parse_args()
+    installed, source = args.installed.resolve(), args.source.resolve()
+    sys.path[:] = [str(installed)] + [p for p in sys.path if p and Path(p).resolve() != source]
+    os.environ["PYTHONPATH"] = str(installed)
+    import numpy as np
+    import onnx
+    from fastapi.testclient import TestClient
+
+    import dsnnml
+    from dsnnml.domain.artifacts import ArtifactRef
+    from dsnnml.service.app import create_app
+
+    Path(dsnnml.__file__).resolve().relative_to(installed)
+    report = {"status": "failed", "python": sys.version, "package": dsnnml.__file__,
+              "version": dsnnml.__version__, "production_approved": False, "runs": []}
+    try:
+        with zipfile.ZipFile(args.wheel) as wheel:
+            files = [n for n in wheel.namelist() if n.startswith("dsnnml/") and not n.endswith("/")]
+            if "dsnnml/fmu/stateless_template.txt" not in files:
+                raise ValueError("FMU runtime template missing from wheel")
+            for name in files:
+                if wheel.read(name) != (source / name).read_bytes() or wheel.read(name) != (installed / name).read_bytes():
+                    raise ValueError("wheel/source/installation content mismatch: " + name)
+            report["matched_package_files"] = len(files)
+        report["wheel_sha256"] = hashlib.sha256(args.wheel.read_bytes()).hexdigest()
+        with tempfile.TemporaryDirectory(prefix="dsnnml-installed-") as temporary:
+            root = Path(temporary)
+            with TestClient(create_app(jobs_dir=root / "jobs")) as client:
+                for group in ("minimal_joint_temporal", "minimal_sac_simulation", "minimal_cnn_field"):
+                    body = json.loads((source / "sample_data" / group / "production_order.local.json").read_text(encoding="utf-8"))
+                    body.pop("idempotency_key", None)
+                    for binding in body["data_bindings"].values():
+                        filename = Path(unquote(urlparse(binding["uri"]).path)).name
+                        binding["uri"] = (source / "sample_data" / group / filename).as_uri()
+                    body["device"] = "cpu"
+                    body["requested_delivery_format"] = "fmu" if args.fmu else "onnx"
+                    response = client.post("/production-orders", json=body)
+                    response.raise_for_status()
+                    job = response.json()["job_id"]
+                    wait(client, job)
+                    model = client.get("/jobs/" + job + "/model")
+                    model.raise_for_status()
+                    onnx.checker.check_model(onnx.load_from_string(model.content))
+                    if args.fmu:
+                        client.get("/jobs/" + job + "/fmu").raise_for_status()
+                    report["runs"].append({"component": group, "job_id": job, "fmu": args.fmu})
+                parent_model = model.content
+                data = ArtifactRef.from_value(next(iter(body["data_bindings"].values()))).local_path()
+                with np.load(data, allow_pickle=False) as archive:
+                    arrays = {key: archive[key] for key in archive.files}
+                arrays["train_targets"] = arrays["train_targets"] + .1
+                np.savez(root / "candidate.npz", **arrays)
+                artifact = ArtifactRef.from_local_file("candidate-synthetic", root / "candidate.npz", kind="dataset", format="npz")
+                response = client.post("/jobs/" + job + "/candidates", json={"artifact": artifact.to_dict(), "reason": "installed package smoke", "epochs": 1})
+                response.raise_for_status()
+                child = response.json()["job_id"]
+                status = wait(client, child)
+                if child == job or status["summary"]["incremental"]["auto_publish"]:
+                    raise ValueError("candidate isolation contract failed")
+                if client.get("/jobs/" + job + "/model").content != parent_model:
+                    raise ValueError("parent was modified")
+                client.get("/jobs/" + child + "/model").raise_for_status()
+                report["runs"].append({"component": "cnn_candidate", "job_id": child, "parent_job_id": job})
+                if args.fmu:
+                    from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
+                    from dsnnml.fmu.packaging import build_verified_fmu
+
+                    source_model = root / "cancel_model.onnx"
+                    source_model.write_bytes(parent_model)
+                    destination = root / "previous.fmu"
+                    destination.write_bytes(b"owned-previous-artifact")
+                    checked = []
+                    for point in ("fmu_before_build", "fmu_before_native_validation", "fmu_native_step", "fmu_before_publish"):
+                        token = CancellationToken()
+
+                        def check(current):
+                            if current == point:
+                                token.request("installed cancellation smoke")
+                            token.raise_if_requested(current)
+
+                        try:
+                            build_verified_fmu(source_model, destination, check=check)
+                        except CancellationRequested:
+                            pass
+                        else:
+                            raise ValueError("FMU cancellation was not propagated: " + point)
+                        if destination.read_bytes() != b"owned-previous-artifact" or list(root.glob("fmu-build-*")):
+                            raise ValueError("FMU cancellation changed delivery or leaked temporary files")
+                        checked.append(point)
+                    report["fmu_cancellation_checks"] = checked
+        report["status"] = "succeeded"
+    except Exception as exc:
+        report["error"] = {"type": type(exc).__name__, "message": str(exc)}
+    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if report["status"] == "succeeded" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

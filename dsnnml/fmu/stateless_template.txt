@@ -10,7 +10,9 @@ from pythonfmu import Fmi2Slave, Fmi2Causality, Real
 class DSNNMLSlave(Fmi2Slave):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.root = Path(__file__).resolve().parent
+        # The module can remain cached after a previous extraction was removed.
+        # FMI supplies resources for this instance, not the module's first path.
+        self.root = Path(self.resources).resolve()
         self.spec = json.loads((self.root / "interface.json").read_text(encoding="utf-8"))
         self.inputs = [0.] * self.spec["input_width"]
         self.outputs = [0.] * self.spec["output_width"]

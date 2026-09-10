@@ -1,6 +1,9 @@
 # DSNNML 模型生产算法服务
 
-当前工作区四条演进主线已接通受限首版：联合时序场、真实 FMI 2.0 FMU、SAC 模拟训练、CNN 增量候选。范围及外部团队任务见 [四条主线接入说明](design/算法演进四条主线接入说明.md)。尚未完成全部回归和目标环境验收，不作为新发布基线。
+0.1.11：四条演进主线受限首版完成本地验证收尾，最终全量 1936 通过、2 跳过。
+Windows/Linux Python 3.8 独立安装、真实 FMU 加载与取消、CUDA 冒烟通过；修复未实例化动态库泄漏和重复加载旧资源路径。
+范围及外部团队任务见 [四条主线接入说明](design/算法演进四条主线接入说明.md)，复现见
+[安装包与 FMU 验证](design/算法演进安装包与FMU验证.md)。未部署生产，真实数据与目标仿真平台仍待验收。
 
 0.1.10 增量：独立 CNN 可通过现有生产单 API 执行受控有限候选调参，包含试验数/时间/总轮数
 预算、验证集选优及单模型交付；不支持跨 Run 搜索续跑。详见 [CNN 自动调参指南](design/CNN自动调参接入指南.md)。
@@ -106,7 +109,7 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 - LSTM 保持单向因果结构，归一化统计量随模型保存，推理状态显式输入输出；
 - GNN 生产路径使用固定拓扑和原生 ONNX 算子，不依赖自定义算子；
 - 合成数据和本机延迟只验证链路，真实精度和目标硬件性能必须重新验收；
-- 当前 FMU 相关代码是生命周期/时延模拟和变量规范，不生成 `.fmu` 文件。
+- CNN、JointTemporalField、SAC 可显式请求真实无状态 FMI 2.0 FMU；其它路径的生命周期模拟检查仍不等于打包。
 
 ### 最小全链路测试数据
 
@@ -218,7 +221,8 @@ Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.np
 分块归一化统计；临时磁盘需同时容纳原始 NPY 与必要的 float32 转换副本，不承诺 RSS/显存上限。
 CNN 执行契约升为 3.0，隔离旧阶段缓存和断点，升级后旧 CNN 任务可能重训。0.1.5 补齐的完整 epoch
 续训，保存当前/最优权重、Adam、归一化与随机状态，并保留断点直到 Run 成功持久化。
-同数据/参数/设备才恢复；最终推理快照自身不能续训。不承诺特征组合、PINN、稠密场重建或 FMU。
+同数据/参数/设备才恢复；最终推理快照自身不能故障续训，但可通过候选 API 继承权重启动新训练。
+不承诺特征组合、PINN 或稠密场重建；FMU 为可选无状态交付，宿主依赖与验证见四条主线指南。
 0.1.7 将 CNN 最终 ONNX 指标改为分批累计，不再汇总完整预测/目标矩阵；每个输出只保留累计量。
 指标字段和定义不变，训练契约仍为 0.1.6 的版本。完整训练容量探针见
 `scripts/probe_cnn_training_capacity.py`，本机观测不代替目标机或并发验收。
@@ -336,8 +340,8 @@ epoch/batch 恢复、joint 等未完成能力不因新配方接通而标记完�
 的格式，以及 `requested_delivery_format=onnx` 与 `export_onnx=false` 之类的冲突。运行结束后
 `summary.model_contract.delivery_capability` 记录 `available_formats` 和
 `primary_artifact_ready`；发布后端必须同时检查成功状态和实际产物，不能只看组件目录。当前
-FMU 仅有部分 ONNX 的 FMI 生命周期模拟/时延自检，没有 `.fmu` 包，因此不会出现在
-`downloadable_formats`。
+CNN、JointTemporalField、SAC 在可选依赖可用时支持真实 FMU 打包；其它 ONNX 路径的
+FMI 生命周期模拟/时延自检不产生 `.fmu`，两者不可混淆。
 `offline_anomaly_detector` 可加载 ONNX 执行整窗批量检测，不能因此进入实时/FMU流程；未新增
 HTTP 预测端点，外部后端可复用现有推理 SDK/gRPC，按时间优先、传感器次序展平输入。
 `grid_regression_model` 使用同一无状态推理入口，按 NCHW 的 C-order 展平网格（W 最快）；
@@ -392,7 +396,7 @@ FieldSurrogate 还恢复 DataLoader 与 Torch 随机状态，以保证续训轨�
 | `events.jsonl` | 运行与阶段事件 |
 | `card.json` | 模型信息、端到端指标、阶段结果和交付能力 |
 | `stages/*.json` | 节点状态、输入、指标、产物完整性和缓存诊断 |
-| ONNX/bundle | 当前可下载模型交付物；FMU 尚未真实打包 |
+| ONNX/bundle/FMU | 按图能力和实际运行产物下载；FMU 仅支持部分无状态模型，需宿主运行依赖 |
 | `.sig` | 模型签名 |
 
 公开文件的最小字段、事件分支和兼容规则见

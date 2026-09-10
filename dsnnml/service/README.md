@@ -632,7 +632,8 @@ API 流程把异常检测 checkpoint 清理延后到 Run 成功持久化之后�
 默认独立节点进程，CPU/CUDA 训练。输入与目标的统计量仅拟合训练集，验证集选择 best_epoch，
 独立测试集计算逐目标物理量指标。下载的 ONNX 直接接收 `(B,C*H*W)` 原始物理网格，
 按 NCHW C-order 展平（W 最快），输出 `(B,K)` 物理目标；仅 batch 动态变化。
-`delivery_type=grid_regression_model`、ONNX-only，不承诺 FMU、稠密场重建或 CNN 特征组合。
+`delivery_type=grid_regression_model`，默认 ONNX；安装可选依赖后可显式请求无状态 FMU。
+不承诺稠密场重建或 CNN 特征组合，FMU 下载不代表目标宿主已验收。
 
 六成员未压缩合计上限仍为 256 MiB。0.1.6 预检和训练使用分块解压、只读内存映射与分块统计，
 预检使用系统临时目录，训练使用本 Run 临时子目录；需预留原始 NPY 和格式转换副本空间。
@@ -760,7 +761,8 @@ v1 `acceptance_criteria` 使用指标到阈值的对象。它只为存量客户�
 - `downloadable_formats` 是当前执行形状真正产生的 `onnx` 或 `bundle`；
 - `readiness_checks=fmu_emulation` 只表示 ONNX 可在 FMI 生命周期模拟器中完成兼容性和
   时延检查，不等同于生成 `.fmu`；
-- `planned_formats=fmu` 必须在前端显示为规划中，不能开放下载或发布；
+- `planned_formats=fmu` 表示该路径当前不能交付（可能尚未实现或未安装可选依赖），不能开放下载；
+  CNN/JointTemporalField/SAC 安装可选依赖后可在 `downloadable_formats` 声明 FMU，成功任务还须检查 `available_formats`；
 - 任务完成后，`summary.delivery_capability.available_formats` 来自实际文件检查，
   `primary_artifact_ready` 可作为发布前置条件。
 

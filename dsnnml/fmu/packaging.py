@@ -77,6 +77,10 @@ def build_verified_fmu(model_path, destination, *, check=lambda point: None):
         finally:
             if instantiated:
                 instance.freeInstance()
+            else:
+                # FMU2Slave loads its DLL in the constructor, before instantiate().
+                # Cancellation/instantiation failure must release that handle too.
+                instance.freeLibrary()
         check("fmu_before_publish")
         os.replace(package, destination)
     return {"fmi_version": "2.0", "interface_type": "CoSimulation", "validated_platform": platform,
