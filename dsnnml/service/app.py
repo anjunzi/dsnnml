@@ -52,6 +52,7 @@ from dsnnml.service.schemas import (
     DatasetValidationRequest,
     DatasetValidationResult,
     Health,
+    IncrementalCandidateSubmit,
     JobCancelRef,
     JobCancelRequest,
     JobInfo,
@@ -466,7 +467,7 @@ def create_app(
                     ),
                     details={"execution_shape": profile.shape.value},
                 )
-            if profile.shape.value in {"anomaly_detection", "grid_regression", "same_grid_temporal_v1"} and body.overrides:
+            if profile.shape.value in {"anomaly_detection", "grid_regression", "same_grid_temporal_v1", "joint_temporal_v1", "sac_simulation_v1"} and body.overrides:
                 component_name = profile.graph.nodes[0].component
                 node_id = profile.graph.nodes[0].node_id
                 raise ApiHTTPException(
@@ -824,6 +825,52 @@ def create_app(
             media_type="application/octet-stream",
             filename=filename,
         )
+
+    @app.post("/jobs/{job_id}/candidates", response_model=ProductionOrderRef, status_code=202,
+              responses=_error_responses(404, 409, 422))
+    def create_incremental_candidate(job_id: str, body: IncrementalCandidateSubmit) -> ProductionOrderRef:
+        """从已成功普通 CNN 模型创建独立增量候选；不修改父 Run、不执行发布。"""
+        import copy
+        import hashlib
+
+        parent = _info(job_id)
+        if parent["status"] != JobStatus.SUCCEEDED:
+            raise ApiHTTPException(409, "PARENT_NOT_SUCCEEDED", "Candidate parent must be succeeded", field="job_id")
+        order_path = manager.order_path(job_id)
+        if not order_path.is_file():
+            raise ApiHTTPException(422, "CANDIDATE_PARENT_UNSUPPORTED", "Parent must have a production order", field="job_id")
+        order = json.loads(order_path.read_text(encoding="utf-8"))
+        recipe = copy.deepcopy(order["recipe_snapshot"])
+        if len(recipe["nodes"]) != 1 or recipe["nodes"][0]["component"] != "CNNFieldEncoder":
+            raise ApiHTTPException(422, "CANDIDATE_PARENT_UNSUPPORTED", "Initial candidate API supports standalone CNN only", field="job_id")
+        node = recipe["nodes"][0]
+        if "hpo" in node["parameters"]:
+            raise ApiHTTPException(422, "CANDIDATE_PARENT_UNSUPPORTED", "HPO parents require an explicit selected-model recipe; not supported yet", field="job_id")
+        checkpoint = order_path.parent / "cnn/cnn_field.pt"
+        model = manager.model_path(job_id)
+        if not checkpoint.is_file() or not model.is_file():
+            raise ApiHTTPException(409, "PARENT_ARTIFACT_MISSING", "Parent CNN snapshot and ONNX are required", field="job_id")
+        for path in (checkpoint, model):
+            if path.resolve() != path.absolute() or path.stat().st_size > 128 * 1024 * 1024:
+                raise ApiHTTPException(409, "PARENT_ARTIFACT_INVALID", "Parent artifacts must be bounded service-owned files", field="job_id")
+        node["parameters"].update(epochs=body.epochs, batch_size=body.batch_size, lr=body.lr, seed=body.seed,
+            incremental={"parent_job_id": job_id, "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+                         "model_sha256": hashlib.sha256(model.read_bytes()).hexdigest(), "reason": body.reason})
+        return submit_production_order(ProductionOrderSubmit(name="Incremental candidate of " + job_id,
+            recipe_snapshot=recipe, data_bindings={node["node_id"] + ".training_data": body.artifact},
+            device=body.device or parent.get("device", "cpu"), requested_delivery_format="onnx",
+            idempotency_key=body.idempotency_key))
+
+    @app.get("/jobs/{job_id}/fmu", responses=_error_responses(404, 409))
+    def get_fmu(job_id: str) -> FileResponse:
+        """下载显式请求并通过原生加载/步进校验的 FMI 2.0 CS 包；宿主须安装运行依赖。"""
+        info = _info(job_id)
+        if info["status"] != JobStatus.SUCCEEDED:
+            raise ApiHTTPException(409, "JOB_ARTIFACTS_UNAVAILABLE", "FMU requires a succeeded job", field="job_id")
+        path = manager.card_path(job_id).parent / "fmu/model.fmu"
+        if not path.is_file():
+            raise ApiHTTPException(404, "FMU_ARTIFACT_NOT_READY", "No verified FMU was requested or generated", field="job_id")
+        return FileResponse(path, media_type="application/zip", filename=f"{job_id}.fmu")
 
     @app.get(
         "/jobs/{job_id}/bundle",

@@ -191,7 +191,8 @@ def test_cnn_capabilities_describe_required_grid_binding_and_no_fmu(tmp_path):
 
 
 @pytest.mark.parametrize("delivery_format", ["fmu", "bundle"])
-def test_cnn_unsupported_delivery_creates_no_job(tmp_path, delivery_format):
+def test_cnn_unsupported_delivery_creates_no_job(tmp_path, delivery_format, monkeypatch):
+    monkeypatch.setattr("dsnnml.fmu.packaging.available", lambda: False)
     request = _request(tmp_path / "not-read.npz")
     request["requested_delivery_format"] = delivery_format
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:

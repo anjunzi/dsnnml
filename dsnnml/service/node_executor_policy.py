@@ -21,6 +21,8 @@ PROCESS_CAPABLE_COMPONENTS = frozenset(
         "RBFLifter",
         "TransformerAnomalyDetector",
         "CNNFieldEncoder",
+        "JointTemporalField",
+        "SACAgent",
     }
 )
 

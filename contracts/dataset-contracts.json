@@ -2,11 +2,23 @@
   "schema_version": "1.0",
   "contracts": [
     {
+      "contract_id": "offline-control-v1",
+      "display_name": "离线离散线性控制模拟器",
+      "format": "npz",
+      "consumers": ["SACAgent"],
+      "bindings": ["<agent-node-id>.environment"],
+      "required_members": ["A", "B", "train_initial_states", "validation_initial_states", "test_initial_states"],
+      "minimums": {"states": 1, "actions": 1, "initial_states_per_split": 1},
+      "shape_rules": ["A=(S,S), B=(S,U), 各初态=(N,S)，S/U 1..16，N 1..256", "离散矩阵 A 的谱半径<1；实数有限值，矩阵绝对值<=100，初态绝对值<=2", "文件<=16 MiB，展开成员<=32 MiB，禁止 pickle"],
+      "ordering_rules": ["状态/动作列顺序固定；初态三切分互不重复", "下一状态=A*状态+B*动作，动作范围[-1,1]；状态绝对值达到10终止", "奖励=-sum(state^2)-0.05*sum(action^2)；horizon 为继续任务截断，非终态"],
+      "notes": ["只用于离线模拟交互学习，不连接真实设备；要求 SHA-256", "验证初态选优，测试初态仅最终评价；不代表控制安全或生产精度验收"]
+    },
+    {
       "contract_id": "same-grid-temporal-v1",
       "display_name": "同网格时序场一步预测",
       "format": "npz",
-      "consumers": ["PODReducer", "LSTMBlackbox", "PODDecoder"],
-      "bindings": ["<pod-node-id>.snapshots"],
+      "consumers": ["PODReducer", "LSTMBlackbox", "PODDecoder", "JointTemporalField"],
+      "bindings": ["<pod-node-id>.snapshots", "<joint-node-id>.training_data"],
       "required_members": ["times", "snapshots"],
       "minimums": {"rows_per_split": "sequence_length+1", "points": 1, "field_variables": 1},
       "shape_rules": ["times=(T)，snapshots=(T,P,V)，仅 float32/float64，有限且场值可表示为 float32", "NPZ 精确两成员；NPY 1.0/2.0；未压缩成员合计不超过 67108864 字节"],

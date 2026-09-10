@@ -31,6 +31,7 @@ class SACConfig:
     target_entropy: float | None = None      # 默认 −action_dim
     action_low: float = -1.0
     action_high: float = 1.0
+    device: str = "cpu"
 
 
 def _mlp(in_dim: int, hidden: int, out_dim: int) -> nn.Sequential:
@@ -91,15 +92,15 @@ class SACAgent:
     def __init__(self, config: SACConfig):
         self.config = config
         sd, ad, h = config.state_dim, config.action_dim, config.hidden
-        self.actor = SquashedGaussianActor(sd, ad, h)
-        self.q1 = QCritic(sd, ad, h)
-        self.q2 = QCritic(sd, ad, h)
-        self.q1_t = QCritic(sd, ad, h)
-        self.q2_t = QCritic(sd, ad, h)
+        self.actor = SquashedGaussianActor(sd, ad, h).to(config.device)
+        self.q1 = QCritic(sd, ad, h).to(config.device)
+        self.q2 = QCritic(sd, ad, h).to(config.device)
+        self.q1_t = QCritic(sd, ad, h).to(config.device)
+        self.q2_t = QCritic(sd, ad, h).to(config.device)
         self.q1_t.load_state_dict(self.q1.state_dict())
         self.q2_t.load_state_dict(self.q2.state_dict())
         self.target_entropy = config.target_entropy if config.target_entropy is not None else -float(ad)
-        self.log_alpha = torch.zeros(1, requires_grad=True)
+        self.log_alpha = torch.zeros(1, device=config.device, requires_grad=True)
 
         self.actor_opt = torch.optim.Adam(self.actor.parameters(), lr=config.lr)
         self.q_opt = torch.optim.Adam(list(self.q1.parameters()) + list(self.q2.parameters()), lr=config.lr)
@@ -115,14 +116,14 @@ class SACAgent:
 
     @torch.no_grad()
     def select_action(self, s, *, deterministic: bool = False):
-        s = torch.as_tensor(s, dtype=torch.float32).reshape(1, -1)
+        s = torch.as_tensor(s, dtype=torch.float32, device=self.config.device).reshape(1, -1)
         a, _, a_det = self.actor.sample(s)
         out = a_det if deterministic else a
         return self._scale(out).squeeze(0)
 
     def update(self, batch) -> dict:
         """一步梯度更新。batch=(s,a,r,s2,done)，动作为环境尺度（内部不再缩放 Q 的输入）。"""
-        s, a, r, s2, done = (b.float() for b in batch)
+        s, a, r, s2, done = (b.to(device=self.config.device, dtype=torch.float32) for b in batch)
         g, tau = self.config.gamma, self.config.tau
 
         # ── Critic ──

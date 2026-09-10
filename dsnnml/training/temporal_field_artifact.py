@@ -31,6 +31,7 @@ from dsnnml.training.temporal_field_training import (
 MAX_ARTIFACT_BYTES = 128 * 1024 * 1024
 MAX_MODEL_ELEMENTS = 8_000_000
 _SCHEMA = "same-grid-temporal-final-v1"
+_JOINT_SCHEMA = "joint-temporal-final-v1"
 _PROJECTION_SCHEMA = "same-grid-temporal-projection-v1"
 
 
@@ -59,6 +60,8 @@ def save_temporal_field(fit, path, *, node_id, execution_fingerprint):
         "state_dict": {name: value.detach().cpu().clone() for name, value in model.state_dict().items()},
         "history": fit.history, "best_epoch": fit.best_epoch, "pod_report": fit.pod_report,
     }
+    if hasattr(model, "decoder_hidden"):
+        payload.update(schema=_JOINT_SCHEMA, decoder_hidden=model.decoder_hidden)
     # Validate the same structure that a separate worker will consume before
     # publishing anything. Model construction preserves the caller's RNG state.
     _restore(payload, node_id=node_id, execution_fingerprint=execution_fingerprint)
@@ -162,7 +165,7 @@ def _restore_projection(payload, data, *, node_id, execution_fingerprint):
 
 
 def _restore(payload, *, node_id, execution_fingerprint):
-    if not isinstance(payload, dict) or payload.get("schema") != _SCHEMA:
+    if not isinstance(payload, dict) or payload.get("schema") not in {_SCHEMA, _JOINT_SCHEMA}:
         raise ValueError("unsupported temporal final artifact schema")
     if payload.get("node_id") != node_id or payload.get("execution_fingerprint") != execution_fingerprint:
         raise ValueError("temporal final artifact execution identity mismatch")
@@ -183,6 +186,11 @@ def _restore(payload, *, node_id, execution_fingerprint):
         elements += 4 * size * (previous + size + 2)
         previous = size
     elements += previous * rank + rank
+    if payload["schema"] == _JOINT_SCHEMA:
+        decoder_hidden = payload.get("decoder_hidden")
+        if type(decoder_hidden) is not int or not 1 <= decoder_hidden <= 256:
+            raise ValueError("invalid joint decoder dimensions")
+        elements += (rank + 1) * decoder_hidden + (decoder_hidden + 2) * field_dim
     if elements > MAX_MODEL_ELEMENTS:
         raise ValueError("temporal artifact model exceeds its allocation budget")
     for name, upper in (("dropout", 1), ("time_step", float("inf"))):
@@ -201,13 +209,20 @@ def _restore(payload, *, node_id, execution_fingerprint):
         raise ValueError("temporal artifact tensor state exceeds its allocation budget")
     with torch.random.fork_rng(devices=[]):
         pod = PODReducer(PODReducerConfig(field_dim, rank, list(variables)))
-        model = TemporalFieldPredictor(pod, sequence_length=sequence, hidden_dims=hidden,
+        model_type, extra = TemporalFieldPredictor, {}
+        if payload["schema"] == _JOINT_SCHEMA:
+            from dsnnml.models.joint_temporal import JointTemporalField
+
+            model_type, extra = JointTemporalField, {"decoder_hidden": decoder_hidden}
+        model = model_type(pod, sequence_length=sequence, hidden_dims=hidden,
                                        coefficient_mean=[0.0] * rank, coefficient_scale=[1.0] * rank,
-                                       dropout=payload["dropout"])
+                                       dropout=payload["dropout"], **extra)
     expected = model.state_dict()
     if set(state) != set(expected) or any(state[name].shape != expected[name].shape for name in expected):
         raise ValueError("temporal artifact tensor keys or dimensions mismatch")
     model.load_state_dict(state, strict=True)
+    if hasattr(model, "field_scale") and not (model.field_scale > 0).all():
+        raise ValueError("joint field scale must be positive")
     for prefix in ("input", "output"):
         if not (getattr(model.network, prefix + "_std") > 0).all():
             raise ValueError("temporal artifact normalization scale must be positive")

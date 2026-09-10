@@ -1,5 +1,7 @@
 # DSNNML 模型生产算法服务
 
+当前工作区四条演进主线已接通受限首版：联合时序场、真实 FMI 2.0 FMU、SAC 模拟训练、CNN 增量候选。范围及外部团队任务见 [四条主线接入说明](design/算法演进四条主线接入说明.md)。尚未完成全部回归和目标环境验收，不作为新发布基线。
+
 0.1.10 增量：独立 CNN 可通过现有生产单 API 执行受控有限候选调参，包含试验数/时间/总轮数
 预算、验证集选优及单模型交付；不支持跨 Run 搜索续跑。详见 [CNN 自动调参指南](design/CNN自动调参接入指南.md)。
 
@@ -21,7 +23,7 @@ DSNNML 可以理解为一座“模型工厂”：
 2. 选择场景模板，或由专业用户设计模型组件图；
 3. 提交一张生产单，平台依次完成预检、训练/拟合、重构、评估和导出；
 4. 在任务详情查看每个阶段，达标后发布为模型资产版本；
-5. 当前通过 ONNX、离线模型包或 gRPC 服务交付；FMU 真实打包属于后续能力。
+5. 当前通过 ONNX、离线模型包或 gRPC 服务交付；部分无状态模型支持真实 FMU 打包，目标宿主仍需 Python/ONNX Runtime。
 
 用户购买和使用的是一个完整模型，而不是若干需要自行拼装的算法零件。
 
@@ -65,7 +67,7 @@ DSNNML 独立算法服务（本仓库）
   └─ inference/    gRPC 在线推理
           │
           ▼
-模型资产：ONNX / bundle / card.json / events.jsonl（FMU 仅规划，当前不生成 `.fmu`）
+模型资产：ONNX / bundle / card.json / events.jsonl（部分无状态模型可选 FMI 2.0 `.fmu`）
 ```
 
 当前仓库已经构成完整的独立算法服务，并不承担平台业务后端职责。`service/` 使用内部 SQLite
@@ -80,9 +82,9 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 
 | 范围 | 当前结论 | 后续演进或外部责任 |
 |---|---|---|
-| 算法生产 | LSTM/PINN、POD→GNN→Decoder、固定 POD+LSTM+RBF、POD/DMD、Krylov/BT、独立 RBF、Transformer 异常检测和 CNN 网格回归已形成生产链路 | 任意 DAG、joint、CNN 特征组合、SAC 生产接线和真实数据验收属于后续演进 |
+| 算法生产 | LSTM/PINN、POD→GNN→Decoder、固定 POD+LSTM+RBF、POD/DMD、Krylov/BT、独立 RBF、Transformer 异常检测和 CNN 网格回归已形成生产链路 | 固定 JointTemporalField 和 SAC 模拟训练已接通；任意 DAG 联合训练、CNN 特征组合和真实数据验收仍待演进 |
 | 服务控制面 | 图校验、生产单、内部持久化、状态/SSE、取消、重试、检查点、交付门禁已实现 | 多实例部署路由和更细粒度恢复属于算法服务演进 |
-| 交付与推理 | ONNX、降维/ROM bundle、模型卡/事件/阶段 Schema、gRPC 推理已实现 | 真实 `.fmu` 打包属于算法演进；资产发布、密钥托管和部署属于外部平台 |
+| 交付与推理 | ONNX、降维/ROM bundle、模型卡/事件/阶段 Schema、gRPC 推理已实现 | 部分无状态模型可选真实 FMU；目标平台验收仍待完成；资产发布、密钥托管和部署属于外部平台 |
 | 平台集成 | 已提供 API、错误码、文件契约、原型和对接说明 | 业务数据库、对象存储、鉴权、资产、发布、正式前端由外部团队实现 |
 
 当前 13 个预置组件中，12 个为 `production`，SACAgent 为 `library`。CNNFieldEncoder 的生产能力

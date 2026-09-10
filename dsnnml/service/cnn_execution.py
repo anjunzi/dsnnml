@@ -61,12 +61,16 @@ def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
     }
     required = {"input_variables", "output_variables", "grid_height", "grid_width"}
     raw = context.parameters
-    unknown = set(raw) - set(defaults) - required - {"checkpoint_interval_batches"}
+    unknown = set(raw) - set(defaults) - required - {"checkpoint_interval_batches", "incremental"}
     if unknown:
         raise ValueError(f"unknown CNN parameters: {sorted(unknown)}")
     if required - set(raw):
         raise ValueError(f"CNN requires parameters: {sorted(required - set(raw))}")
     parameters = {**defaults, **raw}
+    if "incremental" in parameters:
+        from dsnnml.domain.incremental import validate_incremental
+
+        validate_incremental(parameters["incremental"])
     interval = parameters.get("checkpoint_interval_batches", 0)
     if type(interval) is not int or interval < 0:
         raise ValueError("checkpoint_interval_batches must be a nonnegative integer")
@@ -437,6 +441,12 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
         channels=parameters["channels"], kernel_size=parameters["kernel_size"],
     )
     model = CNNFieldEncoder(config).to(device)
+    lineage = None
+    if "incremental" in parameters:
+        from dsnnml.service.cnn_incremental import load_parent
+
+        inherited, lineage = load_parent(context, parameters, model, dataset_sha256)
+        input_mean, input_scale, output_mean, output_scale = inherited
     optimizer = torch.optim.Adam(model.parameters(), lr=parameters["lr"])
     generator = torch.Generator().manual_seed(parameters["seed"])
     class TrainingPairs:
@@ -721,6 +731,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
         if batch_interval:
             training["checkpoint_interval_batches"] = batch_interval
             training["training_contract"] = _training_contract(parameters)
+        if lineage is not None:
+            training["incremental"] = lineage
         evaluation = {
             "source": "test_grids_only", "target_source": "test_targets",
             "runtime": "onnxruntime_cpu", "sample_count": split_sizes["test"],
@@ -790,6 +802,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             artifacts={"model": str(model_path), "checkpoint": str(checkpoint_path),
                        "report": str(report_path), "base_card": str(base_card_path)},
         )
+        if lineage is not None:
+            summary["incremental"] = lineage
         _publish([
             (staging / "checkpoint.pt", checkpoint_path), (staging / "report.json", report_path),
             (staging / "base-card.json", base_card_path), (staging / "card.json", root_card_path),

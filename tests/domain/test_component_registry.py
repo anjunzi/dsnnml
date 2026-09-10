@@ -14,7 +14,7 @@ def test_catalog_keeps_legacy_fields_and_adds_versioned_machine_contracts():
     catalog = _catalog()
 
     assert COMPONENT_CATALOG_SCHEMA_VERSION == "1.1"
-    assert len(catalog) == 13
+    assert len(catalog) == 14
     pod = catalog["PODReducer"]
     assert pod["parameters"] == {
         "energy_threshold": "float",
@@ -61,15 +61,17 @@ def test_every_declared_contract_parameter_exists_in_component_schema():
             assert set(contract["parameter_names"]) <= property_names
 
 
-def test_library_components_do_not_claim_unimplemented_node_contracts():
+def test_sac_declares_only_controlled_simulation_contract():
     catalog = _catalog()
 
     for name in (
         "SACAgent",
     ):
-        assert catalog[name]["status"] == "library"
-        assert catalog[name]["node_contracts_complete"] is False
-        assert catalog[name]["node_contracts"] == []
+        assert catalog[name]["status"] == "production"
+        assert catalog[name]["node_contracts_complete"] is True
+        assert len(catalog[name]["node_contracts"]) == 1
+        assert catalog[name]["node_contracts"][0]["execution_shapes"] == ["sac_simulation_v1"]
+        assert catalog[name]["node_contracts"][0]["input_ports"][0]["name"] == "environment"
 
 
 def test_rbf_lifter_exposes_complete_production_contract():

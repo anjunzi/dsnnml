@@ -1,5 +1,10 @@
 # DSNNML 文件契约
 
+当前目录新增第十类数据合同 `offline-control-v1`，用于 SAC 的受控离散线性模拟器，
+对应 DatasetVersion 示例已提供。联合组件 `JointTemporalField` 复用 `same-grid-temporal-v1`。
+真实 FMU 和候选版本不改变平台数据库归属，接入边界见
+[四条主线接入说明](../design/算法演进四条主线接入说明.md)。
+
 本目录保存会被后端、前端或外部工具直接读取的文件格式契约。它与
 FastAPI 运行时生成的 `/openapi.json` 和
 `dsnnml/inference/protos/inference.proto` 一起构成公开接口基线。仓库当前不维护另一份手写

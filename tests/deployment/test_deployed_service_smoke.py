@@ -33,7 +33,7 @@ def test_all_checked_in_sample_artifact_hashes_match():
     request_paths = sorted(
         (ROOT / "sample_data").glob("minimal_*/production_order*.local.json")
     )
-    assert len(request_paths) == 11
+    assert len(request_paths) == 13
     for request_path in request_paths:
         payload = load_request(request_path, Path("/opt/dsnnml/sample_data"))
         assert payload["data_bindings"]

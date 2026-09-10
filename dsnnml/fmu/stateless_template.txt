@@ -1,0 +1,60 @@
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import onnxruntime as ort
+from pythonfmu import Fmi2Slave, Fmi2Causality, Real
+
+
+class DSNNMLSlave(Fmi2Slave):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.root = Path(__file__).resolve().parent
+        self.spec = json.loads((self.root / "interface.json").read_text(encoding="utf-8"))
+        self.inputs = [0.] * self.spec["input_width"]
+        self.outputs = [0.] * self.spec["output_width"]
+        self.session = None
+        self.time = 0.
+        for i in range(len(self.inputs)):
+            self.register_variable(Real("x_" + str(i), causality=Fmi2Causality.input,
+                getter=lambda i=i: self.inputs[i], setter=lambda v, i=i: self._set(i, v)))
+        for i in range(len(self.outputs)):
+            self.register_variable(Real("y_" + str(i), causality=Fmi2Causality.output,
+                getter=lambda i=i: self.outputs[i]))
+
+    def _set(self, index, value):
+        if not math.isfinite(value) or abs(value) > np.finfo(np.float32).max:
+            raise ValueError("FMU input must be finite float32-representable")
+        self.inputs[index] = float(value)
+
+    def setup_experiment(self, start_time):
+        if not math.isfinite(start_time):
+            raise ValueError("invalid start time")
+        self.time = start_time
+
+    def exit_initialization_mode(self):
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = options.inter_op_num_threads = 1
+        self.session = ort.InferenceSession(str(self.root / "model.onnx"), sess_options=options,
+                                           providers=["CPUExecutionProvider"])
+        self._compute()
+
+    def _compute(self):
+        result = self.session.run([self.spec["output_name"]], {
+            self.spec["input_name"]: np.asarray([self.inputs], dtype=np.float32)})[0]
+        if result.shape != (1, len(self.outputs)) or not np.isfinite(result).all():
+            raise ValueError("invalid FMU model output")
+        self.outputs = result[0].astype(float).tolist()
+
+    def do_step(self, current_time, step_size):
+        if self.session is None or not math.isfinite(current_time) or not math.isfinite(step_size) or step_size <= 0:
+            return False
+        if not math.isclose(current_time, self.time, rel_tol=1e-9, abs_tol=1e-9):
+            return False
+        self._compute()
+        self.time = current_time + step_size
+        return math.isfinite(self.time)
+
+    def terminate(self):
+        self.session = None

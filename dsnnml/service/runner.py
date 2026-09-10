@@ -125,12 +125,26 @@ def build_production_node_runner_registry(component: str) -> NodeRunnerRegistry:
         from dsnnml.service.anomaly_execution import execute_transformer_anomaly
 
         handler = execute_transformer_anomaly
+    elif component == "SACAgent":
+        from dsnnml.service.sac_execution import execute_sac
+
+        handler = execute_sac
+    elif component == "JointTemporalField":
+        from dsnnml.service.joint_execution import execute_joint_temporal
+
+        handler = execute_joint_temporal
     elif component == "CNNFieldEncoder":
         from dsnnml.service.cnn_execution import execute_cnn_field
 
         handler = execute_cnn_field
     else:
         raise ValueError(f"component is not enabled for node process execution: {component}")
+    if component in {"CNNFieldEncoder", "JointTemporalField", "SACAgent"}:
+        from functools import partial
+
+        from dsnnml.fmu.packaging import execute_optional_fmu
+
+        handler = partial(execute_optional_fmu, handler=handler)
     registry = NodeRunnerRegistry()
     registry.register(FunctionNodeRunner(component, handler))
     return registry
@@ -233,9 +247,19 @@ class DefaultJobRunner:
             self._node_runners.register(
                 FunctionNodeRunner("TransformerAnomalyDetector", self._execute_anomaly_node)
             )
+            from functools import partial
+
+            from dsnnml.fmu.packaging import execute_optional_fmu
+
             self._node_runners.register(
-                FunctionNodeRunner("CNNFieldEncoder", self._execute_cnn_node)
+                FunctionNodeRunner("CNNFieldEncoder", partial(execute_optional_fmu, handler=self._execute_cnn_node))
             )
+            from dsnnml.service.joint_execution import execute_joint_temporal
+
+            self._node_runners.register(FunctionNodeRunner("JointTemporalField", partial(execute_optional_fmu, handler=execute_joint_temporal)))
+            from dsnnml.service.sac_execution import execute_sac
+
+            self._node_runners.register(FunctionNodeRunner("SACAgent", partial(execute_optional_fmu, handler=execute_sac)))
         self._execution_backends = execution_backends or build_local_node_execution_backends(
             self._node_runners,
             build_production_node_runner_registry,
@@ -296,7 +320,7 @@ class DefaultJobRunner:
             cfg = parse_legacy_config()
             graph = LegacyModelGraphAdapter.from_training_config(cfg)
         plan = ExecutionPlanner.build(graph)
-        if graph.training_mode is TrainingMode.JOINT:
+        if graph.training_mode is TrainingMode.JOINT and {node.component for node in graph.nodes} != {"JointTemporalField"}:
             raise ValueError(
                 "joint training is not wired into the production runner yet; "
                 "use training_mode=staged"
@@ -354,6 +378,14 @@ class DefaultJobRunner:
             summary = self._run_reduction(cfg, ctx)
         elif profile.shape is ExecutionShape.TEMPORAL_FIELD:
             summary = self._run_same_grid_temporal(ctx)
+        elif profile.shape is ExecutionShape.JOINT_TEMPORAL:
+            if ctx.overrides:
+                raise ValueError("joint parameters belong in the recipe, not overrides")
+            summary = self._run_stateless_onnx_node(ctx, "JointTemporalField")
+        elif profile.shape is ExecutionShape.SAC_SIMULATION:
+            if ctx.overrides:
+                raise ValueError("SAC parameters belong in the recipe, not overrides")
+            summary = self._run_stateless_onnx_node(ctx, "SACAgent")
         elif profile.shape is ExecutionShape.RECONSTRUCTION:
             summary = self._run_stateless_onnx_node(ctx, "RBFLifter")
         elif profile.shape is ExecutionShape.ANOMALY_DETECTION:
@@ -454,6 +486,10 @@ class DefaultJobRunner:
             else ctx.extra["artifact_bindings"].for_node(node_id)
         )
         execution_parameters = dict(ctx.overrides)
+        requested_format = (ctx.extra.get("production_order") or {}).get("requested_delivery_format")
+        if requested_format == "fmu":
+            execution_parameters["__fmu_package_contract__"] = "stateless-fmi2-v1"
+            runtime_metadata = {**dict(runtime_metadata or {}), "requested_delivery_format": "fmu"}
         if profile.shape.value == "same_grid_temporal_v1":
             execution_parameters["__temporal_artifact_contract__"] = "1.0"
         if profile.graph_native_explicit_field and component in {
@@ -1212,6 +1248,8 @@ class DefaultJobRunner:
             "model": model_path,
             "base_card": ctx.card_path,
         }
+        if "fmu" in result.artifacts:
+            copies["fmu"] = ctx.job_dir / "fmu/model.fmu"
         for name, destination in copies.items():
             source = Path(result.artifacts[name])
             if source.resolve() != destination.resolve():
@@ -1221,6 +1259,8 @@ class DefaultJobRunner:
         card["job_id"] = ctx.job_id
         card["subject_id"] = ctx.job_id
         card["artifacts"]["onnx_step_model"] = str(model_path)
+        if "fmu" in copies:
+            card["artifacts"]["fmu"] = str(copies["fmu"])
         ctx.card_path.write_text(
             json.dumps(card, ensure_ascii=False, indent=2),
             encoding="utf-8",

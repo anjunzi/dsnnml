@@ -21,6 +21,8 @@ class ExecutionShape(str, Enum):
     ANOMALY_DETECTION = "anomaly_detection"
     GRID_REGRESSION = "grid_regression"
     TEMPORAL_FIELD = "same_grid_temporal_v1"
+    JOINT_TEMPORAL = "joint_temporal_v1"
+    SAC_SIMULATION = "sac_simulation_v1"
     LEGACY_COMPOSITE = "legacy_composite"
 
 
@@ -120,6 +122,8 @@ class GraphExecutionProfile:
             "RBFLifter",
             "TransformerAnomalyDetector",
             "CNNFieldEncoder",
+            "JointTemporalField",
+            "SACAgent",
         }
         unsupported = sorted(components - allowed)
         if unsupported:
@@ -127,7 +131,33 @@ class GraphExecutionProfile:
                 "components are not wired into production: " + ", ".join(unsupported)
             )
 
-        if components == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
+        if components == {"SACAgent"}:
+            from dsnnml.domain.sac_contract import sac_parameters
+
+            node = graph.nodes[0]
+            if (len(graph.nodes) != 1 or graph.training_mode is not TrainingMode.STAGED
+                    or node.kind is not ComponentKind.NEURAL_NETWORK or not node.trainable
+                    or node.input_ports != ("environment",) or node.output_ports != ("policy",)):
+                raise ProductionReadinessError("SACAgent requires one staged environment -> policy node")
+            try:
+                sac_parameters(node.parameters)
+            except ValueError as exc:
+                raise ProductionReadinessError(str(exc)) from exc
+            shape = ExecutionShape.SAC_SIMULATION
+        elif components == {"JointTemporalField"}:
+            from dsnnml.domain.joint_temporal import validate_joint_parameters
+
+            node = graph.nodes[0]
+            if (len(graph.nodes) != 1 or graph.training_mode is not TrainingMode.JOINT
+                    or node.kind is not ComponentKind.NEURAL_NETWORK or not node.trainable
+                    or node.input_ports != ("training_data",) or node.output_ports != ("predictions",)):
+                raise ProductionReadinessError("JointTemporalField requires one joint trainable node with training_data -> predictions")
+            try:
+                validate_joint_parameters(node.parameters)
+            except ValueError as exc:
+                raise ProductionReadinessError(str(exc)) from exc
+            shape = ExecutionShape.JOINT_TEMPORAL
+        elif components == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
             from dsnnml.domain.temporal_graph import validate_temporal_graph
 
             try:
@@ -171,10 +201,19 @@ class GraphExecutionProfile:
             if type(interval) is not int or interval < 0:
                 raise ProductionReadinessError("CNNFieldEncoder parameters.checkpoint_interval_batches must be a nonnegative integer")
             if "hpo" in node.parameters:
+                if "incremental" in node.parameters:
+                    raise ProductionReadinessError("HPO and incremental training cannot be combined in this version")
                 from dsnnml.domain.cnn_search import plan_cnn_search
 
                 try:
                     plan_cnn_search(node.parameters)
+                except ValueError as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
+            if "incremental" in node.parameters:
+                from dsnnml.domain.incremental import validate_incremental
+
+                try:
+                    validate_incremental(node.parameters["incremental"])
                 except ValueError as exc:
                     raise ProductionReadinessError(str(exc)) from exc
         elif has_anomaly_detector:
@@ -357,6 +396,10 @@ class GraphExecutionProfile:
         if self.shape is ExecutionShape.GRID_REGRESSION:
             return False
         if self.shape is ExecutionShape.TEMPORAL_FIELD:
+            return False
+        if self.shape is ExecutionShape.JOINT_TEMPORAL:
+            return False
+        if self.shape is ExecutionShape.SAC_SIMULATION:
             return False
         if self.shape is ExecutionShape.BLACKBOX:
             return not self.graph_native_blackbox

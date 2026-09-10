@@ -35,6 +35,7 @@ CONTRACT_IDS = (
     "window-anomaly-v1",
     "grid-supervised-v1",
     "same-grid-temporal-v1",
+    "offline-control-v1",
 )
 
 
@@ -769,7 +770,18 @@ def _validate_same_grid_temporal(path, parameters, report):
                    category="data_quality", field_name="artifact")
 
 
+def _validate_control_environment(path, parameters, report):
+    from dsnnml.domain.sac_contract import sac_parameters
+    from dsnnml.training.sac_offline import load_control_environment
+
+    sac_parameters(parameters)
+    data = load_control_environment(path)
+    report.observed.update({"states": data["A"].shape[0], "actions": data["B"].shape[1],
+                           "environment": "discrete_linear_simulation", "production_approved": False})
+
+
 _VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport], None]] = {
+    "offline-control-v1": _validate_control_environment,
     "timeseries-supervised-v1": _validate_timeseries,
     "field-snapshots-v1": _validate_snapshots,
     "annulus-field-pairs-v1": _validate_annulus,
@@ -799,7 +811,7 @@ def validate_dataset_artifact(
             )
             return report
         artifact = ArtifactRef.from_value(artifact_value)
-        if contract_id == "same-grid-temporal-v1" and not artifact.checksum:
+        if contract_id in {"same-grid-temporal-v1", "offline-control-v1"} and not artifact.checksum:
             report.issue("DATASET_TEMPORAL_CHECKSUM_REQUIRED", "same-grid temporal production requires a checksum-pinned source",
                          category="training_fit", field_name="artifact.checksum")
         path = artifact.local_path()

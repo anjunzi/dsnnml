@@ -200,12 +200,13 @@ def _deliver(context, data, fit, directory):
                "delivery_type": "same_grid_temporal_predictor", "basis_identity": fit.basis_identity}
     card = {"schema_version": "1.0", "generated_at": datetime.now(timezone.utc).isoformat(),
             "job_id": context.runtime.run_id, "subject_id": context.runtime.run_id,
-            "subject_name": "Same-grid temporal field", "architecture": "POD-LSTM-PODDecoder",
+            "subject_name": "Same-grid temporal field", "architecture": (
+                "POD-LSTM-residual-decoder" if hasattr(fit.model, "decoder_hidden") else "POD-LSTM-PODDecoder"),
             "framework": f"PyTorch {torch.__version__}",
             "num_params": sum(value.numel() for value in fit.model.parameters()),
             "input_variables": list(data.field_variables), "output_variables": list(data.field_variables),
             "normalization": {"applied": True, "fit_split": "train"},
-            "training": {"mode": "staged", "device": context.runtime.device, "epochs": len(fit.history), "best_epoch": fit.best_epoch,
+            "training": {"mode": "joint" if hasattr(fit.model, "decoder_hidden") else "staged", "device": context.runtime.device, "epochs": len(fit.history), "best_epoch": fit.best_epoch,
                          "resume_supported": False},
             "evaluation": {"summary": summary, "per_variable": metrics["per_variable"],
                            "sample_count": metrics["sample_count"], "source": "test_snapshots_only"},
@@ -213,6 +214,9 @@ def _deliver(context, data, fit, directory):
             "extra": {"input_shape": ["batch", width], "output_shape": ["batch", fit.model.field_dim],
                       "point_ids": list(data.point_ids), "time_step": fit.time_step,
                       "sequence_length": fit.model.sequence_length, "evaluation_mode": "observed_history_one_step"}}
+    if "joint" in fit.pod_report:
+        card["training"]["joint"] = fit.pod_report["joint"]
+        summary["joint"] = fit.pod_report["joint"]
     _cancel(context, "temporal_before_card")
     _json(directory / "card.json", card)
     _json(context.runtime.workspace_path("card.json"), card)

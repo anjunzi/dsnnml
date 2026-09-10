@@ -1,0 +1,45 @@
+{
+  "name": "Synthetic sac",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "recipe_snapshot": {
+    "graph_id": "sac-simulation-v1",
+    "name": "sac",
+    "training_mode": "staged",
+    "output_node": "model",
+    "nodes": [
+      {
+        "node_id": "model",
+        "component": "SACAgent",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "environment"
+        ],
+        "output_ports": [
+          "policy"
+        ],
+        "parameters": {
+          "episodes": 3,
+          "horizon": 8,
+          "batch_size": 4,
+          "hidden": 8
+        }
+      }
+    ],
+    "edges": []
+  },
+  "data_bindings": {
+    "model.environment": {
+      "artifact_id": "synthetic-sac",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_sac_simulation/data.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:8ff2b040dc9db5d972a2ed2b283e3fea2587262ab3ba5389706df233cc1105ec",
+      "version": "1.0",
+      "metadata": {
+        "contract_id": "offline-control-v1"
+      }
+    }
+  }
+}

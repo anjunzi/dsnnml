@@ -48,9 +48,12 @@ def test_cnn_grid_regression_is_graph_native_and_onnx_only():
     assert profile.stage_id("CNNFieldEncoder") == "stage-1"
     capability = delivery_capability_for_profile(profile)
     assert capability.delivery_type == "grid_regression_model"
-    assert capability.downloadable_formats == capability.deployable_formats == ("onnx",)
-    assert capability.planned_formats == capability.readiness_checks == ()
-    for unavailable in ("fmu", "bundle"):
+    from dsnnml.fmu.packaging import available
+    assert capability.deployable_formats == ("onnx",)
+    assert capability.downloadable_formats == (("onnx", "fmu") if available() else ("onnx",))
+    assert capability.planned_formats == (() if available() else ("fmu",))
+    assert capability.readiness_checks == ()
+    for unavailable in (("bundle",) if available() else ("fmu", "bundle")):
         with pytest.raises(DeliveryCapabilityError):
             capability.require(unavailable)
 
@@ -161,9 +164,9 @@ def test_cnn_rejects_pinn_and_arbitrary_feature_chains(component, kind, trainabl
 
 def test_cnn_catalog_declares_only_implemented_supervised_contract():
     catalog = {item.component: item.to_dict() for item in component_catalog()}
-    assert len(catalog) == 13
-    assert len(component_catalog(status="production")) == 12
-    assert [item.component for item in component_catalog(status="library")] == ["SACAgent"]
+    assert len(catalog) == 14
+    assert len(component_catalog(status="production")) == 14
+    assert [item.component for item in component_catalog(status="library")] == []
     cnn = catalog["CNNFieldEncoder"]
     assert cnn["status"] == "production" and cnn["trainable"] is True
     assert cnn["export_formats"] == ["onnx"]

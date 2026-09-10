@@ -305,6 +305,7 @@ class DatasetValidationRequest(BaseModel):
         "window-anomaly-v1",
         "grid-supervised-v1",
         "same-grid-temporal-v1",
+        "offline-control-v1",
     ] = Field(..., description="数据集文件契约 ID；取值来自 contracts/dataset-contracts.json")
     artifact: Dict[str, Any] = Field(
         ...,
@@ -538,6 +539,18 @@ class AcceptanceCriterionSubmit(BaseModel):
         description="显式单位；物理量单位须匹配 ArtifactRef.metadata.variable_units",
     )
     required: bool = Field(True, description="必选规则失败会阻止发布；可选规则失败仅形成告警")
+
+
+class IncrementalCandidateSubmit(BaseModel):
+    model_config = {"extra": "forbid"}
+    artifact: Dict[str, Any] = Field(..., description="新增 grid-supervised-v1 数据 ArtifactRef；必须与父数据摘要不同，来源隔离由数据方负责")
+    reason: str = Field(..., min_length=1, max_length=1000, description="增量候选训练原因；不代表发布批准")
+    epochs: int = Field(2, strict=True, ge=1, le=256, description="候选的新训练总轮次，不是父任务追加轮次")
+    batch_size: int = Field(16, strict=True, ge=1, le=1024, description="候选训练批量大小")
+    lr: float = Field(.0001, gt=0, le=1, description="新 Adam 优化器学习率")
+    seed: int = Field(42, strict=True, ge=0, lt=2**32, description="候选训练随机种子")
+    device: Optional[str] = Field(None, description="省略沿用父任务设备；cuda 不可用时不自动降级")
+    idempotency_key: Optional[str] = Field(None, max_length=128, description="复用现有生产单幂等语义")
 
 
 class ProductionOrderSubmit(BaseModel):

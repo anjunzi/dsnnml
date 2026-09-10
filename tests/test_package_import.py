@@ -36,7 +36,7 @@ def test_dataset_catalog_api_works_without_source_checkout(tmp_path):
                 "client = TestClient(app); "
                 "response = client.get('/capabilities/dataset-contracts'); "
                 "assert response.status_code == 200; "
-                "assert len(response.json()['contracts']) == 9; "
+                "assert len(response.json()['contracts']) == 10; "
                 "app.state.manager.shutdown(wait=True)"
             ),
         ],

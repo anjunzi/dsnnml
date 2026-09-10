@@ -77,6 +77,18 @@ def delivery_capability_for_profile(
         for node in profile.graph.nodes
         if node.component != "PINNConstraint"
     }
+    if profile.shape in {ExecutionShape.GRID_REGRESSION, ExecutionShape.JOINT_TEMPORAL, ExecutionShape.SAC_SIMULATION}:
+        from dsnnml.fmu.packaging import available
+
+        enabled = available()
+        types = {ExecutionShape.GRID_REGRESSION: "grid_regression_model",
+                 ExecutionShape.JOINT_TEMPORAL: "same_grid_temporal_predictor",
+                 ExecutionShape.SAC_SIMULATION: "offline_simulation_policy"}
+        return DeliveryCapability(execution_shape=profile.shape.value, delivery_type=types[profile.shape],
+            primary_format="onnx", downloadable_formats=("onnx", "fmu") if enabled else ("onnx",),
+            deployable_formats=("onnx",), planned_formats=() if enabled else ("fmu",),
+            notes=("FMU is optional FMI 2.0 CS, stateless batch-one, width<=4096, with external Python/ONNX Runtime dependencies.",
+                   "Native package verification is not target simulation-tool approval or a real-time guarantee."))
     if profile.shape is ExecutionShape.REDUCTION:
         delivery_type = (
             "offline_reduction_bundle"
@@ -129,20 +141,6 @@ def delivery_capability_for_profile(
             notes=("Observed-history one-step same-grid prediction, not recursive rollout or FMU.",
                    "Input rows flatten time/point/variable; output rows flatten point/variable in C order.",
                    "Completed-stage reuse only; interrupted LSTM training restarts from epoch one."),
-        )
-    if profile.shape is ExecutionShape.GRID_REGRESSION:
-        return DeliveryCapability(
-            execution_shape=profile.shape.value,
-            delivery_type="grid_regression_model",
-            primary_format="onnx",
-            downloadable_formats=("onnx",),
-            deployable_formats=("onnx",),
-            notes=(
-                "Supervised fixed-grid to physical-target regression; not an embedding "
-                "pipeline, an FMU, or a 1 ms real-time guarantee.",
-                "Each input row is one physical-value (C,H,W) grid flattened "
-                "channel-major then row-major; output columns follow output_variables.",
-            ),
         )
 
     readiness_checks: tuple[str, ...] = ()
@@ -198,6 +196,8 @@ def evaluate_run_delivery(
         available_formats.append("onnx")
     if bundle_path.is_file():
         available_formats.append("bundle")
+    if (bundle_path.parent.parent / "fmu/model.fmu").is_file() and "fmu" in capability.downloadable_formats:
+        available_formats.append("fmu")
 
     readiness: dict[str, str] = {}
     if "fmu_emulation" in capability.readiness_checks:

@@ -1,0 +1,56 @@
+{
+  "name": "Synthetic joint",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "recipe_snapshot": {
+    "graph_id": "joint-simulation-v1",
+    "name": "joint",
+    "training_mode": "joint",
+    "output_node": "model",
+    "nodes": [
+      {
+        "node_id": "model",
+        "component": "JointTemporalField",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "predictions"
+        ],
+        "parameters": {
+          "field_variables": [
+            "pressure"
+          ],
+          "point_ids": [
+            "a",
+            "b",
+            "c"
+          ],
+          "sequence_length": 3,
+          "n_modes": 2,
+          "hidden_dims": [
+            4
+          ],
+          "decoder_hidden": 4,
+          "epochs": 2
+        }
+      }
+    ],
+    "edges": []
+  },
+  "data_bindings": {
+    "model.training_data": {
+      "artifact_id": "synthetic-joint",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_joint_temporal/data.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:4656679ec2c7c454081345c23376888c3d3774a97f5a5b9d7b832d5d7214fb0b",
+      "version": "1.0",
+      "metadata": {
+        "contract_id": "same-grid-temporal-v1"
+      }
+    }
+  }
+}

@@ -30,6 +30,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+fmu = [
+    "pythonfmu==0.6.5",
+    "fmpy==0.3.20",
+]
 dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
@@ -87,6 +91,7 @@ include = ["dsnnml*"]
 
 [tool.setuptools.package-data]
 "dsnnml.domain" = ["dataset-contracts.json"]
+"dsnnml.fmu" = ["stateless_template.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

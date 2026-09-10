@@ -156,8 +156,9 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
         ),
     }
     expected["same-grid-temporal-v1"] = ("npz", ROOT / "sample_data/minimal_same_grid_temporal/snapshots_minimal.npz")
+    expected["offline-control-v1"] = ("npz", ROOT / "sample_data/minimal_sac_simulation/data.npz")
     rows = catalog["contracts"]
-    assert len(rows) == len({row["contract_id"] for row in rows}) == 9
+    assert len(rows) == len({row["contract_id"] for row in rows}) == 10
     assert {row["contract_id"] for row in rows} == set(expected)
 
     version_schema = _load_schema("dataset-version.schema.json")
