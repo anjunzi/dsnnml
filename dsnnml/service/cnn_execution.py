@@ -343,7 +343,7 @@ def _publish(staged: list[tuple[Path, Path]], context: NodeExecutionContext) -> 
         raise
 
 
-def execute_cnn_field(context: NodeExecutionContext) -> NodeExecutionResult:
+def execute_cnn_field(context: NodeExecutionContext, *, _selection_only=False, _require_completed=False) -> NodeExecutionResult:
     """Train one CNN regression head with durable completed-epoch recovery."""
     import torch
 
@@ -358,6 +358,10 @@ def execute_cnn_field(context: NodeExecutionContext) -> NodeExecutionResult:
     overrides = context.runtime.metadata.get("overrides")
     if overrides is not None and (not isinstance(overrides, dict) or overrides):
         raise ValueError("CNN runtime overrides are unsupported; use recipe parameters")
+    if "hpo" in context.parameters:
+        from dsnnml.service.cnn_search_execution import execute_cnn_search
+
+        return execute_cnn_search(context)
     parameters = _parameters(context)
     artifact = context.inputs["training_data"]
     if artifact.format and artifact.format.lower() not in {"npz", "application/x-npz"}:
@@ -397,11 +401,11 @@ def execute_cnn_field(context: NodeExecutionContext) -> NodeExecutionResult:
             # updates. Scope and restore flags; leave default epoch runs alone.
             with torch.backends.cudnn.flags(enabled=torch.backends.cudnn.enabled,
                     benchmark=False, deterministic=True, allow_tf32=torch.backends.cudnn.allow_tf32):
-                return _execute_dataset(context, parameters, data, device, dataset_sha256)
-        return _execute_dataset(context, parameters, data, device, dataset_sha256)
+                return _execute_dataset(context, parameters, data, device, dataset_sha256, selection_only=_selection_only, require_completed=_require_completed)
+        return _execute_dataset(context, parameters, data, device, dataset_sha256, selection_only=_selection_only, require_completed=_require_completed)
 
 
-def _execute_dataset(context, parameters, data, device, dataset_sha256):
+def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selection_only=False, require_completed=False):
     import numpy as np
     import onnxruntime as ort
     import torch
@@ -519,6 +523,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
                 resume_status = "checkpoint_state_invalid"
     if completed_epoch == 0 and batch_progress is None:
         resume_source_job_id = ""
+    if require_completed and completed_epoch != parameters["epochs"]:
+        raise ValueError("selected CNN candidate requires its verified final epoch; retraining is forbidden")
     resume_info = {
         "resumed_from_epoch": completed_epoch, "resume_status": resume_status,
         "resume_source_job_id": resume_source_job_id,
@@ -631,6 +637,11 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
         )
     model.load_state_dict(best_state)
     model = model.cpu().eval()
+    if selection_only:
+        # Search candidates must never export or evaluate test targets. The
+        # final epoch remains durable so only the selected candidate is delivered.
+        return NodeExecutionResult(metrics={"best_val_loss": best_val},
+            outputs={"best_epoch": best_epoch, "best_val_loss": best_val})
 
     class PhysicalGridRegressor(torch.nn.Module):
         def __init__(self):

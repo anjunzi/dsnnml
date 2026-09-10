@@ -184,8 +184,10 @@ def test_api_restart_retry_imports_first_epoch_batch_into_worker(tmp_path, monke
         assert card["training"]["resume_granularity"] == "completed_batch"
         assert card["job_id"] == job_id
         assert client.get(f"/jobs/{job_id}/model").status_code == 200
-        assert not list((jobs / job_id / "checkpoints/in_progress").glob("*-resume.json"))
-        assert Path(manifest_path).is_file()
+    # Success is durably committed before best-effort checkpoint maintenance.
+    # The lifespan joins the worker; observing success alone is not that barrier.
+    assert not list((jobs / job_id / "checkpoints/in_progress").glob("*-resume.json"))
+    assert Path(manifest_path).is_file()
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])

@@ -1,5 +1,9 @@
 # DSNNML HTTP 训练控制面
 
+0.1.10：CNN 的 `parameters.hpo` 开启受控有限候选搜索，仍用生产单/任务/模型卡接口，
+不新增 HTTP 路径或业务数据库。候选只按验证损失排序；首版失败重试会重新搜索。
+嵌套字段见组件目录，操作与边界见 [HPO 指南](../../design/CNN自动调参接入指南.md)。
+
 0.1.9：CNN 节点可显式设置 `parameters.checkpoint_interval_batches`，正整数表示保存间隔，
 省略/0 保持完整 epoch。沿用 `/jobs/{id}/retry`；摘要/模型卡在启用时返回
 `resume_granularity=completed_batch` 和 `resumed_from_batch`，第一轮恢复可能

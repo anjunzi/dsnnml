@@ -113,6 +113,12 @@ class TrainingLogger:
             },
         )
 
+    def search_progress(self, status: str, **payload: Any) -> None:
+        """Search progress is not a completed graph stage or training epoch."""
+        if status not in {"start", "trial_completed", "completed"}:
+            raise ValueError("unknown search progress status")
+        self._emit("hpo_" + status, payload)
+
     def stage_end(
         self,
         stage_id: str,

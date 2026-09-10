@@ -27,6 +27,11 @@ _TYPE_SCHEMAS: dict[str, dict[str, Any]] = {
 def _json_schema_for(type_name: str) -> dict[str, Any]:
     """Translate the legacy type label into a standard JSON Schema fragment."""
 
+    if type_name == "cnn_hpo":
+        from dsnnml.domain.cnn_search import cnn_search_schema
+
+        return cnn_search_schema()
+
     nullable = type_name.endswith("|null")
     base_name = type_name[: -len("|null")] if nullable else type_name
     schema = dict(_TYPE_SCHEMAS.get(base_name, {}))
@@ -837,6 +842,7 @@ _CATALOG = (
             "grid_height": "int",
             "grid_width": "int",
             "checkpoint_interval_batches": "int",
+            "hpo": "cnn_hpo",
             "channels": "list[int]",
             "kernel_size": "int",
             "epochs": "int",
@@ -857,6 +863,7 @@ _CATALOG = (
             "kernel_size": "正奇数卷积核尺寸；保持每层空间网格大小。",
             "epochs": "正整数总训练轮数（非追加轮数）；完整 epoch 可续训，改变此值会重新训练。validation 选优，不用 test 选权重。",
             "checkpoint_interval_batches": "可选非负整数；省略或 0 保持完整 epoch 恢复；正数为每 N 个完整优化器更新保存一次，末 batch 必存。策略变化后不复用旧训练状态；增加磁盘写入。",
+            "hpo": "可选受控搜索对象：search_space（lr/batch_size/channels/kernel_size 的候选列表）、max_trials（1–16）、timeout_seconds（1–3600，协作预算）、seed；最多256候选组合和256总训练轮数。只按验证损失选优，测试集仅评估最终模型；失败重试重新搜索，不支持跨Run搜索续训。",
             "batch_size": "正整数训练、验证和测试批量大小。",
             "lr": "有限正数 Adam 学习率。",
             "seed": "非负整数随机种子，必须小于 2**32；不保证跨设备逐位一致。",
@@ -881,7 +888,7 @@ _CATALOG = (
                 ),
                 parameter_names=(
                     "input_variables", "output_variables", "grid_height", "grid_width",
-                    "channels", "kernel_size", "epochs", "batch_size", "lr", "seed", "checkpoint_interval_batches",
+                    "channels", "kernel_size", "epochs", "batch_size", "lr", "seed", "checkpoint_interval_batches", "hpo",
                 ),
             ),
         ),

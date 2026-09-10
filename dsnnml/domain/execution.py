@@ -170,6 +170,13 @@ class GraphExecutionProfile:
             interval = node.parameters.get("checkpoint_interval_batches", 0)
             if type(interval) is not int or interval < 0:
                 raise ProductionReadinessError("CNNFieldEncoder parameters.checkpoint_interval_batches must be a nonnegative integer")
+            if "hpo" in node.parameters:
+                from dsnnml.domain.cnn_search import plan_cnn_search
+
+                try:
+                    plan_cnn_search(node.parameters)
+                except ValueError as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
         elif has_anomaly_detector:
             node = next(
                 node for node in graph.nodes

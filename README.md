@@ -1,5 +1,8 @@
 # DSNNML 模型生产算法服务
 
+0.1.10 增量：独立 CNN 可通过现有生产单 API 执行受控有限候选调参，包含试验数/时间/总轮数
+预算、验证集选优及单模型交付；不支持跨 Run 搜索续跑。详见 [CNN 自动调参指南](design/CNN自动调参接入指南.md)。
+
 0.1.9 增量：CNN 新增可选 `checkpoint_interval_batches`，支持完整 batch 中断恢复，
 默认仍按 epoch 保存；不改变数据合同或新增 HTTP 端点。CPU/CUDA 与 Linux CPU 模拟验证及
 外部接入说明见 [CNN 指南](design/CNN规则网格回归接入指南.md)。模拟结果不代表生产验收。
