@@ -1,5 +1,5 @@
 # dsnnml — Domain-Specific Neural Network Mechanism Library
-__version__ = "0.1.8"
+__version__ = "0.1.9"
 
 # ── torch.onnx.export 兼容垫片（Python 3.8 / torch 2.4 支持）────────────────
 # 代码库统一以 `torch.onnx.export(..., dynamo=False)` 锁定 TorchScript 导出器

@@ -184,6 +184,15 @@ def test_resume_save_keeps_only_active_generation(tmp_path):
     assert len(list(store.root.glob("*.pt"))) == 1
 
 
+def test_batch_pointer_mismatch_is_rejected(tmp_path):
+    store = _store(tmp_path / "source")
+    store.save({"value": torch.ones(1)}, completed_epoch=0, completed_batches=1)
+    manifest = json.loads(store.manifest_path.read_text(encoding="utf-8"))
+    manifest["completed_batches"] = 2
+    store.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    assert store.load(store.root) == (None, "checkpoint_batch_mismatch")
+
+
 def test_global_epoch_index_restores_highest_compatible_epoch(tmp_path):
     jobs_root = tmp_path / "jobs"
     fingerprint = "a" * 64

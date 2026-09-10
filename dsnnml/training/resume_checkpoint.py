@@ -74,7 +74,10 @@ class RunCheckpointStore:
         payload: dict[str, Any],
         *,
         completed_epoch: int,
+        completed_batches: int | None = None,
     ) -> Path:
+        if completed_batches is not None and (type(completed_batches) is not int or completed_batches < 0):
+            raise ValueError("completed_batches must be a nonnegative integer")
         generation = f"{self._stem}-{uuid.uuid4().hex}.pt"
         checkpoint_path = self.root / generation
         temporary = checkpoint_path.with_name(f".{generation}.tmp")
@@ -87,6 +90,8 @@ class RunCheckpointStore:
             "execution_fingerprint": self.execution_fingerprint,
             "completed_epoch": int(completed_epoch),
         }
+        if completed_batches is not None:
+            checkpoint["completed_batches"] = completed_batches
         torch.save(checkpoint, temporary)
         os.replace(temporary, checkpoint_path)
         manifest = {
@@ -100,6 +105,8 @@ class RunCheckpointStore:
             "size_bytes": checkpoint_path.stat().st_size,
             "sha256": self._sha256(checkpoint_path),
         }
+        if completed_batches is not None:
+            manifest["completed_batches"] = completed_batches
         self._atomic_json(self.manifest_path, manifest)
         self._prune_except(checkpoint_path)
         if self.checkpoint_index is not None:
@@ -204,6 +211,8 @@ class RunCheckpointStore:
             "completed_epoch"
         ):
             return None, "checkpoint_epoch_mismatch"
+        if checkpoint.get("completed_batches") != manifest.get("completed_batches"):
+            return None, "checkpoint_batch_mismatch"
         return checkpoint, "restored"
 
     def restore(

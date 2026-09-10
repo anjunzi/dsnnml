@@ -43,7 +43,8 @@ def _grids(rng, count: int, grid_size: int = 8) -> np.ndarray:
     return (baseline + units_scale * (offsets + 0.1 * spatial + noise)).astype(np.float32)
 
 
-def generate(output_dir: Path, seed: int = 42, *, grid_size: int = 8, batch_size: int = 8) -> dict[str, Path]:
+def generate(output_dir: Path, seed: int = 42, *, grid_size: int = 8, batch_size: int = 8,
+             checkpoint_interval_batches: int = 0) -> dict[str, Path]:
     """Create independently drawn 24 train, 8 validation and 8 holdout grid/target pairs."""
     if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
         raise ValueError("seed must be an integer in [0, 2**32)")
@@ -51,6 +52,8 @@ def generate(output_dir: Path, seed: int = 42, *, grid_size: int = 8, batch_size
         raise ValueError("grid_size must be an integer in [2, 256]")
     if type(batch_size) is not int or not 1 <= batch_size <= 24:
         raise ValueError("batch_size must be an integer in [1, 24]")
+    if type(checkpoint_interval_batches) is not int or checkpoint_interval_batches < 0:
+        raise ValueError("checkpoint_interval_batches must be a nonnegative integer")
     output_dir.mkdir(parents=True, exist_ok=True)
     dataset_path = output_dir / "cnn_grids_minimal.npz"
     manifest_path = output_dir / "dataset_manifest.json"
@@ -69,6 +72,8 @@ def generate(output_dir: Path, seed: int = 42, *, grid_size: int = 8, batch_size
         "grid_height": grid_size, "grid_width": grid_size, "channels": [4, 8], "kernel_size": 3,
         "epochs": 2, "batch_size": batch_size, "lr": 0.001, "seed": seed,
     }
+    if checkpoint_interval_batches:
+        parameters["checkpoint_interval_batches"] = checkpoint_interval_batches
     load_cnn_dataset(dataset_path, parameters)
     artifact = {
         "artifact_id": "minimal-cnn-field-v1", "uri": dataset_path.resolve().as_uri(),
@@ -143,9 +148,11 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--grid-size", type=int, default=8)
     parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--checkpoint-interval-batches", type=int, default=0)
     args = parser.parse_args()
     for name, path in generate(args.output_dir.resolve(), args.seed,
-                               grid_size=args.grid_size, batch_size=args.batch_size).items():
+                               grid_size=args.grid_size, batch_size=args.batch_size,
+                               checkpoint_interval_batches=args.checkpoint_interval_batches).items():
         print(f"{name}={path.resolve()}")
 
 

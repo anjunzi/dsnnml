@@ -306,7 +306,11 @@ class CheckpointIndex:
             and _FINGERPRINT.fullmatch(manifest["execution_fingerprint"])
             and isinstance(completed_epoch, int)
             and not isinstance(completed_epoch, bool)
-            and completed_epoch >= 1
+            and (completed_epoch >= 1 or (
+                completed_epoch == 0 and manifest.get("component") == "CNNFieldEncoder"
+                and type(manifest.get("completed_batches")) is int
+                and manifest["completed_batches"] > 0
+            ))
         )
         if identity is None or not reusable:
             return False

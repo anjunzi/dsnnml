@@ -22,6 +22,10 @@ _LOGGER = logging.getLogger(__name__)
 _TRAINING_CONTRACT = "cnn-grid-epoch-v2"
 
 
+def _training_contract(parameters):
+    return "cnn-grid-batch-v1" if parameters.get("checkpoint_interval_batches", 0) else _TRAINING_CONTRACT
+
+
 class _PublicationRollbackError(RuntimeError):
     """A prior delivery remains in the recovery directory for operator repair."""
 
@@ -57,12 +61,17 @@ def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
     }
     required = {"input_variables", "output_variables", "grid_height", "grid_width"}
     raw = context.parameters
-    unknown = set(raw) - set(defaults) - required
+    unknown = set(raw) - set(defaults) - required - {"checkpoint_interval_batches"}
     if unknown:
         raise ValueError(f"unknown CNN parameters: {sorted(unknown)}")
     if required - set(raw):
         raise ValueError(f"CNN requires parameters: {sorted(required - set(raw))}")
     parameters = {**defaults, **raw}
+    interval = parameters.get("checkpoint_interval_batches", 0)
+    if type(interval) is not int or interval < 0:
+        raise ValueError("checkpoint_interval_batches must be a nonnegative integer")
+    if interval == 0:
+        parameters.pop("checkpoint_interval_batches", None)
     for name in ("input_variables", "output_variables"):
         value = parameters[name]
         if not isinstance(value, list) or not value or not all(
@@ -106,7 +115,7 @@ def _sha256(path: Path, context: NodeExecutionContext) -> str:
 
 def _training_fingerprint(context, parameters, dataset_sha256):
     encoded = json.dumps({
-        "training_contract": _TRAINING_CONTRACT,
+        "training_contract": _training_contract(parameters),
         "execution_fingerprint": context.execution_fingerprint,
         "parameters": parameters,
         "dataset_sha256": dataset_sha256,
@@ -141,16 +150,28 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
         "best_val_loss", "history", "torch_rng_state", "cuda_rng_state",
         "data_loader_generator_state", *normalization,
     }
-    if set(payload) != required or payload["training_contract"] != _TRAINING_CONTRACT:
+    batch_mode = bool(parameters.get("checkpoint_interval_batches", 0))
+    if batch_mode:
+        required.update({"batch_progress", "completed_batches"})
+    if set(payload) != required or payload["training_contract"] != _training_contract(parameters):
         raise ValueError("invalid CNN checkpoint fields or training contract")
     epoch = payload["completed_epoch"]
     total_epochs = payload["total_epochs"]
     if (
-        type(epoch) is not int or not 1 <= epoch <= parameters["epochs"]
+        type(epoch) is not int or not (0 if batch_mode else 1) <= epoch <= parameters["epochs"]
         or type(total_epochs) is not int or total_epochs != parameters["epochs"]
         or payload["parameters"] != parameters
     ):
         raise ValueError("invalid completed epoch or parameters")
+    partial_batches = 0
+    if batch_mode:
+        from dsnnml.training.cnn_batch_progress import validate_progress
+
+        partial_batches = validate_progress(payload["batch_progress"], count=train_count,
+            batch_size=parameters["batch_size"], completed_batches=payload["completed_batches"],
+            generator_state=payload["data_loader_generator_state"])
+        if (epoch == 0 and not partial_batches) or (epoch == parameters["epochs"] and partial_batches):
+            raise ValueError("invalid CNN partial epoch position")
 
     def nonnegative_number(value):
         return type(value) in (int, float) and math.isfinite(value) and value >= 0
@@ -168,10 +189,10 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
             or type(record["lr"]) not in (int, float) or record["lr"] != parameters["lr"]
         ):
             raise ValueError("invalid CNN epoch history")
-    best = min(history, key=lambda record: record["val_loss"])
+    best = min(history, key=lambda record: record["val_loss"]) if history else {"epoch": 0, "val_loss": float("inf")}
     if (
         type(payload["best_epoch"]) is not int or payload["best_epoch"] != best["epoch"]
-        or not nonnegative_number(payload["best_val_loss"])
+        or (epoch > 0 and not nonnegative_number(payload["best_val_loss"]))
         or payload["best_val_loss"] != best["val_loss"]
     ):
         raise ValueError("best CNN model does not match validation history")
@@ -191,6 +212,11 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
     batches = math.ceil(train_count / parameters["batch_size"])
     for key, state_epoch in (("model_state_dict", epoch), ("best_state_dict", best["epoch"])):
         state = payload[key]
+        if key == "best_state_dict" and epoch == 0:
+            if state is not None:
+                raise ValueError("CNN best model cannot precede validation")
+            continue
+        expected_steps = state_epoch * batches + (partial_batches if key == "model_state_dict" else 0)
         if not isinstance(state, dict) or set(state) != set(expected_state):
             raise ValueError("invalid CNN model state")
         for name, expected in expected_state.items():
@@ -199,9 +225,9 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
                 raise ValueError("invalid CNN model tensor")
             if name.endswith("running_var") and (actual < 0).any():
                 raise ValueError("invalid CNN batch normalization variance")
-            if name.endswith("num_batches_tracked") and actual.item() != state_epoch * batches:
+            if name.endswith("num_batches_tracked") and actual.item() != expected_steps:
                 raise ValueError("invalid CNN batch normalization step")
-            if state_epoch == epoch and not torch.equal(actual, payload["model_state_dict"][name]):
+            if state_epoch == epoch and not partial_batches and not torch.equal(actual, payload["model_state_dict"][name]):
                 raise ValueError("best CNN state differs from its final epoch")
 
     saved_optimizer = payload["optimizer_state_dict"]
@@ -228,7 +254,7 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
         step = state["step"]
         if (
             not tensor_matches(step, torch.tensor(0.0))
-            or step.item() != epoch * batches
+            or step.item() != epoch * batches + partial_batches
         ):
             raise ValueError("invalid CNN Adam step")
 
@@ -366,6 +392,12 @@ def execute_cnn_field(context: NodeExecutionContext) -> NodeExecutionResult:
         if cuda_index is not None:
             with torch.cuda.device(cuda_index):
                 torch.cuda.manual_seed(parameters["seed"])
+        if cuda_index is not None and parameters.get("checkpoint_interval_batches", 0):
+            # Independent workers must not select nondeterministic convolution
+            # updates. Scope and restore flags; leave default epoch runs alone.
+            with torch.backends.cudnn.flags(enabled=torch.backends.cudnn.enabled,
+                    benchmark=False, deterministic=True, allow_tf32=torch.backends.cudnn.allow_tf32):
+                return _execute_dataset(context, parameters, data, device, dataset_sha256)
         return _execute_dataset(context, parameters, data, device, dataset_sha256)
 
 
@@ -427,6 +459,9 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
             raise ValueError("CNN normalized inputs or targets are not finite")
         return x, y
 
+    batch_interval = parameters.get("checkpoint_interval_batches", 0)
+    granularity = "completed_batch" if batch_interval else "completed_epoch"
+    batch_progress = None
     history, best_state = [], None
     best_epoch, best_val = 0, float("inf")
     completed_epoch = 0
@@ -469,6 +504,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
                 if device.type == "cuda":
                     torch.cuda.set_rng_state(resume_payload["cuda_rng_state"], device)
                 best_state = _cpu_state(resume_payload["best_state_dict"])
+                batch_progress = _cpu_state(resume_payload.get("batch_progress"))
             except (KeyError, TypeError, ValueError, RuntimeError, AttributeError, IndexError):
                 # Any partially applied state must disappear before fresh training.
                 model.load_state_dict(initial_model)
@@ -479,13 +515,47 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
                     torch.cuda.set_rng_state(initial_cuda_rng, device)
                 completed_epoch, history, best_state = 0, [], None
                 best_epoch, best_val = 0, float("inf")
+                batch_progress = None
                 resume_status = "checkpoint_state_invalid"
-    if completed_epoch == 0:
+    if completed_epoch == 0 and batch_progress is None:
         resume_source_job_id = ""
     resume_info = {
         "resumed_from_epoch": completed_epoch, "resume_status": resume_status,
         "resume_source_job_id": resume_source_job_id,
     }
+    if batch_interval:
+        resume_info["resumed_from_batch"] = math.ceil(batch_progress["cursor"] / parameters["batch_size"]) if batch_progress else 0
+
+    def save_progress(epoch, progress=None):
+        payload = {
+            "total_epochs": parameters["epochs"], "training_contract": _training_contract(parameters),
+            "training_fingerprint": fingerprint, "dataset_sha256": dataset_sha256,
+            "training_device_type": device.type, "training_device_index": device.index,
+            "parameters": parameters, "model_state_dict": _cpu_state(model.state_dict()),
+            "optimizer_state_dict": _cpu_state(optimizer.state_dict()),
+            "best_state_dict": _cpu_state(best_state), "best_epoch": best_epoch,
+            "best_val_loss": best_val, "history": [dict(item) for item in history],
+            "torch_rng_state": torch.get_rng_state(),
+            "cuda_rng_state": torch.cuda.get_rng_state(device) if device.type == "cuda" else None,
+            "data_loader_generator_state": generator.get_state(),
+            **_cpu_state(normalization_state),
+        }
+        if batch_interval:
+            payload["batch_progress"] = _cpu_state(progress)
+            resume_store.save(payload, completed_epoch=epoch,
+                completed_batches=math.ceil(progress["cursor"] / parameters["batch_size"]) if progress else 0)
+        else:
+            resume_store.save(payload, completed_epoch=epoch)
+
+    def training_batches():
+        if not batch_interval:
+            yield from loader
+            return
+        for start in range(batch_progress["cursor"], split_sizes["train"], parameters["batch_size"]):
+            indices = batch_progress["permutation"][start:start + parameters["batch_size"]].numpy()
+            yield (torch.from_numpy(np.array(data.train_grids[indices], copy=True)),
+                   torch.from_numpy(np.array(data.train_targets[indices], copy=True)))
+
     _cancel(context, "cnn_before_training")
     with TrainingLogger(
         workspace / "events.jsonl", job_id=runtime.run_id, subject_id=runtime.run_id,
@@ -498,16 +568,20 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
             num_params=sum(parameter.numel() for parameter in model.parameters()),
             output_variables=parameters["output_variables"],
             model_selection="minimum_validation_standardized_mse", resume_supported=True,
-            resume_granularity="completed_epoch", **resume_info,
+            resume_granularity=granularity, **resume_info,
         )
-        if completed_epoch:
+        if completed_epoch or batch_progress is not None:
             # The new Run owns its validated recovery point even if its first
             # new batch or final-only export fails and source retention expires.
-            resume_store.save(resume_payload, completed_epoch=completed_epoch)
+            save_progress(completed_epoch, batch_progress)
         for epoch in range(completed_epoch + 1, parameters["epochs"] + 1):
             model.train()
-            train_total = 0.0
-            for batch_x, batch_y in loader:
+            if batch_interval and batch_progress is None:
+                from dsnnml.training.cnn_batch_progress import start_epoch
+
+                batch_progress = start_epoch(generator, split_sizes["train"])
+            train_total = batch_progress["train_total"] if batch_progress else 0.0
+            for batch_x, batch_y in training_batches():
                 _cancel(context, "cnn_train_batch")
                 x, y = normalized(batch_x, batch_y)
                 optimizer.zero_grad()
@@ -517,6 +591,13 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
                 loss.backward()
                 optimizer.step()
                 train_total += float(loss.detach()) * len(batch_x)
+                if batch_interval:
+                    batch_progress["cursor"] += len(batch_x)
+                    batch_progress["train_total"] = train_total
+                    batch_number = math.ceil(batch_progress["cursor"] / parameters["batch_size"])
+                    if batch_number % batch_interval == 0 or batch_progress["cursor"] == split_sizes["train"]:
+                        save_progress(epoch - 1, batch_progress)
+                        _cancel(context, "cnn_batch_checkpoint_complete")
                 _cancel(context, "cnn_after_train_batch")
             model.eval()
             validation_total = 0.0
@@ -540,19 +621,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
             if validation_loss < best_val:
                 best_epoch, best_val = epoch, validation_loss
                 best_state = _cpu_state(model.state_dict())
-            resume_store.save({
-                "total_epochs": parameters["epochs"], "training_contract": _TRAINING_CONTRACT,
-                "training_fingerprint": fingerprint, "dataset_sha256": dataset_sha256,
-                "training_device_type": device.type, "training_device_index": device.index,
-                "parameters": parameters, "model_state_dict": _cpu_state(model.state_dict()),
-                "optimizer_state_dict": _cpu_state(optimizer.state_dict()),
-                "best_state_dict": _cpu_state(best_state), "best_epoch": best_epoch,
-                "best_val_loss": best_val, "history": [dict(item) for item in history],
-                "torch_rng_state": torch.get_rng_state(),
-                "cuda_rng_state": torch.cuda.get_rng_state(device) if device.type == "cuda" else None,
-                "data_loader_generator_state": generator.get_state(),
-                **_cpu_state(normalization_state),
-            }, completed_epoch=epoch)
+            save_progress(epoch)
+            batch_progress = None
             log.epoch(record)
             _cancel(context, "cnn_epoch_complete")
         log.run_end(
@@ -633,10 +703,13 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
             "best_epoch": best_epoch, "best_val_loss": best_val, "history": history,
             "loss": "standardized_target_mse", "split_sizes": split_sizes,
             "model_selection": "minimum_validation_standardized_mse", "resume_supported": True,
-            "resume_granularity": "completed_epoch",
+            "resume_granularity": granularity,
             "resume_device_policy": "same device type and CUDA index; incompatible states restart from epoch 1",
             **resume_info,
         }
+        if batch_interval:
+            training["checkpoint_interval_batches"] = batch_interval
+            training["training_contract"] = _training_contract(parameters)
         evaluation = {
             "source": "test_grids_only", "target_source": "test_targets",
             "runtime": "onnxruntime_cpu", "sample_count": split_sizes["test"],
@@ -665,7 +738,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
                 "limitations": [
                     "Independent grid-to-target regression only; no feature-vector delivery",
                     "Epoch resume requires identical data, parameters, execution identity and device",
-                    "No mid-epoch resume, FMU, PINN or component-composition contract",
+                    "Optional complete-batch resume; no FMU, PINN or component-composition contract",
                     "NPZ required-member uncompressed size <= 256 MiB; not a training RSS limit",
                     "Caller owns channel/target semantics, grid alignment and split independence",
                 ],
@@ -699,7 +772,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256):
             "onnx_step_model": str(model_path), "best_epoch": best_epoch, "best_val_loss": best_val,
             "sample_count": split_sizes["test"], "dataset_version": dataset_version,
             "split_sizes": split_sizes, "resume_supported": True,
-            "resume_granularity": "completed_epoch", **resume_info,
+            "resume_granularity": granularity, **resume_info,
         }
         result = NodeExecutionResult(
             metrics=metrics, outputs={"summary": summary}, output_artifacts={"predictions": output},

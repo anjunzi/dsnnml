@@ -167,6 +167,9 @@ class GraphExecutionProfile:
                         f"CNNFieldEncoder parameters.{name} must be an integer >= 2"
                     )
             shape = ExecutionShape.GRID_REGRESSION
+            interval = node.parameters.get("checkpoint_interval_batches", 0)
+            if type(interval) is not int or interval < 0:
+                raise ProductionReadinessError("CNNFieldEncoder parameters.checkpoint_interval_batches must be a nonnegative integer")
         elif has_anomaly_detector:
             node = next(
                 node for node in graph.nodes

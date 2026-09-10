@@ -104,6 +104,34 @@ epoch 续训；`cnn/cnn_field.pt` 仍是 `inference_snapshot`，其中的 `resum
   `resumed_from_epoch`、`resume_status`、`resume_source_job_id`。恢复未命中时从第 1 轮开始。
   原子文件替换用于进程中断恢复，不承诺整机断电后的绝对持久性。
 
+### 3.2 0.1.9 可选完整 batch 恢复
+
+在 CNN 节点 `parameters` 中设置 `checkpoint_interval_batches=N`（正整数），每 N 个完整
+Adam 更新保存一次，且每轮最后一个 batch 必存；省略或 0 保持原完整 epoch 策略。
+该参数属于配方，不是运行级 overrides。默认生产并发、数据合同、端口、HTTP 路径均不变。
+
+新增训练契约 `cnn-grid-batch-v1`：保存本轮样本排列及排列前后随机状态、已消费行数、
+累计加权训练损失、当前/历史最佳权重、BatchNorm、Adam、CPU/所选 CUDA 随机状态。
+第一轮尚未验证时允许“0 个完整 epoch + 若干完整 batch”，不虚构最佳验证模型。
+支持当前 Run、显式来源和全局索引；重启后可重建索引，新 Run 先保存自己的恢复副本。
+
+验证中断会重做验证，但不重复已保存的训练更新；导出中断复用最终完整训练状态。
+未保存更新可能重做：间隔 N 最多回退至上一个保存点，不承诺算子中间恢复或断电持久性。
+损坏游标、排列、随机状态、优化器步数或不兼容数据/参数/设备时拒绝恢复并重新训练。
+
+启用此策略使用显式排列，与旧 DataLoader 策略隔离，不承诺与 epoch 策略逐位相同；
+保持策略不变时检验“不中断与恢复”的一致性。CUDA batch 策略在训练范围内设置确定性
+cuDNN 卷积、关闭 benchmark，结束/异常后恢复原设置，默认 epoch 策略不改变。
+该选择可能降低速度，不承诺跨 CPU/GPU、驱动/依赖版本逐位一致。
+
+模型卡、摘要及 run_start 增加 `resumed_from_batch`，仅在该策略启用时出现：
+`resumed_from_epoch=0,resumed_from_batch=1` 表示第一轮已完成一个 batch，不是恢复未命中。
+结合 `resume_status/resume_source_job_id/resume_granularity=completed_batch` 判断，
+前端不要仅依据 `resumed_from_epoch>0`。本轮中断后的精确游标属于内部检查点，不新增业务表。
+
+写入完整权重/Adam 和 O(N_train) 排列会增加磁盘 I/O；不建议未经测量就每 batch 保存。
+本策略当前只用于独立 CNN，不扩大到同网格 LSTM 或任意联合训练。
+
 ## 4. 外部后端的工作
 
 1. 扩展受控数据契约枚举，按 `dataset-version.schema.json` 保存规则网格版本和形状元数据。
@@ -163,6 +191,19 @@ HTTP 模式会创建仅监听回环地址的专属服务，通过真实 TCP 验�
 CUDA 命令需要实例实际具备可用 CUDA。测试精度、耗时和成功结果均不能替代真实工程验收。
 
 ## 7. 后续顺序
+
+可复现 batch 模拟验证（输出目录必须不存在，保留失败证据）：
+
+```powershell
+.\.venv38\Scripts\python.exe scripts/verify_cnn_batch_recovery.py --output-dir .codex-tmp/cnn-batch-example --device cpu
+.\.venv38\Scripts\python.exe scripts/verify_cnn_batch_recovery.py --output-dir .codex-tmp/cnn-batch-cuda-example --device cuda:0
+```
+
+该脚本分别启动不中断、首 batch 后硬退出（预期退出码 73）和恢复的自有训练进程，比较
+权重/历史/ONNX 字节，然后另外走真实 HTTP 完成预检、训练、模型卡和下载验证。
+硬退出阶段是内部节点测试，不冒充 HTTP Worker 崩溃；API 重启/retry 另由故障注入回归覆盖。
+需要独立模拟生产单时，生成器支持 `--checkpoint-interval-batches 1 --output-dir <新目录>`。
+合成数据/阈值只用于开发验证，报告保持 `production_approved=false`。
 
 `python scripts/verify_cnn_api_scheduling.py --max-workers 1` 验证默认单槽位，
 `--max-workers 2 --device cuda:0` 验证自有 HTTP 测试实例的双槽位。每次提交两个不同随机种子的

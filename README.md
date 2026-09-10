@@ -1,5 +1,9 @@
 # DSNNML 模型生产算法服务
 
+0.1.9 增量：CNN 新增可选 `checkpoint_interval_batches`，支持完整 batch 中断恢复，
+默认仍按 epoch 保存；不改变数据合同或新增 HTTP 端点。CPU/CUDA 与 Linux CPU 模拟验证及
+外部接入说明见 [CNN 指南](design/CNN规则网格回归接入指南.md)。模拟结果不代表生产验收。
+
 DSNNML 面向航空发动机高空模拟试验，是一个可独立部署、通过 HTTP/gRPC API 对外提供能力的
 完整算法服务。它把数据、模型配方和验收标准转化为可交付、可追溯的模型产物。
 

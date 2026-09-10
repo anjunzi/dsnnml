@@ -1,5 +1,11 @@
 # DSNNML HTTP 训练控制面
 
+0.1.9：CNN 节点可显式设置 `parameters.checkpoint_interval_batches`，正整数表示保存间隔，
+省略/0 保持完整 epoch。沿用 `/jobs/{id}/retry`；摘要/模型卡在启用时返回
+`resume_granularity=completed_batch` 和 `resumed_from_batch`，第一轮恢复可能
+`resumed_from_epoch=0`，应结合 `resume_status` 判断。后端不接触内部检查点。
+完整语义见 [CNN 接入指南](../../design/CNN规则网格回归接入指南.md)。
+
 > 外部平台后端的完整实施步骤、数据归属、SSE、幂等和验收清单见
 > [外部后端对接实施指南](../../design/外部后端对接实施指南.md)。本文是算法 HTTP
 > 控制面的接口语义说明，运行环境 `/openapi.json` 是字段契约权威。

@@ -1,5 +1,10 @@
 # CNNFieldEncoder 最小全链路数据
 
+0.1.9 支持用生成器 `--checkpoint-interval-batches 1 --output-dir <新目录>` 创建 batch
+恢复测试生产单，数据格式不变，当前检入样例仍使用默认 epoch 策略。
+硬退出恢复与真实 HTTP 验证入口为 `scripts/verify_cnn_batch_recovery.py --output-dir <新目录>`，
+可加 `--device cuda:0`；脚本保留模拟运行证据，不操作已有生产服务。
+
 本目录验证独立 `CNNFieldEncoder` 的规则网格全局向量回归：数据预检 → 生产单 → 训练/验证选择 → 留出测试 → 模型卡和 ONNX 交付。它不做逐像素场重构、分割、POD 解码或耦合运算。
 
 0.1.5 起训练支持完整 epoch 续训，无需改变本数据集或生产单格式。失败 Run 使用既有 retry，

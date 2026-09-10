@@ -85,6 +85,10 @@ def test_cnn_requires_one_trainable_regression_node(field, value):
         {"output_variables": [" "]},
         {"input_variables": ["a", " a "]},
         {"output_variables": "target"},
+        {"checkpoint_interval_batches": -1},
+        {"checkpoint_interval_batches": True},
+        {"checkpoint_interval_batches": 1.5},
+        {"checkpoint_interval_batches": "1"},
     ],
 )
 def test_cnn_requires_complete_minimum_graph_parameters(parameters):
