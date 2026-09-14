@@ -1,5 +1,9 @@
 # DSNNML HTTP 训练控制面
 
+0.1.14 开发检查点：HPO 新增内部原子搜索进度记录，尚不支持搜索续跑，不新增 API/业务数据库字段。
+后端不要直接读取任务目录；正式恢复字段将在验证和预算合同完成后提供。见
+[HPO 搜索恢复开发记录](../../design/HPO搜索恢复开发记录.md)。
+
 0.1.13：CNN/JointTemporalField/SAC 的 FMU 成功节点支持在既有 retry 来源链中复用。
 无需新增请求字段，实际命中见 `/jobs/{id}/stages` 的 `cache_origin`、`cache_hit_count`；
 不匹配则重算，不开放独立订单全局 FMU 缓存。见 [复用说明](../../design/FMU重试阶段复用说明.md)。

@@ -29,7 +29,13 @@ def verify(directory, device="cpu"):
         best = min(search["trials"], key=lambda row: row["best_val_loss"])
         assert search["selected_trial"] == best["trial"]
         assert card["training"]["best_val_loss"] == best["best_val_loss"]
-        report.update(status="succeeded", http=result, search=search)
+        journals = list((directory / "jobs" / result["job_id"] / "hpo").glob("*/search-state.json"))
+        assert len(journals) == 1
+        journal = json.loads(journals[0].read_text(encoding="utf-8"))
+        assert journal["phase"] == "completed" and len(journal["trials"]) == 2
+        assert journal["selected_trial"] == search["selected_trial"]
+        assert journal["search_resume_supported"] is False
+        report.update(status="succeeded", http=result, search=search, journal_verified=True)
     except Exception as error:
         report["error"] = {"type": type(error).__name__, "message": str(error)}
     (directory / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")

@@ -28,6 +28,27 @@ class _SearchDeadline:
 
 
 def execute_cnn_search(context):
+    from dsnnml.domain.cancellation import CancellationRequested
+    from dsnnml.service.cnn_search_journal import SearchJournal
+
+    plan_cnn_search(context.parameters)  # Reject bad plans before creating progress files.
+    attempt = context.runtime.local_workspace() / "hpo" / uuid.uuid4().hex
+    journal = SearchJournal(attempt, context)
+    try:
+        result = _execute_cnn_search(context, journal)
+        journal.transition("completed")
+        return result
+    except Exception as error:
+        phase = "canceled" if isinstance(error, CancellationRequested) else "failed"
+        try:
+            journal.transition(phase, error={"type": type(error).__name__, "message": str(error)[:2000]})
+        except OSError as journal_error:
+            # Preserve the original training/cancellation error if disk is unavailable.
+            error.search_journal_error = str(journal_error)
+        raise
+
+
+def _execute_cnn_search(context, journal):
     from dsnnml.service.cnn_execution import (
         _parameters,
         _publish,
@@ -42,7 +63,7 @@ def execute_cnn_search(context):
     workspace = runtime.local_workspace()
     # A retry gets a fresh search attempt. Do not imply cross-Run search resume
     # from an individual candidate's final-epoch recovery point.
-    attempt = workspace / "hpo" / uuid.uuid4().hex
+    attempt = journal.attempt
     token = _SearchDeadline(context.cancellation_token, spec["timeout_seconds"])
     contexts = []
     for index, parameters in enumerate(candidates):
@@ -64,13 +85,16 @@ def execute_cnn_search(context):
         log.search_progress("start", max_trials=len(contexts), timeout_seconds=spec["timeout_seconds"])
         for index, trial in enumerate(contexts):
             token.raise_if_requested("hpo_before_trial")
+            journal.transition("trial_running", active_trial=index + 1)
             result = execute_cnn_field(trial, _selection_only=True)
-            token.raise_if_requested("hpo_after_trial")
             record = {"trial": index + 1, "parameters": candidates[index], **result.outputs}
+            journal.record_trial(record, trial.runtime.local_workspace())
+            token.raise_if_requested("hpo_after_trial")
             report["trials"].append(record)
             log.search_progress("trial_completed", **record)
         selected = min(range(len(contexts)), key=lambda i: report["trials"][i]["best_val_loss"])
         report["selected_trial"] = selected + 1
+        journal.transition("selected_delivery", selected_trial=selected + 1)
         token.raise_if_requested("hpo_before_selected_delivery")
         result = execute_cnn_field(contexts[selected], _require_completed=True)
         # The selected candidate's completed checkpoint must have prevented a
@@ -99,6 +123,7 @@ def execute_cnn_search(context):
                                 ("report.json", {"hpo": report, "training": card["training"], "evaluation": card["evaluation"]})):
                 (staging / name).write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
             token.raise_if_requested("hpo_before_publish")
+            journal.transition("publishing")
             _publish([(staging / "model.onnx", targets["model"]), (staging / "checkpoint.pt", targets["checkpoint"]),
                       (staging / "report.json", targets["report"]), (staging / "base-card.json", targets["base_card"]),
                       (staging / "card.json", workspace / "card.json")], replace(context, cancellation_token=token))

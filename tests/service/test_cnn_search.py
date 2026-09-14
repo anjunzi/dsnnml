@@ -45,6 +45,15 @@ def test_search_evaluates_test_and_exports_only_selected_candidate(tmp_path, mon
     assert card["job_id"] == "run"
     assert (tmp_path / "run/onnx/blackbox_step.onnx").is_file()
     assert len(list((tmp_path / "run/hpo").glob("*/trial-*/onnx/*.onnx"))) == 1
+    journal_path = next((tmp_path / "run/hpo").glob("*/search-state.json"))
+    journal = json.loads(journal_path.read_text(encoding="utf-8"))
+    assert journal["phase"] == "completed" and len(journal["trials"]) == 2
+    assert journal["selected_trial"] == report["selected_trial"]
+    assert journal["search_resume_supported"] is False
+    for row in journal["trials"]:
+        pointer = row["checkpoint_pointer"]
+        assert pointer["checkpoint_bytes_revalidated"] is False
+        assert (journal_path.parent / pointer["path"]).is_file()
     events = [json.loads(line) for line in (tmp_path / "run/events.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [event["event"] for event in events] == ["hpo_start", "hpo_trial_completed", "hpo_trial_completed", "hpo_completed"]
 
@@ -70,6 +79,11 @@ def test_search_cancellation_never_publishes_root_model(tmp_path, point):
         execute_cnn_field(ctx)
     assert not (tmp_path / "run/onnx/blackbox_step.onnx").exists()
     assert not (tmp_path / "run/card.json").exists()
+    journal = json.loads(next((tmp_path / "run/hpo").glob("*/search-state.json")).read_text(encoding="utf-8"))
+    assert journal["phase"] == "canceled"
+    assert journal["error"]["type"] == "CancellationRequested"
+    if point == "hpo_after_trial":
+        assert len(journal["trials"]) == 1
 
 
 def test_deadline_fails_without_model(tmp_path, monkeypatch):
