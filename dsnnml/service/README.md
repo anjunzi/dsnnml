@@ -1,8 +1,8 @@
 # DSNNML HTTP 训练控制面
 
-当前增量：HPO 可通过已有 retry 接口恢复直接来源的完整候选，继承累计预算；不新增 API/业务数据库字段。
-模型卡增加 `resumed_trials/search_budget`，事件增加 `hpo_trial_reused`；硬中断或不可信来源拒绝恢复。
-后端不要直接读取任务目录；正式恢复字段将在验证和预算合同完成后提供。见
+当前开发增量（尚未发布）：HPO 通过已有 retry 接口恢复失败任务的完整候选及已验证的候选内部进度，继承累计预算。
+不新增请求字段或业务数据库要求；模型卡增加 `resumed_candidate`，事件增加 `hpo_trial_resumed`。
+取消任务仍不可 retry；硬中断或不可信来源拒绝恢复。后端不要直接读取任务目录，字段说明见
 [HPO 搜索恢复开发记录](../../design/HPO搜索恢复开发记录.md)。
 
 0.1.13：CNN/JointTemporalField/SAC 的 FMU 成功节点支持在既有 retry 来源链中复用。

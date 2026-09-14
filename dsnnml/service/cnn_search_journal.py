@@ -19,13 +19,14 @@ class SearchJournal:
         self.component = context.component
         self.node_id = context.node_id
         self.candidates = plan_cnn_search(context.parameters)
-        self.state = {"schema_version": "1.1", "kind": "cnn_search_progress",
+        self.state = {"schema_version": "1.2", "kind": "cnn_search_progress",
                       "run_id": context.runtime.run_id, "node_id": context.node_id,
                       "execution_fingerprint": context.execution_fingerprint,
                       "device": context.runtime.device, "parameters": context.parameters,
                       "inputs": {name: ref.to_dict() for name, ref in context.inputs.items()},
                       "search_resume_supported": True, "trials": [], "phase": "initialized",
                       "recovery_ready": False, "prior_elapsed_seconds": 0., "reserved_epochs": 0,
+                      "active_checkpoint": None,
                       "elapsed_seconds_observed": 0., "budget_scope": "direct_retry_lineage"}
         self.transition("initialized")
 
@@ -56,8 +57,23 @@ class SearchJournal:
         snapshot = checkpoint_snapshot(self.attempt, number, self.component, self.node_id,
                                        self.candidates[number - 1].get("epochs", 20),
                                        cancellation_token=cancellation_token)
-        self.transition("trial_completed", active_trial=record["trial"],
+        self.transition("trial_completed", active_trial=record["trial"], active_checkpoint=None,
                         trials=[*self.state["trials"], {**record, "checkpoint_pointer": snapshot}])
+
+    def record_progress(self, number):
+        """Finish recording a saved generation before honoring pending cancellation."""
+        if number != len(self.state["trials"]) + 1 or self.state.get("active_trial") != number:
+            raise ValueError("HPO active candidate does not match the search plan")
+        parameters = self.candidates[number - 1]
+        try:
+            snapshot = checkpoint_snapshot(self.attempt, number, self.component, self.node_id,
+                                           parameters.get("epochs", 20), require_completed=False)
+            self.transition(self.state["phase"], active_checkpoint={
+                "trial": number, "parameters": parameters, "checkpoint_pointer": snapshot})
+        except Exception:
+            # The terminal writer must not authorize an unrecorded generation.
+            self.state = {**self.state, "recovery_ready": False}
+            raise
 
     def verify_completed_trials(self, cancellation_token=None):
         if len(self.state["trials"]) != len(self.candidates):

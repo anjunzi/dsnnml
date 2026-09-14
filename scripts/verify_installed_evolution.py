@@ -185,6 +185,9 @@ def main():
                 client.get("/jobs/" + child + "/model").raise_for_status()
                 report["runs"].append({"component": "cnn_candidate", "job_id": child, "parent_job_id": job})
                 report["runs"].append(verify_hpo_retry(client, body, root))
+                from verify_hpo_partial import verify as verify_partial
+
+                report["runs"].append(verify_partial(body, root / "partial"))
                 if args.fmu:
                     from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
                     from dsnnml.fmu.packaging import build_verified_fmu

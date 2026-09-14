@@ -46,6 +46,9 @@ def execute_cnn_search(context):
         return result
     except Exception as error:
         phase = "canceled" if isinstance(error, CancellationRequested) else "failed"
+        if journal.state["phase"] == "trial_importing":
+            # A failed/partial import must not become a fresh search on retry.
+            journal.state = {**journal.state, "recovery_ready": False}
         try:
             journal.transition(phase, error={"type": type(error).__name__, "message": str(error)[:2000]})
         except OSError as journal_error:
@@ -76,7 +79,8 @@ def _execute_cnn_search(context, journal):
     # Own a new attempt; only explicit direct-lineage recovery may import state.
     attempt = journal.attempt
     token = _SearchDeadline(context.cancellation_token, spec["timeout_seconds"])
-    source_attempt, recovered = prepare_recovery(replace(context, cancellation_token=token), journal, token)
+    source_attempt, recovered, partial = prepare_recovery(replace(context, cancellation_token=token), journal, token)
+    resumed_candidate = None
     contexts = []
     for index, parameters in enumerate(candidates):
         trial_root = attempt / f"trial-{index + 1:03d}"
@@ -98,15 +102,37 @@ def _execute_cnn_search(context, journal):
         for index, trial in enumerate(contexts):
             token.raise_if_requested("hpo_before_trial")
             is_recovered = index < len(recovered)
+            is_partial = partial is not None and partial["trial"] == index + 1
+            required_progress = None
             if is_recovered:
                 journal.transition("trial_importing", active_trial=index + 1)
                 import_candidate(source_attempt, recovered[index], trial, token)
+            elif is_partial:
+                journal.transition("trial_importing", active_trial=index + 1)
+                import_candidate(source_attempt, partial, trial, token, require_completed=False)
+                manifest = partial["checkpoint_pointer"]["manifest"]
+                required_progress = (manifest["completed_epoch"], manifest.get("completed_batches", 0))
+                replay = int(required_progress[0] < candidates[index].get("epochs", 20))
+                reserved = journal.state["reserved_epochs"] + replay
+                if reserved > MAX_RESERVED_EPOCHS:
+                    raise TimeoutError("CNN HPO cumulative replay epoch budget exhausted")
+                journal.transition("trial_resuming", active_trial=index + 1, reserved_epochs=reserved)
             else:
                 reserved = journal.state["reserved_epochs"] + candidates[index].get("epochs", 20)
                 if reserved > MAX_RESERVED_EPOCHS:
                     raise TimeoutError("CNN HPO cumulative reserved epoch budget exhausted")
                 journal.transition("trial_running", active_trial=index + 1, reserved_epochs=reserved)
-            result = execute_cnn_field(trial, _selection_only=True, _require_completed=is_recovered)
+            try:
+                result = execute_cnn_field(trial, _selection_only=True, _require_completed=is_recovered,
+                    _required_progress=required_progress, _checkpoint_observer=lambda: journal.record_progress(index + 1))
+            except ValueError:
+                if is_partial:
+                    journal.state = {**journal.state, "recovery_ready": False}
+                raise
+            if is_partial:
+                resumed_candidate = {"trial": index + 1, "resumed_from_epoch": required_progress[0],
+                                     "resumed_from_batch": required_progress[1], "replay_reserved_epochs": replay}
+                journal.transition("trial_resuming", resumed_candidate=resumed_candidate)
             record = {"trial": index + 1, "parameters": candidates[index], **result.outputs}
             if is_recovered and any(record[key] != recovered[index][key] for key in ("best_epoch", "best_val_loss")):
                 raise ValueError("HPO recovered candidate metric disagrees with checkpoint")
@@ -116,6 +142,8 @@ def _execute_cnn_search(context, journal):
             token.raise_if_requested("hpo_after_trial")
             report["trials"].append(record)
             log.search_progress("trial_reused" if is_recovered else "trial_completed", **record)
+            if is_partial:
+                log.search_progress("trial_resumed", **resumed_candidate)
         journal.verify_completed_trials(cancellation_token=token)
         if search_identity(replace(context, cancellation_token=token)) != journal.state["search_identity"]:
             raise ValueError("HPO search data or environment changed before selection")
@@ -134,10 +162,12 @@ def _execute_cnn_search(context, journal):
         targets = {"model": workspace / "onnx/blackbox_step.onnx", "checkpoint": workspace / "cnn/cnn_field.pt",
                    "report": workspace / "cnn/report.json", "base_card": workspace / "cnn/card.json"}
         summary = {**result.outputs["summary"], "hpo": report, "onnx_step_model": str(targets["model"]),
-                   "resume_supported": True, "resume_granularity": "completed_candidate", "resumed_from_epoch": 0,
-                   "resume_status": "search_resumed" if recovered else "search_started",
+                   "resume_supported": True, "resume_granularity": (
+                       "candidate_batch" if resumed_candidate["resumed_from_batch"] else "candidate_epoch"
+                   ) if resumed_candidate else "completed_candidate", "resumed_from_epoch": 0,
+                   "resume_status": "search_resumed" if recovered or resumed_candidate else "search_started",
                    "resume_source_job_id": journal.state["resume_source_job_id"],
-                   "resumed_trials": len(recovered), "search_budget": {
+                   "resumed_trials": len(recovered), "resumed_candidate": resumed_candidate, "search_budget": {
                        "scope": "direct_retry_lineage", "timeout_seconds": spec["timeout_seconds"],
                        "prior_elapsed_seconds": journal.state["prior_elapsed_seconds"],
                        "reserved_epochs": journal.state["reserved_epochs"], "max_reserved_epochs": MAX_RESERVED_EPOCHS}}
@@ -145,7 +175,7 @@ def _execute_cnn_search(context, journal):
         card["job_id"] = card["subject_id"] = runtime.run_id
         card["training"].update({key: summary[key] for key in (
             "hpo", "resume_supported", "resume_granularity", "resumed_from_epoch", "resume_status", "resume_source_job_id",
-            "resumed_trials", "search_budget")})
+            "resumed_trials", "resumed_candidate", "search_budget")})
         card["training"].pop("resumed_from_batch", None)
         card["artifacts"] = {"onnx_step_model": str(targets["model"]), "checkpoint": str(targets["checkpoint"]),
                              "report": str(targets["report"]), "event_log": str(workspace / "events.jsonl")}

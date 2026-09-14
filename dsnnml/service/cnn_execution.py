@@ -277,7 +277,7 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
     return epoch, [dict(record) for record in history], best["epoch"], best["val_loss"]
 
 
-def _resume_payload(store, runtime):
+def _resume_payload(store, runtime, *, local_only=False):
     """Prefer this Run, then its explicit source, then verified indexed epochs."""
     source_run_id = runtime.metadata.get("resume_source_run_id") or ""
     source_workspace = runtime.sibling_workspace(source_run_id) if source_run_id else None
@@ -287,6 +287,8 @@ def _resume_payload(store, runtime):
         payload, local_status = store.load(store.root)
         if payload is not None:
             return payload, local_status, runtime.run_id
+        if local_only:
+            return None, local_status, ""
         restored = store.restore(
             source_workspace / "checkpoints" / "in_progress" if source_workspace else None,
             source_job_id=source_run_id,
@@ -347,7 +349,8 @@ def _publish(staged: list[tuple[Path, Path]], context: NodeExecutionContext) -> 
         raise
 
 
-def execute_cnn_field(context: NodeExecutionContext, *, _selection_only=False, _require_completed=False) -> NodeExecutionResult:
+def execute_cnn_field(context: NodeExecutionContext, *, _selection_only=False, _require_completed=False,
+                      _required_progress=None, _checkpoint_observer=None) -> NodeExecutionResult:
     """Train one CNN regression head with durable completed-epoch recovery."""
     import torch
 
@@ -405,11 +408,16 @@ def execute_cnn_field(context: NodeExecutionContext, *, _selection_only=False, _
             # updates. Scope and restore flags; leave default epoch runs alone.
             with torch.backends.cudnn.flags(enabled=torch.backends.cudnn.enabled,
                     benchmark=False, deterministic=True, allow_tf32=torch.backends.cudnn.allow_tf32):
-                return _execute_dataset(context, parameters, data, device, dataset_sha256, selection_only=_selection_only, require_completed=_require_completed)
-        return _execute_dataset(context, parameters, data, device, dataset_sha256, selection_only=_selection_only, require_completed=_require_completed)
+                return _execute_dataset(context, parameters, data, device, dataset_sha256, selection_only=_selection_only,
+                                        require_completed=_require_completed, required_progress=_required_progress,
+                                        checkpoint_observer=_checkpoint_observer)
+        return _execute_dataset(context, parameters, data, device, dataset_sha256, selection_only=_selection_only,
+                                require_completed=_require_completed, required_progress=_required_progress,
+                                checkpoint_observer=_checkpoint_observer)
 
 
-def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selection_only=False, require_completed=False):
+def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selection_only=False, require_completed=False,
+                     required_progress=None, checkpoint_observer=None):
     import numpy as np
     import onnxruntime as ort
     import torch
@@ -489,7 +497,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
         node_id=context.node_id, execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id, checkpoint_index=CheckpointIndex(workspace.parent),
     )
-    resume_payload, resume_status, resume_source_job_id = _resume_payload(resume_store, runtime)
+    resume_payload, resume_status, resume_source_job_id = _resume_payload(
+        resume_store, runtime, local_only=require_completed or required_progress is not None)
     if resume_payload is not None:
         if (
             resume_payload.get("training_fingerprint") != fingerprint
@@ -541,6 +550,9 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
     }
     if batch_interval:
         resume_info["resumed_from_batch"] = math.ceil(batch_progress["cursor"] / parameters["batch_size"]) if batch_progress else 0
+    if required_progress is not None and (
+            resume_status != "restored" or required_progress != (completed_epoch, resume_info.get("resumed_from_batch", 0))):
+        raise ValueError("HPO candidate requires its verified training progress; retraining is forbidden")
 
     def save_progress(epoch, progress=None):
         payload = {
@@ -562,6 +574,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
                 completed_batches=math.ceil(progress["cursor"] / parameters["batch_size"]) if progress else 0)
         else:
             resume_store.save(payload, completed_epoch=epoch)
+        if checkpoint_observer is not None:
+            checkpoint_observer()
 
     def training_batches():
         if not batch_interval:

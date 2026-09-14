@@ -18,7 +18,7 @@ def _regular_file(path):
 
 
 def checkpoint_snapshot(attempt, trial_number, component, node_id, epochs, expected=None,
-                        cancellation_token=None):
+                        cancellation_token=None, require_completed=True):
     """Check one service-owned candidate; never deserialize a torch archive.
 
     A snapshot pins bytes at observation time, not their provenance or training
@@ -39,11 +39,16 @@ def checkpoint_snapshot(attempt, trial_number, component, node_id, epochs, expec
                            "component": component, "node_id": node_id}.items():
             if manifest.get(key) != value:
                 raise ValueError("HPO checkpoint manifest identity mismatch: " + key)
-        if type(manifest.get("completed_epoch")) is not int or manifest["completed_epoch"] != epochs:
+        epoch = manifest.get("completed_epoch")
+        batches = manifest.get("completed_batches", 0)
+        if type(epoch) is not int or not 0 <= epoch <= epochs:
+            raise ValueError("HPO checkpoint epoch is invalid")
+        if require_completed and epoch != epochs:
             raise ValueError("HPO checkpoint is not a completed candidate")
-        if "completed_batches" in manifest and (
-                type(manifest["completed_batches"]) is not int or manifest["completed_batches"] != 0):
+        if type(batches) is not int or batches < 0 or (epoch == epochs and batches != 0):
             raise ValueError("HPO checkpoint has unfinished batch progress")
+        if epoch == 0 and batches == 0:
+            raise ValueError("HPO checkpoint has no recoverable training progress")
         fingerprint = manifest.get("execution_fingerprint")
         if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
             raise ValueError("HPO checkpoint fingerprint is invalid")

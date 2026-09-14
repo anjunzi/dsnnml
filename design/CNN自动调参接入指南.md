@@ -69,19 +69,22 @@
 最终模型卡的训练参数属于选中候选；原生产单配方快照不修改。
 `test_used_for_selection=false`；没有工程标准时验收继续为 `not_requested`。
 
-当前 `search_resume_supported=true`、外层 `resume_supported=true`，粒度为 `completed_candidate`。
+当前 `search_resume_supported=true`、外层 `resume_supported=true`，支持完整候选及候选内部 epoch/batch 恢复。
 沿用 `POST /jobs/{id}/retry`：只读取服务端指定的直接来源 Run，校验同一搜索计划、数据实际摘要、
 执行指纹、Python/依赖/设备与实现身份；复制已完成候选检查点到新 Run，校验模型载荷和验证指标后复用。
-源 Run 文件保持不变。未完成候选不导入，从头训练；其它非 HPO CNN 的 epoch/batch 恢复保持原义。
+源 Run 文件保持不变。未完成候选仅在停止日志关联了有效检查点时导入，否则无检查点的候选从头训练并重新预扣。
+`retry` 仅接受失败（FAILED）任务，不接受已取消（CANCELED）任务；内部取消恢复测试不表示公开 API 允许取消后重试。
+其它非 HPO CNN 的 epoch/batch 恢复保持原义。
 已有阶段缓存命中不是搜索续跑，不能只根据 `cache_hit` 推断复用候选数量。
 
 摘要及模型卡训练信息新增：
 
 | 字段 | 展示含义 |
 |---|---|
-| `resume_status` | `search_started`：本次没有复用完整候选；`search_resumed`：复用了完整候选 |
-| `resume_granularity` | `completed_candidate`，不是从外层第几个 epoch 续训 |
-| `resumed_trials` | 已成功复用的候选数量 |
+| `resume_status` | `search_started`：未复用候选进度；`search_resumed`：复用了完整候选或候选内部进度 |
+| `resume_granularity` | `completed_candidate` / `candidate_epoch` / `candidate_batch`；不是外层 epoch 游标 |
+| `resumed_trials` | 已成功复用的完整候选数量，不包含中途恢复的候选 |
+| `resumed_candidate` | 未恢复内部进度时为 null；否则含 `trial`（从 1 起）、`resumed_from_epoch`、`resumed_from_batch`、`replay_reserved_epochs` |
 | `resume_source_job_id` | 实际继承预算的直接来源 Run；有来源但复用数为 0 也是合法情况 |
 | `search_budget.scope` | `direct_retry_lineage`，同一搜索重试链共同使用预算 |
 | `search_budget.prior_elapsed_seconds` | 从直接来源继承的累计观察耗时，不含排队等待 |
@@ -89,6 +92,10 @@
 | `search_budget.max_reserved_epochs` | 固定为 256；重跑候选重新预扣，已复用候选不重复预扣 |
 
 候选开训前预扣完整 epochs，不退还未完成轮数；这是保守额度，不是实际完成轮数。
+已验证的候选内部恢复沿用原预扣，另加扣 1 轮可能重放额度；若训练已完成但候选结果尚未登记则加扣 0。
+每次恢复都继续检查累计 256 轮上限。`hpo_trial_resumed` 事件在该候选恢复并完成后发出，不是开训通知。
+每次配置的检查点保存后会校验文件摘要并关联搜索日志，增加磁盘 I/O；关联提交期间延后响应取消。
+当前内部日志 Schema 为 1.2；缺失关联、载荷无效时拒绝恢复，不静默重训。
 同一 Run 只允许创建一次搜索尝试；即使通过内部执行接口重复调用，也不能拿到新预算。
 停止记录必须完整。缺失/旧版本日志、多个来源尝试、硬中断、身份不匹配、检查点损坏或预算耗尽时，
 拒绝续跑，不自动重置预算。若确需重新搜索，由用户明确提交新生产单，而非后端无限自动 retry。
@@ -111,5 +118,5 @@
 通过专属回环 HTTP 服务和独立节点进程验证预检、搜索、模型卡、ONNX 下载及指标一致性。
 保留数据/报告/Run 证据，关闭自己的服务；结果固定标记 `production_approved=false`。
 
-尚未实现：硬中断后的搜索续跑、未完成候选的 epoch/batch 导入、候选并行、TPE/贝叶斯搜索、多目标排序、
+尚未实现：硬中断后的搜索续跑、候选并行、TPE/贝叶斯搜索、多目标排序、
 操作系统硬资源预留和真实精度/容量验收。这些不因首版 API 接通而标记完成。

@@ -89,10 +89,10 @@ def prepare_recovery(context, journal, token):
     """Bind identity/budget before any candidate training or import begins."""
     identity = search_identity(context)
     attempt, source = _source_state(context)
-    elapsed, reserved, records = 0., 0, []
+    elapsed, reserved, records, partial = 0., 0, [], None
     source_id = ""
     if source is not None:
-        if (source.get("schema_version") != "1.1" or source.get("kind") != "cnn_search_progress"
+        if (source.get("schema_version") != "1.2" or source.get("kind") != "cnn_search_progress"
                 or source.get("recovery_ready") is not True):
             raise ValueError("HPO recovery source has no trusted budget record; submit a new order to restart")
         if source.get("phase") not in {"failed", "canceled", "completed"}:
@@ -120,6 +120,23 @@ def prepare_recovery(context, journal, token):
             if not isinstance(record, dict) or not isinstance(record.get("checkpoint_pointer"), dict):
                 raise ValueError("HPO recovery candidate record is invalid")
             validate_trial_record(record, number, journal.candidates[number - 1])
+        if "active_checkpoint" not in source:
+            raise ValueError("HPO recovery source has no active checkpoint declaration")
+        partial = source["active_checkpoint"]
+        if partial is not None:
+            number = len(records) + 1
+            if (not isinstance(partial, dict) or type(partial.get("trial")) is not int
+                    or partial["trial"] != number or number > len(journal.candidates)
+                    or partial.get("parameters") != journal.candidates[number - 1]
+                    or not isinstance(partial.get("checkpoint_pointer"), dict)
+                    or source.get("active_trial") != number or source["phase"] == "completed"):
+                raise ValueError("HPO partial candidate record does not match plan")
+            if reserved < sum(p.get("epochs", 20) for p in journal.candidates[:number]):
+                raise ValueError("HPO recovery budget undercounts the active candidate")
+        elif len(records) < len(journal.candidates):
+            root = attempt / f"trial-{len(records) + 1:03d}/checkpoints/in_progress"
+            if next(root.glob("*-resume.json"), None) is not None:
+                raise ValueError("HPO source checkpoint is not linked to the search journal")
         source_id = source["run_id"]
     journal.transition("recovery_prepared", search_identity=identity, recovery_ready=True,
                        prior_elapsed_seconds=elapsed, reserved_epochs=reserved,
@@ -128,15 +145,16 @@ def prepare_recovery(context, journal, token):
     if source is not None and (source.get("error") or {}).get("type") == "TimeoutError":
         raise TimeoutError("CNN HPO search budget already exhausted in source Run")
     token.raise_if_requested("hpo_recovery_prepared")
-    return attempt, records
+    return attempt, records, partial
 
 
-def import_candidate(source_attempt, record, trial, token):
+def import_candidate(source_attempt, record, trial, token, *, require_completed=True):
     """Copy pinned bytes into the new candidate; the CNN executor validates payload."""
     pointer = record["checkpoint_pointer"]
     number = record["trial"]
     checkpoint_snapshot(source_attempt, number, trial.component, trial.node_id,
-                        record["parameters"].get("epochs", 20), expected=pointer, cancellation_token=token)
+                        record["parameters"].get("epochs", 20), expected=pointer, cancellation_token=token,
+                        require_completed=require_completed)
     if pointer["manifest"].get("execution_fingerprint") != trial.execution_fingerprint:
         raise ValueError("HPO recovery candidate execution fingerprint mismatch")
     relative = Path(pointer["path"])
@@ -158,7 +176,8 @@ def import_candidate(source_attempt, record, trial, token):
                     raise ValueError("HPO recovery checkpoint changed during copy")
                 dst.write(chunk)
     checkpoint_snapshot(trial.runtime.local_workspace().parent, number, trial.component, trial.node_id,
-                        record["parameters"].get("epochs", 20), expected=pointer, cancellation_token=token)
+                        record["parameters"].get("epochs", 20), expected=pointer, cancellation_token=token,
+                        require_completed=require_completed)
     # Bound expanded storage before weights_only loading in the CNN executor.
     with zipfile.ZipFile(target / source_checkpoint.name) as archive:
         entries = archive.infolist()
