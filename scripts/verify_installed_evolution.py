@@ -30,6 +30,53 @@ def wait(client, job, expected="succeeded"):
     raise TimeoutError(job)
 
 
+def verify_hpo_retry(client, body, root):
+    """A real isolated worker retry, with a service-repository commit fault."""
+    from dsnnml.service.order_repository import ProductionOrderRepository
+
+    request = json.loads(json.dumps(body))
+    request["requested_delivery_format"] = "onnx"
+    request["recipe_snapshot"]["nodes"][0]["parameters"].update(epochs=2, hpo={
+        "search_space": {"lr": [.001, .003]}, "max_trials": 2, "timeout_seconds": 120, "seed": 9})
+    original = ProductionOrderRepository.upsert_run
+    failures = []
+
+    def fail_commit(repository, info):
+        if info["status"] == "succeeded" and not failures:
+            failures.append(True)
+            raise OSError("installed HPO final commit fault")
+        return original(repository, info)
+
+    ProductionOrderRepository.upsert_run = fail_commit
+    try:
+        response = client.post("/production-orders", json=request)
+        response.raise_for_status()
+        first = response.json()["job_id"]
+        wait(client, first, expected="failed")
+        if not failures:
+            raise ValueError("HPO source did not reach injected commit failure")
+    finally:
+        ProductionOrderRepository.upsert_run = original
+    if client.get("/jobs/" + first + "/model").status_code != 409:
+        raise ValueError("failed HPO source was downloadable")
+    source_pointer = next((root / "jobs" / first / "hpo").glob("*/search-state.json"))
+    before = source_pointer.read_bytes()
+    response = client.post("/jobs/" + first + "/retry", json={"reason": "installed HPO recovery"})
+    response.raise_for_status()
+    second = response.json()["job_id"]
+    status = wait(client, second)
+    summary = status["summary"]
+    if (summary["resumed_trials"] != 2 or summary["resume_source_job_id"] != first
+            or summary["search_budget"]["reserved_epochs"] != 4 or source_pointer.read_bytes() != before):
+        raise ValueError("installed HPO recovery isolation/budget mismatch")
+    card = client.get("/jobs/" + second + "/card").json()
+    if card["job_id"] != second or card["training"]["resumed_trials"] != 2:
+        raise ValueError("installed HPO model card identity mismatch")
+    client.get("/jobs/" + second + "/model").raise_for_status()
+    return {"component": "cnn_hpo_retry", "job_id": second, "source_job_id": first,
+            "resumed_trials": summary["resumed_trials"], "search_budget": summary["search_budget"]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installed", type=Path, required=True)
@@ -137,6 +184,7 @@ def main():
                     raise ValueError("parent was modified")
                 client.get("/jobs/" + child + "/model").raise_for_status()
                 report["runs"].append({"component": "cnn_candidate", "job_id": child, "parent_job_id": job})
+                report["runs"].append(verify_hpo_retry(client, body, root))
                 if args.fmu:
                     from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
                     from dsnnml.fmu.packaging import build_verified_fmu

@@ -1,6 +1,6 @@
 # CNN 受控自动调参接入指南
 
-适用：0.1.10 源码，Python 3.8，独立 `CNNFieldEncoder` 配方。初版有限候选搜索，
+适用：当前源码，Python 3.8，独立 `CNNFieldEncoder` 配方。受控有限候选搜索，
 不是任意 AutoML、Optuna/TPE、联合训练或自动生产发布。仍是一张生产单交付一个最终模型。
 
 ## 1. 用户看到的流程
@@ -37,7 +37,7 @@
 | `channels` 候选 | 每个候选为 1–4 层列表，每层整数 1–128 |
 | `kernel_size` 候选 | 1、3、5、7 |
 | `max_trials` | 整数 1–16，不得超过唯一组合数量 |
-| `timeout_seconds` | 1–3600 秒，覆盖搜索与最终交付的协作预算 |
+| `timeout_seconds` | 1–3600 秒，搜索与续跑共同使用的协作预算，含校验/导入/最终交付，不因重试重置 |
 | `seed` | 整数 [0,2³²)，控制候选顺序；不覆盖网络训练 seed |
 
 每项最多 16 个值，笛卡尔积最多 256 组。先按参数名固定排序，再用种子打乱组合，取前
@@ -62,16 +62,39 @@
 ## 4. 状态与分工
 
 仍用 SSE 或 `GET /jobs/{id}` 跟踪；最终按 succeeded-only 规则下载 ONNX 和读取模型卡。
-新增事件 `hpo_start`、`hpo_trial_completed`、`hpo_completed`：候选完成不是图阶段完成，
+事件 `hpo_start`、`hpo_trial_completed`、`hpo_trial_reused`、`hpo_completed`：候选完成不是图阶段完成，
 不要提前把整个任务标记成功。候选事件包含 trial、parameters、best_epoch、best_val_loss。
 
 摘要及模型卡 `training.hpo` 返回完整候选记录、selected_trial、目标、搜索配置与边界。
 最终模型卡的训练参数属于选中候选；原生产单配方快照不修改。
 `test_used_for_selection=false`；没有工程标准时验收继续为 `not_requested`。
 
-首版 `search_resume_supported=false`、外层 `resume_supported=false`。失败 Run 仍可调用
-现有 retry，但新 Run 从头执行搜索；候选内部用于交付的最终 epoch 恢复不是跨 Run 搜索续跑。
-同一已完成阶段的缓存复用与“未完成搜索续跑”也不是一回事。
+当前 `search_resume_supported=true`、外层 `resume_supported=true`，粒度为 `completed_candidate`。
+沿用 `POST /jobs/{id}/retry`：只读取服务端指定的直接来源 Run，校验同一搜索计划、数据实际摘要、
+执行指纹、Python/依赖/设备与实现身份；复制已完成候选检查点到新 Run，校验模型载荷和验证指标后复用。
+源 Run 文件保持不变。未完成候选不导入，从头训练；其它非 HPO CNN 的 epoch/batch 恢复保持原义。
+已有阶段缓存命中不是搜索续跑，不能只根据 `cache_hit` 推断复用候选数量。
+
+摘要及模型卡训练信息新增：
+
+| 字段 | 展示含义 |
+|---|---|
+| `resume_status` | `search_started`：本次没有复用完整候选；`search_resumed`：复用了完整候选 |
+| `resume_granularity` | `completed_candidate`，不是从外层第几个 epoch 续训 |
+| `resumed_trials` | 已成功复用的候选数量 |
+| `resume_source_job_id` | 实际继承预算的直接来源 Run；有来源但复用数为 0 也是合法情况 |
+| `search_budget.scope` | `direct_retry_lineage`，同一搜索重试链共同使用预算 |
+| `search_budget.prior_elapsed_seconds` | 从直接来源继承的累计观察耗时，不含排队等待 |
+| `search_budget.reserved_epochs` | 整条重试链已预扣的训练轮数，包括失败候选预扣但未完成的轮数 |
+| `search_budget.max_reserved_epochs` | 固定为 256；重跑候选重新预扣，已复用候选不重复预扣 |
+
+候选开训前预扣完整 epochs，不退还未完成轮数；这是保守额度，不是实际完成轮数。
+同一 Run 只允许创建一次搜索尝试；即使通过内部执行接口重复调用，也不能拿到新预算。
+停止记录必须完整。缺失/旧版本日志、多个来源尝试、硬中断、身份不匹配、检查点损坏或预算耗尽时，
+拒绝续跑，不自动重置预算。若确需重新搜索，由用户明确提交新生产单，而非后端无限自动 retry。
+时间仍是安全点协作预算，不是 OS 硬计量；同一来源可产生独立重试分支，额度不充当跨分支账户总配额。
+累计耗时范围是 HPO 搜索开始至其 CNN/ONNX 交付结束；不包含排队等待、后续 FMU 封装及平台最终提交。
+升级服务/训练实现后不迁移旧搜索记录；来源身份不匹配会拒绝恢复，新订单须由用户明确发起。
 
 后端：透传搜索对象，保存订单/Run/模型关联和返回报告，不维护试验检查点表，不读写算法目录。
 前端：高级设置中展示候选和预算；区分候选进度、搜索完成、任务成功及工程验收。
@@ -88,5 +111,5 @@
 通过专属回环 HTTP 服务和独立节点进程验证预检、搜索、模型卡、ONNX 下载及指标一致性。
 保留数据/报告/Run 证据，关闭自己的服务；结果固定标记 `production_approved=false`。
 
-尚未实现：跨 Run 搜索断点续跑、跨候选部分恢复、候选并行、TPE/贝叶斯搜索、多目标排序、
+尚未实现：硬中断后的搜索续跑、未完成候选的 epoch/batch 导入、候选并行、TPE/贝叶斯搜索、多目标排序、
 操作系统硬资源预留和真实精度/容量验收。这些不因首版 API 接通而标记完成。

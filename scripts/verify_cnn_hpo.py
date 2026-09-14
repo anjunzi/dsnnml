@@ -34,7 +34,8 @@ def verify(directory, device="cpu"):
         journal = json.loads(journals[0].read_text(encoding="utf-8"))
         assert journal["phase"] == "completed" and len(journal["trials"]) == 2
         assert journal["selected_trial"] == search["selected_trial"]
-        assert journal["search_resume_supported"] is False
+        assert journal["search_resume_supported"] is True
+        assert all(row["checkpoint_pointer"]["checkpoint_bytes_revalidated"] for row in journal["trials"])
         report.update(status="succeeded", http=result, search=search, journal_verified=True)
     except Exception as error:
         report["error"] = {"type": type(error).__name__, "message": str(error)}

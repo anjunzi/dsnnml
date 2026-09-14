@@ -19,18 +19,20 @@ class SearchJournal:
         self.component = context.component
         self.node_id = context.node_id
         self.candidates = plan_cnn_search(context.parameters)
-        self.state = {"schema_version": "1.0", "kind": "cnn_search_progress",
+        self.state = {"schema_version": "1.1", "kind": "cnn_search_progress",
                       "run_id": context.runtime.run_id, "node_id": context.node_id,
                       "execution_fingerprint": context.execution_fingerprint,
                       "device": context.runtime.device, "parameters": context.parameters,
                       "inputs": {name: ref.to_dict() for name, ref in context.inputs.items()},
-                      "search_resume_supported": False, "trials": [], "phase": "initialized",
-                      "elapsed_seconds_observed": 0., "budget_scope": "current_attempt_only"}
+                      "search_resume_supported": True, "trials": [], "phase": "initialized",
+                      "recovery_ready": False, "prior_elapsed_seconds": 0., "reserved_epochs": 0,
+                      "elapsed_seconds_observed": 0., "budget_scope": "direct_retry_lineage"}
         self.transition("initialized")
 
     def transition(self, phase, **updates):
         state = {**self.state, **updates, "phase": phase,
                  "elapsed_seconds_observed": max(0., time.perf_counter() - self.started)}
+        state["elapsed_seconds_total"] = state["prior_elapsed_seconds"] + state["elapsed_seconds_observed"]
         encoded = json.dumps(state, ensure_ascii=False, indent=2, allow_nan=False)
         temporary = self.path.with_name("." + self.path.name + "." + uuid.uuid4().hex + ".tmp")
         try:

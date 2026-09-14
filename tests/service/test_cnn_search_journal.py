@@ -44,7 +44,7 @@ def test_failed_journal_update_preserves_cancellation(tmp_path, monkeypatch):
     assert not (tmp_path / "run/onnx/blackbox_step.onnx").exists()
 
 
-def test_new_attempt_does_not_consume_old_progress(tmp_path):
+def test_same_run_cannot_reset_budget_or_mutate_progress(tmp_path):
     ctx = context(tmp_path / "run", _data(tmp_path / "data.npz"))
     ctx.cancellation_token = _Interrupt("hpo_after_trial", 1)
     with pytest.raises(CancellationRequested):
@@ -52,10 +52,10 @@ def test_new_attempt_does_not_consume_old_progress(tmp_path):
     old = next((tmp_path / "run/hpo").glob("*/search-state.json"))
     before = old.read_bytes()
     ctx.cancellation_token = None
-    result = execute_cnn_field(ctx)
+    with pytest.raises(ValueError, match="use retry with a new Run"):
+        execute_cnn_field(ctx)
     assert old.read_bytes() == before
-    assert len(list((tmp_path / "run/hpo").glob("*/search-state.json"))) == 2
-    assert result.outputs["summary"]["resume_status"] == "search_restart"
+    assert len(list((tmp_path / "run/hpo").glob("*/search-state.json"))) == 1
     assert json.loads(before)["phase"] == "canceled"
 
 

@@ -586,7 +586,9 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             model_selection="minimum_validation_standardized_mse", resume_supported=True,
             resume_granularity=granularity, **resume_info,
         )
-        if completed_epoch or batch_progress is not None:
+        # Completed-only HPO reads already own their checkpoint. Re-saving it
+        # would rotate the generation pinned by the search progress journal.
+        if (completed_epoch or batch_progress is not None) and not require_completed:
             # The new Run owns its validated recovery point even if its first
             # new batch or final-only export fails and source retention expires.
             save_progress(completed_epoch, batch_progress)

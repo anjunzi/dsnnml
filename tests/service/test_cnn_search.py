@@ -38,7 +38,7 @@ def test_search_evaluates_test_and_exports_only_selected_candidate(tmp_path, mon
     best = min(report["trials"], key=lambda row: row["best_val_loss"])
     assert report["selected_trial"] == best["trial"]
     assert report["test_used_for_selection"] is False
-    assert summary["resume_supported"] is False
+    assert summary["resume_supported"] is True
     card = json.loads(Path(result.artifacts["base_card"]).read_text(encoding="utf-8"))
     assert card["training"]["lr"] == best["parameters"]["lr"]
     assert card["training"]["best_val_loss"] == best["best_val_loss"]
@@ -49,7 +49,7 @@ def test_search_evaluates_test_and_exports_only_selected_candidate(tmp_path, mon
     journal = json.loads(journal_path.read_text(encoding="utf-8"))
     assert journal["phase"] == "completed" and len(journal["trials"]) == 2
     assert journal["selected_trial"] == report["selected_trial"]
-    assert journal["search_resume_supported"] is False
+    assert journal["search_resume_supported"] is True
     for row in journal["trials"]:
         pointer = row["checkpoint_pointer"]
         assert pointer["checkpoint_bytes_revalidated"] is True
@@ -137,7 +137,7 @@ def test_hpo_public_api_uses_isolated_worker(tmp_path):
         assert status["status"] == "succeeded", status
         assert len(status["summary"]["hpo"]["trials"]) == 2
         assert client.get(f"/jobs/{job}/model").status_code == 200
-        assert client.get(f"/jobs/{job}/card").json()["training"]["resume_supported"] is False
+        assert client.get(f"/jobs/{job}/card").json()["training"]["resume_supported"] is True
         assert client.get(f"/jobs/{job}/stages").json()[0]["execution_runtime"]["executor"] == "node_process"
 
 

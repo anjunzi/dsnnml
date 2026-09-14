@@ -866,7 +866,7 @@ _CATALOG = (
             "kernel_size": "正奇数卷积核尺寸；保持每层空间网格大小。",
             "epochs": "正整数总训练轮数（非追加轮数）；完整 epoch 可续训，改变此值会重新训练。validation 选优，不用 test 选权重。",
             "checkpoint_interval_batches": "可选非负整数；省略或 0 保持完整 epoch 恢复；正数为每 N 个完整优化器更新保存一次，末 batch 必存。策略变化后不复用旧训练状态；增加磁盘写入。",
-            "hpo": "可选受控搜索对象：search_space（lr/batch_size/channels/kernel_size 的候选列表）、max_trials（1–16）、timeout_seconds（1–3600，协作预算）、seed；最多256候选组合和256总训练轮数。只按验证损失选优，测试集仅评估最终模型；失败重试重新搜索，不支持跨Run搜索续训。",
+            "hpo": "可选受控搜索对象：search_space（lr/batch_size/channels/kernel_size 的候选列表）、max_trials（1–16）、timeout_seconds（1–3600秒，重试链累计协作预算）、seed；最多256候选组合，重试链最多预扣256训练轮。只按验证损失选优，测试集仅评估最终模型；受控重试可复用直接来源的完整候选，未完成候选重训。硬中断、旧记录、身份不匹配或预算耗尽时拒绝恢复，不自动重置预算。",
             "incremental": "受控候选父身份：parent_job_id、checkpoint_sha256、model_sha256、reason；可选 assessment 提供 retention_data/adaptation_data 进行训练后固定测试集对比。建议调用 POST /jobs/{id}/candidates 生成；冻结父归一化，新优化器，不自动发布，不与 HPO 共用。",
             "batch_size": "正整数训练、验证和测试批量大小。",
             "lr": "有限正数 Adam 学习率。",

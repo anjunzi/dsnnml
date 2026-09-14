@@ -32,7 +32,13 @@ def execute_cnn_search(context):
     from dsnnml.service.cnn_search_journal import SearchJournal
 
     plan_cnn_search(context.parameters)  # Reject bad plans before creating progress files.
-    attempt = context.runtime.local_workspace() / "hpo" / uuid.uuid4().hex
+    search_root = context.runtime.local_workspace() / "hpo"
+    try:
+        # Atomically reserve this Run, including against concurrent invocations.
+        search_root.mkdir()
+    except FileExistsError as error:
+        raise ValueError("HPO Run already has a search attempt; use retry with a new Run") from error
+    attempt = search_root / uuid.uuid4().hex
     journal = SearchJournal(attempt, context)
     try:
         result = _execute_cnn_search(context, journal)
@@ -55,16 +61,22 @@ def _execute_cnn_search(context, journal):
         _staging_directory,
         execute_cnn_field,
     )
+    from dsnnml.service.cnn_search_resume import (
+        MAX_RESERVED_EPOCHS,
+        import_candidate,
+        prepare_recovery,
+        search_identity,
+    )
     from dsnnml.training.logger import TrainingLogger
 
     candidates = plan_cnn_search(context.parameters)
     spec = context.parameters["hpo"]
     runtime = context.runtime
     workspace = runtime.local_workspace()
-    # A retry gets a fresh search attempt. Do not imply cross-Run search resume
-    # from an individual candidate's final-epoch recovery point.
+    # Own a new attempt; only explicit direct-lineage recovery may import state.
     attempt = journal.attempt
     token = _SearchDeadline(context.cancellation_token, spec["timeout_seconds"])
+    source_attempt, recovered = prepare_recovery(replace(context, cancellation_token=token), journal, token)
     contexts = []
     for index, parameters in enumerate(candidates):
         trial_root = attempt / f"trial-{index + 1:03d}"
@@ -78,21 +90,35 @@ def _execute_cnn_search(context, journal):
         _parameters(trial)
         contexts.append(trial)
     report = {"schema_version": "1.0", "strategy": "seeded_finite_candidates", "objective": "minimum_validation_standardized_mse",
-              "search_spec": spec, "trials": [], "search_resume_supported": False,
-              "timeout_policy": "cooperative_safe_points", "test_used_for_selection": False}
+              "search_spec": spec, "trials": [], "search_resume_supported": True,
+              "timeout_policy": "cooperative_direct_retry_lineage", "test_used_for_selection": False}
     with TrainingLogger(workspace / "events.jsonl", job_id=runtime.run_id, subject_id=runtime.run_id,
                         mode="a", context={"node_id": context.node_id, "component": context.component}) as log:
         log.search_progress("start", max_trials=len(contexts), timeout_seconds=spec["timeout_seconds"])
         for index, trial in enumerate(contexts):
             token.raise_if_requested("hpo_before_trial")
-            journal.transition("trial_running", active_trial=index + 1)
-            result = execute_cnn_field(trial, _selection_only=True)
+            is_recovered = index < len(recovered)
+            if is_recovered:
+                journal.transition("trial_importing", active_trial=index + 1)
+                import_candidate(source_attempt, recovered[index], trial, token)
+            else:
+                reserved = journal.state["reserved_epochs"] + candidates[index].get("epochs", 20)
+                if reserved > MAX_RESERVED_EPOCHS:
+                    raise TimeoutError("CNN HPO cumulative reserved epoch budget exhausted")
+                journal.transition("trial_running", active_trial=index + 1, reserved_epochs=reserved)
+            result = execute_cnn_field(trial, _selection_only=True, _require_completed=is_recovered)
             record = {"trial": index + 1, "parameters": candidates[index], **result.outputs}
+            if is_recovered and any(record[key] != recovered[index][key] for key in ("best_epoch", "best_val_loss")):
+                raise ValueError("HPO recovered candidate metric disagrees with checkpoint")
             journal.record_trial(record, trial.runtime.local_workspace(), cancellation_token=token)
+            if is_recovered:
+                journal.transition("trial_completed", resumed_trials=index + 1)
             token.raise_if_requested("hpo_after_trial")
             report["trials"].append(record)
-            log.search_progress("trial_completed", **record)
+            log.search_progress("trial_reused" if is_recovered else "trial_completed", **record)
         journal.verify_completed_trials(cancellation_token=token)
+        if search_identity(replace(context, cancellation_token=token)) != journal.state["search_identity"]:
+            raise ValueError("HPO search data or environment changed before selection")
         selected = min(range(len(contexts)), key=lambda i: report["trials"][i]["best_val_loss"])
         report["selected_trial"] = selected + 1
         journal.transition("selected_delivery", selected_trial=selected + 1)
@@ -108,12 +134,18 @@ def _execute_cnn_search(context, journal):
         targets = {"model": workspace / "onnx/blackbox_step.onnx", "checkpoint": workspace / "cnn/cnn_field.pt",
                    "report": workspace / "cnn/report.json", "base_card": workspace / "cnn/card.json"}
         summary = {**result.outputs["summary"], "hpo": report, "onnx_step_model": str(targets["model"]),
-                   "resume_supported": False, "resume_granularity": "none", "resumed_from_epoch": 0,
-                   "resume_status": "search_restart", "resume_source_job_id": ""}
+                   "resume_supported": True, "resume_granularity": "completed_candidate", "resumed_from_epoch": 0,
+                   "resume_status": "search_resumed" if recovered else "search_started",
+                   "resume_source_job_id": journal.state["resume_source_job_id"],
+                   "resumed_trials": len(recovered), "search_budget": {
+                       "scope": "direct_retry_lineage", "timeout_seconds": spec["timeout_seconds"],
+                       "prior_elapsed_seconds": journal.state["prior_elapsed_seconds"],
+                       "reserved_epochs": journal.state["reserved_epochs"], "max_reserved_epochs": MAX_RESERVED_EPOCHS}}
         summary.pop("resumed_from_batch", None)
         card["job_id"] = card["subject_id"] = runtime.run_id
         card["training"].update({key: summary[key] for key in (
-            "hpo", "resume_supported", "resume_granularity", "resumed_from_epoch", "resume_status", "resume_source_job_id")})
+            "hpo", "resume_supported", "resume_granularity", "resumed_from_epoch", "resume_status", "resume_source_job_id",
+            "resumed_trials", "search_budget")})
         card["training"].pop("resumed_from_batch", None)
         card["artifacts"] = {"onnx_step_model": str(targets["model"]), "checkpoint": str(targets["checkpoint"]),
                              "report": str(targets["report"]), "event_log": str(workspace / "events.jsonl")}
