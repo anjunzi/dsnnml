@@ -1,11 +1,13 @@
 """Atomic search progress evidence; not yet an authorization to resume training."""
 
-import hashlib
 import json
 import os
 import time
 import uuid
 from pathlib import Path
+
+from dsnnml.domain.cnn_search import plan_cnn_search
+from dsnnml.service.cnn_search_evidence import checkpoint_snapshot, validate_trial_record
 
 
 class SearchJournal:
@@ -14,6 +16,9 @@ class SearchJournal:
         self.attempt.mkdir(parents=True, exist_ok=False)
         self.path = self.attempt / "search-state.json"
         self.started = time.perf_counter()
+        self.component = context.component
+        self.node_id = context.node_id
+        self.candidates = plan_cnn_search(context.parameters)
         self.state = {"schema_version": "1.0", "kind": "cnn_search_progress",
                       "run_id": context.runtime.run_id, "node_id": context.node_id,
                       "execution_fingerprint": context.execution_fingerprint,
@@ -39,18 +44,24 @@ class SearchJournal:
                 temporary.unlink()
         self.state = state
 
-    def record_trial(self, record, trial_root):
-        # Record the bounded JSON pointer, never deserialize a model here.
-        pointers = list(trial_root.glob("checkpoints/in_progress/*-resume.json"))
-        if len(pointers) != 1:
-            raise ValueError("completed HPO trial requires one checkpoint manifest")
-        pointer = pointers[0]
-        if pointer.resolve() != pointer.absolute() or pointer.stat().st_size > 65536:
-            raise ValueError("HPO checkpoint manifest is outside supported bounds")
-        raw = pointer.read_bytes()
-        manifest = json.loads(raw)
-        snapshot = {"path": pointer.relative_to(self.attempt).as_posix(),
-                    "sha256": hashlib.sha256(raw).hexdigest(), "size_bytes": len(raw),
-                    "manifest": manifest, "checkpoint_bytes_revalidated": False}
+    def record_trial(self, record, trial_root, cancellation_token=None):
+        number = len(self.state["trials"]) + 1
+        if number > len(self.candidates):
+            raise ValueError("HPO completed candidate count exceeds plan")
+        if Path(trial_root).absolute() != (self.attempt / f"trial-{number:03d}").absolute():
+            raise ValueError("HPO candidate directory does not match plan")
+        validate_trial_record(record, number, self.candidates[number - 1])
+        snapshot = checkpoint_snapshot(self.attempt, number, self.component, self.node_id,
+                                       self.candidates[number - 1].get("epochs", 20),
+                                       cancellation_token=cancellation_token)
         self.transition("trial_completed", active_trial=record["trial"],
                         trials=[*self.state["trials"], {**record, "checkpoint_pointer": snapshot}])
+
+    def verify_completed_trials(self, cancellation_token=None):
+        if len(self.state["trials"]) != len(self.candidates):
+            raise ValueError("HPO search has incomplete candidates")
+        for number, (record, parameters) in enumerate(zip(self.state["trials"], self.candidates), 1):
+            validate_trial_record(record, number, parameters)
+            checkpoint_snapshot(self.attempt, number, self.component, self.node_id,
+                                parameters.get("epochs", 20), expected=record["checkpoint_pointer"],
+                                cancellation_token=cancellation_token)

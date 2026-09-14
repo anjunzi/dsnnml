@@ -88,10 +88,11 @@ def _execute_cnn_search(context, journal):
             journal.transition("trial_running", active_trial=index + 1)
             result = execute_cnn_field(trial, _selection_only=True)
             record = {"trial": index + 1, "parameters": candidates[index], **result.outputs}
-            journal.record_trial(record, trial.runtime.local_workspace())
+            journal.record_trial(record, trial.runtime.local_workspace(), cancellation_token=token)
             token.raise_if_requested("hpo_after_trial")
             report["trials"].append(record)
             log.search_progress("trial_completed", **record)
+        journal.verify_completed_trials(cancellation_token=token)
         selected = min(range(len(contexts)), key=lambda i: report["trials"][i]["best_val_loss"])
         report["selected_trial"] = selected + 1
         journal.transition("selected_delivery", selected_trial=selected + 1)

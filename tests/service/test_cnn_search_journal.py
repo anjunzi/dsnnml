@@ -57,3 +57,28 @@ def test_new_attempt_does_not_consume_old_progress(tmp_path):
     assert len(list((tmp_path / "run/hpo").glob("*/search-state.json"))) == 2
     assert result.outputs["summary"]["resume_status"] == "search_restart"
     assert json.loads(before)["phase"] == "canceled"
+
+
+def test_changed_completed_candidate_blocks_selection_and_export(tmp_path, monkeypatch):
+    import torch
+
+    original = SearchJournal.record_trial
+
+    def record_then_corrupt(self, record, trial_root, **kwargs):
+        original(self, record, trial_root, **kwargs)
+        if record["trial"] == 2:
+            snapshot = self.state["trials"][0]["checkpoint_pointer"]
+            pointer = self.attempt / snapshot["path"]
+            checkpoint = pointer.parent / snapshot["manifest"]["checkpoint_file"]
+            checkpoint.write_bytes(b"corrupted")
+
+    monkeypatch.setattr(SearchJournal, "record_trial", record_then_corrupt)
+    exports = []
+    monkeypatch.setattr(torch.onnx, "export", lambda *args, **kwargs: exports.append(True))
+    ctx = context(tmp_path / "run", _data(tmp_path / "data.npz"))
+    with pytest.raises(ValueError, match="checkpoint size mismatch"):
+        execute_cnn_field(ctx)
+    assert not exports
+    assert not (tmp_path / "run/card.json").exists()
+    state = json.loads(next((tmp_path / "run/hpo").glob("*/search-state.json")).read_text())
+    assert state["phase"] == "failed"

@@ -52,7 +52,7 @@ def test_search_evaluates_test_and_exports_only_selected_candidate(tmp_path, mon
     assert journal["search_resume_supported"] is False
     for row in journal["trials"]:
         pointer = row["checkpoint_pointer"]
-        assert pointer["checkpoint_bytes_revalidated"] is False
+        assert pointer["checkpoint_bytes_revalidated"] is True
         assert (journal_path.parent / pointer["path"]).is_file()
     events = [json.loads(line) for line in (tmp_path / "run/events.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [event["event"] for event in events] == ["hpo_start", "hpo_trial_completed", "hpo_trial_completed", "hpo_completed"]
