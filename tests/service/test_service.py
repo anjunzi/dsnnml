@@ -524,7 +524,7 @@ class TestModelGraphContract:
         r = client.get("/capabilities/components")
         assert r.status_code == 200
         payload = r.json()
-        assert payload["schema_version"] == "1.1"
+        assert payload["schema_version"] == "1.2"
         components = {item["component"]: item for item in payload["components"]}
         assert components["LSTMBlackbox"]["status"] == "production"
         assert components["FieldSurrogate"]["status"] == "production"

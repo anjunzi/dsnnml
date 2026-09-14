@@ -490,7 +490,7 @@ class ComponentCapabilityItem(BaseModel):
     )
     parameter_schema: Dict[str, Any] = Field(
         default_factory=dict,
-        description="标准 JSON Schema 参数对象，可直接驱动表单和客户端校验",
+        description="JSON Schema 参数对象；参数及已有嵌套字段含 description_zh 中文展示说明，保留 description；校验使用类型和约束字段，不解析说明文本",
     )
     default_parameters: Dict[str, Any] = Field(
         default_factory=dict,

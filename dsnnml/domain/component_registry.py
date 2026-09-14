@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 CapabilityStatus = Literal["production", "library", "planned"]
-COMPONENT_CATALOG_SCHEMA_VERSION = "1.1"
+COMPONENT_CATALOG_SCHEMA_VERSION = "1.2"
 
 
 _TYPE_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -107,6 +107,8 @@ class ComponentCapability:
 
     def to_dict(self) -> dict[str, Any]:
         properties = {}
+        from dsnnml.domain.parameter_localization import localized_parameter_schema
+
         for name, type_name in self.parameters.items():
             schema = _json_schema_for(type_name)
             description = self.parameter_descriptions.get(name)
@@ -114,7 +116,7 @@ class ComponentCapability:
                 schema["description"] = description
             if name in self.default_parameters:
                 schema["default"] = self.default_parameters[name]
-            properties[name] = schema
+            properties[name] = localized_parameter_schema(name, schema, description or "")
         return {
             "component": self.component,
             "display_name": self.display_name,

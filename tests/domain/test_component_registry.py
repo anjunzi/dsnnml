@@ -13,7 +13,7 @@ def _catalog():
 def test_catalog_keeps_legacy_fields_and_adds_versioned_machine_contracts():
     catalog = _catalog()
 
-    assert COMPONENT_CATALOG_SCHEMA_VERSION == "1.1"
+    assert COMPONENT_CATALOG_SCHEMA_VERSION == "1.2"
     assert len(catalog) == 14
     pod = catalog["PODReducer"]
     assert pod["parameters"] == {
@@ -27,6 +27,7 @@ def test_catalog_keeps_legacy_fields_and_adds_versioned_machine_contracts():
     assert pod["parameter_schema"]["properties"]["n_modes"] == {
         "type": ["integer", "null"],
         "default": None,
+        "description_zh": "保留的降维模态数量；null 表示按累计能量阈值自动选择，显式指定时须满足数据可用秩等限制。",
     }
     assert pod["default_parameters"]["energy_threshold"] == 0.99
 

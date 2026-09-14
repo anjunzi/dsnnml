@@ -332,7 +332,7 @@ epoch/batch 恢复、joint 等未完成能力不因新配方接通而标记完�
 单位，检查最终实际残差。接入步骤与团队分工见 [耦合运算 API 对接指南](design/耦合运算API对接指南.md)，
 四个可执行样例见 [耦合 API 样例](sample_data/coupling_api/README.md)。
 
-组件能力目录当前为 `schema_version=1.1`。它同时返回兼容字段 `parameters`、标准 JSON Schema
+组件能力目录当前为 `schema_version=1.2`。它同时返回兼容字段 `parameters`、标准 JSON Schema
 `parameter_schema`、`default_parameters` 和按用法区分的 `node_contracts`。组件是可复用类型，
 配方中的节点是该类型的一次实例；同一组件可能在不同配方中采用不同端口。例如
 `PODReducer` 的独立降维契约是 `snapshots → bundle`，在 `field-surrogate-staged-v1` 中则是
