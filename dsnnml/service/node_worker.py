@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import multiprocessing
 import os
 import queue
@@ -166,6 +167,8 @@ class NodeProcessExecutor:
         windows_job_handle: int | None = None
         containment_error = ""
         termination: dict[str, Any] | None = None
+        supervision_started = None
+        supervise_hpo = False
         try:
             if cancellation_token is not None:
                 cancellation_token.raise_if_requested("before_node_worker_start")
@@ -196,6 +199,12 @@ class NodeProcessExecutor:
                 daemon=False,
             )
             try:
+                supervise_hpo = (
+                    request.envelope.component == "CNNFieldEncoder"
+                    and isinstance(request.envelope.parameters.get("hpo"), dict)
+                    and not (request.runtime.local_workspace() / "hpo").exists()
+                )
+                supervision_started = time.monotonic()
                 process.start()
                 windows_job_handle, containment_error = create_windows_job(process)
                 if (
@@ -253,6 +262,16 @@ class NodeProcessExecutor:
             try:
                 raw_response = result_queue.get(timeout=1.0)
             except queue.Empty as exc:
+                if supervise_hpo and process.exitcode not in (None, 0):
+                    try:
+                        from dsnnml.service.cnn_search_supervision import record_abnormal_exit
+
+                        record_abnormal_exit(request, time.monotonic() - supervision_started, process.exitcode)
+                    except Exception as evidence_error:
+                        logging.getLogger(__name__).warning(
+                            "Could not record supervised HPO exit for %s: %s",
+                            request.request_id, evidence_error,
+                        )
                 raise NodeWorkerError(
                     f"node worker exited without a response (exitcode={process.exitcode})"
                 ) from exc
