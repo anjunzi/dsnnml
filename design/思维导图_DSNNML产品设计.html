@@ -1,79 +1,144 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>DSNNML V4 产品设计导图</title>
-  <style>
-    :root{--bg:#f5f2ec;--ink:#202a3a;--line:#b8c0cb;--blue:#dae7fb;--green:#dcefe6;
-      --amber:#f7e8c7;--purple:#eadff4;--red:#f6dddd}
-    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
-      font:14px/1.5 "Microsoft YaHei","PingFang SC",sans-serif}
-    main{max-width:1440px;margin:auto;padding:34px 48px 70px}h1{font-size:24px;margin:0 0 4px}
-    .sub{color:#657184;margin-bottom:26px}.root{background:#1f3150;color:white;padding:18px 22px;
-      border-radius:12px;font-size:18px;font-weight:700;max-width:720px}
-    .root small{display:block;font-size:12px;color:#c8d4e8;font-weight:400;margin-top:5px}
-    .branch{display:grid;grid-template-columns:210px 1fr;gap:24px;margin:20px 0 0 60px;position:relative}
-    .branch:before{content:"";position:absolute;left:-30px;top:-21px;bottom:50%;border-left:2px solid var(--line);
-      border-bottom:2px solid var(--line);width:30px}.head{border:2px solid #8592a6;border-radius:9px;
-      padding:12px 14px;font-weight:700;align-self:start}.body{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-    .item{background:white;border:1px solid #d9dde4;border-radius:8px;padding:12px 14px}
-    .item strong{display:block;margin-bottom:4px}.item ul{margin:6px 0 0;padding-left:17px;color:#536074}
-    .product .head,.product .item{background:var(--red)}.domain .head,.domain .item{background:var(--blue)}
-    .flow .head,.flow .item{background:var(--green)}.system .head,.system .item{background:var(--amber)}
-    .delivery .head,.delivery .item{background:var(--purple)}.roadmap .body{grid-template-columns:repeat(4,minmax(0,1fr))}
-    .legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px;color:#596579}.pill{background:white;
-      border:1px solid #d4d9e1;padding:4px 9px;border-radius:99px}
-    @media(max-width:900px){main{padding:22px}.branch{grid-template-columns:1fr;margin-left:20px}
-      .body,.roadmap .body{grid-template-columns:1fr}.branch:before{display:none}}
-  </style>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DSNNML 算法功能全景导图</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6fa;--ink:#18283d;--muted:#526276;--line:#cdd6e2;--paper:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Microsoft YaHei","PingFang SC",sans-serif}
+main{max-width:1440px;margin:auto;padding:32px 36px 48px}h1{margin:0;font-size:28px;letter-spacing:.02em}p{margin:8px 0}
+.subtitle,small{color:var(--muted)}.eyebrow{font-size:12px;letter-spacing:.14em;color:#466386}
+.root{margin:22px 0 14px;padding:20px 24px;background:#203b5d;color:white;border-radius:12px}
+.root strong{font-size:20px}.root p{color:#dce7f4;margin-bottom:0}.root small{color:#dce7f4}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:14px 0}.badge{display:inline-block;white-space:nowrap;font-size:11px;padding:1px 6px;border-radius:4px;font-weight:500;margin-right:7px}
+.done{background:#e0f1e8;color:#14613a}.partial{background:#fff0d4;color:#815609}.todo{background:#fce5e5;color:#9b3030}
+.library{background:#eee8fb;color:#614495}.verify{background:#e2edf9;color:#285b89}.external{background:#e8ecf1;color:#536173}
+.legend .badge{font-size:12px}.note{font-size:12px;color:var(--muted)}nav{display:flex;flex-wrap:wrap;gap:8px 18px;margin:16px 0}a{color:#245c96;text-underline-offset:3px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:16px 0}button{font:inherit;background:white;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{background:#e9eff7}:focus-visible{outline:3px solid #578bc4;outline-offset:3px}
+.tree{border-left:2px solid var(--line);margin:18px 0 0 12px;padding-left:24px}.branch{position:relative;margin:0 0 18px;scroll-margin-top:16px}
+.branch:before{content:"";position:absolute;left:-26px;top:27px;width:24px;border-top:2px solid var(--line)}
+summary{cursor:pointer;display:flex;gap:12px;align-items:center;padding:12px 16px;background:#e8edf5;border-radius:8px;list-style:none}
+summary::-webkit-details-marker{display:none}summary:after{content:"＋";margin-left:auto;font-size:20px}details[open]>summary:after{content:"−"}
+summary strong{display:block;font-size:17px}summary small{display:block;font-size:12px}.number{color:#567191;font-size:13px;font-weight:700}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:14px 0 0 18px}
+section{background:var(--paper);border:1px solid #dce3ed;border-radius:8px;padding:14px 16px;min-width:0}
+h3{font-size:14px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid #e7ecf3}
+ul{margin:0;padding:0;list-style:none}li+li{margin-top:12px}li div{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 0}b{font-weight:600;overflow-wrap:anywhere}
+li small{display:block;margin-top:3px;line-height:1.5;font-size:12px}
+footer{border-top:1px solid var(--line);margin-top:26px;padding-top:16px;font-size:12px;color:var(--muted)}
+@media(max-width:850px){main{padding:20px 16px}.cards{grid-template-columns:1fr;padding-left:0}.tree{padding-left:14px;margin-left:4px}.branch:before{left:-16px;width:14px}h1{font-size:23px}.root strong{font-size:18px}}
+@media print{body{background:white}main{padding:0;max-width:none}nav,.controls{display:none}.tree{margin-left:0}.cards{grid-template-columns:repeat(3,minmax(0,1fr))}section{break-inside:avoid}summary{break-after:avoid}a{color:inherit}}
+</style>
 </head>
 <body><main>
-  <h1>DSNNML V4 产品设计导图</h1>
-  <div class="sub">用于产品讲解、算法服务架构评审和外部前后端任务边界确认 · 当前有效口径</div>
-  <div class="sub">状态基线（2026-09-09）：本地发布候选已通过，目标 Ubuntu、真实数据、GPU 和 remote 生产门禁待完成；remote 未注册。</div>
-  <div class="root">一张生产单 → 一个可发布模型版本
-    <small>模型内部可组合神经网络、PINN、降维与重构；多模型联合仿真由外部试验平台负责</small></div>
-
-  <section class="branch product"><div class="head">01 产品定义</div><div class="body">
-    <div class="item"><strong>用户价值</strong><ul><li>把数据和模型方案变成成品</li><li>过程可观察、结果可验收</li><li>版本可追溯、接口可交付</li></ul></div>
-    <div class="item"><strong>算法服务负责</strong><ul><li>图校验、生产、评估、恢复</li><li>状态、事件、模型卡和交付</li><li>当前 ONNX/bundle/gRPC；FMU 规划中</li></ul></div>
-    <div class="item"><strong>明确不负责</strong><ul><li>多模型运行时连线</li><li>外部仿真时序调度</li><li>未确认的自动发布</li></ul></div>
-  </div></section>
-
-  <section class="branch domain"><div class="head">02 领域对象</div><div class="body">
-    <div class="item"><strong>定义层</strong><ul><li>ComponentDefinition</li><li>ModelGraph</li><li>RecipeVersion</li></ul></div>
-    <div class="item"><strong>生产层</strong><ul><li>DataObjectVersion</li><li>ProductionOrder</li><li>TrainingRun</li></ul></div>
-    <div class="item"><strong>交付层</strong><ul><li>ModelAsset / Version</li><li>Deployment</li><li>DeliveryRecord</li></ul></div>
-  </div></section>
-
-  <section class="branch flow"><div class="head">03 用户主流程</div><div class="body">
-    <div class="item"><strong>准备</strong><ul><li>登记数据版本</li><li>选择场景模板/配方</li><li>绑定命名数据端口</li></ul></div>
-    <div class="item"><strong>生产</strong><ul><li>确认图、参数和标准</li><li>自动预检</li><li>分阶段训练/拟合/重构</li></ul></div>
-    <div class="item"><strong>成品</strong><ul><li>端到端评估</li><li>用户确认发布</li><li>导出或部署</li></ul></div>
-  </div></section>
-
-  <section class="branch system"><div class="head">04 页面与分工</div><div class="body">
-    <div class="item"><strong>前端</strong><ul><li>数据管理、统一生产向导</li><li>任务阶段、资产版本、服务</li><li>专业模型图编辑器</li></ul></div>
-    <div class="item"><strong>外部业务后端</strong><ul><li>业务数据库、对象存储、权限审计</li><li>业务订单/资产/部署 API</li><li>调用算法状态、取消、重试和产物接口</li></ul></div>
-    <div class="item"><strong>独立算法服务</strong><ul><li>能力目录和图校验</li><li>节点 Runner、约束、评估与恢复</li><li>内部任务状态、模型卡、导出和推理</li></ul></div>
-  </div></section>
-
-  <section class="branch delivery"><div class="head">05 能力边界</div><div class="body">
-    <div class="item"><strong>当前 production</strong><ul><li>LSTM 黑匣</li><li>LSTM + PINN</li><li>POD→GNN→POD Decoder（同一 NPZ：conditions + fields，无需 YAML）</li><li>固定 POD+LSTM+RBF 时序场代理</li><li>纯 POD / DMD 离线降维包</li><li>Krylov / BT 状态空间 ROM</li><li>RBF 空间重构</li><li>Transformer 离线窗口异常检测</li><li>CNN 规则网格监督回归（目标向量 ONNX）</li></ul></div>
-    <div class="item"><strong>固定复合生产</strong><ul><li>POD+LSTM+RBF FieldSurrogate</li><li>时序 NPZ → ONNX step</li><li>失败重试可从直接来源 epoch 续训</li></ul></div>
-    <div class="item"><strong>library 待接生产</strong><ul><li>SAC 环境与生产接线</li><li>CNN 回归已生产接通，特征组合待定义</li></ul></div>
-    <div class="item"><strong>验收原则</strong><ul><li>结构合法 ≠ 可生产</li><li>子组件指标 ≠ 端到端指标</li><li>合成测试 ≠ 真实数据验收</li></ul></div>
-  </div></section>
-
-  <section class="branch roadmap"><div class="head">06 实施顺序</div><div class="body">
-    <div class="item"><strong>M0 契约冻结</strong><br>术语、对象、能力、文档一致</div>
-    <div class="item"><strong>M1 外部后端接入</strong><br>业务持久化、幂等、鉴权、对象存储</div>
-    <div class="item"><strong>M2 算法服务演进</strong><br>图原生、更多组件、缓存、恢复</div>
-    <div class="item"><strong>M3/M4 外部产品闭环</strong><br>前端生产发布、部署交付、运维</div>
-  </div></section>
-
-  <div class="legend"><span class="pill">一句话：用户生产完整模型</span>
-    <span class="pill">前端不直连算法层</span><span class="pill">新流程不使用主辅模型</span>
-    <span class="pill">能力状态由算法 API 提供</span><span class="pill">发布必须显式确认</span>
-    <span class="pill">版本 4.3 · 2026-09-09 · 详见项目当前状态与交付基线</span></div>
-</main></body></html>
+<header><div class="eyebrow">DSNNML / CAPABILITY MAP</div><h1>算法功能全景导图</h1>
+<p class="subtitle">面向航空发动机高空模拟试验 · 功能、状态与边界一张图讲清</p>
+<p class="note">更新：2026-09-18 ｜ 已验证基线：0.1.16（b4d288d）｜ 开发增量：监督退出凭据（1f06b70）</p></header>
+<div class="root"><strong>一张生产单 → 一个独立、可追溯的模型版本</strong><p>数据与配方 → 预检 → 训练 / 拟合 → 评估 → 模型交付 → 外部平台审批使用</p><small>价值：工程算法组合建模、统一 API 接入、结果可追溯；不承诺未经验证的精度或性能优势。</small></div>
+<div class="legend" aria-label="状态图例"><span class="badge done">已完成</span><span class="badge partial">部分完成</span><span class="badge todo">未实现</span><span class="badge library">库已有·待接通</span><span class="badge verify">待验收</span><span class="badge external">外部职责</span></div>
+<p class="note">已完成 = 所述受限功能已有实现与验证，不等于生产批准。库已有 = 算法代码存在但生产入口未接通；待验收 = 需真实数据或目标环境。外部职责不计入本服务完成度。</p>
+<nav aria-label="功能分支"><a href="#algorithms">01 算法组件</a><a href="#composition">02 组合与训练</a><a href="#data">03 数据与预检</a><a href="#execution">04 任务与恢复</a><a href="#evaluation">05 评估与可信性</a><a href="#delivery">06 交付与推理</a><a href="#coupling">07 耦合基础运算</a><a href="#operations">08 运行治理与验证</a><a href="#ownership">09 外部平台职责</a></nav>
+<div class="controls"><button type="button" id="expand">展开全部</button><button type="button" id="collapse">收起全部</button><button type="button" id="print">打印完整导图</button><span class="note">点击分支标题可单独展开；展开后查看功能边界。</span></div>
+<div class="tree"><details class="branch" id="algorithms" open><summary><span class="number">01</span><span><strong>算法组件</strong><small>14 个预置组件；完成仅指下述受限能力</small></span></summary><div class="cards"><section><h3>时序、场与异常</h3><ul><li data-state="done" data-components="LSTMBlackbox"><div><span class="badge done">已完成</span><b>LSTMBlackbox</b></div><small>因果时序黑匣 · 显式状态推理</small></li>
+<li data-state="done" data-components="GNNTopologyModel"><div><span class="badge done">已完成</span><b>GNNTopologyModel</b></div><small>固定拓扑场代理 · POD 配套生产</small></li>
+<li data-state="done" data-components="CNNFieldEncoder"><div><span class="badge done">已完成</span><b>CNNFieldEncoder</b></div><small>规则网格 → 监督目标向量</small></li>
+<li data-state="done" data-components="TransformerAnomalyDetector"><div><span class="badge done">已完成</span><b>TransformerAnomalyDetector</b></div><small>离线完整窗口异常检测</small></li></ul></section>
+<section><h3>降维、降阶与重构</h3><ul><li data-state="done" data-components="PODReducer DMDReducer"><div><span class="badge done">已完成</span><b>PODReducer / DMDReducer</b></div><small>快照降维、动态模态分析</small></li>
+<li data-state="done" data-components="KrylovReducer BalancedTruncationReducer"><div><span class="badge done">已完成</span><b>Krylov / 平衡截断</b></div><small>连续 LTI 状态空间降阶</small></li>
+<li data-state="done" data-components="PODDecoder RBFLifter"><div><span class="badge done">已完成</span><b>PODDecoder / RBFLifter</b></div><small>POD 场还原、独立 RBF 空间重构</small></li></ul></section>
+<section><h3>物理约束与复合模型</h3><ul><li data-state="done" data-components="PINNConstraint"><div><span class="badge done">已完成</span><b>PINNConstraint</b></div><small>绑定 LSTM/GNN 的训练约束；非独立推理</small></li>
+<li data-state="done" data-components="FieldSurrogate"><div><span class="badge done">已完成</span><b>FieldSurrogate</b></div><small>固定 POD + LSTM + RBF 时序场代理</small></li>
+<li data-state="done" data-components="JointTemporalField"><div><span class="badge done">已完成</span><b>JointTemporalField</b></div><small>冻结 POD，联合优化 LSTM 与残差解码器</small></li>
+<li data-state="done" data-components="SACAgent"><div><span class="badge done">已完成</span><b>SACAgent</b></div><small>受控线性模拟器交互训练 · 非真实设备</small></li></ul></section></div></details>
+<details class="branch" id="composition" open><summary><span class="number">02</span><span><strong>组合与训练</strong><small>可用配方不等于任意连线均可生产</small></span></summary><div class="cards"><section><h3>已接通的组合</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>POD → GNN + PINN → Decoder</b></div><small>场代理分阶段生产</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>POD → LSTM → PODDecoder</b></div><small>同网格历史窗口 → 下一时刻物理场</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>单组件 / 固定复合 / 固定 joint</b></div><small>配方快照、节点端口、执行形状校验</small></li></ul></section>
+<section><h3>调参与模型迭代</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>CNN 有限候选 HPO</b></div><small>验证集选优；候选数、时间、轮数预算</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>独立 CNN 增量候选</b></div><small>继承父权重与归一化；不覆盖父模型</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>更多算法增量候选</b></div><small>HPO 父模型、其它算法候选未开放</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>通用自动调参</b></div><small>候选并行、TPE/贝叶斯、多目标</small></li></ul></section>
+<section><h3>尚未产品化 / 未实现</h3><ul><li data-state="todo"><div><span class="badge todo">未实现</span><b>任意 DAG 联合反传</b></div><small>更多联合组合、CNN 特征组合、跨网格</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>CNN 稠密场输出 / PINN 组合</b></div><small>当前仅独立目标向量回归</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>扩展 SAC 环境</b></div><small>自定义环境、历史轨迹离线 RL</small></li>
+<li data-state="library"><div><span class="badge library">库已有·待接通</span><b>EWC / 增量触发 / 平滑切换</b></div><small>算法代码存在；生产策略、入口未接通</small></li></ul></section></div></details>
+<details class="branch" id="data" open><summary><span class="number">03</span><span><strong>数据与预检</strong><small>外部管理业务数据，算法只读校验</small></span></summary><div class="cards"><section><h3>数据合同</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>十类版本化输入合同</b></div><small>Parquet / NPZ；时序、场、网格、LTI、模拟环境</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>ArtifactRef 与命名端口</b></div><small>数据版本、SHA-256、变量轴与单位元数据</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>最小全链路样例</b></div><small>10 组 / 13 张生产单；仅证明流程可运行</small></li></ul></section>
+<section><h3>生产前校验</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>能力目录与中文说明</b></div><small>组件、参数 description_zh、设备、验收指标</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>数据 / 图 / 生产就绪预检</b></div><small>类型、形状、有限值、端口、配方支持范围</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>训练数据隔离</b></div><small>训练归一化、验证选优、独立测试</small></li></ul></section>
+<section><h3>容量与扩展</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>CNN 分块读取与指标</b></div><small>内存映射、分块统计、分批最终评估</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>通用大数据流式训练</b></div><small>现有 CNN 优化不代表所有模型均流式</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>时序场数据扩展</b></div><small>多轨迹、缺测、不规则采样、自动单位换算</small></li></ul></section></div></details>
+<details class="branch" id="execution" open><summary><span class="number">04</span><span><strong>任务与恢复</strong><small>订单 → Run → 阶段 → 产物</small></span></summary><div class="cards"><section><h3>生产控制面</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>生产单 / 幂等 / 旧入口兼容</b></div><small>HTTP 提交；旧 YAML 接口保留</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>状态 / SSE / 事件 / 阶段</b></div><small>查询快照、实时进度、错误码</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>取消 / 超时 / 失败重试</b></div><small>排队取消、协作取消、可选进程树终止</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>内部持久化与隔离</b></div><small>SQLite + 恢复副本；独立节点 Worker</small></li></ul></section>
+<section><h3>已支持的恢复</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>已完成阶段复用</b></div><small>POD/DMD/Krylov/BT/GNN；同网格完成阶段</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>五类模型 epoch 续训</b></div><small>LSTM/GNN/FieldSurrogate/Transformer/CNN</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>CNN batch / 交付收尾恢复</b></div><small>完整批次状态、优化器、随机状态与校验</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>HPO 候选与候选内部恢复</b></div><small>直接来源、累计预算、损坏拒绝</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>检查点索引与保留清理</b></div><small>直接来源优先；成功清理、可选超期/超额清理</small></li></ul></section>
+<section><h3>恢复缺口</h3><ul><li data-state="partial"><div><span class="badge partial">部分完成</span><b>HPO 硬中断恢复</b></div><small>仅已实现监督退出凭据；恢复准入尚未开放</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>同网格组合训练中途续训</b></div><small>已有完成阶段复用，不等于 epoch/batch 恢复</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>JointTemporalField / SAC 中途续训</b></div><small>当前中断重训</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>跨环境 / 任意中断迁移</b></div><small>其它模型 batch 推广、父进程丢失后接管</small></li></ul></section></div></details>
+<details class="branch" id="evaluation" open><summary><span class="number">05</span><span><strong>评估与可信性</strong><small>训练完成 ≠ 工程合格 ≠ 允许上线</small></span></summary><div class="cards"><section><h3>已接通的评估</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>模型卡与端到端报告</b></div><small>回归误差、物理场误差、异常指标等</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>验收标准与交付门禁</b></div><small>方向、单位、作用域；失败/取消禁止交付</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>CNN 父子模型配对评估</b></div><small>固定旧/新场景测试；不参与训练选优</small></li></ul></section>
+<section><h3>分析工具产品化</h3><ul><li data-state="library"><div><span class="badge library">库已有·待接通</span><b>RAR 自适应采样</b></div><small>工具已有；生产阶段与入口待接</small></li>
+<li data-state="library"><div><span class="badge library">库已有·待接通</span><b>敏感性 / 覆盖性 / Benchmark</b></div><small>代码已有；统一报告与用户入口待接</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>通用漂移与遗忘验收</b></div><small>全局退化判断、流式在线学习生产闭环</small></li></ul></section>
+<section><h3>真实验收</h3><ul><li data-state="verify"><div><span class="badge verify">待验收</span><b>真实数据精度与物理指标</b></div><small>用户提供来源、单位、独立切分及阈值</small></li>
+<li data-state="verify"><div><span class="badge verify">待验收</span><b>长时递推与适用范围</b></div><small>一步预测通过不证明长期滚动稳定</small></li>
+<li data-state="verify"><div><span class="badge verify">待验收</span><b>工程批准与模型使用边界</b></div><small>合成数据、本机测试不等于生产认证</small></li></ul></section></div></details>
+<details class="branch" id="delivery" open><summary><span class="number">06</span><span><strong>交付与推理</strong><small>统一模型产物；格式按路径支持</small></span></summary><div class="cards"><section><h3>现有交付</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>ONNX / 降维与 ROM bundle</b></div><small>模型卡、阶段清单、事件 Schema</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>三类无状态 FMU</b></div><small>CNN / JointTemporalField / SAC；FMI 2.0</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>FMU 成功阶段重试复用</b></div><small>来源与环境/内容校验；不支持无关订单全局缓存</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>gRPC 推理</b></div><small>会话 Step/Reset/Close、批量 Predict、统计</small></li></ul></section>
+<section><h3>交付扩展</h3><ul><li data-state="todo"><div><span class="badge todo">未实现</span><b>有状态 LSTM FMU / FMI 3</b></div><small>当前 FMU 仍依赖 Python 与 ONNX Runtime</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>零 Python 原生 FMU</b></div><small>不是当前已支持的部署形式</small></li>
+<li data-state="library"><div><span class="badge library">库已有·待接通</span><b>数字签名工具</b></div><small>密钥托管、轮换、发布验签链待外部接入</small></li></ul></section>
+<section><h3>部署与安全边界</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>Python 3.8 / Windows / Linux 验证</b></div><small>0.1.16 wheel、CPU/CUDA、FMU 已完成本机验证</small></li>
+<li data-state="verify"><div><span class="badge verify">待验收</span><b>目标仿真宿主与服务器</b></div><small>真实硬件、原生 Ubuntu、兼容性与性能</small></li>
+<li data-state="external"><div><span class="badge external">外部职责</span><b>鉴权 / TLS / 密钥 / 版本切换</b></div><small>平台集成与运维；不自动审批上线</small></li></ul></section></div></details>
+<details class="branch" id="coupling" open><summary><span class="number">07</span><span><strong>耦合基础运算</strong><small>同步 HTTP，无 Job、无数据库写入</small></span></summary><div class="cards"><section><h3>已实现 API</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>界面守恒校正</b></div><small>质量流量、比焓；可选下限与马赫检查</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>抽气残差重分配</b></div><small>总流量与比例约束；不允许负流量</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>多速率时间对齐</b></div><small>Akima 插值、可选时间积分守恒</small></li></ul></section>
+<section><h3>动作与算法扩展</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>残差诊断与重算建议</b></div><small>返回门禁动作，不自动驱动重算</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>在线因果插值 / 反向流求解</b></div><small>当前完整窗口、非负流量约束</small></li>
+<li data-state="library"><div><span class="badge library">库已有·待接通</span><b>平滑切换 / 模态补偿</b></div><small>尚未接入生产配方与运行时</small></li></ul></section>
+<section><h3>外部仿真集成</h3><ul><li data-state="external"><div><span class="badge external">外部职责</span><b>多个模型连接与时序调度</b></div><small>试验平台负责，不是本服务未完成项</small></li>
+<li data-state="external"><div><span class="badge external">外部职责</span><b>反馈迭代 / 回滚 / 重算 / 切换</b></div><small>由外部调度器执行</small></li>
+<li data-state="verify"><div><span class="badge verify">待验收</span><b>真实仿真总线与工程数据</b></div><small>吞吐、数值适用性及目标环境验收</small></li></ul></section></div></details>
+<details class="branch" id="operations" open><summary><span class="number">08</span><span><strong>运行治理与验证</strong><small>本地基线可用；生产门禁不能跳过</small></span></summary><div class="cards"><section><h3>设备与容量</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>CPU / CUDA 设备选择</b></div><small>目录查询、别名归一化、入队检查、调度</small></li>
+<li data-state="done"><div><span class="badge done">已完成</span><b>资源探针与容量矩阵</b></div><small>RSS、显存、磁盘、并发试验及显式阈值</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>硬资源预留 / 多实例归属</b></div><small>统一跨实例路由、配额与恢复协调</small></li>
+<li data-state="verify"><div><span class="badge verify">待验收</span><b>目标规模与并发容量</b></div><small>不可由最小样例推算生产 SLA</small></li></ul></section>
+<section><h3>远程执行</h3><ul><li data-state="partial"><div><span class="badge partial">部分完成</span><b>远程协议与控制面</b></div><small>传输认证、工作节点、预检、证据和门禁工具</small></li>
+<li data-state="verify"><div><span class="badge verify">待验收</span><b>remote 生产开放</b></div><small>目标机、证书轮换撤销、告警送达恢复待验收</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>正式 remote 注册启用</b></div><small>门禁通过前保持未注册，不模拟批准</small></li></ul></section>
+<section><h3>质量与已知风险</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>契约 / 单元 / API / 故障注入</b></div><small>0.1.16：2042 通过、2 跳过；跨平台安装验证</small></li>
+<li data-state="partial"><div><span class="badge partial">部分完成</span><b>监督退出凭据开发增量</b></div><small>67 项定向通过；未做新版全量/Linux 安装验证</small></li>
+<li data-state="partial"><div><span class="badge partial">部分完成</span><b>历史偶发 Worker / 容量探针退出</b></div><small>已补证据；尚缺稳定复现和根因</small></li>
+<li data-state="verify"><div><span class="badge verify">待验收</span><b>生产部署批准与镜像身份</b></div><small>内部 RepoDigest、目标机安全和恢复演练</small></li></ul></section></div></details>
+<details class="branch" id="ownership" open><summary><span class="number">09</span><span><strong>外部平台职责</strong><small>职责边界，不计入算法服务完成度</small></span></summary><div class="cards"><section><h3>业务后端</h3><ul><li data-state="external"><div><span class="badge external">外部职责</span><b>业务数据库 / 对象存储 / 权限</b></div><small>维护数据、订单、Run、资产与用户映射</small></li>
+<li data-state="external"><div><span class="badge external">外部职责</span><b>API 代理 / 发布 / 部署编排</b></div><small>不直接读写算法 SQLite 或任务目录</small></li></ul></section>
+<section><h3>正式前端</h3><ul><li data-state="external"><div><span class="badge external">外部职责</span><b>数据 / 配方 / 生产向导</b></div><small>使用能力目录生成参数与中文说明</small></li>
+<li data-state="external"><div><span class="badge external">外部职责</span><b>任务 / 评估 / 资产 / 发布页面</b></div><small>仅调用外部后端；区分任务成功和验收结果</small></li></ul></section>
+<section><h3>用户与运维</h3><ul><li data-state="external"><div><span class="badge external">外部职责</span><b>真实数据与工程阈值</b></div><small>确认适用范围、生产精度和使用批准</small></li>
+<li data-state="external"><div><span class="badge external">外部职责</span><b>部署环境 / 密钥 / 审计</b></div><small>平台负责上线、回滚与联合仿真调度</small></li></ul></section></div></details></div>
+<footer><p>阅读顺序：用户讲解看 01–03、05–07；后端接入重点看 03–04、06–09；研发计划看各分支的部分完成、未实现及库已有项。</p>
+<p>依据：<a href="../组件开发台账.md">组件台账</a> · <a href="项目当前状态与交付基线.md">交付基线</a> · <a href="算法服务演进计划.md">演进计划</a> · <a href="HPO搜索恢复开发记录.md">HPO 恢复记录</a> · <a href="算法演进四条主线接入说明.md">四条主线边界</a> · <a href="耦合运算API对接指南.md">耦合接口</a>。历史文档有旧口径时，以当前代码和最新增量记录为准。</p>
+<p>完整性口径：覆盖当前组件目录、生产链路、库级工具及已记录开发缺口；不将未经定义的未来设想列为承诺。不以节点数量计算项目完成率。</p></footer>
+</main>
+<script>
+const branches = Array.from(document.querySelectorAll(".branch"));
+document.getElementById("expand").addEventListener("click", () => branches.forEach(branch => branch.open = true));
+document.getElementById("collapse").addEventListener("click", () => branches.forEach(branch => branch.open = false));
+let beforePrint = null;
+window.addEventListener("beforeprint", () => { if (beforePrint === null) beforePrint = branches.map(branch => branch.open); branches.forEach(branch => branch.open = true); });
+window.addEventListener("afterprint", () => { if (beforePrint !== null) branches.forEach((branch, index) => branch.open = beforePrint[index]); beforePrint = null; });
+document.getElementById("print").addEventListener("click", () => window.print());
+</script></body></html>
