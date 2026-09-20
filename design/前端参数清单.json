@@ -1,0 +1,1757 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-09-20",
+  "purpose": "前端配置文档快照，不是可直接提交的生产单，也不是新 API Schema",
+  "recommendation_policy": "沿用已实现默认值作为首次验证起点；数据字段由数据决定；工程阈值须批准；不承诺最优",
+  "components": [
+    {
+      "component": "LSTMBlackbox",
+      "name_zh": "LSTM 时序黑匣",
+      "source": "dsnnml/service/blackbox_execution.py",
+      "rows": [
+        {
+          "parameter": "input_variables",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.input_variables",
+          "name_zh": "输入变量",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "输入变量名称列表；顺序须与数据输入列或通道顺序一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "seed",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seed",
+          "name_zh": "训练随机种子",
+          "type": "int",
+          "range": "非负整数；上限因路径而异，见附加约束",
+          "default_value": "目录未声明",
+          "recommended_value": "沿用已校验配方；无通用值",
+          "description_zh": "随机种子，用于控制模型初始化或采样的随机性；不保证跨设备逐位一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "output_variables",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.output_variables",
+          "name_zh": "输出变量",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "预测目标名称列表；顺序须与数据目标列或输出通道一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "hidden_dims",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.hidden_dims",
+          "name_zh": "隐藏层宽度",
+          "type": "list[int]",
+          "range": "非空正整数数组；受网络维度与内存约束",
+          "default_value": "[256,128,64]",
+          "recommended_value": "[256,128,64]；首次验证起点",
+          "description_zh": "各隐藏层的宽度列表，按网络层顺序填写正整数；更宽的网络通常需要更多内存与训练时间。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "有序数组编辑器"
+        },
+        {
+          "parameter": "attention_heads",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.attention_heads",
+          "name_zh": "注意力头数",
+          "type": "int",
+          "range": "正整数；与网络特征维度兼容",
+          "default_value": "4",
+          "recommended_value": "4；首次验证起点",
+          "description_zh": "注意力头数；用于并行学习不同时序特征，须与网络特征维度兼容。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "seq_len",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seq_len",
+          "name_zh": "时序窗口长度",
+          "type": "int",
+          "range": "正整数；受数据窗口与切分长度约束",
+          "default_value": "200",
+          "recommended_value": "200；首次验证起点",
+          "description_zh": "每个输入时序窗口包含的时间步数；须与所选数据合同及模型输入一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "stride",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.stride",
+          "name_zh": "窗口步长",
+          "type": "int",
+          "range": "正整数",
+          "default_value": "1",
+          "recommended_value": "1；首次验证起点",
+          "description_zh": "相邻时序窗口起点之间的步长，以时间步为单位；步长越大，生成的窗口通常越少。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "dropout",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.dropout",
+          "name_zh": "丢弃比例",
+          "type": "float",
+          "range": "有限数值，0 ≤ x < 1",
+          "default_value": "0.1",
+          "recommended_value": "0.1；首次验证起点",
+          "description_zh": "训练时随机丢弃特征的比例，用于抑制过拟合；取值为大于等于 0 且小于 1 的数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "epochs",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.epochs",
+          "name_zh": "训练轮数",
+          "type": "int",
+          "range": "正整数；目录未给通用上限",
+          "default_value": "100",
+          "recommended_value": "100；首次验证起点",
+          "description_zh": "训练总轮数，不是向已完成任务追加的轮数；通常每轮遍历一次训练集。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "batch_size",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
+          "name_zh": "批量大小",
+          "type": "int",
+          "range": "正整数；目录未给通用上限，受内存限制",
+          "default_value": "64",
+          "recommended_value": "64；首次验证起点",
+          "description_zh": "每个训练批次的样本数量；增大批量通常会增加内存或显存占用。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "lr",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lr",
+          "name_zh": "学习率",
+          "type": "float",
+          "range": "有限正数；路径有额外上限时见下表",
+          "default_value": "0.0003",
+          "recommended_value": "0.0003；首次验证起点",
+          "description_zh": "优化器学习率，控制每次参数更新的步幅；应为有限正数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "数值输入"
+        }
+      ]
+    },
+    {
+      "component": "FieldSurrogate",
+      "name_zh": "POD+LSTM+RBF 时序场代理",
+      "source": "dsnnml/service/field_surrogate_execution.py",
+      "rows": [
+        {
+          "parameter": "n_modes",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_modes",
+          "name_zh": "保留模态数",
+          "type": "int|null",
+          "range": "null 或正整数；不得超过该路径的数据维度/可用秩",
+          "default_value": "8",
+          "recommended_value": "沿用配方 8；数据秩不足先调整并预检",
+          "description_zh": "保留的降维模态数量；null 表示按累计能量阈值自动选择，显式指定时须满足数据可用秩等限制。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "限定选择/只读"
+        },
+        {
+          "parameter": "energy_threshold",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.energy_threshold",
+          "name_zh": "累计能量阈值",
+          "type": "float",
+          "range": "有限数值，0 < x ≤ 1",
+          "default_value": "0.99",
+          "recommended_value": "0.99；首次验证起点",
+          "description_zh": "累计能量保留比例；例如 0.99 表示目标保留 99% 的能量。自动选阶时比例越高通常保留更多模态；显式 n_modes 的行为以所用模型合同为准。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "hidden_dims",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.hidden_dims",
+          "name_zh": "隐藏层宽度",
+          "type": "list[int]",
+          "range": "非空正整数数组；受网络维度与内存约束",
+          "default_value": "[64,32]",
+          "recommended_value": "[64,32]；首次验证起点",
+          "description_zh": "各隐藏层的宽度列表，按网络层顺序填写正整数；更宽的网络通常需要更多内存与训练时间。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "有序数组编辑器"
+        },
+        {
+          "parameter": "seq_len",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seq_len",
+          "name_zh": "时序窗口长度",
+          "type": "int",
+          "range": "正整数；受数据窗口与切分长度约束",
+          "default_value": "16",
+          "recommended_value": "16；首次验证起点",
+          "description_zh": "每个输入时序窗口包含的时间步数；须与所选数据合同及模型输入一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "stride",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.stride",
+          "name_zh": "窗口步长",
+          "type": "int",
+          "range": "正整数",
+          "default_value": "1",
+          "recommended_value": "1；首次验证起点",
+          "description_zh": "相邻时序窗口起点之间的步长，以时间步为单位；步长越大，生成的窗口通常越少。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "dropout",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.dropout",
+          "name_zh": "丢弃比例",
+          "type": "float",
+          "range": "有限数值，0 ≤ x < 1",
+          "default_value": "0.1",
+          "recommended_value": "0.1；首次验证起点",
+          "description_zh": "训练时随机丢弃特征的比例，用于抑制过拟合；取值为大于等于 0 且小于 1 的数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "epochs",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.epochs",
+          "name_zh": "训练轮数",
+          "type": "int",
+          "range": "正整数；目录未给通用上限",
+          "default_value": "20",
+          "recommended_value": "20；首次验证起点",
+          "description_zh": "训练总轮数，不是向已完成任务追加的轮数；通常每轮遍历一次训练集。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "lr",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lr",
+          "name_zh": "学习率",
+          "type": "float",
+          "range": "有限正数；路径有额外上限时见下表",
+          "default_value": "0.001",
+          "recommended_value": "0.001；首次验证起点",
+          "description_zh": "优化器学习率，控制每次参数更新的步幅；应为有限正数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "batch_size",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
+          "name_zh": "批量大小",
+          "type": "int",
+          "range": "正整数；目录未给通用上限，受内存限制",
+          "default_value": "16",
+          "recommended_value": "16；首次验证起点",
+          "description_zh": "每个训练批次的样本数量；增大批量通常会增加内存或显存占用。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        }
+      ]
+    },
+    {
+      "component": "GNNTopologyModel",
+      "name_zh": "GNN 拓扑代理",
+      "source": "dsnnml/service/gnn_execution.py",
+      "rows": [
+        {
+          "parameter": "condition_variables",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.condition_variables",
+          "name_zh": "工况变量",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "工况条件变量名称列表；顺序须与工况数据的列顺序一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "field_variables",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.field_variables",
+          "name_zh": "物理场变量",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "物理场变量名称列表；顺序须与场数据的变量轴一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "n_rings",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_rings",
+          "name_zh": "径向环数",
+          "type": "int",
+          "range": "正整数；与数据一致",
+          "default_value": "8",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "环形网格的径向环数；须与输入场数据的网格布局一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "n_sectors",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_sectors",
+          "name_zh": "周向扇区数",
+          "type": "int",
+          "range": "正整数；与数据一致",
+          "default_value": "24",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "每个径向环的周向扇区数量；须与输入场数据的网格布局一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "n_vars",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_vars",
+          "name_zh": "场变量数量",
+          "type": "int",
+          "range": "正整数；等于 field_variables 长度",
+          "default_value": "1",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "每个网格点的物理变量数量；须与场数据通道数量一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "hidden_dim",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.hidden_dim",
+          "name_zh": "隐藏特征维数",
+          "type": "int",
+          "range": "正整数",
+          "default_value": "64",
+          "recommended_value": "64；首次验证起点",
+          "description_zh": "隐藏特征维数；控制图网络的特征表示宽度。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "n_layers",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_layers",
+          "name_zh": "网络层数",
+          "type": "int",
+          "range": "正整数",
+          "default_value": "3",
+          "recommended_value": "3；首次验证起点",
+          "description_zh": "网络层数；层数增加会增大模型深度与计算开销。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "dropout",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.dropout",
+          "name_zh": "丢弃比例",
+          "type": "float",
+          "range": "有限数值，0 ≤ x < 1",
+          "default_value": "0.1",
+          "recommended_value": "0.1；首次验证起点",
+          "description_zh": "训练时随机丢弃特征的比例，用于抑制过拟合；取值为大于等于 0 且小于 1 的数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "aggregator",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.aggregator",
+          "name_zh": "邻居聚合方式",
+          "type": "str",
+          "range": "sage / gat；gat 的 hidden_dim 须被内部 n_heads=8 整除",
+          "default_value": "\"sage\"",
+          "recommended_value": "\"sage\"；首次验证起点",
+          "description_zh": "图神经网络的邻居特征聚合方式；具体可用值由当前图网络实现约束。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "限定选择/只读"
+        },
+        {
+          "parameter": "epochs",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.epochs",
+          "name_zh": "训练轮数",
+          "type": "int",
+          "range": "正整数；目录未给通用上限",
+          "default_value": "400",
+          "recommended_value": "400；首次验证起点",
+          "description_zh": "训练总轮数，不是向已完成任务追加的轮数；通常每轮遍历一次训练集。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "lr",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lr",
+          "name_zh": "学习率",
+          "type": "float",
+          "range": "有限正数；路径有额外上限时见下表",
+          "default_value": "0.005",
+          "recommended_value": "0.005；首次验证起点",
+          "description_zh": "优化器学习率，控制每次参数更新的步幅；应为有限正数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "early_stopping_patience",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.early_stopping_patience",
+          "name_zh": "早停耐心轮数",
+          "type": "int",
+          "range": "正整数（生产 GNN）；不等于所有算法都支持早停",
+          "default_value": "40",
+          "recommended_value": "40；首次验证起点",
+          "description_zh": "验证指标连续未改善时容忍的训练轮数；用于控制提前停止。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "train_ratio",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.train_ratio",
+          "name_zh": "训练集比例",
+          "type": "float",
+          "range": "0 < x ≤ 1；三比例之和为 1",
+          "default_value": "0.7",
+          "recommended_value": "0.7；首次验证起点",
+          "description_zh": "划入训练集的样本比例；与验证、测试比例共同确定数据切分。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "val_ratio",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.val_ratio",
+          "name_zh": "验证集比例",
+          "type": "float",
+          "range": "0 < x ≤ 1；三比例之和为 1",
+          "default_value": "0.15",
+          "recommended_value": "0.15；首次验证起点",
+          "description_zh": "划入验证集的样本比例；验证集用于训练选优，不替代独立测试集。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "test_ratio",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.test_ratio",
+          "name_zh": "测试集比例",
+          "type": "float",
+          "range": "0 < x ≤ 1；三比例之和为 1",
+          "default_value": "0.15",
+          "recommended_value": "0.15；首次验证起点",
+          "description_zh": "划入独立测试集的样本比例；测试数据不参与训练选优。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "split_seed",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.split_seed",
+          "name_zh": "切分随机种子",
+          "type": "int",
+          "range": "整数种子；建议使用 0..2^32−1 的可移植范围",
+          "default_value": "42",
+          "recommended_value": "42；首次验证起点",
+          "description_zh": "数据切分使用的随机种子；用于复现训练、验证和测试样本分配。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        }
+      ]
+    },
+    {
+      "component": "PINNConstraint",
+      "name_zh": "物理约束训练",
+      "source": "dsnnml/service/blackbox_execution.py；dsnnml/service/gnn_execution.py",
+      "rows": [
+        {
+          "parameter": "target_node",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.target_node",
+          "name_zh": "物理约束目标节点",
+          "type": "str",
+          "range": "当前受支持的 LSTM/GNN 节点 ID",
+          "default_value": "目录未声明",
+          "recommended_value": "由配方连线确定，只读展示",
+          "description_zh": "物理约束附着的可训练节点 ID；不是独立推理模型或新的数据连接。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "隐藏或只读",
+          "control": "限定选择/只读"
+        },
+        {
+          "parameter": "equations",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.equations",
+          "name_zh": "物理方程列表",
+          "type": "list[str]",
+          "range": "受支持的方程标识数组；不能自由输入任意表达式",
+          "default_value": "目录未声明",
+          "recommended_value": "沿用已验证配方的物理约束，不预选未知方程",
+          "description_zh": "启用的物理方程或约束标识列表；须选择服务已实现并支持当前模型的约束。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "有序数组编辑器"
+        },
+        {
+          "parameter": "lambda_pde",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lambda_pde",
+          "name_zh": "物理残差损失权重",
+          "type": "float",
+          "range": "有限数值 ≥ 0；同一目标的多个约束须同权重",
+          "default_value": "0.1",
+          "recommended_value": "0.1；首次验证起点",
+          "description_zh": "物理方程残差损失的权重，用于平衡数据拟合与物理约束；不代表物理精度验收阈值。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "weight_strategy",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.weight_strategy",
+          "name_zh": "物理损失权重策略",
+          "type": "str",
+          "range": "目录未提供可用枚举；图原生适配器未透传该字段，暂不开放编辑",
+          "default_value": "目录未声明",
+          "recommended_value": "不提供下拉选项；先补有效策略合同",
+          "description_zh": "物理约束损失的权重调整策略；可用策略及生效方式取决于当前约束训练实现。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "隐藏或只读",
+          "control": "限定选择/只读"
+        }
+      ]
+    },
+    {
+      "component": "PODReducer",
+      "name_zh": "POD 降维",
+      "source": "dsnnml/service/reduction_execution.py",
+      "rows": [
+        {
+          "parameter": "energy_threshold",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.energy_threshold",
+          "name_zh": "累计能量阈值",
+          "type": "float",
+          "range": "有限数值，0 < x ≤ 1",
+          "default_value": "0.99",
+          "recommended_value": "0.99；首次验证起点",
+          "description_zh": "累计能量保留比例；例如 0.99 表示目标保留 99% 的能量。自动选阶时比例越高通常保留更多模态；显式 n_modes 的行为以所用模型合同为准。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "n_modes",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_modes",
+          "name_zh": "保留模态数",
+          "type": "int|null",
+          "range": "null 或正整数；不得超过该路径的数据维度/可用秩",
+          "default_value": "null",
+          "recommended_value": "null（自动选阶）；仍需检查数据秩",
+          "description_zh": "保留的降维模态数量；null 表示按累计能量阈值自动选择，显式指定时须满足数据可用秩等限制。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "限定选择/只读"
+        },
+        {
+          "parameter": "columns",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.columns",
+          "name_zh": "快照数值列",
+          "type": "list[str]|null",
+          "range": "可省略/null；指定时必须是数据中的有效列，时间列不作为场特征",
+          "default_value": "null",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "用于降维的快照数值列名称列表；null 表示按数据读取规则自动选择，时间列不应作为场变量。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "time_column",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.time_column",
+          "name_zh": "时间列",
+          "type": "str|null",
+          "range": "可省略/null；指定时必须是数据中的有效列，时间列不作为场特征",
+          "default_value": "null",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "时间列名称；null 表示未显式指定时间列。该列用于时间信息，不作为降维的物理场特征。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        }
+      ]
+    },
+    {
+      "component": "PODDecoder",
+      "name_zh": "POD 场重构",
+      "source": "dsnnml/service/runner.py",
+      "rows": []
+    },
+    {
+      "component": "RBFLifter",
+      "name_zh": "RBF 重构",
+      "source": "dsnnml/service/rbf_execution.py",
+      "rows": [
+        {
+          "parameter": "c",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.c",
+          "name_zh": "RBF 形状参数",
+          "type": "float|null",
+          "range": "null（自动拟合）或有限正数",
+          "default_value": "null",
+          "recommended_value": "null；首次验证起点",
+          "description_zh": "RBF 形状参数；为空时根据 fit_samples 自动选择。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "ridge",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.ridge",
+          "name_zh": "岭正则系数",
+          "type": "float",
+          "range": "有限正数 > 0（独立 RBF 生产接口不接受 0）",
+          "default_value": "0.000001",
+          "recommended_value": "0.000001；首次验证起点",
+          "description_zh": "用于稳定插值矩阵的相对岭正则系数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "field_variables",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.field_variables",
+          "name_zh": "物理场变量",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "[]",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "场变量名称；数量应与数据通道数一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        }
+      ]
+    },
+    {
+      "component": "DMDReducer",
+      "name_zh": "DMD 动态模态分解",
+      "source": "dsnnml/service/reduction_execution.py",
+      "rows": [
+        {
+          "parameter": "energy_threshold",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.energy_threshold",
+          "name_zh": "累计能量阈值",
+          "type": "float",
+          "range": "有限数值，0 < x ≤ 1",
+          "default_value": "0.99",
+          "recommended_value": "0.99；首次验证起点",
+          "description_zh": "累计能量保留比例；例如 0.99 表示目标保留 99% 的能量。自动选阶时比例越高通常保留更多模态；显式 n_modes 的行为以所用模型合同为准。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "n_modes",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_modes",
+          "name_zh": "保留模态数",
+          "type": "int|null",
+          "range": "null 或正整数；不得超过该路径的数据维度/可用秩",
+          "default_value": "null",
+          "recommended_value": "null（自动选阶）；仍需检查数据秩",
+          "description_zh": "保留的降维模态数量；null 表示按累计能量阈值自动选择，显式指定时须满足数据可用秩等限制。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "限定选择/只读"
+        },
+        {
+          "parameter": "dt",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.dt",
+          "name_zh": "采样时间间隔",
+          "type": "float",
+          "range": "有限正数；与真实采样间隔一致",
+          "default_value": "1",
+          "recommended_value": "使用数据真实采样间隔，不盲用 1.0",
+          "description_zh": "DMD 相邻快照的采样时间间隔，应为正数；单位须与数据时间定义一致，影响模态频率和增长率。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "columns",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.columns",
+          "name_zh": "快照数值列",
+          "type": "list[str]|null",
+          "range": "可省略/null；指定时必须是数据中的有效列，时间列不作为场特征",
+          "default_value": "null",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "用于降维的快照数值列名称列表；null 表示按数据读取规则自动选择，时间列不应作为场变量。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "time_column",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.time_column",
+          "name_zh": "时间列",
+          "type": "str|null",
+          "range": "可省略/null；指定时必须是数据中的有效列，时间列不作为场特征",
+          "default_value": "null",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "时间列名称；null 表示未显式指定时间列。该列用于时间信息，不作为降维的物理场特征。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        }
+      ]
+    },
+    {
+      "component": "KrylovReducer",
+      "name_zh": "Krylov 矩匹配",
+      "source": "dsnnml/service/rom_execution.py",
+      "rows": [
+        {
+          "parameter": "order",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.order",
+          "name_zh": "目标降阶阶数",
+          "type": "int",
+          "range": "整数，1 ≤ order < 原系统状态数；还需稳定性/可控性检查",
+          "default_value": "8",
+          "recommended_value": "min(8, 原系统阶数−1)，经稳定性/误差预检后确认",
+          "description_zh": "目标降阶系统的状态维数；须满足原系统阶数、可控性等降阶算法限制。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "expansion_point",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.expansion_point",
+          "name_zh": "矩匹配展开点",
+          "type": "float",
+          "range": "有限实数；展开处线性系统须可求解",
+          "default_value": "0",
+          "recommended_value": "0；首次验证起点",
+          "description_zh": "Krylov 矩匹配的展开点；用于构造局部近似，须满足相关线性系统可求解条件。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "frequency_min",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.frequency_min",
+          "name_zh": "验证频率下界",
+          "type": "float",
+          "range": "有限正数且 < frequency_max",
+          "default_value": "0.001",
+          "recommended_value": "0.001；首次验证起点",
+          "description_zh": "频域验证的频率扫描下界；须与上界及系统时间单位保持一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "评估设置/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "frequency_max",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.frequency_max",
+          "name_zh": "验证频率上界",
+          "type": "float",
+          "range": "有限数值且 > frequency_min",
+          "default_value": "1000",
+          "recommended_value": "1000；首次验证起点",
+          "description_zh": "频域验证的频率扫描上界；应高于下界，决定验证覆盖的频率范围。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "评估设置/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "frequency_points",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.frequency_points",
+          "name_zh": "频域采样点数",
+          "type": "int",
+          "range": "整数 16..4096",
+          "default_value": "128",
+          "recommended_value": "128；首次验证起点",
+          "description_zh": "频域验证的采样点数量；点数增加会提高扫描密度并增加计算开销。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "评估设置/可编辑",
+          "control": "整数输入"
+        }
+      ]
+    },
+    {
+      "component": "BalancedTruncationReducer",
+      "name_zh": "平衡截断",
+      "source": "dsnnml/service/rom_execution.py",
+      "rows": [
+        {
+          "parameter": "order",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.order",
+          "name_zh": "目标降阶阶数",
+          "type": "int",
+          "range": "整数，1 ≤ order < 原系统状态数；还需稳定性/可控性检查",
+          "default_value": "8",
+          "recommended_value": "min(8, 原系统阶数−1)，经稳定性/误差预检后确认",
+          "description_zh": "目标降阶系统的状态维数；须满足原系统阶数、可控性等降阶算法限制。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "frequency_min",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.frequency_min",
+          "name_zh": "验证频率下界",
+          "type": "float",
+          "range": "有限正数且 < frequency_max",
+          "default_value": "0.001",
+          "recommended_value": "0.001；首次验证起点",
+          "description_zh": "频域验证的频率扫描下界；须与上界及系统时间单位保持一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "评估设置/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "frequency_max",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.frequency_max",
+          "name_zh": "验证频率上界",
+          "type": "float",
+          "range": "有限数值且 > frequency_min",
+          "default_value": "1000",
+          "recommended_value": "1000；首次验证起点",
+          "description_zh": "频域验证的频率扫描上界；应高于下界，决定验证覆盖的频率范围。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "评估设置/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "frequency_points",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.frequency_points",
+          "name_zh": "频域采样点数",
+          "type": "int",
+          "range": "整数 16..4096",
+          "default_value": "128",
+          "recommended_value": "128；首次验证起点",
+          "description_zh": "频域验证的采样点数量；点数增加会提高扫描密度并增加计算开销。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "评估设置/可编辑",
+          "control": "整数输入"
+        }
+      ]
+    },
+    {
+      "component": "TransformerAnomalyDetector",
+      "name_zh": "Transformer 离线窗口异常检测",
+      "source": "dsnnml/service/anomaly_execution.py",
+      "rows": [
+        {
+          "parameter": "sensor_variables",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.sensor_variables",
+          "name_zh": "传感器变量",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "必填；唯一非空传感器名称，顺序必须与 NPZ 最后一轴一致。",
+          "required": "目录必填",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "seq_len",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seq_len",
+          "name_zh": "时序窗口长度",
+          "type": "int",
+          "range": "整数 ≥ 2；等于输入窗口长度",
+          "default_value": "目录未声明",
+          "recommended_value": "沿用已校验配方；无通用值",
+          "description_zh": "必填；每窗时间步数，整数且至少为 2，与三个窗口数组一致。",
+          "required": "目录必填",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "d_model",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.d_model",
+          "name_zh": "嵌入维数",
+          "type": "int",
+          "range": "正整数；须被 n_heads 整除",
+          "default_value": "32",
+          "recommended_value": "32；首次验证起点",
+          "description_zh": "正整数隐藏宽度，须被 n_heads 整除。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "n_heads",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_heads",
+          "name_zh": "注意力头数",
+          "type": "int",
+          "range": "正整数；d_model % n_heads = 0",
+          "default_value": "4",
+          "recommended_value": "4；首次验证起点",
+          "description_zh": "正整数注意力头数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "n_layers",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_layers",
+          "name_zh": "网络层数",
+          "type": "int",
+          "range": "正整数",
+          "default_value": "2",
+          "recommended_value": "2；首次验证起点",
+          "description_zh": "正整数编码器层数；双向注意力，不是因果实时预测。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "ffn_dim",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.ffn_dim",
+          "name_zh": "前馈网络宽度",
+          "type": "int",
+          "range": "正整数",
+          "default_value": "64",
+          "recommended_value": "64；首次验证起点",
+          "description_zh": "正整数前馈网络宽度。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "dropout",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.dropout",
+          "name_zh": "丢弃比例",
+          "type": "float",
+          "range": "有限数值，0 ≤ x < 1",
+          "default_value": "0.1",
+          "recommended_value": "0.1；首次验证起点",
+          "description_zh": "丢弃率，有限数值且 0 <= dropout < 1。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "epochs",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.epochs",
+          "name_zh": "训练轮数",
+          "type": "int",
+          "range": "正整数；目录未给通用上限",
+          "default_value": "20",
+          "recommended_value": "20；首次验证起点",
+          "description_zh": "正整数固定训练轮数；仅使用 train_windows，不在测试集早停。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "batch_size",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
+          "name_zh": "批量大小",
+          "type": "int",
+          "range": "正整数；目录未给通用上限，受内存限制",
+          "default_value": "16",
+          "recommended_value": "16；首次验证起点",
+          "description_zh": "正整数训练与评分批量大小。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "lr",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lr",
+          "name_zh": "学习率",
+          "type": "float",
+          "range": "有限正数；路径有额外上限时见下表",
+          "default_value": "0.001",
+          "recommended_value": "0.001；首次验证起点",
+          "description_zh": "有限正学习率。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "threshold_quantile",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.threshold_quantile",
+          "name_zh": "异常阈值校准分位数",
+          "type": "float",
+          "range": "有限数值，0 < x < 1",
+          "default_value": "0.99",
+          "recommended_value": "0.99；首次验证起点",
+          "description_zh": "0 到 1 之间的正常校准分数分位数，不保证真实误报率。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "评估设置/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "seed",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seed",
+          "name_zh": "训练随机种子",
+          "type": "int",
+          "range": "整数 0..2^64−1；JS 超过 2^53−1 会丢精度，UI 建议限 0..2^32−1",
+          "default_value": "42",
+          "recommended_value": "42；首次验证起点",
+          "description_zh": "非负整数随机种子；不保证不同设备逐位一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        }
+      ]
+    },
+    {
+      "component": "CNNFieldEncoder",
+      "name_zh": "CNN 规则网格回归",
+      "source": "dsnnml/service/cnn_execution.py",
+      "rows": [
+        {
+          "parameter": "input_variables",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.input_variables",
+          "name_zh": "输入变量",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "必填；唯一非空输入通道名，顺序对应 NPZ 的 C 维；推导 in_channels。",
+          "required": "目录必填",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "output_variables",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.output_variables",
+          "name_zh": "输出变量",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "必填；唯一非空回归目标名，顺序对应 NPZ 的 K 维；推导 n_outputs。",
+          "required": "目录必填",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "grid_height",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.grid_height",
+          "name_zh": "网格高度",
+          "type": "int",
+          "range": "整数 ≥ 2；必须等于 NPZ 的 H",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "必填；固定网格高度 H，非布尔整数且至少为 2，必须与数据一致。",
+          "required": "目录必填",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "grid_width",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.grid_width",
+          "name_zh": "网格宽度",
+          "type": "int",
+          "range": "整数 ≥ 2；必须等于 NPZ 的 W",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "必填；固定网格宽度 W，非布尔整数且至少为 2，必须与数据一致。",
+          "required": "目录必填",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "checkpoint_interval_batches",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.checkpoint_interval_batches",
+          "name_zh": "批次检查点间隔",
+          "type": "int",
+          "range": "整数 ≥ 0；0/省略表示仅 epoch",
+          "default_value": "0（运行时）",
+          "recommended_value": "0；仅长 epoch 场景评估写盘开销后设置",
+          "description_zh": "可选非负整数；省略或 0 保持完整 epoch 恢复；正数为每 N 个完整优化器更新保存一次，末 batch 必存。策略变化后不复用旧训练状态；增加磁盘写入。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "hpo",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.hpo",
+          "name_zh": "自动调参配置",
+          "type": "cnn_hpo",
+          "range": "可选对象；启用时见专表；不能传 null",
+          "default_value": "目录未声明",
+          "recommended_value": "默认关闭；启用时采用下文 2 候选示例",
+          "description_zh": "可选受控搜索对象：search_space（lr/batch_size/channels/kernel_size 的候选列表）、max_trials（1–16）、timeout_seconds（1–3600秒，重试链累计协作预算）、seed；最多256候选组合，重试链最多预扣256训练轮。只按验证损失选优，测试集仅评估最终模型；失败任务受控重试可复用直接来源的完整候选及已验证的候选内部进度，部分恢复额外预扣1轮重放额度。硬中断、旧记录、身份不匹配或预算耗尽时拒绝恢复，不自动重置预算。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "开关＋子表单"
+        },
+        {
+          "parameter": "incremental",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.incremental",
+          "name_zh": "候选血缘信息",
+          "type": "dict",
+          "range": "内部对象；仅由候选 API 生成，普通生产表单隐藏",
+          "default_value": "目录未声明",
+          "recommended_value": "不填写；由候选 API 生成",
+          "description_zh": "受控候选父身份：parent_job_id、checkpoint_sha256、model_sha256、reason；可选 assessment 提供 retention_data/adaptation_data 进行训练后固定测试集对比。建议调用 POST /jobs/{id}/candidates 生成；冻结父归一化，新优化器，不自动发布，不与 HPO 共用。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "隐藏或只读",
+          "control": "限定选择/只读"
+        },
+        {
+          "parameter": "channels",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.channels",
+          "name_zh": "卷积层通道宽度",
+          "type": "list[int]",
+          "range": "非空正整数数组；普通 CNN 无 HPO 的 4 层/128 限制",
+          "default_value": "[16,32]",
+          "recommended_value": "[16,32]；首次验证起点",
+          "description_zh": "非空正整数列表；卷积层通道宽度，生产接口只交付回归头而非 encode 特征。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "有序数组编辑器"
+        },
+        {
+          "parameter": "kernel_size",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.kernel_size",
+          "name_zh": "卷积核尺寸",
+          "type": "int",
+          "range": "正奇数；HPO 搜索限 1/3/5/7",
+          "default_value": "3",
+          "recommended_value": "3；首次验证起点",
+          "description_zh": "正奇数卷积核尺寸；保持每层空间网格大小。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "epochs",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.epochs",
+          "name_zh": "训练轮数",
+          "type": "int",
+          "range": "正整数；目录未给通用上限",
+          "default_value": "20",
+          "recommended_value": "20；首次验证起点",
+          "description_zh": "正整数总训练轮数（非追加轮数）；完整 epoch 可续训，改变此值会重新训练。validation 选优，不用 test 选权重。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "batch_size",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
+          "name_zh": "批量大小",
+          "type": "int",
+          "range": "正整数；目录未给通用上限，受内存限制",
+          "default_value": "16",
+          "recommended_value": "16；首次验证起点",
+          "description_zh": "正整数训练、验证和测试批量大小。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "lr",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lr",
+          "name_zh": "学习率",
+          "type": "float",
+          "range": "有限正数；路径有额外上限时见下表",
+          "default_value": "0.001",
+          "recommended_value": "0.001；首次验证起点",
+          "description_zh": "有限正数 Adam 学习率。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "seed",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seed",
+          "name_zh": "训练随机种子",
+          "type": "int",
+          "range": "整数 0..2^32−1",
+          "default_value": "42",
+          "recommended_value": "42；首次验证起点",
+          "description_zh": "非负整数随机种子，必须小于 2**32；不保证跨设备逐位一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        }
+      ]
+    },
+    {
+      "component": "JointTemporalField",
+      "name_zh": "POD + LSTM + 残差解码联合训练",
+      "source": "dsnnml/domain/joint_temporal.py",
+      "rows": [
+        {
+          "parameter": "field_variables",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.field_variables",
+          "name_zh": "物理场变量",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "物理场变量名称列表；顺序须与场数据的变量轴一致。",
+          "required": "目录必填",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "point_ids",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.point_ids",
+          "name_zh": "网格点标识",
+          "type": "list[str]",
+          "range": "按数据列/轴顺序选择字符串数组；非空/唯一性以该配方预检为准",
+          "default_value": "目录未声明",
+          "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
+          "description_zh": "网格点标识列表；顺序须与 snapshots 的空间点轴一致，训练与推理保持同一网格。",
+          "required": "目录必填",
+          "display": "数据映射/优先自动填充",
+          "control": "列/轴选择器"
+        },
+        {
+          "parameter": "sequence_length",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.sequence_length",
+          "name_zh": "历史时间步数",
+          "type": "int",
+          "range": "整数 1..1024",
+          "default_value": "目录未声明",
+          "recommended_value": "沿用已校验配方；无通用值",
+          "description_zh": "预测下一时刻物理场所使用的连续历史时间步数；训练与推理窗口长度保持一致。",
+          "required": "目录必填",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "stride",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.stride",
+          "name_zh": "窗口步长",
+          "type": "int",
+          "range": "整数 1..1024",
+          "default_value": "1（运行时）",
+          "recommended_value": "1（运行时）；首次验证起点",
+          "description_zh": "相邻时序窗口起点之间的步长，以时间步为单位；步长越大，生成的窗口通常越少。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "train_fraction",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.train_fraction",
+          "name_zh": "训练时间段比例",
+          "type": "float",
+          "range": "0 < x < 1；与验证比例之和 < 1",
+          "default_value": "0.7（运行时）",
+          "recommended_value": "0.7（运行时）；首次验证起点",
+          "description_zh": "时间序列训练段所占比例；按时间顺序切分，POD 和归一化只使用训练段拟合。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "validation_fraction",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.validation_fraction",
+          "name_zh": "验证时间段比例",
+          "type": "float",
+          "range": "0 < x < 1；保留独立测试段",
+          "default_value": "0.15（运行时）",
+          "recommended_value": "0.15（运行时）；首次验证起点",
+          "description_zh": "时间序列验证段所占比例；剩余时间段用于独立测试，各段须满足窗口长度要求。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "n_modes",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_modes",
+          "name_zh": "保留模态数",
+          "type": "int|null",
+          "range": "null 或正整数；不得超过该路径的数据维度/可用秩",
+          "default_value": "null（运行时）",
+          "recommended_value": "null（自动选阶）；仍需检查数据秩",
+          "description_zh": "保留的降维模态数量；null 表示按累计能量阈值自动选择，显式指定时须满足数据可用秩等限制。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "限定选择/只读"
+        },
+        {
+          "parameter": "energy_threshold",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.energy_threshold",
+          "name_zh": "累计能量阈值",
+          "type": "float",
+          "range": "有限数值，0 < x ≤ 1",
+          "default_value": "0.99（运行时）",
+          "recommended_value": "0.99（运行时）；首次验证起点",
+          "description_zh": "累计能量保留比例；例如 0.99 表示目标保留 99% 的能量。自动选阶时比例越高通常保留更多模态；显式 n_modes 的行为以所用模型合同为准。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "hidden_dims",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.hidden_dims",
+          "name_zh": "隐藏层宽度",
+          "type": "list[int]",
+          "range": "1..4 层，每层整数 1..256",
+          "default_value": "[16]",
+          "recommended_value": "[16]；首次验证起点",
+          "description_zh": "各隐藏层的宽度列表，按网络层顺序填写正整数；更宽的网络通常需要更多内存与训练时间。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "有序数组编辑器"
+        },
+        {
+          "parameter": "decoder_hidden",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.decoder_hidden",
+          "name_zh": "残差解码器宽度",
+          "type": "int",
+          "range": "整数 1..256",
+          "default_value": "16",
+          "recommended_value": "16；首次验证起点",
+          "description_zh": "联合训练中残差解码器的隐藏宽度；POD 基底冻结，残差解码器参与训练。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "epochs",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.epochs",
+          "name_zh": "训练轮数",
+          "type": "int",
+          "range": "整数 1..256",
+          "default_value": "4",
+          "recommended_value": "4；首次验证起点",
+          "description_zh": "训练总轮数，不是向已完成任务追加的轮数；通常每轮遍历一次训练集。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "batch_size",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
+          "name_zh": "批量大小",
+          "type": "int",
+          "range": "整数 1..1024",
+          "default_value": "8",
+          "recommended_value": "8；首次验证起点",
+          "description_zh": "每个训练批次的样本数量；增大批量通常会增加内存或显存占用。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "lr",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lr",
+          "name_zh": "学习率",
+          "type": "float",
+          "range": "有限数值，0 < x ≤ 1",
+          "default_value": "0.001",
+          "recommended_value": "0.001；首次验证起点",
+          "description_zh": "优化器学习率，控制每次参数更新的步幅；应为有限正数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "seed",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seed",
+          "name_zh": "训练随机种子",
+          "type": "int",
+          "range": "整数 0..2^32−1",
+          "default_value": "42",
+          "recommended_value": "42；首次验证起点",
+          "description_zh": "随机种子，用于控制模型初始化或采样的随机性；不保证跨设备逐位一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "dropout",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.dropout",
+          "name_zh": "丢弃比例",
+          "type": "float",
+          "range": "有限数值，0 ≤ x < 1",
+          "default_value": "0（运行时）",
+          "recommended_value": "0（运行时）；首次验证起点",
+          "description_zh": "训练时随机丢弃特征的比例，用于抑制过拟合；取值为大于等于 0 且小于 1 的数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        }
+      ]
+    },
+    {
+      "component": "SACAgent",
+      "name_zh": "SAC 强化学习",
+      "source": "dsnnml/domain/sac_contract.py",
+      "rows": [
+        {
+          "parameter": "episodes",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.episodes",
+          "name_zh": "训练回合数",
+          "type": "int",
+          "range": "整数 1..256",
+          "default_value": "8",
+          "recommended_value": "8；首次验证起点",
+          "description_zh": "SAC 在受控模拟环境中的训练回合数；不表示真实设备交互次数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "horizon",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.horizon",
+          "name_zh": "回合最大步数",
+          "type": "int",
+          "range": "整数 1..256",
+          "default_value": "16",
+          "recommended_value": "16；首次验证起点",
+          "description_zh": "每个模拟回合的最大步数；达到上限属于回合截断，不等同于环境自然终止。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "batch_size",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
+          "name_zh": "批量大小",
+          "type": "int",
+          "range": "整数 1..256",
+          "default_value": "16",
+          "recommended_value": "16；首次验证起点",
+          "description_zh": "每个训练批次的样本数量；增大批量通常会增加内存或显存占用。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "hidden",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.hidden",
+          "name_zh": "策略网络宽度",
+          "type": "int",
+          "range": "整数 1..256",
+          "default_value": "32",
+          "recommended_value": "32；首次验证起点",
+          "description_zh": "SAC 策略与价值网络的隐藏层宽度，控制模型容量及计算开销。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "lr",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lr",
+          "name_zh": "学习率",
+          "type": "float",
+          "range": "有限数值，0 < x < 1",
+          "default_value": "0.0003",
+          "recommended_value": "0.0003；首次验证起点",
+          "description_zh": "优化器学习率，控制每次参数更新的步幅；应为有限正数。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "基础/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "gamma",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.gamma",
+          "name_zh": "奖励折扣因子",
+          "type": "float",
+          "range": "有限数值，0 < x < 1",
+          "default_value": "0.99",
+          "recommended_value": "0.99；首次验证起点",
+          "description_zh": "SAC 奖励折扣因子；控制未来奖励对当前价值估计的影响。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "tau",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.tau",
+          "name_zh": "目标网络软更新系数",
+          "type": "float",
+          "range": "有限数值，0 < x < 1",
+          "default_value": "0.005",
+          "recommended_value": "0.005；首次验证起点",
+          "description_zh": "SAC 目标网络软更新系数；控制每次更新混入当前网络参数的比例。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "数值输入"
+        },
+        {
+          "parameter": "seed",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seed",
+          "name_zh": "训练随机种子",
+          "type": "int",
+          "range": "整数 0..2^32−1",
+          "default_value": "42",
+          "recommended_value": "42；首次验证起点",
+          "description_zh": "随机种子，用于控制模型初始化或采样的随机性；不保证跨设备逐位一致。",
+          "required": "未标必填；依配方/数据预检",
+          "display": "高级/可编辑",
+          "control": "整数输入"
+        }
+      ]
+    }
+  ],
+  "acceptance_metrics": [
+    {
+      "metric": "energy_captured",
+      "operator": "gte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "保留能量比例",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "f1",
+      "operator": "gte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "F1 分数",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "false_positive_rate",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "误报率",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "fmu_p99_us",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "us",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "FMU P99 延迟",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "frequency_relative_error_max",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "最大频域相对误差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "h2_relative_error",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "H2 相对误差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "holdout_field_r2",
+      "operator": "gte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "留出场 R²",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "mae",
+      "operator": "lte",
+      "unit_policy": "output_variable",
+      "fixed_unit": "",
+      "supported_scopes": [
+        "output.*"
+      ],
+      "name_zh": "平均绝对误差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "mape",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end",
+        "output.*"
+      ],
+      "name_zh": "平均绝对百分比误差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "mass_residual",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "质量守恒残差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "max_abs_error",
+      "operator": "lte",
+      "unit_policy": "output_variable",
+      "fixed_unit": "",
+      "supported_scopes": [
+        "output.*"
+      ],
+      "name_zh": "最大绝对误差（别名）",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "max_error",
+      "operator": "lte",
+      "unit_policy": "output_variable",
+      "fixed_unit": "",
+      "supported_scopes": [
+        "output.*"
+      ],
+      "name_zh": "最大绝对误差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "momentum_residual",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "动量守恒残差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "mse",
+      "operator": "lte",
+      "unit_policy": "output_variable_squared",
+      "fixed_unit": "",
+      "supported_scopes": [
+        "output.*"
+      ],
+      "name_zh": "均方误差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "precision",
+      "operator": "gte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "查准率",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "r2",
+      "operator": "gte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end",
+        "output.*"
+      ],
+      "name_zh": "决定系数 R²",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "recall",
+      "operator": "gte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "召回率",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "relative_l2",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "相对 L2 误差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "rmse",
+      "operator": "lte",
+      "unit_policy": "output_variable",
+      "fixed_unit": "",
+      "supported_scopes": [
+        "output.*"
+      ],
+      "name_zh": "均方根误差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "roc_auc",
+      "operator": "gte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "ROC 曲线下面积",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "surrogate_p99_us",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "us",
+      "supported_scopes": [
+        "end_to_end"
+      ],
+      "name_zh": "代理模型 P99 延迟",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    }
+  ]
+}
