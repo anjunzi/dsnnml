@@ -37,7 +37,8 @@
 - 已有节点制品：`checkpoints/<node_id>-gnn.pt` schema 2.0，包含配置、权重、训练历史与嵌套 POD；它是阶段制品，不是已批准的候选训练快照。
 - 已补：CPU 原生推理快照、实际数组/切分身份、固定拓扑及 POD 一致性校验，保存失败保留 epoch。见下节原生快照说明。
 - 已补内部父准备：通过当前 Run 的唯一成功 GNN 阶段清单受限读取原生快照，支持 restored 制品；校验后安装父 GNN 权重和冻结 POD，不拟合 POD、不继承优化器/RNG/进度。只允许无物理约束来源；完整数组相同或训练子集相同均不作为新训练数据。
-- 待补：实际新数据准入、冻结 POD 阶段接线、候选训练、生命周期和配对评估。内部父准备接收的指纹必须由受控数组读取计算，不能直接信任外部 JSON 声明。
+- 已补内部新数据读取：版本/SHA 固定的 annulus-field-pairs-v1；变量和 topology 元数据匹配；两个 NPY 头及合计分配大小先检查，再读取有限 float32 数组；私有 Torch generator 生成真实切分并计算指纹。读前、读后及使用后校验文件摘要，无文件写入。
+- 待补：将受控读取和父准备接入冻结 POD 阶段、候选训练、生命周期和配对评估。内部父准备接收的指纹必须由受控数组读取计算，不能直接信任外部 JSON 声明。
 - 当前原始数据读取会整体加载 NPZ、转换并把训练/验证张量送入设备；首版候选必须有明确规模门禁，不能宣称已经具备通用流式容量治理。
 - 当前 GNN 每个 epoch 为全训练集一次更新，没有可生效的 batch_size 参数。接统一候选请求前须实现候选分批更新及确定性采样，并区分候选 seed 与冻结的 split_seed；不能接收参数却忽略它。普通训练是否改为分批另行回归，不能顺手改变历史训练语义。
 - 当前 GNN epoch 恢复保存模型/优化器/调度器，但没有完整 RNG 恢复。候选路径需补齐随机状态和恢复兼容检查；不把现有 epoch 恢复宣称为 dropout 场景逐位等价续训。
@@ -57,6 +58,15 @@ summary/card.extra 暴露 dataset_fingerprint 与 native_snapshot_schema；这�
 核验任务成功状态、阶段 schema/运行身份/文件名、唯一 GNN 阶段、当前 Run 内路径、清单大小及双方固定 SHA-256；
 没有清单时不回退到松散默认文件。拒绝软链接/junction 与跨任务路径，解码使用 CPU `weights_only=True`。
 这不是操作系统沙箱或硬 RSS 上限，未来公开预检仍须保留有时限的进程隔离。物理约束候选、完整训练及公开准入未开放。
+
+### 候选数据读取约定（内部实现，尚未开放 API）
+
+- ArtifactRef：`kind=dataset`、`format=npz` 或 `application/x-npz`、`checksum=sha256:<摘要>`。
+- metadata：`contract_id=annulus-field-pairs-v1`、非空 `dataset_version`、有序且唯一的 `condition_variables` / `field_variables`、`topology={n_rings,n_sectors,n_vars}`。沿用现有 ring-major/sector-minor/node-major 变量相邻约定，不新建数据契约；结构检查不能证明单位和来源。
+- NPZ 精确包含 `conditions.npy`、`fields.npy`；接受 NPY 1.0/2.0、C/Fortran 顺序及可转为有限 float32 的实数；拒绝重复、额外、路径成员、声明大小不符、bool/complex/object/字符串和非有限值。
+- 文件、成员声明展开总量、转换后两数组总量分别不超过 256 MiB；最多 100000 行、2048 图节点。读取是有预算的内存加载，不是流式训练、GPU 显存或进程 RSS 保证；转换和训练还有额外开销。
+- 使用已解析的 `train_ratio/val_ratio/test_ratio/split_seed`，按普通训练同样的随机排列和向下取整规则保留至少 2/1/1 行。不得由候选请求擅自改变父切分策略，后续生产接线须冻结这些参数。
+- 返回只读规范数组和实际切分；不拟合 POD，不消费全局 RNG，不创建临时数据文件。调用方通过实际指纹进入父准备；测试/留出不参与新权重的选择。
 
 ## 4. 执行顺序
 
