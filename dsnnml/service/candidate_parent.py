@@ -22,7 +22,7 @@ def _read_file(path: Path, limit: int, *, missing_code: str) -> bytes:
     if path.resolve() != path.absolute():
         raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父制品路径不属于服务内原始目录。", 409)
     if not path.is_file():
-        raise CandidateParentError(missing_code, "缺少父任务配方、原生 CNN 快照或 ONNX。",
+        raise CandidateParentError(missing_code, "缺少父任务配方、原生快照或 ONNX。",
                                    422 if missing_code == "CANDIDATE_PARENT_UNSUPPORTED" else 409)
     if path.stat().st_size > limit:
         raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父制品超过允许读取的大小上限。", 409)

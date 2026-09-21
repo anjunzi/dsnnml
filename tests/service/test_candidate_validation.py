@@ -221,16 +221,16 @@ def test_malformed_child_report_fails_closed(candidate, monkeypatch, response):
 
 
 def test_parent_changed_after_hashing_is_rejected(candidate, tmp_path, monkeypatch):
-    from dsnnml.service import cnn_incremental
+    from dsnnml.service import parent_snapshot
 
     request, _, _ = candidate
-    original = cnn_incremental.read_parent_snapshot
+    original = parent_snapshot.read_pinned_snapshot
 
-    def changed(parent, spec):
+    def changed(parent, spec, component):
         (parent / "cnn/cnn_field.pt").write_bytes(b"changed after prerequisites")
-        return original(parent, spec)
+        return original(parent, spec, component)
 
-    monkeypatch.setattr(cnn_incremental, "read_parent_snapshot", changed)
+    monkeypatch.setattr(parent_snapshot, "read_pinned_snapshot", changed)
     result = _validate(request, tmp_path / "scratch")
     assert not result["eligible"]
     assert result["issues"][0]["code"] == "CANDIDATE_SNAPSHOT_INVALID"

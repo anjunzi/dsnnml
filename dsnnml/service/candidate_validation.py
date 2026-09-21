@@ -107,8 +107,9 @@ def _validate(request, workspace):
         inspect_candidate_parent,
     )
     from dsnnml.service.cnn_execution import _parameters
-    from dsnnml.service.cnn_incremental import read_parent_snapshot, validate_parent_snapshot
+    from dsnnml.service.cnn_incremental import validate_parent_snapshot
     from dsnnml.service.compute_device import ComputeDeviceError, ComputeDeviceRuntime
+    from dsnnml.service.parent_snapshot import read_pinned_snapshot
     from dsnnml.service.schemas import IncrementalCandidateSubmit
     from dsnnml.training.cnn_data import CnnDatasetError, open_cnn_dataset
 
@@ -151,7 +152,7 @@ def _validate(request, workspace):
             raise ValueError("dataset changed during validation")
         report["checked"].append("new_dataset_structure")
         code, message = "CANDIDATE_SNAPSHOT_INVALID", "父快照无法安全加载，或权重、归一化、结构、新数据身份不符合继承规则。"
-        payload = read_parent_snapshot(order_path.parent, parameters["incremental"])
+        payload = read_pinned_snapshot(order_path.parent, parameters["incremental"], "CNNFieldEncoder")
         import torch
 
         from dsnnml.models.cnn_field import CNNFieldConfig, CNNFieldEncoder

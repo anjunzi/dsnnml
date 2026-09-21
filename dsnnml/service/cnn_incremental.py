@@ -1,12 +1,9 @@
 """Load only a pinned service-owned CNN snapshot; never modify its parent Run."""
 
-import hashlib
-import io
-import json
 import re
-import zipfile
 
 from dsnnml.domain.incremental import validate_incremental
+from dsnnml.service.parent_snapshot import read_pinned_snapshot
 
 
 def validate_parent_snapshot(payload, parameters, expected, dataset_sha256):
@@ -69,7 +66,7 @@ def load_parent(context, parameters, model, dataset_sha256):
     parent = root.parent / spec["parent_job_id"]
     if parent.resolve() != parent or parent == root or parent.parent != root.parent:
         raise ValueError("incremental parent must be a different service-owned Run")
-    payload = read_parent_snapshot(parent, spec)
+    payload = read_pinned_snapshot(parent, spec, "CNNFieldEncoder")
     values = validate_parent_snapshot(payload, parameters, model.state_dict(), dataset_sha256)
     # Install only after every check; do not mutate tensors owned by the snapshot.
     state = {name: torch.zeros_like(value) if name.endswith("num_batches_tracked") else value
@@ -79,31 +76,3 @@ def load_parent(context, parameters, model, dataset_sha256):
         "parent_dataset_sha256": payload["dataset_sha256"], "candidate_dataset_sha256": dataset_sha256,
         "normalization": "frozen_parent_training_statistics", "optimizer": "new_Adam",
         "catastrophic_forgetting_evaluated": False}
-
-
-def read_parent_snapshot(parent, spec):
-    """Read a pinned service snapshot with bounded I/O and weights-only decoding."""
-    import torch
-
-    from dsnnml.service.candidate_parent import _read_file
-
-    validate_incremental(spec)
-    if parent.name != spec["parent_job_id"]:
-        raise ValueError("incremental parent directory identity mismatch")
-    status = json.loads(_read_file(parent / "status.json", 8 * 1024 * 1024,
-                                   missing_code="PARENT_ARTIFACT_MISSING"))
-    if status.get("job_id") != spec["parent_job_id"] or status.get("status") != "succeeded":
-        raise ValueError("incremental parent must be succeeded")
-    checkpoint = parent / "cnn/cnn_field.pt"
-    model_path = parent / "onnx/blackbox_step.onnx"
-    model_bytes = _read_file(model_path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
-    if hashlib.sha256(model_bytes).hexdigest() != spec["model_sha256"]:
-        raise ValueError("incremental parent model checksum mismatch")
-    del model_bytes
-    raw = _read_file(checkpoint, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
-    if hashlib.sha256(raw).hexdigest() != spec["checkpoint_sha256"]:
-        raise ValueError("incremental parent checkpoint checksum mismatch")
-    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-        if sum(v.file_size for v in archive.infolist()) > 128 * 1024 * 1024:
-            raise ValueError("incremental parent expanded checkpoint is too large")
-    return torch.load(io.BytesIO(raw), map_location="cpu", weights_only=True)
