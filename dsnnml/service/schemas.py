@@ -361,6 +361,20 @@ class CandidateParentValidation(BaseModel):
     issues: List[CandidateParentIssue] = Field(..., description="不满足项；不启动任务、不修改父制品")
 
 
+class RetryValidation(BaseModel):
+    schema_version: Literal["1.0"] = Field(..., description="重试受理预检版本")
+    job_id: str = Field(..., description="失败来源任务 ID")
+    check_scope: Literal["retry_admission"] = Field(..., description="仅共用重试受理准备，不读取或恢复检查点")
+    eligible: bool = Field(..., description="当前是否可准备重试或重放既有请求，不代表可断点续训")
+    checkpoint_eligibility: Literal["not_evaluated"] = Field(..., description="具体恢复点未检查")
+    idempotent_replay: bool = Field(..., description="相同幂等请求是否已有任务；预检不创建或占用幂等键")
+    existing_job_id: Optional[str] = Field(..., description="幂等重放时的既有任务 ID；新请求为 null，不预留任务 ID")
+    resolved_device: Optional[str] = Field(..., description="新请求为准入设备，幂等重放为既有任务设备且不重新探测；失败为 null")
+    checked: List[str] = Field(..., description="通过的受理检查；幂等重放不重复订单和设备检查")
+    pending_checks: List[str] = Field(..., description="仍待执行的数据、检查点、运行兼容和资源检查")
+    issues: List[CandidateParentIssue] = Field(..., description="稳定原因码及中文提示，不回显内部路径")
+
+
 class CandidateAssessmentFileValidation(BaseModel):
     artifact_id: str = Field(..., description="已检查的评估数据制品 ID，不包含服务端文件路径")
     checksum: str = Field(..., description="已通过读前/读后验证的声明 SHA-256；不证明来源独立")

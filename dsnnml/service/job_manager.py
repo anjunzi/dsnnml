@@ -280,23 +280,6 @@ class JobManager:
             return dict(info)
 
     # ── 提交 ────────────────────────────────────────────────────
-    def _submit_retry(
-        self,
-        device: str = "cpu",
-        job_id: str | None = None,
-        delivery_options: dict[str, Any] | None = None,
-        production_order: dict[str, Any] | None = None,
-        lineage: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        info = self._build_submission_info(
-            device=device,
-            job_id=job_id,
-            delivery_options=delivery_options,
-            production_order=production_order,
-            lineage=lineage,
-        )
-        return self._enqueue_run(info, production_order)
-
     def _build_submission_info(
         self,
         *,
@@ -499,79 +482,100 @@ class JobManager:
         graph = ModelGraph.from_dict(production_order["recipe_snapshot"])
         GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
 
-    def retry(
+    def _prepare_retry(
         self,
         source_job_id: str,
         *,
         idempotency_key: str | None = None,
         reason: str = "",
-    ) -> tuple[dict[str, Any], bool]:
-        """Create a new run from a failed run's immutable execution snapshot."""
-        with self._retry_lock:
-            source = self.get(source_job_id)
-            if source is None:
-                raise KeyError(source_job_id)
-            if source.get("status") != JobStatus.FAILED:
-                raise JobNotRetryableError(
-                    "only failed jobs can be retried; "
-                    f"{source_job_id} is {source.get('status', 'unknown')}"
-                )
-
-            fingerprint_payload = {
-                "source_job_id": source_job_id,
-                "reason": reason,
-            }
-            canonical = json.dumps(
-                fingerprint_payload,
-                ensure_ascii=False,
-                sort_keys=True,
-                separators=(",", ":"),
-            ).encode("utf-8")
-            fingerprint = hashlib.sha256(canonical).hexdigest()
-            if idempotency_key:
-                retry_identity = f"{source_job_id}\0{idempotency_key}".encode()
-                retry_job_id = "retry-" + hashlib.sha256(retry_identity).hexdigest()[:20]
-                existing = self.get(retry_job_id)
-                if existing is not None:
-                    if (
-                        existing.get("source_job_id") != source_job_id
-                        or existing.get("retry_request_fingerprint") != fingerprint
-                    ):
-                        raise OrderConflictError(
-                            "idempotency_key was already used for a different retry request"
-                        )
-                    return existing, True
-            else:
-                retry_job_id = uuid.uuid4().hex[:12]
-
-            order: dict[str, Any] = {}
-            order_id = str(source.get("order_id") or "")
-            if order_id:
-                record = self._orders.get(order_id)
-                if record is not None:
-                    order = dict(record["order"])
-                else:
-                    raise FileNotFoundError("Current production order snapshot is missing")
-
-            try:
-                source_attempt = int(source.get("attempt") or 1)
-            except (TypeError, ValueError):
-                source_attempt = 1
-            info = self._submit_retry(
-                device=str(source.get("device") or "cpu"),
-                job_id=retry_job_id,
-                delivery_options=dict(source.get("delivery_options") or {}),
-                production_order=order or None,
-                lineage={
-                    "source_job_id": source_job_id,
-                    "root_job_id": (str(source.get("root_job_id") or source_job_id)),
-                    "attempt": source_attempt + 1,
-                    "retry_reason": reason,
-                    "retry_idempotency_key": idempotency_key or "",
-                    "retry_request_fingerprint": fingerprint,
-                },
+    ) -> tuple[dict[str, Any], bool, dict[str, Any] | None]:
+        """Read and validate admission state without enqueuing or reserving a run."""
+        source = self.get(source_job_id)
+        if source is None:
+            raise KeyError(source_job_id)
+        if source.get("status") != JobStatus.FAILED:
+            raise JobNotRetryableError(
+                "only failed jobs can be retried; "
+                f"{source_job_id} is {source.get('status', 'unknown')}"
             )
-            return info, False
+
+        fingerprint_payload = {
+            "source_job_id": source_job_id,
+            "reason": reason,
+        }
+        canonical = json.dumps(
+            fingerprint_payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        fingerprint = hashlib.sha256(canonical).hexdigest()
+        if idempotency_key:
+            retry_identity = f"{source_job_id}\0{idempotency_key}".encode()
+            retry_job_id = "retry-" + hashlib.sha256(retry_identity).hexdigest()[:20]
+            existing = self.get(retry_job_id)
+            if existing is not None:
+                if (
+                    existing.get("source_job_id") != source_job_id
+                    or existing.get("retry_request_fingerprint") != fingerprint
+                ):
+                    raise OrderConflictError(
+                        "idempotency_key was already used for a different retry request"
+                    )
+                return existing, True, None
+        else:
+            retry_job_id = uuid.uuid4().hex[:12]
+
+        order: dict[str, Any] = {}
+        order_id = str(source.get("order_id") or "")
+        if order_id:
+            record = self._orders.get(order_id)
+            if record is not None:
+                order = dict(record["order"])
+            else:
+                raise FileNotFoundError("Current production order snapshot is missing")
+
+        try:
+            source_attempt = int(source.get("attempt") or 1)
+        except (TypeError, ValueError):
+            source_attempt = 1
+        info = self._build_submission_info(
+            device=str(source.get("device") or "cpu"),
+            job_id=retry_job_id,
+            delivery_options=dict(source.get("delivery_options") or {}),
+            production_order=order or None,
+            lineage={
+                "source_job_id": source_job_id,
+                "root_job_id": (str(source.get("root_job_id") or source_job_id)),
+                "attempt": source_attempt + 1,
+                "retry_reason": reason,
+                "retry_idempotency_key": idempotency_key or "",
+                "retry_request_fingerprint": fingerprint,
+            },
+        )
+        return info, False, order
+
+    def retry(self, source_job_id: str, *, idempotency_key: str | None = None,
+              reason: str = "") -> tuple[dict[str, Any], bool]:
+        """Prepare and enqueue under one lock, preserving idempotent admission."""
+        with self._retry_lock:
+            info, replayed, order = self._prepare_retry(
+                source_job_id, idempotency_key=idempotency_key, reason=reason,
+            )
+            if replayed:
+                return info, True
+            return self._enqueue_run(info, order), False
+
+    def validate_retry(self, source_job_id: str, *, idempotency_key: str | None = None,
+                       reason: str = "") -> dict[str, Any]:
+        """Read-only admission preview; never inspect or import checkpoint files."""
+        from dsnnml.service.retry_validation import retry_admission_report
+
+        with self._retry_lock:
+            return retry_admission_report(
+                source_job_id,
+                lambda: self._prepare_retry(source_job_id, idempotency_key=idempotency_key, reason=reason),
+            )
 
     # ── 后台执行 ────────────────────────────────────────────────
     def _run(

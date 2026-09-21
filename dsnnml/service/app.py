@@ -66,6 +66,7 @@ from dsnnml.service.schemas import (
     ProductionOrderList,
     ProductionOrderRef,
     ProductionOrderSubmit,
+    RetryValidation,
     TrainingCapabilities,
     TrainingParameterCatalog,
 )
@@ -557,6 +558,15 @@ def create_app(
             status=info["status"],
             cancel_reason=info["cancel_reason"],
         )
+
+    @app.post("/jobs/{job_id}/retry/validate", response_model=RetryValidation,
+              responses=_error_responses(404, 422))
+    def validate_retry(job_id: str, body: JobRetryRequest) -> RetryValidation:
+        """只读重试受理预检；不创建任务，不保证可断点续训。"""
+        _info(job_id)
+        return RetryValidation(**manager.validate_retry(
+            job_id, idempotency_key=body.idempotency_key, reason=body.reason,
+        ))
 
     @app.post(
         "/jobs/{job_id}/retry",

@@ -208,6 +208,8 @@ CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/�
 训练操作另读 `GET /capabilities/training-modes`，图校验通过后返回图级
 `training_capabilities`。该声明不等于具体父模型微调资格，不改变本节组件目录。
 四入口、初始化限制与前后端处理见[训练模式能力接口说明](../../design/训练模式能力接口说明.md)。
+`POST /jobs/{job_id}/retry/validate` 与正式 retry 共用请求和受理准备，检查原任务/订单/幂等/设备/图；
+不创建任务、不消费幂等键、不检查恢复制品，不能把 eligible=true 当作可断点续训。
 训练能力的 `recovery` 按已校验图的节点说明 epoch/batch/HPO 候选恢复粒度；
 始终未评估具体检查点，不能替代 retry 门禁或实际运行结果，也不承诺所有节点可阶段复用。
 `GET /capabilities/training-parameters` 将入口声明、同源请求 JSON Schema 与组件参数目录聚合，
