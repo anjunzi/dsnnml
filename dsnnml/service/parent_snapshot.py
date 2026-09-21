@@ -7,7 +7,8 @@ import zipfile
 
 from dsnnml.domain.incremental import validate_incremental
 
-_SNAPSHOTS = {"CNNFieldEncoder": "cnn/cnn_field.pt", "LSTMBlackbox": "lstm/lstm_blackbox.pt"}
+_SNAPSHOTS = {"CNNFieldEncoder": "cnn/cnn_field.pt", "LSTMBlackbox": "lstm/lstm_blackbox.pt",
+              "TransformerAnomalyDetector": "anomaly/transformer_anomaly.pt"}
 MAX_SNAPSHOT_BYTES = 128 * 1024 * 1024
 
 

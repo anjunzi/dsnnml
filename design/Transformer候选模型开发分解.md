@@ -13,7 +13,10 @@
 实现位置：`dsnnml/service/anomaly_execution.py`、`dsnnml/training/anomaly_data.py`、
 `dsnnml/models/transformer_anomaly.py`。现有候选入口与受限读取基础可复用，算法语义单独校验。
 新增 `dsnnml/service/anomaly_snapshot.py` 负责实际数组身份、原子保存和无模型修改的校验。
-TM-04.1 的源码基础已接入，交付环境回归及后续 TM-04.2–6 仍待推进。
+TM-04.1 的源码基础已接入，交付环境回归及后续公开接线仍待推进。
+TM-04.2 内部父准备已实现：复用固定摘要/128 MiB 受限读取，校验通过后才安装权重，
+返回冻结父归一化并要求新 Adam；只改变校准/测试数组不能冒充新增训练数据。
+这不是公开候选资格或训练接线，API 仍拒绝 Transformer 候选。
 
 ## 2. 首版固定规则（待实现，不是新增可提交字段）
 
