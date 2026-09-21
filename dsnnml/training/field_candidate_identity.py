@@ -9,6 +9,7 @@ identities separate. The caller must pin bytes and freeze parent semantics.
 import hashlib
 import json
 import math
+import re
 
 import numpy as np
 
@@ -16,6 +17,28 @@ MAX_FIELD_BYTES = 64 * 1024 * 1024
 MAX_FIELD_WINDOWS = 100_000
 _ARRAYS = ("conditions", "coarse_fields", "dense_fields", "coarse_coords", "dense_coords")
 _KIND = "condition-field-windows-v1"
+
+
+def _begin(scope, metadata):
+    return hashlib.sha256(json.dumps([_KIND, scope, metadata], sort_keys=True,
+                                     separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\0")
+
+
+def _plans(rows, sequence_length, stride):
+    if (type(rows) is not int or rows < 12 or type(sequence_length) is not int or sequence_length < 1
+            or type(stride) is not int or stride < 1):
+        raise ValueError("field row count and window parameters must be valid integers")
+    if rows > MAX_FIELD_BYTES // 4:
+        raise ValueError("field row count exceeds byte budget")
+    train_stop = math.floor(rows * .7)
+    validation_stop = train_stop + math.floor(rows * .15)
+    result = []
+    for name, start, stop in (("train", 0, train_stop), ("validation", train_stop, validation_stop), ("test", validation_stop, rows)):
+        count = (stop - start - sequence_length) // stride + 1
+        if count < 1 or count > MAX_FIELD_WINDOWS:
+            raise ValueError("field split must have 1..100000 complete windows")
+        result.append([name, start, stop, sequence_length, stride, count])
+    return result
 
 
 def _names(value, name):
@@ -56,21 +79,13 @@ def field_candidate_fingerprint(arrays, *, sequence_length, stride, condition_va
         check()
         if not np.isfinite(value).all():
             raise ValueError("field identity requires finite values")
-    train_stop = math.floor(rows * .7)
-    validation_stop = train_stop + math.floor(rows * .15)
-    partitions = (("train", 0, train_stop), ("validation", train_stop, validation_stop), ("test", validation_stop, rows))
-    plans = []
-    for name, start, stop in partitions:
-        count = (stop - start - sequence_length) // stride + 1
-        if count < 1 or count > MAX_FIELD_WINDOWS:
-            raise ValueError("field split must have 1..100000 complete windows")
-        plans.append([name, start, stop, sequence_length, stride, count])
+    plans = _plans(rows, sequence_length, stride)
+    train_stop = plans[0][2]
     axes = {"condition_variables": conditions, "field_variables": variables,
             "coarse_nodes": len(coarse), "dense_nodes": len(dense), "coordinate_dimensions": coarse.shape[1]}
 
     def digest(scope, metadata, values):
-        result = hashlib.sha256(json.dumps([_KIND, scope, metadata], sort_keys=True,
-                                          separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\0")
+        result = _begin(scope, metadata)
         for name, value in values:
             result.update(json.dumps([name, list(value.shape)], separators=(",", ":")).encode("utf-8") + b"\0")
             batch = max(1, (4 * 1024 * 1024) // max(1, value.shape[1] * 4))
@@ -93,3 +108,60 @@ def field_candidate_fingerprint(arrays, *, sequence_length, stride, condition_va
             "fit_sha256": digest("fit_source", {"axes": axes, "rows": train_stop}, fit),
             "spatial_sha256": digest("ordered_coordinates", axes, spatial),
             "split_sha256": digest("partitions", plans, [])}
+
+
+def field_training_evidence(arrays, *, sequence_length, stride, condition_variables, field_variables, check=lambda: None):
+    """Describe the actual ordinary trainer inputs, not a reconstructed history."""
+    identity = field_candidate_fingerprint(arrays, sequence_length=sequence_length, stride=stride,
+        condition_variables=condition_variables, field_variables=field_variables, check=check)
+    return {"schema": "condition-field-training-v1", "dataset_fingerprint": identity,
+            "rows": len(arrays["conditions"]), "sequence_length": sequence_length, "stride": stride,
+            "condition_variables": list(condition_variables), "field_variables": list(field_variables),
+            "coarse_nodes": len(arrays["coarse_coords"]), "dense_nodes": len(arrays["dense_coords"]),
+            "coordinate_dimensions": arrays["coarse_coords"].shape[1],
+            "normalization_policy": "all_training_rows_sample_std_clamped_1e-6",
+            "training_objective": "physical_pod_coefficient_window_mse",
+            "evaluation_mode": "continuous_test_zero_initial_state"}
+
+
+def validate_field_training_evidence(evidence, config, *, stride):
+    """Check evidence structure and model binding, not file or physical origin.
+
+    A service-owned pinned producer establishes authenticity; this function does
+    not infer missing evidence from an old snapshot, nor grant candidate access.
+    """
+    keys = {"schema", "dataset_fingerprint", "rows", "sequence_length", "stride", "condition_variables",
+            "field_variables", "coarse_nodes", "dense_nodes", "coordinate_dimensions", "normalization_policy",
+            "training_objective", "evaluation_mode"}
+    if (not isinstance(evidence, dict) or set(evidence) != keys or evidence["schema"] != "condition-field-training-v1"
+            or evidence["normalization_policy"] != "all_training_rows_sample_std_clamped_1e-6"
+            or evidence["training_objective"] != "physical_pod_coefficient_window_mse"
+            or evidence["evaluation_mode"] != "continuous_test_zero_initial_state"
+            or not isinstance(config, dict)):
+        raise ValueError("invalid FieldSurrogate training evidence")
+    variables = _names(evidence["field_variables"], "field_variables")
+    conditions = _names(evidence["condition_variables"], "condition_variables")
+    if (any(type(evidence[key]) is not int or evidence[key] < 2 for key in ("coarse_nodes", "dense_nodes"))
+            or any(type(config.get(key)) is not int or config[key] < 1
+                   for key in ("seq_len", "cond_dim", "n_vars", "coarse_dim", "dense_dim", "coord_dim"))
+            or type(evidence["coordinate_dimensions"]) is not int or evidence["coordinate_dimensions"] not in (2, 3)
+            or type(stride) is not int or evidence["stride"] != stride
+            or evidence["sequence_length"] != config.get("seq_len")
+            or conditions != config.get("cond_variables") or variables != config.get("field_variables")
+            or len(conditions) != config.get("cond_dim") or len(variables) != config.get("n_vars")
+            or evidence["coarse_nodes"] * len(variables) != config.get("coarse_dim")
+            or evidence["dense_nodes"] * len(variables) != config.get("dense_dim")
+            or evidence["coordinate_dimensions"] != config.get("coord_dim")):
+        raise ValueError("FieldSurrogate evidence axes/window disagree with configuration")
+    plans = _plans(evidence["rows"], evidence["sequence_length"], evidence["stride"])
+    count = evidence["rows"] * (len(conditions) + (evidence["coarse_nodes"] + evidence["dense_nodes"]) * len(variables))
+    count += (evidence["coarse_nodes"] + evidence["dense_nodes"]) * evidence["coordinate_dimensions"]
+    if count * 4 > MAX_FIELD_BYTES:
+        raise ValueError("FieldSurrogate evidence canonical arrays exceed byte budget")
+    identity = evidence["dataset_fingerprint"]
+    hashes = {"sha256", "training_sha256", "fit_sha256", "spatial_sha256", "split_sha256"}
+    if (not isinstance(identity, dict) or set(identity) != hashes | {"kind"} or identity["kind"] != _KIND
+            or any(not isinstance(identity[key], str) or re.fullmatch("[0-9a-f]{64}", identity[key]) is None for key in hashes)
+            or identity["split_sha256"] != _begin("partitions", plans).hexdigest()):
+        raise ValueError("invalid FieldSurrogate training fingerprint")
+    return plans[0][2]
