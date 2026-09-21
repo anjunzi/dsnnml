@@ -120,11 +120,30 @@ def validate_gnn_snapshot(payload, expected_config, expected_state, physics, *, 
     for name, reference in fixed.items():
         if not torch.equal(state[name], reference):
             raise ValueError("invalid fixed GNN topology: " + name)
-    pod = payload.get("pod")
     dimension, modes = expected_config["field_dim"], expected_config["pod_modes"]
     if dimension != expected_config["n_rings"] * expected_config["n_sectors"] * expected_config["n_vars"]:
         raise ValueError("GNN field dimension does not match topology")
     pod_config = {"field_dim": dimension, "n_modes": modes, "field_variables": expected_config["output_variables"]}
+    validate_gnn_pod(payload.get("pod"), pod_config, inference_state=state, check=check)
+    return state
+
+
+def validate_gnn_pod(pod, pod_config, *, inference_state=None, check=lambda: None):
+    """Validate a frozen POD for snapshot inheritance or full-field projection.
+
+    This verifies numerical/coordinate integrity, not its provenance or binding
+    to an ONNX model. Callers must obtain it from the pinned parent snapshot.
+    """
+    import torch
+
+    if (not isinstance(pod_config, dict) or set(pod_config) != {"field_dim", "n_modes", "field_variables"}
+            or any(type(pod_config.get(key)) is not int or pod_config[key] < 1 for key in ("field_dim", "n_modes"))
+            or pod_config["n_modes"] > pod_config["field_dim"]
+            or not isinstance(pod_config.get("field_variables"), list) or not pod_config["field_variables"]
+            or any(not isinstance(v, str) or not v.strip() or v != v.strip() for v in pod_config["field_variables"])
+            or len(set(pod_config["field_variables"])) != len(pod_config["field_variables"])):
+        raise ValueError("invalid expected GNN POD configuration")
+    dimension, modes = pod_config["field_dim"], pod_config["n_modes"]
     if not isinstance(pod, dict) or set(pod) != {"config", "state_dict", "fit_report"} or not _same(pod.get("config"), pod_config):
         raise ValueError("invalid GNN POD configuration")
     pod_state = pod["state_dict"]
@@ -136,7 +155,7 @@ def validate_gnn_snapshot(payload, expected_config, expected_state, physics, *, 
         if (not isinstance(value, torch.Tensor) or value.device.type != "cpu" or value.layout != torch.strided
                 or value.dtype != torch.float32 or value.shape != shape or not torch.isfinite(value).all()):
             raise ValueError("invalid GNN POD tensor: " + name)
-        if name in {"field_mean", "basis"} and not torch.equal(value, state[name]):
+        if inference_state is not None and name in {"field_mean", "basis"} and not torch.equal(value, inference_state[name]):
             raise ValueError("GNN and POD inference state disagree")
     basis = pod_state["basis"]
     # Column blocks avoid allocating a full modes-by-modes Gram matrix.
@@ -163,7 +182,7 @@ def validate_gnn_snapshot(payload, expected_config, expected_state, physics, *, 
             or not (explained >= 0).all() or not (explained <= 1.00001).all()
             or not math.isclose(float(explained.sum()), report["energy_captured"], rel_tol=1e-5, abs_tol=1e-6)):
         raise ValueError("invalid GNN POD fit report")
-    return state
+    return pod_state
 
 
 def save_gnn_snapshot(path, model, pod_payload, dataset_fingerprint, physics, *, check=lambda: None):

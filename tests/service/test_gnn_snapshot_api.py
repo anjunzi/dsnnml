@@ -103,6 +103,22 @@ def test_real_graph_exports_portable_snapshot_without_opening_candidates(tmp_pat
             reference = model.reconstruct(torch.from_numpy(conditions)).numpy()
         actual = session.run(None, {session.get_inputs()[0].name: conditions})[0]
         np.testing.assert_allclose(actual, reference, rtol=1e-4, atol=1e-5)
+        from dsnnml.service.gnn_candidate_assessment import compare_gnn_models
+
+        parameters = next(node["parameters"] for node in body["recipe_snapshot"]["nodes"] if node["component"] == "GNNTopologyModel")
+        assessment_ref = copy.deepcopy(body["data_bindings"]["network.conditions"])
+        assessment_ref["metadata"] = {"contract_id": "annulus-field-pairs-v1", "dataset_version": "synthetic-test-v1",
+                                      "condition_variables": parameters["condition_variables"], "field_variables": parameters["field_variables"],
+                                      "topology": {key: parameters[key] for key in ("n_rings", "n_sectors", "n_vars")}}
+        assessment = compare_gnn_models(response.content, response.content, {
+            "retention_data": assessment_ref, "adaptation_data": assessment_ref,
+        }, parameters, parent_pod=payload["pod"])
+        holdout = order[9:]
+        independent_rmse = np.sqrt(np.mean((actual[holdout].astype(np.float64) - fields[holdout]) ** 2))
+        for comparison in assessment["datasets"].values():
+            assert comparison["parent_metrics"]["pressure"]["rmse"] == pytest.approx(independent_rmse, rel=1e-5)
+            assert comparison["comparison"]["pressure"]["rmse_increase"] == 0
+            assert comparison["sample_count"] == 3 and comparison["metric_row_count"] == 36
         prerequisite = client.get(f"/jobs/{job}/candidate-parent-validation").json()
         assert not prerequisite["eligible"]
 
