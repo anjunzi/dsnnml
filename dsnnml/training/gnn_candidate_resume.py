@@ -16,7 +16,8 @@ def _tensor(actual, expected, *, finite=True):
             and (not finite or torch.isfinite(actual).all()))
 
 
-def validate_resume(payload, model, optimizer, budget, lineage, identity, candidate_id, train_count, device, *, check=lambda point: None):
+def validate_resume(payload, model, optimizer, budget, lineage, identity, candidate_id, train_count, device, *,
+                    physics_contract=None, check=lambda point: None):
     """Validate before installing weights/optimizer/RNG; never selects a source.
 
     Candidate identity and ownership are distinct from parent-model lineage.
@@ -26,7 +27,12 @@ def validate_resume(payload, model, optimizer, budget, lineage, identity, candid
                 "model_config", "dataset_fingerprint", "lineage", "model_state_dict", "best_state_dict", "optimizer_state_dict",
                 "scheduler_state_dict", "history", "best_epoch", "best_val_loss", "torch_rng_state",
                 "data_loader_generator_state", "cuda_rng_state"}
-    if (not isinstance(payload, dict) or set(payload) != required or payload["gnn_candidate_epoch_version"] != "1.0"
+    version = "1.0"
+    if physics_contract is not None:
+        required.add("physics_contract")
+        version = "1.1"
+    if (not isinstance(payload, dict) or set(payload) != required or payload["gnn_candidate_epoch_version"] != version
+            or (physics_contract is not None and not _same(payload["physics_contract"], physics_contract))
             or payload["candidate_id"] != candidate_id or payload["training_device"] != str(device)
             or not _same(payload["training_parameters"], budget) or not _same(payload["model_config"], vars(model.config))
             or not _same(payload["dataset_fingerprint"], identity) or not _same(payload["lineage"], lineage)):
@@ -45,11 +51,14 @@ def validate_resume(payload, model, optimizer, budget, lineage, identity, candid
         reference_optimizer.step()
         reference_scheduler.step()
         torch.randperm(train_count, generator=sampler)
-        if (not isinstance(record, dict) or set(record) != {"epoch", "train_loss", "val_loss", "lr"}
+        loss_keys = ("train_loss", "val_loss") if physics_contract is None else ("train_loss", "val_loss", "phys_residual", "train_total_loss")
+        if (not isinstance(record, dict) or set(record) != {"epoch", "lr", *loss_keys}
                 or type(record["epoch"]) is not int or record["epoch"] != number
-                or any(type(record[k]) not in (int, float) or not math.isfinite(record[k]) or record[k] < 0 for k in ("train_loss", "val_loss"))
+                or any(type(record[k]) not in (int, float) or not math.isfinite(record[k]) or record[k] < 0 for k in loss_keys)
                 or type(record["lr"]) not in (int, float) or record["lr"] != reference_optimizer.param_groups[0]["lr"]):
             raise ValueError("invalid GNN candidate history values or scheduler")
+        if physics_contract is not None and record["train_total_loss"] != record["train_loss"] + physics_contract["lambda_pde"] * record["phys_residual"]:
+            raise ValueError("GNN candidate physics history loss mismatch")
         if record["val_loss"] < best_val - 1e-9:
             best_epoch, best_val = number, record["val_loss"]
     if (type(payload["best_epoch"]) is not int or payload["best_epoch"] != best_epoch

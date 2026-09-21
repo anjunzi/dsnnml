@@ -10,12 +10,15 @@ from dsnnml.service.gnn_snapshot import validate_gnn_pod
 MAX_BATCH_ELEMENTS = 262144
 
 
-def compare_gnn_models(parent_model, candidate_model, spec, parameters, *, parent_pod, check=lambda point: None):
+def compare_gnn_models(parent_model, candidate_model, spec, parameters, *, parent_pod,
+                       physics_contract=None, check=lambda point: None):
     """Compare fixed ONNX bytes; caller obtains POD from the pinned parent snapshot.
 
     Only holdout contributes to metrics. POD projection measures representation
     residual, not candidate model selection or a per-variable theoretical bound.
     No confidence, source-independence or production approval is inferred.
+    Optional physics evidence comes from the same authenticated parent as POD;
+    residual reduction is descriptive and does not imply accuracy improvement.
     """
     import numpy as np
     import onnxruntime as ort
@@ -28,6 +31,12 @@ def compare_gnn_models(parent_model, candidate_model, spec, parameters, *, paren
     nodes = parameters["n_rings"] * parameters["n_sectors"]
     if nodes > MAX_GRAPH_NODES:
         raise ValueError("GNN assessment topology exceeds node budget")
+    physics = None
+    if physics_contract is not None:
+        from dsnnml.training.fixed_field_physics import FixedFieldPhysics
+
+        physics = FixedFieldPhysics.from_manifest(
+            physics_contract, **{key: parameters[key] for key in ("n_rings", "n_sectors", "n_vars")})
     variables = parameters["field_variables"]
     input_width, field_width = len(parameters["condition_variables"]), nodes * parameters["n_vars"]
     if not isinstance(parent_pod, dict) or not isinstance(parent_pod.get("config"), dict):
@@ -59,8 +68,22 @@ def compare_gnn_models(parent_model, candidate_model, spec, parameters, *, paren
               "model_sha256": dict(zip(("parent", "candidate"), (hashlib.sha256(model).hexdigest() for model in models))),
               "used_for_training_or_selection": False, "source_independence_verified": False,
               "production_approved": False, "auto_publish": False, "datasets": {}}
+    if physics is not None:
+        report.update(schema_version="1.1", physics_contract=physics.manifest,
+                      physics_interpretation="descriptive_regularization_residuals_not_pde_or_engineering_certification")
     for role, value in spec.items():
         accumulators = [RegressionAccumulator(variables) for _ in range(3)]
+        physics_totals = {name: {} for name in ("parent", "candidate", "target")}
+
+        def accumulate_physics(name, fields):
+            if physics is not None:
+                import torch
+
+                check("gnn_assessment_physics")
+                with torch.no_grad():
+                    values = physics.loss(torch.from_numpy(fields))
+                for key, residual in values.residuals.items():
+                    physics_totals[name][key] = physics_totals[name].get(key, 0.) + float(residual) * len(fields)
         with open_gnn_candidate_data(value, parameters, check=check) as (ref, data, fingerprint):
             batch_size = max(1, min(64, MAX_BATCH_ELEMENTS // max(input_width, field_width)))
             for start in range(0, len(data.holdout), batch_size):
@@ -68,13 +91,15 @@ def compare_gnn_models(parent_model, candidate_model, spec, parameters, *, paren
                 indices = data.holdout[start:start + batch_size]
                 conditions, target = data.conditions[indices], data.fields[indices]
                 flat_target = target.reshape(-1, len(variables))
-                for session, accumulator in zip(sessions, accumulators):
+                accumulate_physics("target", target)
+                for name, session, accumulator in zip(("parent", "candidate"), sessions, accumulators):
                     check("gnn_assessment_model")
                     predictions = session.run(None, {session.get_inputs()[0].name: conditions})[0]
                     if (predictions.dtype != np.float32 or predictions.shape != target.shape
                             or not np.isfinite(predictions).all()):
                         raise ValueError("GNN assessment requires finite complete field predictions")
                     accumulator.update(predictions.reshape(-1, len(variables)), flat_target)
+                    accumulate_physics(name, predictions)
                 check("gnn_assessment_projection")
                 projected = ((target.astype(np.float64) - mean) @ basis) @ basis.T + mean
                 accumulators[2].update(projected.reshape(-1, len(variables)), flat_target)
@@ -97,6 +122,17 @@ def compare_gnn_models(parent_model, candidate_model, spec, parameters, *, paren
                        "parent_metrics": scores[0], "candidate_metrics": scores[1], "parent_pod_projection_metrics": scores[2],
                        "relative_l2": dict(zip(("parent", "candidate", "parent_pod_projection"), (result[1] for result in results))),
                        "comparison": differences}
+            if physics is not None:
+                residuals = {name: {key: total / len(data.holdout) for key, total in totals.items()}
+                             for name, totals in physics_totals.items()}
+                if any(not math.isfinite(value) for values in residuals.values() for value in values.values()):
+                    raise ValueError("nonfinite GNN assessment physics residual")
+                details["physics_diagnostics"] = {
+                    "aggregation": "equal_weight_holdout_samples", "residuals": residuals,
+                    "candidate_minus_parent": {key: residuals["candidate"][key] - value
+                                               for key, value in residuals["parent"].items()},
+                    "used_for_training_or_selection": False, "engineering_acceptance_assessed": False,
+                }
         report["datasets"][role] = details
     check("gnn_assessment_complete")
     return report

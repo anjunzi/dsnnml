@@ -91,6 +91,19 @@ class FixedFieldPhysics:
     def manifest(self):
         return copy.deepcopy(self._manifest)
 
+    @classmethod
+    def from_manifest(cls, saved, *, n_rings, n_sectors, n_vars):
+        """Restore exact rule meaning; the caller authenticates its source."""
+        if not isinstance(saved, dict):
+            raise ValueError("invalid saved field physics contract")
+        rules = cls(
+            {"enabled": True, "equations": saved.get("equations"),
+             "lambda_pde": saved.get("lambda_pde"), "weight_strategy": saved.get("weight_strategy")},
+            n_rings=n_rings, n_sectors=n_sectors, n_vars=n_vars,
+        )
+        rules.validate_manifest(saved)
+        return rules
+
     def validate_manifest(self, saved):
         """Check explicit saved evidence; never infer missing historical rules."""
         try:

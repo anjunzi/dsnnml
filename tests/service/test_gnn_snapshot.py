@@ -207,3 +207,66 @@ def test_atomic_save_failure_preserves_existing_snapshot(tmp_path, monkeypatch, 
         save_gnn_snapshot(path, model, pod, payload["dataset_fingerprint"], PHYSICS, check=check)
     assert path.read_bytes() == before
     assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_explicit_physics_contract_roundtrip_and_required_evidence(tmp_path):
+    from dsnnml.training.fixed_field_physics import FixedFieldPhysics
+
+    model, pod, path, payload = fixture(tmp_path)
+    physics = {"enabled": True, "equations": ["mass_conservation", "momentum_conservation"], "lambda_pde": .1}
+    rules = FixedFieldPhysics(physics, n_rings=3, n_sectors=4, n_vars=1)
+    # Old inference-only provenance remains readable, but is not training evidence.
+    payload["physics"] = physics
+    validate_gnn_snapshot(payload, vars(model.config), model.state_dict(), physics)
+    with pytest.raises(ValueError, match="field physics contract"):
+        validate_gnn_snapshot(payload, vars(model.config), model.state_dict(), physics,
+                              require_physics_contract=True)
+    assert "physics_contract" not in payload
+    manifest = rules.manifest
+    save_gnn_snapshot(path, model, pod, payload["dataset_fingerprint"], physics, physics_contract=manifest)
+    saved = torch.load(path, map_location="cpu", weights_only=True)
+    manifest["operators"].clear()
+    assert saved["physics_contract"] == rules.manifest
+    before = torch.get_rng_state().clone()
+    validate_gnn_snapshot(saved, vars(model.config), model.state_dict(), physics, require_physics_contract=True)
+    assert torch.equal(before, torch.get_rng_state())
+
+
+@pytest.mark.parametrize("problem", ["missing", "null", "operator", "equations", "weight", "topology", "extra", "disabled"])
+def test_physics_contract_rejected_before_state_install_or_file_replacement(tmp_path, problem):
+    from dsnnml.training.fixed_field_physics import FixedFieldPhysics
+
+    model, pod, path, payload = fixture(tmp_path)
+    physics = {"enabled": True, "equations": ["mass_conservation"], "lambda_pde": .1}
+    rules = FixedFieldPhysics(physics, n_rings=3, n_sectors=4, n_vars=1)
+    payload["physics"] = physics
+    manifest = rules.manifest
+    if problem == "missing":
+        manifest = {}
+    elif problem == "null":
+        manifest = None
+    elif problem == "operator":
+        manifest["operators"]["area_weights_sha256"] = "0" * 64
+    elif problem == "equations":
+        manifest["equations"] = ["momentum_conservation"]
+    elif problem == "weight":
+        manifest["lambda_pde"] = .2
+    elif problem == "topology":
+        manifest["n_rings"] = 4
+    elif problem == "extra":
+        manifest["extra"] = True
+    else:
+        physics = dict(PHYSICS)
+        payload["physics"] = physics
+    payload["physics_contract"] = manifest
+    original, rng = path.read_bytes(), torch.get_rng_state().clone()
+    state = copy.deepcopy(model.state_dict())
+    with pytest.raises(ValueError):
+        validate_gnn_snapshot(payload, vars(model.config), model.state_dict(), physics)
+    if manifest is not None:
+        with pytest.raises(ValueError):
+            save_gnn_snapshot(path, model, pod, payload["dataset_fingerprint"], physics, physics_contract=manifest)
+    assert path.read_bytes() == original
+    assert not list(tmp_path.glob(".*.tmp"))
+    assert torch.equal(rng, torch.get_rng_state())
+    assert all(torch.equal(value, state[key]) for key, value in model.state_dict().items())

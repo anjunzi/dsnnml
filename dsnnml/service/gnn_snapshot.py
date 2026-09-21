@@ -57,7 +57,8 @@ def _same(left, right):
         return False
 
 
-def validate_gnn_snapshot(payload, expected_config, expected_state, physics, *, check=lambda: None):
+def validate_gnn_snapshot(payload, expected_config, expected_state, physics, *,
+                          require_physics_contract=False, check=lambda: None):
     """Pure validation; expected state may be meta, but all payload tensors are CPU.
 
     Physics describes saved inference provenance only. Accepting this snapshot
@@ -97,6 +98,14 @@ def validate_gnn_snapshot(payload, expected_config, expected_state, physics, *, 
             or type(physics.get("lambda_pde")) is not float or not math.isfinite(physics["lambda_pde"])
             or physics["lambda_pde"] < 0 or not _same(payload.get("physics"), physics)):
         raise ValueError("invalid GNN physics provenance")
+    if require_physics_contract or "physics_contract" in payload:
+        from dsnnml.training.fixed_field_physics import FixedFieldPhysics
+
+        rules = FixedFieldPhysics(
+            physics, n_rings=expected_config["n_rings"], n_sectors=expected_config["n_sectors"],
+            n_vars=expected_config["n_vars"],
+        )
+        rules.validate_manifest(payload.get("physics_contract"))
     fingerprint = payload.get("dataset_fingerprint")
     if (not isinstance(fingerprint, dict) or set(fingerprint) != {"kind", "sha256", "training_sha256", "split_sha256"}
             or fingerprint.get("kind") != "graph-field-arrays-v1"
@@ -185,8 +194,14 @@ def validate_gnn_pod(pod, pod_config, *, inference_state=None, check=lambda: Non
     return pod_state
 
 
-def save_gnn_snapshot(path, model, pod_payload, dataset_fingerprint, physics, *, check=lambda: None):
-    """Atomically save a portable inference snapshot; preserve any prior file on failure."""
+def save_gnn_snapshot(path, model, pod_payload, dataset_fingerprint, physics, *,
+                      physics_contract=None, check=lambda: None):
+    """Atomically save inference state; preserve any prior file on failure.
+
+    A caller using FixedFieldPhysics may supply its actual training manifest.
+    Never synthesize this evidence from equation names for historical models.
+    Validation establishes consistency, not authenticity or candidate admission.
+    """
     import torch
 
     check()
@@ -205,6 +220,8 @@ def save_gnn_snapshot(path, model, pod_payload, dataset_fingerprint, physics, *,
                "pod": {"config": copy.deepcopy(pod_payload["config"]),
                        "state_dict": clone(pod_payload["state_dict"]),
                        "fit_report": copy.deepcopy(pod_payload["fit_report"])}}
+    if physics_contract is not None:
+        payload["physics_contract"] = copy.deepcopy(physics_contract)
     validate_gnn_snapshot(payload, config, model.state_dict(), physics, check=check)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")

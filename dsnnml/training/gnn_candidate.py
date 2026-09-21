@@ -48,7 +48,8 @@ def _cpu(value):
     return copy.deepcopy(value)
 
 
-def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=None, check=lambda point: None, on_epoch=None):
+def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=None,
+                      physics_contract=None, check=lambda point: None, on_epoch=None):
     """Fit only train batches, select by validation coefficient MSE, freeze POD.
 
     Epoch callback receives an independent CPU progress snapshot after a complete
@@ -56,6 +57,8 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
     delivery succeeds. Caller verifies source ownership/hash before passing a
     candidate's own snapshot; candidate_id stays fixed along its retry chain.
     RNG isolation is for sequential/process callers, not concurrent Torch threads.
+    Optional physics evidence must come from the admitted parent snapshot; this
+    function verifies rule consistency, not parent ownership or eligibility.
     """
     if not isinstance(parameters, dict):
         raise ValueError("GNN candidate training parameters must be an object")
@@ -68,6 +71,15 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
         raise ValueError("GNN candidate lr must be in (0,1]")
     if not model._pod_attached or any(value.requires_grad for value in (model.field_mean, model.basis)):
         raise ValueError("GNN candidate requires frozen attached parent POD")
+    physics = None
+    if physics_contract is not None:
+        from dsnnml.training.fixed_field_physics import FixedFieldPhysics
+
+        physics = FixedFieldPhysics.from_manifest(
+            physics_contract,
+            n_rings=model.config.n_rings, n_sectors=model.config.n_sectors, n_vars=model.config.n_vars,
+        )
+        physics_contract = physics.manifest
     identity = gnn_dataset_fingerprint(data.conditions, data.fields, data.train, data.validation, data.holdout,
                                       check=lambda: check("gnn_candidate_identity"))
     if (not isinstance(lineage, dict) or lineage.get("candidate_dataset_fingerprint") != identity
@@ -102,7 +114,7 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
             from dsnnml.training.gnn_candidate_resume import validate_resume
 
             validate_resume(resume, model, optimizer, budget, lineage, identity, candidate_id,
-                            len(data.train), device, check=check)
+                            len(data.train), device, physics_contract=physics_contract, check=check)
             model.load_state_dict(resume["model_state_dict"])
             optimizer.load_state_dict(resume["optimizer_state_dict"])
             scheduler.load_state_dict(resume["scheduler_state_dict"])
@@ -117,6 +129,7 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
         epoch = completed_epoch
         for epoch in range(completed_epoch + 1, (completed_epoch if finished else epochs) + 1):
             totals = {}
+            physics_total = 0.
             for split, indices in (("train", data.train), ("validation", data.validation)):
                 training = split == "train"
                 model.train(training)
@@ -130,7 +143,14 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
                     with torch.no_grad():
                         target = (fields - model.field_mean) @ model.basis
                     with torch.set_grad_enabled(training):
-                        loss = torch.nn.functional.mse_loss(model(conditions), target)
+                        coefficients = model(conditions)
+                        data_loss = torch.nn.functional.mse_loss(coefficients, target)
+                        loss = data_loss
+                        if training and physics is not None:
+                            # Decode the SAME dropout realization, without a second forward.
+                            physical = physics.loss(coefficients @ model.basis.T + model.field_mean)
+                            loss = loss + physical.weighted
+                            physics_total += float(physical.unweighted.detach()) * len(selected)
                         if not torch.isfinite(loss):
                             raise ValueError("nonfinite GNN candidate loss")
                         if training:
@@ -139,7 +159,7 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
                             if any(p.grad is None or not torch.isfinite(p.grad).all() for p in model.parameters()):
                                 raise ValueError("nonfinite or missing GNN candidate gradients")
                             optimizer.step()
-                    total += float(loss.detach()) * len(selected)
+                    total += float(data_loss.detach()) * len(selected)
                     check("gnn_candidate_" + split + "_batch_complete")
                 totals[split] = total / len(order)
                 if not math.isfinite(totals[split]):
@@ -147,12 +167,19 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
             scheduler.step()
             history.append({"epoch": epoch, "train_loss": totals["train"], "val_loss": totals["validation"],
                             "lr": optimizer.param_groups[0]["lr"]})
+            if physics is not None:
+                residual = physics_total / len(data.train)
+                total_loss = totals["train"] + physics_contract["lambda_pde"] * residual
+                if not math.isfinite(residual) or not math.isfinite(total_loss):
+                    raise ValueError("nonfinite GNN candidate physics epoch loss")
+                history[-1].update(phys_residual=residual, train_total_loss=total_loss)
             if totals["validation"] < best_val - 1e-9:
                 best_val, best_epoch, best_state = totals["validation"], epoch, _cpu(model.state_dict())
             if any(not torch.equal(getattr(model, key), value) for key, value in initial_pod.items()):
                 raise ValueError("GNN candidate changed its frozen POD")
             if on_epoch is not None:
-                on_epoch({"gnn_candidate_epoch_version": "1.0", "candidate_id": candidate_id,
+                on_epoch({"gnn_candidate_epoch_version": "1.1" if physics is not None else "1.0", "candidate_id": candidate_id,
+                          **({"physics_contract": copy.deepcopy(physics_contract)} if physics is not None else {}),
                           "completed_epoch": epoch, "training_parameters": dict(budget),
                           "training_device": str(device), "model_config": copy.deepcopy(vars(model.config)),
                           "dataset_fingerprint": dict(identity), "lineage": copy.deepcopy(lineage),
