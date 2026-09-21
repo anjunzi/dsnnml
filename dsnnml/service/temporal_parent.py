@@ -1,6 +1,7 @@
 """Read-only same-grid parent inference state; no candidate API admission."""
 
-from dsnnml.domain.temporal_graph import SHAPE, validate_temporal_graph
+from dsnnml.domain.temporal_graph import SHAPE
+from dsnnml.domain.temporal_incremental import temporal_candidate_nodes
 from dsnnml.service.parent_snapshot import _temporal_snapshot_location, read_pinned_snapshot
 from dsnnml.service.temporal_snapshot import validate_temporal_snapshot
 
@@ -12,14 +13,14 @@ def read_temporal_parent(parent, spec, graph, *, check=lambda: None):
     directory, not client-provided paths. New data semantics and candidate
     eligibility remain separate checks; this function never starts training.
     """
-    validate_temporal_graph(graph)
-    node = next(node for node in graph.nodes if node.component == "LSTMBlackbox")
+    _, node, _ = temporal_candidate_nodes(graph)
     check()
     location = _temporal_snapshot_location(parent, spec)
     manifest = location[2]
     if manifest["node_id"] != node.node_id:
         raise ValueError("temporal parent stage does not match frozen recipe node")
-    payload = read_pinned_snapshot(parent, spec, "LSTMBlackbox", execution_shape=SHAPE)
+    payload = read_pinned_snapshot(parent, {k: v for k, v in spec.items() if k != "assessment"},
+                                  "LSTMBlackbox", execution_shape=SHAPE)
     check()
     if _temporal_snapshot_location(parent, spec) != location:
         raise ValueError("temporal parent stage changed during read")

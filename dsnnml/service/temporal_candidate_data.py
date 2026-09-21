@@ -3,10 +3,10 @@
 import hashlib
 from contextlib import contextmanager
 
-from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.temporal_graph import DATA_PARAMETERS
+from dsnnml.domain.temporal_incremental import validate_temporal_candidate_artifact
 from dsnnml.training.temporal_candidate_identity import temporal_candidate_fingerprint
-from dsnnml.training.temporal_field_data import MAX_TEMPORAL_BYTES, _names, load_temporal_field
+from dsnnml.training.temporal_field_data import MAX_TEMPORAL_BYTES, load_temporal_field
 
 
 def _digest(path, check):
@@ -33,17 +33,7 @@ def open_temporal_candidate_data(value, parameters, *, check=lambda point: None)
     """
     if not isinstance(parameters, dict) or set(parameters) - DATA_PARAMETERS:
         raise ValueError("temporal candidate requires resolved temporal data parameters")
-    ref = ArtifactRef.from_value(value)
-    ref.validate()
-    if (ref.kind != "dataset" or ref.format not in {"npz", "application/x-npz"}
-            or not ref.checksum.startswith("sha256:") or ref.metadata.get("contract_id") != "same-grid-temporal-v1"):
-        raise ValueError("temporal candidate requires a pinned same-grid-temporal-v1 NPZ")
-    version = ref.metadata.get("dataset_version")
-    if not isinstance(version, str) or not version.strip() or version != version.strip():
-        raise ValueError("temporal candidate requires trimmed metadata.dataset_version")
-    for axis in ("field_variables", "point_ids"):
-        if _names(ref.metadata.get(axis), axis) != _names(parameters.get(axis), axis):
-            raise ValueError("temporal candidate ordered axis mismatch: " + axis)
+    ref = validate_temporal_candidate_artifact(value, parameters)
     if "sequence_length" not in parameters:
         raise ValueError("temporal candidate requires sequence_length")
     path = ref.local_path(verify_checksum=False)

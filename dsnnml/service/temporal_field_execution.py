@@ -93,6 +93,10 @@ def _json(path, payload):
 
 def execute_temporal_node(context):
     """Consume the same transport-safe context used by other isolated workers."""
+    if context.runtime is not None and "temporal_candidate" in context.runtime.metadata:
+        from dsnnml.service.temporal_candidate_stages import execute_temporal_candidate_node
+
+        return execute_temporal_candidate_node(context)
     from dsnnml.training.temporal_field_artifact import (
         load_temporal_field_model,
         load_temporal_projection,
@@ -158,7 +162,7 @@ def execute_temporal_node(context):
     return _deliver(context, data, fit, directory)
 
 
-def _deliver(context, data, fit, directory):
+def _deliver(context, data, fit, directory, *, candidate_details=None, assessment_callback=None, evaluation_batch_size=3):
     import numpy as np
     import onnx
     import onnxruntime as ort
@@ -187,7 +191,7 @@ def _deliver(context, data, fit, directory):
             return actual
 
         # Evaluate the actual delivered operator, while checking PyTorch parity.
-        metrics = evaluate_temporal_field(fit, data, batch_size=3, predict=predict,
+        metrics = evaluate_temporal_field(fit, data, batch_size=evaluation_batch_size, predict=predict,
                                           check=lambda point: _cancel(context, point))
         _cancel(context, "temporal_after_export_validation")
         os.replace(temporary, model_path)
@@ -218,6 +222,20 @@ def _deliver(context, data, fit, directory):
     if "joint" in fit.pod_report:
         card["training"]["joint"] = fit.pod_report["joint"]
         summary["joint"] = fit.pod_report["joint"]
+    if candidate_details is not None:
+        card["normalization"] = {"applied": True, "fit_split": "parent_train",
+                                  "policy": "frozen_parent_pod_coefficient_normalization",
+                                  "source_identity": candidate_details["training_evidence"]["frozen_parent"]["normalization_source_identity"]}
+        card["training"].update(resume_supported=True, incremental=candidate_details["lineage"],
+                                 resumed_from_epoch=candidate_details["resumed_from_epoch"],
+                                 resume_source_job_id=candidate_details["resume_source_job_id"])
+        card["training"]["training_evidence"] = candidate_details["training_evidence"]
+        summary.update(incremental=candidate_details["lineage"], resumed_from_epoch=candidate_details["resumed_from_epoch"],
+                       resume_source_job_id=candidate_details["resume_source_job_id"])
+    if assessment_callback is not None:
+        assessment = assessment_callback(model_path.read_bytes())
+        summary["candidate_assessment"] = assessment
+        card["evaluation"]["candidate_assessment"] = assessment
     _cancel(context, "temporal_before_card")
     _json(directory / "card.json", card)
     _json(context.runtime.workspace_path("card.json"), card)

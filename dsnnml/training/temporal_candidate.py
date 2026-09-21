@@ -1,4 +1,4 @@
-"""Internal inherited one-step field learning, not public admission or resume.
+"""Internal inherited one-step field learning, not public admission or persistence.
 
 Only controlled, numerically validated parent fits may be supplied. The caller
 freezes the recipe and pins data versions. This kernel never refits POD/scales,
@@ -34,28 +34,13 @@ class TemporalCandidateFit:
     resumed_from_epoch: int = 0
 
 
-def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr=0.001,
-                           seed=42, device="cpu", check=lambda point: None, candidate_id=None,
-                           resume=None, on_epoch=None):
-    """New Adam on inherited network; normalized coefficient validation selects.
-
-    Uses lazy history indices and sample-weighted tail batches. No parent Adam,
-    scheduler or unfinished progress is inherited. A failed call leaves no files
-    or parent mutations. fork_rng isolates sequential/process callers, not Torch
-    threads. Recovery/callback require a stable candidate ID. The caller pins
-    ownership/digest of its own saved epoch and persists callback snapshots.
-    """
+def validate_temporal_candidate_data(parent, evidence, data, batch_size, *, check=lambda point: None):
+    """Shared preview/worker checks; no device transfer, optimizer or fitting."""
     if type(parent.model) is not TemporalFieldPredictor:
         raise ValueError("candidate requires the fixed same-grid temporal model")
+    if type(batch_size) is not int or not 1 <= batch_size <= 1024:
+        raise ValueError("invalid temporal candidate batch size")
     config = parent.model.network.config
-    selected = _validate_training(config.hidden_dims, epochs, batch_size, lr, seed, config.dropout, device)
-    if selected.type == "cuda" and selected.index is None:
-        selected = torch.device("cuda", torch.cuda.current_device())
-    if epochs > 256 or batch_size > 1024 or lr > 1:
-        raise ValueError("temporal candidate training budget exceeded")
-    if ((candidate_id is not None or resume is not None or on_epoch is not None)
-            and (not isinstance(candidate_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", candidate_id))):
-        raise ValueError("temporal candidate recovery requires a stable candidate ID")
     validate_temporal_training_evidence(evidence, source_identity=parent.source_identity,
                                          sequence_length=parent.model.sequence_length)
     identity = temporal_candidate_fingerprint(data, check=lambda: check("temporal_candidate_identity"))
@@ -79,6 +64,30 @@ def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr
                                             + 4 * sum(config.hidden_dims))
     if actual_batch * width > MAX_ACTIVATION_ELEMENTS:
         raise ValueError("temporal candidate activation estimate budget exceeded")
+    return identity
+
+
+def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr=0.001,
+                           seed=42, device="cpu", check=lambda point: None, candidate_id=None,
+                           resume=None, on_epoch=None):
+    """New Adam on inherited network; normalized coefficient validation selects.
+
+    Uses lazy history indices and sample-weighted tail batches. No parent Adam,
+    scheduler or unfinished progress is inherited. A failed call leaves no files
+    or parent mutations. fork_rng isolates sequential/process callers, not Torch
+    threads. Recovery/callback require a stable candidate ID. The caller pins
+    ownership/digest of its own saved epoch and persists callback snapshots.
+    """
+    identity = validate_temporal_candidate_data(parent, evidence, data, batch_size, check=check)
+    config = parent.model.network.config
+    selected = _validate_training(config.hidden_dims, epochs, batch_size, lr, seed, config.dropout, device)
+    if selected.type == "cuda" and selected.index is None:
+        selected = torch.device("cuda", torch.cuda.current_device())
+    if epochs > 256 or lr > 1:
+        raise ValueError("temporal candidate training budget exceeded")
+    if ((candidate_id is not None or resume is not None or on_epoch is not None)
+            and (not isinstance(candidate_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", candidate_id))):
+        raise ValueError("temporal candidate recovery requires a stable candidate ID")
     context = {"candidate_id": candidate_id, "parent_identity": parent_identity(parent, evidence),
                "dataset_fingerprint": identity, "device": str(selected),
                "budget": {"epochs": epochs, "batch_size": batch_size, "lr": lr, "seed": seed}}
