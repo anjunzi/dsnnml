@@ -61,6 +61,7 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
     import torch
 
     from dsnnml.models.gnn_topology import GNNTopologyConfig, GNNTopologyModel
+    from dsnnml.training.gnn_candidate import validate_candidate_batch_budget
 
     graph = ModelGraph.from_dict(recipe)
     parameters = resolved_candidate_parameters(graph)
@@ -95,6 +96,9 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
         input_variables=parameters["condition_variables"], output_variables=parameters["field_variables"],
     )
     with open_gnn_candidate_data(artifact, parameters, check=check) as (_, data, identity):
+        validate_candidate_batch_budget(parameters["n_rings"] * parameters["n_sectors"], parameters["hidden_dim"],
+                                         parameters["n_layers"], parameters["batch_size"],
+                                         (len(data.train), len(data.validation), len(data.holdout)))
         check("gnn_candidate_parent_semantics")
         with torch.device("meta"):
             model = GNNTopologyModel(configuration)

@@ -92,6 +92,26 @@ def test_changed_seed_changes_sampling_and_updates(tmp_path):
     assert any(not torch.equal(v, twin.state_dict()[k]) for k, v in model.named_parameters())
 
 
+def test_large_holdout_batch_is_budgeted_before_any_training(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from dsnnml.training import gnn_candidate
+
+    model, data, budget, lineage, _, _ = prepared(tmp_path)
+    data = replace(data, train=np.arange(2, dtype=np.int64), validation=np.array([2], dtype=np.int64),
+                   holdout=np.arange(3, 12, dtype=np.int64))
+    lineage["candidate_dataset_fingerprint"] = gnn_dataset_fingerprint(
+        data.conditions, data.fields, data.train, data.validation, data.holdout)
+    # Scale down the same activation gate so this regression needs no large model.
+    per_sample = model.n_nodes * model.config.hidden_dim * (model.config.n_layers + 1)
+    monkeypatch.setattr(gnn_candidate, "MAX_ACTIVATION_ELEMENTS", per_sample * 3)
+    before, rng = copy.deepcopy(model.state_dict()), torch.get_rng_state().clone()
+    with pytest.raises(ValueError, match="activation estimate budget"):
+        fit_gnn_candidate(model, data, budget, lineage)
+    assert all(torch.equal(value, before[key]) for key, value in model.state_dict().items())
+    assert torch.equal(rng, torch.get_rng_state())
+
+
 @pytest.mark.parametrize("key,value", [("epochs", 0), ("epochs", 257), ("batch_size", True), ("batch_size", 1025),
                                      ("seed", -1), ("seed", 2**32), ("patience", 0), ("lr", float("nan")), ("lr", 2)])
 def test_invalid_budget_rejected_before_model_or_rng_mutation(tmp_path, key, value):

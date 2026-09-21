@@ -13,6 +13,7 @@ def validate_gnn_candidate(parent, order_path, recipe, body, report):
         open_prepared_gnn_candidate,
         resolved_candidate_parameters,
     )
+    from dsnnml.training.gnn_candidate import validate_candidate_batch_budget
 
     code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选须为无 PINN、非 HPO 的固定 POD/GNN 组合，且训练预算符合限制。"
     try:
@@ -27,10 +28,15 @@ def validate_gnn_candidate(parent, order_path, recipe, body, report):
         report["resolved_device"] = device
         report["checked"].append("device_availability")
         code, message = "CANDIDATE_DATASET_INVALID", "新增 NPZ 必须固定摘要、版本、工况及场变量顺序和环形拓扑，并满足数组及读取预算。"
-        with open_gnn_candidate_data(body["artifact"], parameters) as (ref, _, identity):
+        with open_gnn_candidate_data(body["artifact"], parameters) as (ref, data, identity):
             report["observed_hashes"].update(dataset_sha256=ref.checksum[7:].lower(),
                                              field_dataset_sha256=identity["sha256"], training_fields_sha256=identity["training_sha256"])
+            counts = (len(data.train), len(data.validation), len(data.holdout))
         report["checked"].append("new_dataset_structure")
+        code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选批量超过训练/验证/完整场评估的粗略激活预算，请减小 batch_size；通过也不保证显存容量。"
+        validate_candidate_batch_budget(parameters["n_rings"] * parameters["n_sectors"], parameters["hidden_dim"],
+                                         parameters["n_layers"], parameters["batch_size"], counts)
+        report["checked"].append("batch_activation_estimate")
         code, message = "CANDIDATE_SNAPSHOT_INVALID", "父 GNN 配方、权重、冻结 POD 或实际新增训练数据身份不符合继承规则。"
         # Only a logical sibling name: no Run directory or order is created.
         preview = order_path.parent.parent / ("preview-" + uuid.uuid4().hex)

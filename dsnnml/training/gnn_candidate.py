@@ -14,6 +14,17 @@ import torch
 
 from dsnnml.service.gnn_snapshot import gnn_dataset_fingerprint
 
+MAX_ACTIVATION_ELEMENTS = 64 * 1024 * 1024
+
+
+def validate_candidate_batch_budget(n_nodes, hidden_dim, n_layers, batch_size, split_counts):
+    """Shared coarse admission for training and delivery, including cached stages."""
+    if (any(type(value) is not int or value < 1 for value in (n_nodes, hidden_dim, n_layers, batch_size))
+            or len(split_counts) != 3 or any(type(value) is not int or value < 1 for value in split_counts)):
+        raise ValueError("invalid GNN candidate activation estimate dimensions")
+    if min(batch_size, max(split_counts)) * n_nodes * hidden_dim * (n_layers + 1) > MAX_ACTIVATION_ELEMENTS:
+        raise ValueError("GNN candidate batch exceeds activation estimate budget; reduce batch_size")
+
 
 @dataclass(frozen=True)
 class GnnCandidateFit:
@@ -72,8 +83,10 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
     budget = {key: parameters[key] for key in ("epochs", "batch_size", "lr", "seed", "patience")}
     batch_size, epochs = budget["batch_size"], budget["epochs"]
     # Coarse admission estimate only, not an allocator/RSS promise.
-    if min(batch_size, max(len(data.train), len(data.validation))) * model.n_nodes * model.config.hidden_dim * (model.config.n_layers + 1) > 64 * 1024 * 1024:
-        raise ValueError("GNN candidate batch exceeds activation estimate budget; reduce batch_size")
+    # Decoder uses the same batch size: tiny train/validation splits must not
+    # admit an oversized full-field holdout batch after training has completed.
+    validate_candidate_batch_budget(model.n_nodes, model.config.hidden_dim, model.config.n_layers, batch_size,
+                                     (len(data.train), len(data.validation), len(data.holdout)))
     initial_pod = {key: value.detach().clone() for key, value in (("field_mean", model.field_mean), ("basis", model.basis))}
     with torch.random.fork_rng(devices=devices):
         torch.random.default_generator.manual_seed(budget["seed"])

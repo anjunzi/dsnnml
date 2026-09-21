@@ -109,3 +109,15 @@ def test_parent_preparation_cancel_has_no_file_effects(tmp_path):
         with open_prepared_gnn_candidate(tmp_path / "candidate", candidate, ref, check=check):
             pytest.fail("canceled preparation yielded")
     assert before == {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+
+def test_runtime_budget_guard_cannot_be_bypassed_by_completed_stage_reuse(tmp_path, monkeypatch):
+    from dsnnml.training import gnn_candidate
+
+    _, candidate, ref, *_ = prepared(tmp_path)
+    monkeypatch.setattr(gnn_candidate, "MAX_ACTIVATION_ELEMENTS", 1)
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    with pytest.raises(ValueError, match="activation estimate budget"):
+        with open_prepared_gnn_candidate(tmp_path / "candidate", candidate, ref):
+            pytest.fail("unsafe batch admitted before stage reuse")
+    assert before == {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
