@@ -996,7 +996,74 @@ class TestFailurePath:
             assert "boom" in info["error"]
 
 
+def _process_large_summary_runner(ctx):
+    ctx.job_dir.joinpath("runner-returned").write_text("done", encoding="utf-8")
+    return {"large_report": "候选评估" * 100000}
+
+
+def _process_oversized_summary_runner(ctx):
+    return {"large_report": "x" * (16 * 1024 * 1024)}
+
+
+def _invalid_isolated_response(runner, context, cancel_event, start_event, response_path, request_id):
+    start_event.wait()
+    path = Path(response_path)
+    context.job_dir.joinpath("response-directory").write_text(str(path.parent), encoding="utf-8")
+    mode = context.job_dir.parent.name
+    if mode == "missing":
+        return
+    if mode == "partial":
+        path.write_bytes(b'{"status":')
+    elif mode == "oversized":
+        path.write_bytes(b" " * (16 * 1024 * 1024 + 1))
+    else:
+        result = {"schema_version": "1.0", "request_id": request_id, "status": "succeeded", "summary": {}}
+        if mode == "identity":
+            result["request_id"] = "wrong-task"
+        if mode == "schema":
+            result["schema_version"] = "0.0"
+        if mode == "summary":
+            result["summary"] = []
+        path.write_text(json.dumps(result), encoding="utf-8")
+        if mode == "abnormal":
+            os._exit(7)
+
+
 class TestIsolatedRunner:
+    @pytest.mark.parametrize("mode,message", [("missing", "without a result"), ("partial", "invalid JSON"),
+                                             ("oversized", "exceeds 16 MiB"), ("identity", "identity is invalid"),
+                                             ("schema", "identity is invalid"), ("summary", "non-object summary"),
+                                             ("abnormal", "exited abnormally")])
+    def test_bad_transport_is_rejected_and_temp_file_removed(self, tmp_path, monkeypatch, mode, message):
+        from dsnnml.service import job_manager
+
+        monkeypatch.setattr(job_manager, "_isolated_runner_entry", _invalid_isolated_response)
+        root = tmp_path / mode
+        with TestClient(create_app(jobs_dir=root, runner=_process_success_runner,
+                                   execution_mode="process", run_timeout_seconds=12)) as client:
+            job = client.post("/production-orders", json=_production_request()).json()["job_id"]
+            result = _wait_terminal(client, job, timeout=20)
+            assert result["status"] == "failed" and message in result["error"]
+            directory = Path((root / job / "response-directory").read_text(encoding="utf-8"))
+            assert not directory.exists()
+
+    def test_oversized_summary_fails_without_truncating_or_hanging(self, tmp_path):
+        with TestClient(create_app(jobs_dir=tmp_path, runner=_process_oversized_summary_runner,
+                                   execution_mode="process", run_timeout_seconds=12)) as client:
+            job = client.post("/production-orders", json=_production_request()).json()["job_id"]
+            result = _wait_terminal(client, job, timeout=20)
+            assert result["status"] == "failed" and "exceeds 16 MiB" in result["error"]
+
+    def test_large_summary_does_not_deadlock_child_shutdown(self, tmp_path):
+        app = create_app(jobs_dir=tmp_path, runner=_process_large_summary_runner,
+                         execution_mode="process", run_timeout_seconds=12)
+        with TestClient(app) as client:
+            job = client.post("/production-orders", json=_production_request()).json()["job_id"]
+            result = _wait_terminal(client, job, timeout=20)
+            assert (tmp_path / job / "runner-returned").is_file()
+            assert result["status"] == "succeeded", result.get("error")
+            assert result["summary"]["large_report"] == "候选评估" * 100000
+
     def test_process_mode_returns_child_summary(self, tmp_path, cfg_file):
         app = create_app(
             jobs_dir=tmp_path / "process-success",

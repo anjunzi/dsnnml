@@ -777,6 +777,7 @@ _CATALOG = (
             "lr": "float",
             "threshold_quantile": "float",
             "seed": "int",
+            "incremental": "dict",
         },
         default_parameters={
             "d_model": 32,
@@ -803,6 +804,7 @@ _CATALOG = (
             "lr": "有限正学习率。",
             "threshold_quantile": "0 到 1 之间的正常校准分数分位数，不保证真实误报率。",
             "seed": "非负整数随机种子；不保证不同设备逐位一致。",
+            "incremental": "受控候选父身份，建议由 candidates 接口生成；冻结结构、传感器顺序及父归一化，新 Adam，只用正常校准窗口按父分位数重新校准阈值；可选 assessment 固定旧/新场景 test 对比，不自动发布，不支持 HPO 或组合。",
         },
         node_contracts=(
             NodeContractCapability(
@@ -825,7 +827,7 @@ _CATALOG = (
                 parameter_names=(
                     "sensor_variables", "seq_len", "d_model", "n_heads", "n_layers",
                     "ffn_dim", "dropout", "epochs", "batch_size", "lr",
-                    "threshold_quantile", "seed",
+                    "threshold_quantile", "seed", "incremental",
                 ),
             ),
         ),

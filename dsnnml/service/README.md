@@ -3,7 +3,8 @@
 独立无 PINN 的 LSTM 已接通候选预检、父权重微调、固定窗口配对评估与候选自身 epoch 重试。
 继续使用现有 candidates 接口，新建 AdamW、冻结父归一化、不自动发布；
 数据、参数和计数解释见 [LSTM 候选接入说明](../../design/LSTM候选模型接入说明.md)。
-LSTM+PINN、attention、同网格/固定组合、Transformer/GNN 候选仍未开放。
+独立 Transformer 也已接通候选：新 Adam、冻结父归一化和校准分位数，正常校准窗口重新确定阈值；见[候选规则](../../design/Transformer候选模型开发分解.md)。
+LSTM+PINN、attention、同网格/固定组合、GNN 候选仍未开放。
 
 `POST /jobs/{job_id}/retrain` 已接通复制配置、新单 fresh 和 configuration_source；
 不要求来源模型文件，也不继承来源权重，见[重训接口说明](../../design/重新训练接口接入说明.md)。
@@ -32,7 +33,7 @@ LSTM+PINN、attention、同网格/固定组合、Transformer/GNN 候选仍未开
 [CNN 候选模型对比评估接入指南](../../design/CNN候选模型对比评估接入指南.md)。
 
 当前工作区新增：固定 `JointTemporalField` 联合训练、`SACAgent` 模拟训练，复用生产单接口；
-`POST /jobs/{id}/candidates` 创建已声明路径的独立 CNN/LSTM 增量候选，`GET /jobs/{id}/fmu` 下载显式请求的真实 FMU。
+`POST /jobs/{id}/candidates` 创建已声明路径的独立 CNN/LSTM/Transformer 增量候选，`GET /jobs/{id}/fmu` 下载显式请求的真实 FMU。
 这些是受限首版，不自动发布模型；实现范围、运行依赖和前后端分工见
 [四条主线接入说明](../../design/算法演进四条主线接入说明.md)。历史基线中“尚无 FMU/SAC 接线”不适用于上述新路径。
 
@@ -97,8 +98,11 @@ python scripts/serve.py --checkpoint-retention-days 30 \
 `process`：每个 Run 使用 Windows/POSIX `spawn` 子进程；取消后先共享信号协作退出，超过
 `cancel_grace_seconds` 则终止 Runner 进程树；`run_timeout_seconds` 到期则标记 failed 并隔离
 半成品。Windows 子进程在执行 Runner 前加入 kill-on-close Job Object，POSIX 子进程建立独立
-进程组；容器建立失败时先尝试系统树终止，再回退到直接子进程终止。Runner 及返回摘要必须可
-序列化。真实孙进程心跳已有自动回归，但 GPU 上下文初始化成本和驱动级资源释放仍必须在目标
+进程组；容器建立失败时先尝试系统树终止，再回退到直接子进程终止。Runner 必须能由 spawn 序列化，
+返回摘要必须为有限值 JSON 对象；含通信头的 UTF-8 响应上限 16 MiB，超限明确失败，不截断。
+外层 Run 和节点进程都使用各自私有的临时响应文件，读取时校验身份/大小/退出码，退出后清理；
+避免先等待子进程退出、再读取 Queue 导致大报告堵塞。大数组应交付为制品引用，不塞进摘要。
+真实孙进程心跳已有自动回归，但 GPU 上下文初始化成本和驱动级资源释放仍必须在目标
 部署环境验收。
 
 epoch 断点自动清理默认关闭。生产环境可显式设置
@@ -674,7 +678,7 @@ Krylov/BT 使用同一 `reduction` 执行形状，但输入契约不同：
 
 当前源码的原生推理快照采用 schema 2.0：CPU 权重、固定结构/传感器/归一化/校准规则，
 以及实际数组身份和单独的训练窗口摘要。原子保存，不包含优化器进度；旧完成阶段隔离，
-不迁移旧快照。Transformer 候选 API 尚未开放，不能据此显示“支持微调”。
+不迁移旧快照。独立 Transformer 候选已接入统一 API；文件存在并不代表合格，仍须通过父资格与新数据预检。
 
 单节点 `TransformerAnomalyDetector` 使用 `transformer-anomaly-v1` 配方，声明
 `training_data → anomaly_scores`，对应 `window-anomaly-v1` NPZ 数据契约。图校验返回

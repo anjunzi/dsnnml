@@ -1,24 +1,26 @@
 # Transformer 异常检测候选模型：开发分解
 
-更新：2026-09-21。状态：**计划，候选 API 尚未开放**。本文件拆解 TM-04，不替代现有数据契约。
+更新：2026-09-21。状态：**受控候选 API 已接通，Windows/Python 3.8 源码全量及包内定向验证通过，Linux 待验证**。本文件拆解 TM-04，不替代现有数据契约。
 
 ## 1. 当前代码基础与差距
 
 已有 `TransformerAnomalyDetector` 独立离线窗口重构训练、正常校准集分位数阈值、
 独立有标签测试、CPU/CUDA、ONNX 导出校验、同条件 epoch 重试。
 已补 `anomaly/transformer_anomaly.pt` schema 2.0 原生推理快照，集中检查结构、传感器、张量、
-固定位置编码、归一化及校准规则；尚未接通候选父资格与继承训练闭环。
+固定位置编码、归一化及校准规则；已接通候选父资格与继承训练闭环。
 不能因为存在 `.pt` 文件或组件支持普通训练，就在页面开放微调。
 
 实现位置：`dsnnml/service/anomaly_execution.py`、`dsnnml/training/anomaly_data.py`、
 `dsnnml/models/transformer_anomaly.py`。现有候选入口与受限读取基础可复用，算法语义单独校验。
 新增 `dsnnml/service/anomaly_snapshot.py` 负责实际数组身份、原子保存和无模型修改的校验。
-TM-04.1 的源码基础已接入，交付环境回归及后续公开接线仍待推进。
+TM-04.1 的源码基础已接入；交付环境验证仍须单独记录。
 TM-04.2 内部父准备已实现：复用固定摘要/128 MiB 受限读取，校验通过后才安装权重，
 返回冻结父归一化并要求新 Adam；只改变校准/测试数组不能冒充新增训练数据。
-这不是公开候选资格或训练接线，API 仍拒绝 Transformer 候选。
+TM-04.4 已接入统一候选预检/提交、能力声明及中文字段说明，具体父资格以预检为准。
 TM-04.3 内部配对评估也已实现：同一固定测试窗口、各自交付阈值、混淆矩阵及指标差异，
-普通评估与配对评估共用 AUC/二分类指标计算。尚未接入 candidates 的训练收尾和返回合同。
+普通评估与配对评估共用 AUC/二分类指标计算，已接入 candidates 训练收尾、模型卡和任务摘要。
+TM-04.5 已覆盖候选自身 epoch 重试、禁止串用其它候选进度、评估失败后只补交付及候选转 fresh 重训。
+首批真实训练 API 测试已覆盖 CPU/CUDA；不能据此宣称 Linux 部署或真实业务精度已验收。
 
 内部候选读取要求 `window-anomaly-v1`、不可变版本、SHA-256 和完整 `sensor_variables` 元数据；
 文件/声明解压/规范化数组各上限 256 MiB，测试窗口不超过 100,000。
@@ -26,9 +28,9 @@ TM-04.3 内部配对评估也已实现：同一固定测试窗口、各自交付
 父子 ONNX 各不超过 128 MiB，动态 batch、固定窗口宽度和两列检测输出须匹配；
 实际 0/1 决策必须等于分数大于该模型固定阈值。评估不会读取校准集来重新设定阈值。
 
-## 2. 首版固定规则（待实现，不是新增可提交字段）
+## 2. 首版固定规则（已实现，不是新增可提交字段）
 
-| 项目 | 计划规则 | 原因与风险 |
+| 项目 | 当前规则 | 原因与风险 |
 |---|---|---|
 | 父模型 | 服务内成功的独立 Transformer，无 HPO、无组合；快照及 ONNX 摘要固定 | 不能从任意外部 ONNX 推断训练结构或数据语义 |
 | 结构 | 固定传感器名称及顺序、窗口长度、模型维度、头数、层数、FFN、位置编码及 dropout | 禁止按形状凑合加载或自动换层 |
@@ -59,14 +61,39 @@ TM-04.3 内部配对评估也已实现：同一固定测试窗口、各自交付
 | TM-04.5 生命周期 | 候选自身 retry、候选转 fresh 重训、校准/导出失败恢复 | 不串用其它候选进度；冻结预算与参数；校准失败不重复已完成训练；重训清除继承关系 |
 | TM-04.6 交付 | 最小模拟数据、CPU/CUDA、Python 3.8、Linux/HTTP/包内回归、文档台账 | 分别记录实际通过的环境；不得以单元测试代替部署、精度或生产验收 |
 
-每步先完成内部证据，再扩大公开声明。TM-04 全链路通过之前，既有候选 API 仍仅支持已声明路径。
+每步先完成内部证据，再扩大公开声明。TM-04.1–5 已接通；TM-04.6 模拟示例、Windows/Python 3.8 全量、CPU/CUDA 真实 HTTP、独立 wheel 安装目录 CPU 定向链路已验证。Linux/全新依赖环境/真实精度仍待验收，详细计数见交付基线。
 LSTM+PINN、GNN、固定组合、HPO 候选不是此项的隐含交付。
 
 ## 4. 外部团队可以提前准备什么
 
 - 后端：物化不可变数据版本，提供摘要、传感器顺序/单位、来源记录；保留父子版本关系和人工发布流程；不操作算法检查点。
-- 前端：仍按能力接口禁用 Transformer 微调；预留冻结项、正常训练/校准提示、父子阈值、旧/新场景混淆矩阵和指标差异展示位置。
+- 前端：依据能力接口和候选预检开放符合条件的独立 Transformer 微调；展示冻结项、正常训练/校准提示、父子阈值、旧/新场景混淆矩阵和指标差异。不能只凭组件名称开放按钮。
 - 数据方：提供互不泄漏的正常训练、正常校准及有标签测试轨迹；说明真实独立性、传感器含义和业务验收指标。
 
 给用户的解释：微调学习新正常工况，同时生成新的报警阈值；旧模型不会被改写。
 新模型仍须在固定新旧场景上比较漏报、误报并经人工验收，不能只看重构误差降低。
+
+## 5. API 接入顺序
+
+1. 查询 `GET /jobs/{parent_id}` 与训练能力；成功父任务、原生 schema 2.0 快照和 ONNX 是必要条件，不是完整资格证明。
+2. 准备固定的新增数据 `artifact`，元数据包含 `contract_id=window-anomaly-v1`、`dataset_version`、有序 `sensor_variables`，文件为 NPZ，提供 SHA-256。
+3. 调用 `POST /jobs/{parent_id}/candidates/validate`；该预检不创建训练任务，也不运行父子 ONNX 质量评估。修改数据或请求后应重新预检。
+4. 调用 `POST /jobs/{parent_id}/candidates`，字段为 artifact、reason、epochs、batch_size、lr、seed、device、idempotency_key；可选 assessment 必须同时提供 retention_data 与 adaptation_data。具体类型、范围、推荐值见前端参数规范第 6 节。
+5. 轮询 `GET /jobs/{id}`，成功后读取 summary/card 中的 incremental 和 candidate_assessment。评估 sample_unit 为 window，每个窗口一个异常分与 0/1 决策；报告父子各自阈值和固定旧/新场景上的 AUC、F1、precision、recall、false_positive_rate 及混淆矩阵。
+6. 失败后使用既有 retry；新建另一个候选不会继承失败候选进度。候选转 retrain 且省略配方时清除 incremental、重新拟合新训练数据的归一化，从 fresh 初始化开始。
+
+不传 assessment 只表示未做配对评估；不能显示“没有遗忘”。文件版本与摘要无法证明来源独立，是否上线由外部业务验收决定。
+
+## 6. 最小模拟链路
+
+在仓库根目录运行（生产使用 Python 3.8）：
+
+```powershell
+.\.venv38\Scripts\python.exe scripts/generate_minimal_anomaly_dataset.py --output-dir .artifact-work/anomaly-candidate-demo --include-candidate
+.\.venv38\Scripts\python.exe scripts/verify_minimal_anomaly_dataset.py --request .artifact-work/anomaly-candidate-demo/production_order.local.json --candidate-request .artifact-work/anomaly-candidate-demo/candidate_request.local.json --device cpu --transport http --timeout 180
+```
+
+CUDA 可用时将 device 改为 cuda:0。验证器自行启动仅绑定 loopback 的临时 HTTP 服务并在结束后关闭；不连接或修改已有服务。
+不传 jobs-dir 时训练输出使用临时目录，退出后清理；生成目录保留数据与请求以便复现。再次向相同输出目录生成会覆盖该目录中的同名示例文件。
+父数据、新训练、旧/新场景评估分别顺序生成独立模拟窗口；每份 NPZ 包含 16 个正常训练、8 个正常校准和 8 个带标签测试窗口（4 正常/4 异常），每窗 8 步、3 个传感器。
+评估仅使用两份评估文件的 test 部分，不把配套 train/calibration 用于候选训练。报告不宣称真实来源独立或质量达标。

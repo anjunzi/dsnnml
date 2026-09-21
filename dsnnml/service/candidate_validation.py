@@ -127,6 +127,10 @@ def _validate(request, workspace):
             from dsnnml.service.lstm_candidate_validation import validate_lstm_candidate
 
             return validate_lstm_candidate(parent, order_path, recipe, hashes, body, report, workspace)
+        if recipe["nodes"][0]["component"] == "TransformerAnomalyDetector":
+            from dsnnml.service.anomaly_candidate_validation import validate_anomaly_candidate
+
+            return validate_anomaly_candidate(parent, order_path, recipe, body, report, workspace)
         graph = ModelGraph.from_dict(recipe)
         profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
         parameters = _parameters(SimpleNamespace(parameters=recipe["nodes"][0]["parameters"]))

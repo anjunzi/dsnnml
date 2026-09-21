@@ -33,6 +33,8 @@ def recovery_capabilities(profile=None):
                 reason = "已接通完整 epoch 训练状态恢复；不支持任意 batch 中点续训，仍须校验恢复制品。"
                 if node.component == "LSTMBlackbox" and "incremental" in node.parameters:
                     reason = "独立 LSTM 候选仅恢复本单重试直接来源的有效 epoch；核对父身份与窗口数据，不读取其它订单的进度，不承诺 batch 或完整随机轨迹复现。"
+                if node.component == "TransformerAnomalyDetector" and "incremental" in node.parameters:
+                    reason = "独立 Transformer 候选仅恢复本单及直接重试来源的有效 epoch；核对父身份、数据、参数和设备，不读取其它候选进度；校准/导出/评估失败保留完整 epoch，不承诺 batch 或跨设备逐位一致。"
             nodes.append({"node_id": node.node_id, "component": node.component,
                           "internal_progress_status": status, "granularities": granularities,
                           "description_zh": reason})

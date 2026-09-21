@@ -306,16 +306,18 @@ class GraphExecutionProfile:
         for node in graph.nodes:
             if "incremental" not in node.parameters or node.component == "CNNFieldEncoder":
                 continue
-            if (node.component != "LSTMBlackbox" or shape is not ExecutionShape.BLACKBOX
-                    or len(graph.nodes) != 1 or graph.training_mode is not TrainingMode.STAGED
+            supported = (
+                (node.component == "LSTMBlackbox" and shape is ExecutionShape.BLACKBOX and node.output_ports == ("predictions",))
+                or (node.component == "TransformerAnomalyDetector" and shape is ExecutionShape.ANOMALY_DETECTION)
+            )
+            if (not supported or len(graph.nodes) != 1 or graph.training_mode is not TrainingMode.STAGED
                     or node.kind is not ComponentKind.NEURAL_NETWORK or not node.trainable
-                    or "hpo" in node.parameters
-                    or node.output_ports != ("predictions",)):
-                raise ProductionReadinessError("incremental requires an independent supported CNN or non-PINN LSTM")
+                    or "hpo" in node.parameters):
+                raise ProductionReadinessError("incremental requires an independent supported CNN, non-PINN LSTM or Transformer")
             from dsnnml.domain.incremental import validate_incremental
 
             try:
-                validate_incremental(node.parameters["incremental"], node.parameters, "LSTMBlackbox")
+                validate_incremental(node.parameters["incremental"], node.parameters, node.component)
             except ValueError as exc:
                 raise ProductionReadinessError(str(exc)) from exc
         if (

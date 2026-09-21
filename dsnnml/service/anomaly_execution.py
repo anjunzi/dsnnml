@@ -31,7 +31,7 @@ _DEFAULTS = {
 
 def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
     supplied = context.parameters
-    unknown = set(supplied) - set(_DEFAULTS) - {"sensor_variables", "seq_len"}
+    unknown = set(supplied) - set(_DEFAULTS) - {"sensor_variables", "seq_len", "incremental"}
     if unknown:
         raise ValueError("unknown anomaly parameters: " + ", ".join(sorted(unknown)))
     parameters = {**_DEFAULTS, **supplied}
@@ -81,7 +81,25 @@ def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
         raise ValueError("lr must be greater than zero")
     if not 0 < parameters["threshold_quantile"] < 1:
         raise ValueError("threshold_quantile must be in (0, 1)")
+    if "incremental" in parameters:
+        from dsnnml.domain.incremental import validate_incremental
+
+        validate_incremental(parameters["incremental"], parameters, "TransformerAnomalyDetector")
+        if (parameters["epochs"] > 256 or parameters["batch_size"] > 1024
+                or parameters["lr"] > 1 or parameters["seed"] >= 2**32):
+            raise ValueError("anomaly candidate epochs/batch_size/lr/seed exceed the candidate contract")
     return parameters
+
+
+def build_anomaly_model_config(parameters):
+    """One structure construction rule for training and shape-only parent checks."""
+    from dsnnml.models.transformer_anomaly import TransformerAnomalyConfig
+
+    return TransformerAnomalyConfig(
+        n_sensors=len(parameters["sensor_variables"]), d_model=parameters["d_model"],
+        n_heads=parameters["n_heads"], n_layers=parameters["n_layers"], ffn_dim=parameters["ffn_dim"],
+        max_len=parameters["seq_len"], dropout=parameters["dropout"],
+    )
 
 
 def _cancel(context: NodeExecutionContext, safe_point: str) -> None:
@@ -237,6 +255,12 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
     if source_path is None or not source_path.is_file() or source_path.suffix.lower() != ".npz":
         raise ValueError("anomaly training_data must be one local NPZ file")
     _cancel(context, "anomaly_before_training")
+    if "incremental" in parameters:
+        from dsnnml.service.anomaly_candidate_data import open_anomaly_candidate_data
+
+        with open_anomaly_candidate_data(artifact.to_dict(), parameters, workspace=workspace,
+                                         check=lambda point: _cancel(context, point)) as (_, data, identity):
+            return _execute_dataset(context, parameters, source_path, data, validated_fingerprint=identity)
     with open_anomaly_dataset(
         source_path,
         parameters,
@@ -246,15 +270,12 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
         return _execute_dataset(context, parameters, source_path, data)
 
 
-def _execute_dataset(context, parameters, source_path, data):
+def _execute_dataset(context, parameters, source_path, data, *, validated_fingerprint=None):
     import numpy as np
     import torch
     from torch.utils.data import DataLoader, Dataset
 
-    from dsnnml.models.transformer_anomaly import (
-        TransformerAnomalyConfig,
-        TransformerAnomalyDetector,
-    )
+    from dsnnml.models.transformer_anomaly import TransformerAnomalyDetector
     from dsnnml.service.anomaly_snapshot import anomaly_dataset_fingerprint, save_anomaly_snapshot
     from dsnnml.service.checkpoint_index import CheckpointIndex
     from dsnnml.training.anomaly_metrics import binary_anomaly_report
@@ -279,15 +300,18 @@ def _execute_dataset(context, parameters, source_path, data):
     source_run_id = runtime.metadata.get("resume_source_run_id") or ""
     source_workspace = runtime.sibling_workspace(source_run_id) if source_run_id else None
     fingerprint, dataset_sha256 = _training_fingerprint(context, source_path, parameters)
-    dataset_fingerprint = anomaly_dataset_fingerprint(
+    dataset_fingerprint = validated_fingerprint or anomaly_dataset_fingerprint(
         data, check=lambda: _cancel(context, "anomaly_window_fingerprint"),
     )
-    train_mean, train_scale = data.training_statistics(
-        batch_size=parameters["batch_size"],
-        cancellation_check=lambda: _cancel(context, "anomaly_training_statistics"),
-    )
-    mean = torch.as_tensor(train_mean, dtype=torch.float32)
-    scale = torch.as_tensor(train_scale, dtype=torch.float32)
+    incremental = parameters.get("incremental")
+    mean = scale = None
+    if incremental is None:
+        train_mean, train_scale = data.training_statistics(
+            batch_size=parameters["batch_size"],
+            cancellation_check=lambda: _cancel(context, "anomaly_training_statistics"),
+        )
+        mean = torch.as_tensor(train_mean, dtype=torch.float32)
+        scale = torch.as_tensor(train_scale, dtype=torch.float32)
 
     def normalized(values):
         # One writable batch copy avoids exposing the read-only memory map to
@@ -306,16 +330,16 @@ def _execute_dataset(context, parameters, source_path, data):
             return torch.from_numpy(np.array(data.train_windows[index], copy=True))
 
     torch.manual_seed(parameters["seed"])
-    config = TransformerAnomalyConfig(
-        n_sensors=data.n_sensors,
-        d_model=parameters["d_model"],
-        n_heads=parameters["n_heads"],
-        n_layers=parameters["n_layers"],
-        ffn_dim=parameters["ffn_dim"],
-        max_len=data.seq_len,
-        dropout=parameters["dropout"],
-    )
+    config = build_anomaly_model_config(parameters)
     model = TransformerAnomalyDetector(config).to(device)
+    lineage = None
+    if incremental is not None:
+        from dsnnml.service.anomaly_incremental import load_anomaly_parent
+
+        mean, scale, lineage = load_anomaly_parent(
+            workspace, incremental, model, parameters["sensor_variables"], dataset_fingerprint,
+            parameters["threshold_quantile"],
+        )
     optimizer = torch.optim.Adam(model.parameters(), lr=parameters["lr"])
     generator = torch.Generator().manual_seed(parameters["seed"])
     loader = DataLoader(
@@ -329,7 +353,7 @@ def _execute_dataset(context, parameters, source_path, data):
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id,
-        checkpoint_index=CheckpointIndex(workspace.parent),
+        checkpoint_index=CheckpointIndex(workspace.parent) if incremental is None else None,
     )
     # A same-Run retry is preferred over explicit or globally indexed sources.
     resume_payload, local_status = resume_store.load(resume_store.root)
@@ -381,7 +405,7 @@ def _execute_dataset(context, parameters, source_path, data):
                     if not isinstance(cuda_rng, list) or len(cuda_rng) != torch.cuda.device_count():
                         raise ValueError("incompatible CUDA random state")
                     torch.cuda.set_rng_state_all(cuda_rng)
-                # Values were checked against statistics fitted only on train.
+                # Values match ordinary training statistics or frozen parent moments.
                 mean = resume_payload["normalization_mean"].clone()
                 scale = resume_payload["normalization_scale"].clone()
             except (KeyError, TypeError, ValueError, RuntimeError, AttributeError):
@@ -557,6 +581,22 @@ def _execute_dataset(context, parameters, source_path, data):
         temporary_model.unlink(missing_ok=True)
     artifact_dir = workspace / "anomaly"
     artifact_dir.mkdir(parents=True, exist_ok=True)
+    assessment = None
+    if incremental is not None and incremental.get("assessment") is not None:
+        from dsnnml.service.anomaly_candidate_assessment import compare_anomaly_models
+        from dsnnml.service.candidate_parent import _read_file
+
+        parent_bytes = _read_file(workspace.parent / incremental["parent_job_id"] / "onnx/blackbox_step.onnx",
+                                  128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
+        if hashlib.sha256(parent_bytes).hexdigest() != incremental["model_sha256"]:
+            raise ValueError("anomaly assessment parent model checksum mismatch")
+        candidate_bytes = _read_file(model_path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
+        assessment = compare_anomaly_models(
+            parent_bytes, candidate_bytes, incremental["assessment"], parameters,
+            parent_threshold=lineage["parent_threshold"], candidate_threshold=threshold,
+            workspace=workspace, check=lambda point: _cancel(context, point),
+        )
+        lineage["retention_regression_evaluated"] = True
     checkpoint_path = artifact_dir / "transformer_anomaly.pt"
     save_anomaly_snapshot(
         checkpoint_path, model, parameters["sensor_variables"], mean, scale, threshold,
@@ -571,7 +611,7 @@ def _execute_dataset(context, parameters, source_path, data):
     }
     normalization = {
         "applied": True,
-        "source": "train_windows_only",
+        "source": "frozen_parent_training_statistics" if lineage is not None else "train_windows_only",
         "axes": ["window", "time"],
         "mean": mean.tolist(),
         "scale": scale.tolist(),
@@ -600,6 +640,8 @@ def _execute_dataset(context, parameters, source_path, data):
         "scores": test_scores.tolist(),
         "labels": data.test_labels.tolist(),
     }
+    if assessment is not None:
+        evaluation["candidate_assessment"] = assessment
     report_path = artifact_dir / "report.json"
     _write_json(
         report_path,
@@ -612,6 +654,7 @@ def _execute_dataset(context, parameters, source_path, data):
             "dataset_sha256": dataset_sha256,
             "dataset_fingerprint": dataset_fingerprint,
             "native_snapshot_schema": "2.0",
+            **({"incremental": lineage} if lineage is not None else {}),
             "resume": resume_info,
             "split_sizes": split_sizes,
             "normalization": normalization,
@@ -638,6 +681,7 @@ def _execute_dataset(context, parameters, source_path, data):
         "output_variables": ["anomaly_score", "is_anomaly"],
         "normalization": normalization,
         "training": {
+            **({"incremental": lineage} if lineage is not None else {}),
             "mode": "fixed_epochs_normal_windows",
             "epochs": parameters["epochs"],
             "history": history,
@@ -679,6 +723,8 @@ def _execute_dataset(context, parameters, source_path, data):
     _write_json(base_card_path, card)
     shutil.copyfile(base_card_path, workspace / "card.json")
     summary = {
+        **({"incremental": lineage} if lineage is not None else {}),
+        **({"candidate_assessment": assessment} if assessment is not None else {}),
         **metrics,
         "component": context.component,
         "delivery_type": "offline_anomaly_detector",

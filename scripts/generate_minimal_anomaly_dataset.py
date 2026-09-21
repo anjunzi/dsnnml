@@ -40,7 +40,19 @@ def _normal_windows(rng, count: int) -> np.ndarray:
     return (amplitude * np.sin(2 * np.pi * frequency * time + phase) + noise).astype(np.float32)
 
 
-def generate(output_dir: Path, seed: int = 42) -> dict[str, Path]:
+def _arrays(rng, shift=0.0):
+    arrays = {
+        "train_windows": _normal_windows(rng, 16) + np.float32(shift),
+        "calibration_windows": _normal_windows(rng, 8) + np.float32(shift),
+        "test_windows": _normal_windows(rng, 8) + np.float32(shift),
+        "test_labels": np.array([0, 1, 0, 1, 0, 1, 0, 1], dtype=np.int64),
+    }
+    for index in (1, 3, 5, 7):
+        arrays["test_windows"][index, 3:5, index % 3] += 5.0 + index * 0.1
+    return arrays
+
+
+def generate(output_dir: Path, seed: int = 42, *, include_candidate: bool = False) -> dict[str, Path]:
     """Create 16 normal training, 8 normal calibration and 8 mixed test windows."""
     output_dir.mkdir(parents=True, exist_ok=True)
     dataset_path = output_dir / "anomaly_windows_minimal.npz"
@@ -50,14 +62,7 @@ def generate(output_dir: Path, seed: int = 42) -> dict[str, Path]:
 
     # Each split is generated independently; no window or source observation is reused.
     rng = np.random.default_rng(seed)
-    arrays = {
-        "train_windows": _normal_windows(rng, 16),
-        "calibration_windows": _normal_windows(rng, 8),
-        "test_windows": _normal_windows(rng, 8),
-        "test_labels": np.array([0, 1, 0, 1, 0, 1, 0, 1], dtype=np.int64),
-    }
-    for index in (1, 3, 5, 7):
-        arrays["test_windows"][index, 3:5, index % 3] += 5.0 + index * 0.1
+    arrays = _arrays(rng)
     np.savez_compressed(dataset_path, **arrays)
     checksum = "sha256:" + hashlib.sha256(dataset_path.read_bytes()).hexdigest()
     parameters = {
@@ -122,16 +127,38 @@ def generate(output_dir: Path, seed: int = 42) -> dict[str, Path]:
         "idempotency_key": "minimal-transformer-anomaly-" + checksum.split(":")[1][:16],
     }
     _write_json(request_path, request)
-    return {"dataset": dataset_path, "manifest": manifest_path, "request": request_path,
-            "validation": validation_path}
+    paths = {"dataset": dataset_path, "manifest": manifest_path, "request": request_path,
+             "validation": validation_path}
+    if include_candidate:
+        from dsnnml.domain.artifacts import ArtifactRef
+
+        refs = {}
+        for role, shift in (("new_training", .1), ("retention_data", 0.), ("adaptation_data", .1)):
+            path = output_dir / (role + ".npz")
+            np.savez_compressed(path, **_arrays(rng, shift))
+            load_anomaly_dataset(path, parameters)
+            refs[role] = ArtifactRef.from_local_file(role, path, kind="dataset", format="npz", metadata={
+                "contract_id": "window-anomaly-v1", "dataset_version": "synthetic-v1-" + role,
+                "sensor_variables": list(SENSORS), "synthetic": True,
+                "source_independence_verified": False,
+            }).to_dict()
+            paths[role] = path
+        candidate = {"artifact": refs.pop("new_training"), "assessment": refs,
+                     "reason": "模拟新增正常工况，仅验证链路，不作为精度或发布依据",
+                     "epochs": 2, "batch_size": 8, "lr": .0001, "seed": 42}
+        path = output_dir / "candidate_request.local.json"
+        _write_json(path, candidate)
+        paths["candidate_request"] = path
+    return paths
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--include-candidate", action="store_true")
     args = parser.parse_args()
-    for name, path in generate(args.output_dir.resolve(), args.seed).items():
+    for name, path in generate(args.output_dir.resolve(), args.seed, include_candidate=args.include_candidate).items():
         print(f"{name}={path.resolve()}")
 
 

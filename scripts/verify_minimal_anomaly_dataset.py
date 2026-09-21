@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -26,9 +27,24 @@ DEFAULT_REQUEST = (
 )
 
 
+def _wait_terminal(client, job_id, timeout):
+    deadline = time.monotonic() + timeout
+    while True:
+        response = client.get(f"/jobs/{job_id}")
+        response.raise_for_status()
+        info = response.json()
+        if info["status"] in {"succeeded", "failed", "canceled"}:
+            return info
+        if time.monotonic() >= deadline:
+            client.post(f"/jobs/{job_id}/cancel", json={"reason": "smoke timeout"})
+            raise TimeoutError(job_id)
+        time.sleep(0.2)
+
+
 def verify(
     request_path: Path, jobs_dir: Path, timeout: float, device: str = "cpu", *,
     transport: str = "in-process",
+    candidate_request: Path | None = None,
 ) -> dict:
     if transport not in {"in-process", "http"}:
         raise ValueError("transport must be in-process or http")
@@ -56,17 +72,7 @@ def verify(
         submit.raise_for_status()
         reference = submit.json()
         job_id = reference["job_id"]
-        deadline = time.monotonic() + timeout
-        while True:
-            response = client.get(f"/jobs/{job_id}")
-            response.raise_for_status()
-            info = response.json()
-            if info["status"] in {"succeeded", "failed", "canceled"}:
-                break
-            if time.monotonic() >= deadline:
-                client.post(f"/jobs/{job_id}/cancel", json={"reason": "smoke timeout"})
-                raise TimeoutError(job_id)
-            time.sleep(0.2)
+        info = _wait_terminal(client, job_id, timeout)
         if info["status"] != "succeeded":
             raise RuntimeError(f"anomaly training failed: {info.get('error')}")
         stages = client.get(f"/jobs/{job_id}/stages").json()
@@ -85,7 +91,7 @@ def verify(
             raise RuntimeError("invalid detector output")
         if not np.array_equal(output[:, 1], output[:, 0] > card["extra"]["calibration"]["threshold"]):
             raise RuntimeError("ONNX threshold/flag mismatch")
-        return {
+        result = {
             **transport_info,
             "order_id": reference["order_id"], "job_id": job_id, "status": info["status"],
             "device": card["training"]["device"],
@@ -98,6 +104,36 @@ def verify(
             "onnx_bytes": len(model.content),
             "scope": "synthetic smoke only; not engineering accuracy acceptance",
         }
+        if candidate_request is not None:
+            body = json.loads(candidate_request.read_text(encoding="utf-8"))
+            body["device"] = device
+            preview = client.post(f"/jobs/{job_id}/candidates/validate", json=body)
+            preview.raise_for_status()
+            if not preview.json()["eligible"]:
+                raise RuntimeError(f"candidate preview failed: {preview.json()}")
+            submitted = client.post(f"/jobs/{job_id}/candidates", json=body)
+            submitted.raise_for_status()
+            child_id = submitted.json()["job_id"]
+            child = _wait_terminal(client, child_id, timeout)
+            if child["status"] != "succeeded":
+                raise RuntimeError(f"candidate failed: {child.get('error')}")
+            lineage = child["summary"]["incremental"]
+            assessment = child["summary"].get("candidate_assessment")
+            if lineage["parent_job_id"] != job_id or lineage["optimizer"] != "new_Adam" or lineage["auto_publish"]:
+                raise RuntimeError("invalid candidate initialization")
+            if assessment is not None and (assessment["observation_unit"] != "window" or assessment["production_approved"]):
+                raise RuntimeError("invalid candidate assessment")
+            child_model = client.get(f"/jobs/{child_id}/model")
+            child_model.raise_for_status()
+            onnx.checker.check_model(onnx.load_from_string(child_model.content))
+            parent_after = client.get(f"/jobs/{job_id}/model")
+            parent_after.raise_for_status()
+            if hashlib.sha256(parent_after.content).digest() != hashlib.sha256(model.content).digest():
+                raise RuntimeError("candidate modified parent ONNX")
+            result["candidate"] = {"job_id": child_id, "status": child["status"], "device": child["device"],
+                                   "optimizer": lineage["optimizer"], "parent_unchanged": True,
+                                   "assessment": assessment, "auto_publish": False}
+        return result
 
 
 def main() -> None:
@@ -106,6 +142,7 @@ def main() -> None:
     parser.add_argument("--jobs-dir", type=Path)
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--candidate-request", type=Path)
     parser.add_argument(
         "--transport", choices=("in-process", "http"), default="in-process",
         help="http starts a dedicated loopback-only uvicorn server and uses real TCP",
@@ -115,12 +152,12 @@ def main() -> None:
         with tempfile.TemporaryDirectory(prefix="dsnnml-minimal-anomaly-") as directory:
             result = verify(
                 args.request.resolve(), Path(directory), args.timeout, args.device,
-                transport=args.transport,
+                transport=args.transport, candidate_request=args.candidate_request,
             )
     else:
         result = verify(
             args.request.resolve(), args.jobs_dir.resolve(), args.timeout, args.device,
-            transport=args.transport,
+            transport=args.transport, candidate_request=args.candidate_request,
         )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

@@ -44,4 +44,5 @@ def test_production_snapshot_has_loaded_data_identity_and_portable_state(tmp_pat
         card = client.get(f"/jobs/{job_id}/card").json()
         assert card["extra"]["native_snapshot_schema"] == "2.0"
         assert payload["threshold"] == card["extra"]["calibration"]["threshold"]
-        assert not client.get(f"/jobs/{job_id}/candidate-parent-validation").json()["eligible"]
+        prerequisite = client.get(f"/jobs/{job_id}/candidate-parent-validation").json()
+        assert prerequisite["eligible"] and prerequisite["parent_eligibility"] == "not_fully_evaluated"

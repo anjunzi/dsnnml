@@ -20,8 +20,8 @@ import json
 import logging
 import multiprocessing
 import os
-import queue
 import re
+import tempfile
 import threading
 import time
 import uuid
@@ -106,12 +106,24 @@ class IsolatedRunnerTimeoutError(IsolatedRunnerError):
     """The isolated child exceeded its configured wall-clock timeout."""
 
 
+MAX_ISOLATED_RESPONSE_BYTES = 16 * 1024 * 1024
+
+
+def _write_isolated_response(path, request_id, **values):
+    raw = json.dumps({"schema_version": "1.0", "request_id": request_id, **values},
+                     ensure_ascii=False, allow_nan=False).encode("utf-8")
+    if len(raw) > MAX_ISOLATED_RESPONSE_BYTES:
+        raise IsolatedRunnerError("isolated runner response exceeds 16 MiB; store large data as artifacts")
+    Path(path).write_bytes(raw)
+
+
 def _isolated_runner_entry(
     runner: JobRunner,
     context: JobContext,
     cancel_event: Any,
     start_event: Any,
-    result_queue: Any,
+    response_path: str,
+    request_id: str,
 ) -> None:
     """Execute one runner in a spawn-safe child process."""
     isolate_current_process_group()
@@ -122,22 +134,13 @@ def _isolated_runner_entry(
     )
     try:
         summary = runner(child_context) or {}
-        result_queue.put({"status": "succeeded", "summary": summary})
+        _write_isolated_response(response_path, request_id, status="succeeded", summary=summary)
     except CancellationRequested as exc:
-        result_queue.put(
-            {
-                "status": "canceled",
-                "safe_point": exc.safe_point,
-                "reason": exc.reason,
-            }
-        )
+        _write_isolated_response(response_path, request_id, status="canceled",
+                                 safe_point=exc.safe_point, reason=exc.reason)
     except BaseException as exc:  # noqa: BLE001 - child must report all exits
-        result_queue.put(
-            {
-                "status": "failed",
-                "error": f"{type(exc).__name__}: {exc}",
-            }
-        )
+        _write_isolated_response(response_path, request_id, status="failed",
+                                 error=f"{type(exc).__name__}: {exc}")
 
 
 class JobManager:
@@ -872,7 +875,9 @@ class JobManager:
             raise IsolatedRunnerError("process context is not configured")
         cancel_event = self._mp_context.Event()
         start_event = self._mp_context.Event()
-        result_queue = self._mp_context.Queue(maxsize=1)
+        response_directory = tempfile.TemporaryDirectory(prefix="dsnnml-run-response-")
+        response_path = Path(response_directory.name) / "response.json"
+        request_id = uuid.uuid4().hex
         child_context = replace(context, cancellation_token=None)
         process = self._mp_context.Process(
             target=_isolated_runner_entry,
@@ -881,7 +886,8 @@ class JobManager:
                 child_context,
                 cancel_event,
                 start_event,
-                result_queue,
+                str(response_path),
+                request_id,
             ),
             name=f"dsnnml-job-{context.job_id}",
             daemon=False,
@@ -971,11 +977,27 @@ class JobManager:
                     f"{self._run_timeout_seconds:g} seconds"
                 )
             try:
-                result = result_queue.get(timeout=1.0)
-            except queue.Empty as exc:
+                if not response_path.is_file():
+                    raise FileNotFoundError("isolated runner response missing")
+                if response_path.stat().st_size > MAX_ISOLATED_RESPONSE_BYTES:
+                    raise IsolatedRunnerError("isolated runner response exceeds 16 MiB")
+                with response_path.open("rb") as stream:
+                    raw = stream.read(MAX_ISOLATED_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_ISOLATED_RESPONSE_BYTES:
+                    raise IsolatedRunnerError("isolated runner response exceeds 16 MiB")
+            except FileNotFoundError as exc:
                 raise IsolatedRunnerError(
                     f"isolated runner exited without a result (exitcode={process.exitcode})"
                 ) from exc
+            if process.exitcode != 0:
+                raise IsolatedRunnerError(f"isolated runner exited abnormally (exitcode={process.exitcode})")
+            try:
+                result = json.loads(raw)
+            except (TypeError, ValueError) as exc:
+                raise IsolatedRunnerError("isolated runner returned invalid JSON") from exc
+            if (not isinstance(result, dict) or result.get("schema_version") != "1.0"
+                    or result.get("request_id") != request_id):
+                raise IsolatedRunnerError("isolated runner response identity is invalid")
             status = result.get("status")
             if status == "succeeded":
                 summary = result.get("summary")
@@ -1007,8 +1029,7 @@ class JobManager:
                 )
             if windows_job_handle is not None:
                 self._close_windows_job(windows_job_handle)
-            result_queue.close()
-            result_queue.join_thread()
+            response_directory.cleanup()
 
     @staticmethod
     def _terminate_process(

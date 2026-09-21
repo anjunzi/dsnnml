@@ -54,9 +54,14 @@ def test_graph_specific_declarations_for_all_shipped_orders(tmp_path, path):
         operations = modes(capability)
         is_cnn = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "CNNFieldEncoder"
         is_lstm = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "LSTMBlackbox"
-        assert operations["fine_tune"]["status"] == ("conditional" if is_cnn or is_lstm else "unsupported")
-        if not (is_cnn or is_lstm):
+        is_anomaly = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "TransformerAnomalyDetector"
+        assert operations["fine_tune"]["status"] == ("conditional" if is_cnn or is_lstm or is_anomaly else "unsupported")
+        if not (is_cnn or is_lstm or is_anomaly):
             assert operations["fine_tune"]["endpoint"] is None
+        if is_anomaly:
+            frozen = operations["fine_tune"]["frozen_fields"]
+            assert {"window", "threshold_quantile", "calibration_policy"} <= set(frozen)
+            assert "grid_shape" not in frozen
         unsupported = result["execution_shape"] in {"same_grid_temporal_v1", "joint_temporal_v1", "sac_simulation_v1"}
         assert operations["retrain"]["status"] == ("unsupported" if unsupported else "conditional")
         assert client.get("/jobs").json()["jobs"] == []

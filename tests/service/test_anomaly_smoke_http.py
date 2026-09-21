@@ -15,13 +15,20 @@ from scripts.verify_minimal_anomaly_dataset import verify
 from tests.service.test_anomaly_api import _dataset, _request
 
 
-def test_http_smoke_trains_over_loopback_tcp_and_closes_its_server(tmp_path):
+@pytest.mark.parametrize("with_candidate", [False, True])
+def test_http_smoke_trains_over_loopback_tcp_and_closes_its_server(tmp_path, with_candidate):
     dataset = tmp_path / "windows.npz"
     _dataset(dataset)
     request = tmp_path / "order.json"
     request.write_text(json.dumps(_request(dataset)), encoding="utf-8")
     baseline = {process.pid for process in multiprocessing.active_children()}
-    result = verify(request, tmp_path / "jobs", 90, "cpu", transport="http")
+    candidate_request = None
+    if with_candidate:
+        from scripts.generate_minimal_anomaly_dataset import generate
+
+        paths = generate(tmp_path / "generated", include_candidate=True)
+        request, candidate_request = paths["request"], paths["candidate_request"]
+    result = verify(request, tmp_path / "jobs", 90, "cpu", transport="http", candidate_request=candidate_request)
     assert result["status"] == "succeeded"
     assert result["device"] == "cpu"
     assert result["executor"] == "node_process"
@@ -40,6 +47,12 @@ def test_http_smoke_trains_over_loopback_tcp_and_closes_its_server(tmp_path):
         connection.settimeout(0.5)
         assert connection.connect_ex((address.hostname, address.port)) != 0
     assert {process.pid for process in multiprocessing.active_children()} <= baseline
+    if with_candidate:
+        child = result["candidate"]
+        assert child["status"] == "succeeded" and child["parent_unchanged"]
+        assert not child["auto_publish"]
+        assert child["assessment"]["observation_unit"] == "window"
+        assert child["assessment"]["datasets"]["retention_data"]["sample_count"] == 8
 
 
 def test_http_smoke_preflight_failure_still_stops_its_owned_server(tmp_path):
