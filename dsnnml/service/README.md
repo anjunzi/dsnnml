@@ -213,7 +213,8 @@ CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/�
 `GET /capabilities/training-parameters` 将入口声明、同源请求 JSON Schema 与组件参数目录聚合，
 便于前端建表单；各份 `$defs` 独立解析，默认值不是数据推荐值，不代替具体图与运行预检。
 候选完整请求可提交到 `POST /jobs/{job_id}/candidates/validate` 做限时子进程文件/配置预检，
-包括父权重/归一化和新增训练数据；不创建任务、不训练。通过不等于运行/精度/发布资格，
+包括父权重/归一化、新增训练数据和设备选择/可用性/执行路径，返回 resolved_device。
+不创建任务、不训练、不预留资源；通过不等于显存足够、训练成功、精度达标或获得发布资格。
 读取 eligible、checked、pending_checks 和中文 issues，详见上述接口说明。
 选定父任务后可读取 `GET /jobs/{job_id}/candidate-parent-validation`，检查状态、配方、
 服务内制品边界和本次摘要；eligible=true 只表示满足提交前提，未验证权重和新数据。

@@ -52,6 +52,9 @@ def test_subprocess_preview_is_read_only(candidate, tmp_path):
     result = candidate_validation_report(request["parent"], Path(request["order_path"]),
                                          Path(request["model_path"]), request["body"])
     assert result["eligible"], result
+    assert result["resolved_device"] == "cpu"
+    assert "device_availability" in result["checked"]
+    assert "device_capacity" in result["pending_checks"]
     assert result["observed_hashes"]["dataset_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
     assert "normalization" in result["checked"]
     assert "onnx_execution" in result["pending_checks"]
@@ -229,3 +232,73 @@ def test_parent_changed_after_hashing_is_rejected(candidate, tmp_path, monkeypat
     result = _validate(request, tmp_path / "scratch")
     assert not result["eligible"]
     assert result["issues"][0]["code"] == "CANDIDATE_SNAPSHOT_INVALID"
+
+
+@pytest.mark.parametrize("parent_device,requested,available,count,expected,code", [
+    ("cpu", None, False, 0, "cpu", None),
+    ("cuda:1", None, True, 2, "cuda:1", None),
+    ("cuda:1", "cpu", False, 0, "cpu", None),
+    ("cpu", " GPU ", True, 1, "cuda:0", None),
+    ("cpu", "cuda", True, 1, "cuda:0", None),
+    ("cuda:1", None, False, 0, None, "COMPUTE_DEVICE_UNAVAILABLE"),
+    ("cpu", "cuda:2", True, 2, None, "COMPUTE_DEVICE_UNAVAILABLE"),
+    ("cpu", "mps", True, 2, None, "INVALID_COMPUTE_DEVICE"),
+])
+def test_device_preflight_uses_admission_rules(candidate, tmp_path, monkeypatch,
+                                              parent_device, requested, available, count, expected, code):
+    from dsnnml.service.compute_device import ComputeDeviceError, ComputeDeviceRuntime
+
+    request, _, _ = candidate
+    request["parent"]["device"] = parent_device
+    request["body"]["device"] = requested
+    monkeypatch.setattr(ComputeDeviceRuntime, "catalog", lambda self: {
+        "cuda_available": available, "cuda_device_count": count, "torch_version": "test",
+        "cuda_compiled": available, "cuda_runtime_version": "test", "cuda_unavailable_reason": "private driver details",
+        "devices": [{"id": f"cuda:{index}", "available": available} for index in range(count)],
+    })
+    runtime = ComputeDeviceRuntime()
+    if code:
+        with pytest.raises(ComputeDeviceError) as exc:
+            runtime.resolve(requested or parent_device)
+        assert exc.value.code == code
+    else:
+        assert runtime.resolve(requested or parent_device) == expected
+    report = _validate(request, tmp_path / "scratch")
+    assert report["resolved_device"] == expected
+    assert "device_capacity" in report["pending_checks"]
+    if code:
+        assert not report["eligible"]
+        assert report["issues"][0]["code"] == code
+        assert "device_availability" not in report["checked"]
+        assert "private driver" not in json.dumps(report)
+    else:
+        assert report["eligible"], report
+        assert "device_availability" in report["checked"]
+
+
+def test_subprocess_preserves_inherited_device(candidate):
+    from pathlib import Path
+
+    request, _, _ = candidate
+    request["parent"]["device"] = "invalid-parent-device"
+    result = candidate_validation_report(request["parent"], Path(request["order_path"]),
+                                         Path(request["model_path"]), request["body"])
+    assert not result["eligible"]
+    assert result["issues"][0]["code"] == "INVALID_COMPUTE_DEVICE"
+
+
+def test_unexpected_device_probe_failure_is_sanitized(candidate, tmp_path, monkeypatch):
+    from dsnnml.service.compute_device import ComputeDeviceRuntime
+
+    request, _, _ = candidate
+    request["body"]["device"] = "cuda"
+
+    def broken(self):
+        raise RuntimeError("private driver path")
+
+    monkeypatch.setattr(ComputeDeviceRuntime, "catalog", broken)
+    result = _validate(request, tmp_path / "scratch")
+    assert not result["eligible"]
+    assert result["resolved_device"] is None
+    assert result["issues"][0]["code"] == "CANDIDATE_DEVICE_CHECK_FAILED"
+    assert "private" not in json.dumps(result)

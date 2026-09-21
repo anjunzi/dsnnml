@@ -146,3 +146,29 @@ def test_grid_regression_advertises_and_accepts_cpu_and_cuda():
     assert "CNNFieldEncoder" in catalog["gpu_accelerated_components"]
     runtime.ensure_execution_shape("cpu", "grid_regression")
     runtime.ensure_execution_shape(runtime.resolve("cuda:1"), "grid_regression")
+
+
+def test_individual_gpu_probe_failure_blocks_only_that_device(tmp_path, monkeypatch):
+    from tests.service.test_cnn_api import _dataset, _request
+
+    runtime = _gpu_runtime()
+    def properties(index):
+        if index == 1:
+            raise RuntimeError("private device query detail")
+        return _Properties()
+    monkeypatch.setattr(runtime._torch().cuda, "get_device_properties", properties)
+    assert runtime.catalog()["cuda_available"] is True
+    assert runtime.resolve("cuda:0") == "cuda:0"
+    with pytest.raises(ComputeDeviceError) as caught:
+        runtime.resolve("cuda:1")
+    assert caught.value.code == "COMPUTE_DEVICE_UNAVAILABLE"
+    assert "private" not in str(caught.value.details)
+    path = tmp_path / "data.npz"
+    _dataset(path)
+    request = _request(path)
+    request["device"] = "cuda:1"
+    with TestClient(create_app(jobs_dir=tmp_path / "jobs", compute_devices=runtime)) as client:
+        result = client.post("/production-orders", json=request)
+        assert result.status_code == 422
+        assert result.json()["error"]["code"] == "COMPUTE_DEVICE_UNAVAILABLE"
+        assert client.get("/jobs").json()["jobs"] == []

@@ -172,7 +172,16 @@ class ComputeDeviceRuntime:
                 requested=str(requested),
                 details={"cuda_device_count": catalog["cuda_device_count"]},
             )
-        return f"cuda:{index}"
+        device_id = f"cuda:{index}"
+        selected = next((item for item in catalog["devices"] if item["id"] == device_id), None)
+        if selected is None or not selected["available"]:
+            raise ComputeDeviceError(
+                "COMPUTE_DEVICE_UNAVAILABLE",
+                "Selected CUDA device did not pass device discovery",
+                requested=str(requested),
+                details={"device": device_id, "cuda_device_count": catalog["cuda_device_count"]},
+            )
+        return device_id
 
     def ensure_execution_shape(self, device: str, execution_shape: str) -> None:
         if device.startswith("cuda:") and execution_shape not in (GPU_ACCELERATED_EXECUTION_SHAPES):

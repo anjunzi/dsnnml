@@ -27,7 +27,7 @@ def _report(job_id):
             "check_scope": "candidate_files_and_configuration", "checked": [],
             "pending_checks": ["device_capacity", "onnx_execution", "assessment_data_execution",
                                "training_and_quality", "data_provenance_and_release_approval"],
-            "observed_hashes": {}, "issues": []}
+            "observed_hashes": {}, "resolved_device": None, "issues": []}
 
 
 def _issue(report, code, description):
@@ -43,6 +43,7 @@ def candidate_validation_report(parent, order_path, model_path, body):
         return _issue(report, "CANDIDATE_VALIDATION_BUSY", "已有候选预检在执行，请稍后重试。")
     try:
         identity = {key: parent[key] for key in ("job_id", "status")}
+        identity["device"] = parent.get("device", "cpu")
         request = json.dumps({"parent": identity, "order_path": str(order_path.absolute()),
                               "model_path": str(model_path.absolute()), "body": body}).encode("utf-8")
         if len(request) > MAX_REQUEST_BYTES:
@@ -100,6 +101,7 @@ def _validate(request, workspace):
     )
     from dsnnml.service.cnn_execution import _parameters
     from dsnnml.service.cnn_incremental import read_parent_snapshot, validate_parent_snapshot
+    from dsnnml.service.compute_device import ComputeDeviceError, ComputeDeviceRuntime
     from dsnnml.service.schemas import IncrementalCandidateSubmit
     from dsnnml.training.cnn_data import CnnDatasetError, open_cnn_dataset
 
@@ -114,9 +116,15 @@ def _validate(request, workspace):
         body = IncrementalCandidateSubmit(**request["body"]).model_dump()
         recipe = candidate_recipe(order, parent["job_id"], hashes, body)
         graph = ModelGraph.from_dict(recipe)
-        GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+        profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
         parameters = _parameters(SimpleNamespace(parameters=recipe["nodes"][0]["parameters"]))
         report["checked"].append("candidate_configuration")
+        code, message = "CANDIDATE_DEVICE_CHECK_FAILED", "设备探测未正常完成，未判定设备资格通过。"
+        device_runtime = ComputeDeviceRuntime()
+        device = device_runtime.resolve(body["device"] or parent.get("device", "cpu"))
+        device_runtime.ensure_execution_shape(device, profile.shape.value)
+        report["resolved_device"] = device
+        report["checked"].append("device_availability")
         code, message = "CANDIDATE_DATASET_INVALID", "新增数据须为可读取的本地 NPZ，合同、大小和摘要必须有效。"
         artifact = ArtifactRef.from_value(body["artifact"])
         if artifact.format.lower() not in ("", "npz", "application/x-npz"):
@@ -153,6 +161,13 @@ def _validate(request, workspace):
         return report
     except CandidateParentError as exc:
         return _issue(report, exc.code, exc.message_zh)
+    except ComputeDeviceError as exc:
+        descriptions = {
+            "INVALID_COMPUTE_DEVICE": "设备格式不合法，请使用 cpu、gpu、cuda 或 cuda:N。",
+            "COMPUTE_DEVICE_UNAVAILABLE": "所选 CUDA 设备当前不可用，请检查环境和设备索引；不会自动降级为 CPU。",
+            "COMPUTE_DEVICE_UNSUPPORTED": "所选执行路径不支持该设备。",
+        }
+        return _issue(report, exc.code, descriptions.get(exc.code, "设备资格检查未通过。"))
     except CnnDatasetError as exc:
         return _issue(report, exc.code, "新增数据不满足 CNN 网格、切分或有限数值合同，请使用数据集校验接口定位。")
     except Exception:
