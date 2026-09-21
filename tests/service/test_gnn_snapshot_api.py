@@ -74,9 +74,13 @@ def test_real_graph_exports_portable_snapshot_without_opening_candidates(tmp_pat
         payload = torch.load(path, map_location="cpu", weights_only=True)
         physics = payload["physics"]
         assert physics["enabled"] == pinn
+        assert ("physics_contract" in payload) is pinn
         with torch.device("meta"):
             expected = GNNTopologyModel(GNNTopologyConfig(**payload["config"]))
-        validate_gnn_snapshot(payload, vars(expected.config), expected.state_dict(), physics)
+        validate_gnn_snapshot(payload, vars(expected.config), expected.state_dict(), physics, require_physics_contract=pinn)
+        if pinn:
+            assert result["summary"]["physics_contract"] == payload["physics_contract"]
+            assert client.get(f"/jobs/{job}/card").json()["physics"]["physics_contract"] == payload["physics_contract"]
         conditions, fields, *_ = arrays()
         order = torch.randperm(12, generator=torch.Generator().manual_seed(42)).numpy()
         identity = gnn_dataset_fingerprint(conditions, fields, order[:6], order[6:9], order[9:])
@@ -123,12 +127,14 @@ def test_real_graph_exports_portable_snapshot_without_opening_candidates(tmp_pat
         assert prerequisite["eligible"] is (not pinn)
 
 
-@pytest.mark.parametrize("fingerprint_change", [None, "sha256", "training_sha256", "split_sha256"])
-def test_native_save_failure_preserves_final_epoch_for_retry(tmp_path, monkeypatch, fingerprint_change):
+@pytest.mark.parametrize("pinn,fingerprint_change", [(False, None), (False, "sha256"), (False, "training_sha256"),
+                                                    (False, "split_sha256"), (True, None), (True, "missing_physics"),
+                                                    (True, "changed_physics")])
+def test_native_save_failure_preserves_final_epoch_for_retry(tmp_path, monkeypatch, pinn, fingerprint_change):
     from dsnnml.service import gnn_snapshot
     from dsnnml.training.resume_checkpoint import RunCheckpointStore
 
-    body = request(tmp_path)
+    body = request(tmp_path, pinn=pinn)
     jobs = tmp_path / "jobs"
     save = gnn_snapshot.save_gnn_snapshot
     triggered = []
@@ -153,7 +159,12 @@ def test_native_save_failure_preserves_final_epoch_for_retry(tmp_path, monkeypat
             result = restore(store, *args, **kwargs)
             if fingerprint_change is not None and store.component == "GNNTopologyModel" and result.payload is not None:
                 payload = copy.deepcopy(result.payload)
-                payload["dataset_fingerprint"][fingerprint_change] = "0" * 64
+                if fingerprint_change == "missing_physics":
+                    payload.pop("physics_contract")
+                elif fingerprint_change == "changed_physics":
+                    payload["physics_contract"]["operators"]["area_weights_sha256"] = "0" * 64
+                else:
+                    payload["dataset_fingerprint"][fingerprint_change] = "0" * 64
                 return replace(result, payload=payload)
             return result
         monkeypatch.setattr(RunCheckpointStore, "restore", changed_identity)
@@ -184,7 +195,7 @@ def test_pre_snapshot_completed_contract_is_not_reused(tmp_path, monkeypatch):
     def old_contract(*args, **kwargs):
         parameters = dict(kwargs.get("execution_parameters") or {})
         if "__graph_artifact_contract__" in parameters:
-            parameters["__graph_artifact_contract__"] = "3.0"
+            parameters["__graph_artifact_contract__"] = "4.0"
         return fingerprint(*args, **{**kwargs, "execution_parameters": parameters})
     with monkeypatch.context() as patch:
         patch.setattr(runner_module, "stage_fingerprint", old_contract)

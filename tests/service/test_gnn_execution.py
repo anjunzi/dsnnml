@@ -82,6 +82,20 @@ def test_build_graph_native_field_snapshot(tmp_path):
     assert snapshot.source_path == source
 
 
+@pytest.mark.parametrize("changed", [
+    {"equations": ["unknown"]}, {"equations": ["mass_conservation", "mass_conservation"]},
+    {"equations": ["momentum_conservation", "momentum_smoothness"]},
+    {"weight_strategy": "gradnorm"}, {"weight_strategy": "learnable"},
+])
+def test_graph_field_physics_rejects_ignored_or_duplicated_rules(tmp_path, changed):
+    profile = _profile()
+    constraint = next(node for node in profile.graph.nodes if node.component == "PINNConstraint")
+    constraint.parameters.update(changed)
+    source = _write_npz(tmp_path / "field.npz")
+    with pytest.raises(ValueError):
+        build_graph_native_field_snapshot(profile, _bindings(profile, source))
+
+
 def test_graph_native_field_requires_one_aligned_npz(tmp_path):
     profile = _profile()
     snapshots = _write_npz(tmp_path / "snapshots.npz")

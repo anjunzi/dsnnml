@@ -355,7 +355,7 @@ class DefaultJobRunner:
             "PODDecoder",
         }:
             # GNN inference snapshots and actual array/split identity are required.
-            execution_parameters["__graph_artifact_contract__"] = "4.0"
+            execution_parameters["__graph_artifact_contract__"] = "5.0"
             if runtime_metadata and "gnn_candidate" in runtime_metadata:
                 execution_parameters["__gnn_candidate_contract__"] = "1.0"
                 execution_parameters["__gnn_candidate_order__"] = runtime_metadata["gnn_candidate"]["candidate_id"]

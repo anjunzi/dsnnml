@@ -15,6 +15,7 @@ from dsnnml.domain.execution import GraphExecutionProfile
 from dsnnml.domain.model_graph import ComponentKind
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.training.config import PINNTrainConfig
+from dsnnml.training.fixed_field_physics import FixedFieldPhysics
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,8 @@ def _field_pinn_config(
     equations: list[str] = []
     weights: list[float] = []
     for node in constraints:
+        if node.parameters.get("weight_strategy", "fixed") != "fixed":
+            raise ValueError("field constraints require fixed weight_strategy")
         raw_equations = node.parameters.get("equations", [])
         if not isinstance(raw_equations, list) or not all(
             isinstance(equation, str) and equation.strip() for equation in raw_equations
@@ -149,6 +152,8 @@ def _field_pinn_config(
     if len({round(weight, 15) for weight in weights}) > 1:
         raise ValueError("field constraint nodes must use the same lambda_pde")
     unique_equations = list(dict.fromkeys(equations))
+    if len(unique_equations) != len(equations):
+        raise ValueError("field constraint equations must not be duplicated")
     return PINNTrainConfig(
         enabled=bool(unique_equations),
         equations=unique_equations,
@@ -302,6 +307,11 @@ def build_graph_native_field_snapshot(
     pinn = _field_pinn_config(profile, network.node_id)
     if pinn is not None and pinn.enabled and n_vars != 1:
         raise ValueError("field physics constraints currently require exactly one field variable")
+    if pinn is not None and pinn.enabled and pinn.lambda_pde > 0:
+        FixedFieldPhysics(
+            {"enabled": True, "equations": pinn.equations, "lambda_pde": pinn.lambda_pde},
+            n_rings=n_rings, n_sectors=n_sectors, n_vars=n_vars,
+        )
 
     return GraphNativeFieldSnapshot(
         conditions=torch.from_numpy(np.ascontiguousarray(conditions_np, dtype=np.float32)),
@@ -670,6 +680,13 @@ def execute_graph_field_gnn(context):
         device=runtime.device,
     )
     lam_phys = constraint_bundle.weight
+    physics_rules = None
+    if pinn is not None and pinn.enabled and pinn.lambda_pde > 0:
+        physics_rules = FixedFieldPhysics(
+            {"enabled": True, "equations": pinn.equations, "lambda_pde": pinn.lambda_pde},
+            n_rings=n_rings, n_sectors=n_sectors, n_vars=config.n_vars,
+        )
+    physics_contract = physics_rules.manifest if physics_rules is not None else None
 
     def build_optimizer():
         optimizer = torch.optim.Adam(gnn.parameters(), lr=lr)
@@ -710,6 +727,8 @@ def execute_graph_field_gnn(context):
         try:
             if resume_payload.get("dataset_fingerprint") != dataset_fingerprint:
                 raise ValueError("GNN recovery data or split identity changed")
+            if resume_payload.get("physics_contract") != physics_contract:
+                raise ValueError("GNN recovery physics rules changed or are missing")
             completed_epoch = int(resume_payload["completed_epoch"])
             restored_history = resume_payload["history"]
             if (
@@ -786,7 +805,14 @@ def execute_graph_field_gnn(context):
             optimizer.zero_grad()
             data_loss = loss_fn(gnn(c_train), coeff_train)
             if constraint_bundle.enabled:
-                physics_loss = constraint_bundle.penalty(gnn.reconstruct(c_train), c_train, gnn)
+                predicted_fields = gnn.reconstruct(c_train)
+                # Ordinary training retains its existing second forward. Canonical
+                # CPU operators are now shared with candidates and saved explicitly.
+                physics_loss = predicted_fields.new_zeros(())
+                for part in predicted_fields.split(1024):
+                    if token is not None:
+                        token.raise_if_requested("gnn_physics_batch")
+                    physics_loss = physics_loss + physics_rules.loss(part).unweighted * (len(part) / len(predicted_fields))
                 loss = data_loss + lam_phys * physics_loss
             else:
                 physics_loss = None
@@ -823,6 +849,7 @@ def execute_graph_field_gnn(context):
                         "total_epochs": epochs,
                         "model_state_dict": gnn.state_dict(),
                         "dataset_fingerprint": dataset_fingerprint,
+                        "physics_contract": physics_contract,
                         "optimizer_state_dict": optimizer.state_dict(),
                         "scheduler_state_dict": scheduler.state_dict(),
                         "history": history,
@@ -856,6 +883,7 @@ def execute_graph_field_gnn(context):
         "node_id": context.node_id,
         "config": vars(gnn.config),
         "dataset_fingerprint": dataset_fingerprint,
+        "physics_contract": physics_contract,
         "state_dict": gnn.state_dict(),
         "best_epoch": best_epoch,
         "best_val_loss": float(best_val),
@@ -872,6 +900,7 @@ def execute_graph_field_gnn(context):
         native_path, gnn, pod_payload, dataset_fingerprint,
         {"enabled": constraint_bundle.enabled, "equations": list(constraint_bundle.equations),
          "lambda_pde": float(constraint_bundle.weight)},
+        physics_contract=physics_contract,
         check=lambda: token.raise_if_requested("gnn_native_snapshot") if token is not None else None,
     )
     resume_store.clear()
@@ -1089,6 +1118,15 @@ def execute_graph_field_decoder(context):
         device=runtime.device,
     )
     token = context.cancellation_token
+    physics_rules = None
+    if pinn is not None and pinn.enabled and pinn.lambda_pde > 0:
+        physics_rules = FixedFieldPhysics(
+            {"enabled": True, "equations": pinn.equations, "lambda_pde": pinn.lambda_pde},
+            n_rings=n_rings, n_sectors=n_sectors, n_vars=gnn.config.n_vars,
+        )
+        physics_rules.validate_manifest(checkpoint.get("physics_contract"))
+    elif checkpoint.get("physics_contract") is not None:
+        raise ValueError("graph field decoder cannot discard saved physics rules")
     if token is not None:
         token.raise_if_requested("decoder_evaluation")
     gnn.eval()
@@ -1117,12 +1155,13 @@ def execute_graph_field_decoder(context):
         )
     conservation = None
     if constraint_bundle.enabled:
+        diagnostic_values = {name: 0. for name in physics_rules.manifest["residual_names"]}
         with torch.no_grad():
-            diagnostic_values = constraint_bundle.diagnostics(
-                reconstructed,
-                holdout_conditions,
-                gnn,
-            )
+            for part in reconstructed.split(1024):
+                if token is not None:
+                    token.raise_if_requested("decoder_physics_diagnostics")
+                for name, value in physics_rules.loss(part).residuals.items():
+                    diagnostic_values[name] += float(value) * (len(part) / len(reconstructed))
         conservation = {
             "mass_residual": diagnostic_values.get("mass_conservation", 0.0),
             "momentum_residual": diagnostic_values.get(
@@ -1203,6 +1242,7 @@ def execute_graph_field_decoder(context):
             "pinn_lambda": constraint_bundle.weight,
             "pinn_equations": (constraint_bundle.equations if constraint_bundle.enabled else []),
             "constraint_warnings": constraint_bundle.warnings,
+            **({"physics_contract": physics_rules.manifest} if physics_rules is not None else {}),
             **({"conservation_residual": conservation} if conservation else {}),
         },
         artifacts={
@@ -1252,6 +1292,8 @@ def execute_graph_field_decoder(context):
     }
     if conservation:
         summary["conservation_residual"] = conservation
+    if physics_rules is not None:
+        summary["physics_contract"] = physics_rules.manifest
     output_artifacts = {}
     if onnx_path and "reconstructed_field" in context.envelope.output_ports:
         output_artifacts = {
