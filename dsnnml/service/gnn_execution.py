@@ -1130,13 +1130,12 @@ def execute_graph_field_decoder(context):
     if token is not None:
         token.raise_if_requested("decoder_evaluation")
     gnn.eval()
+    diagnostic_values = None
     if candidate_batch is not None:
         from dsnnml.service.gnn_candidate_stages import evaluate_candidate_field
 
-        if constraint_bundle.enabled:
-            raise ValueError("candidate field evaluation cannot enable PINN")
-        metrics, relative_l2 = evaluate_candidate_field(
-            gnn, reducer, holdout_conditions, holdout_fields, candidate_batch,
+        metrics, relative_l2, diagnostic_values = evaluate_candidate_field(
+            gnn, reducer, holdout_conditions, holdout_fields, candidate_batch, physics=physics_rules,
             check=lambda: token.raise_if_requested("candidate_decoder_evaluation") if token is not None else None,
         )
     else:
@@ -1154,7 +1153,7 @@ def execute_graph_field_decoder(context):
             ["distortion_field"],
         )
     conservation = None
-    if constraint_bundle.enabled:
+    if constraint_bundle.enabled and diagnostic_values is None:
         diagnostic_values = {name: 0. for name in physics_rules.manifest["residual_names"]}
         with torch.no_grad():
             for part in reconstructed.split(1024):
@@ -1162,6 +1161,7 @@ def execute_graph_field_decoder(context):
                     token.raise_if_requested("decoder_physics_diagnostics")
                 for name, value in physics_rules.loss(part).residuals.items():
                     diagnostic_values[name] += float(value) * (len(part) / len(reconstructed))
+    if constraint_bundle.enabled:
         conservation = {
             "mass_residual": diagnostic_values.get("mass_conservation", 0.0),
             "momentum_residual": diagnostic_values.get(

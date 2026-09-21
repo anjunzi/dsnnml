@@ -2,16 +2,20 @@
 
 import copy
 import json
+import math
 
 from dsnnml.domain.model_graph import ComponentKind, TrainingMode
 
 
-def field_candidate_nodes(graph):
-    """Require exactly the existing no-physics POD -> GNN -> decoder recipe."""
+def field_candidate_nodes(graph, *, allow_physics=False):
+    """Recognize one fixed recipe; physics rollout is explicitly internal-only."""
     graph.validate()
     nodes = {node.component: node for node in graph.nodes}
-    if (graph.training_mode is not TrainingMode.STAGED or len(graph.nodes) != 3
-            or set(nodes) != {"PODReducer", "GNNTopologyModel", "PODDecoder"}):
+    expected = {"PODReducer", "GNNTopologyModel", "PODDecoder"}
+    if allow_physics and "PINNConstraint" in nodes:
+        expected.add("PINNConstraint")
+    if (graph.training_mode is not TrainingMode.STAGED or len(graph.nodes) != len(expected)
+            or set(nodes) != expected):
         raise ValueError("GNN candidates require exactly staged PODReducer -> GNNTopologyModel -> PODDecoder without PINN")
     pod, network, decoder = (nodes[key] for key in ("PODReducer", "GNNTopologyModel", "PODDecoder"))
     if (pod.kind is not ComponentKind.REDUCTION or pod.trainable
@@ -25,6 +29,20 @@ def field_candidate_nodes(graph):
             or any("hpo" in node.parameters for node in graph.nodes)
             or "incremental" in pod.parameters or "incremental" in decoder.parameters):
         raise ValueError("GNN candidate node kinds, ports or training roles are unsupported")
+    if "PINNConstraint" in nodes:
+        constraint = nodes["PINNConstraint"]
+        spec = constraint.parameters
+        equations, weight = spec.get("equations"), spec.get("lambda_pde", .1)
+        if (constraint.kind is not ComponentKind.PHYSICS_CONSTRAINT or constraint.trainable
+                or constraint.input_ports or constraint.output_ports
+                or set(spec) - {"target_node", "equations", "lambda_pde", "weight_strategy"}
+                or spec.get("target_node") != network.node_id or spec.get("weight_strategy", "fixed") != "fixed"
+                or not isinstance(equations, list) or not 1 <= len(equations) <= 2
+                or any(not isinstance(name, str) or name not in {"mass_conservation", "momentum_conservation", "momentum_smoothness"}
+                       for name in equations)
+                or len({"momentum_conservation" if name == "momentum_smoothness" else name for name in equations}) != len(equations)
+                or type(weight) not in (int, float) or not 0 < weight <= 1e308 or not math.isfinite(weight)):
+            raise ValueError("GNN candidate requires one fixed positive scalar-field physics rule set")
     edges = {(edge.source_node, edge.target_node, edge.source_port, edge.target_port) for edge in graph.edges}
     if len(graph.edges) != 2 or edges != {
         (pod.node_id, network.node_id, "coefficients", "coefficients"),
@@ -34,14 +52,14 @@ def field_candidate_nodes(graph):
     return pod, network, decoder
 
 
-def validate_frozen_field_recipe(parent_graph, candidate_graph):
+def validate_frozen_field_recipe(parent_graph, candidate_graph, *, allow_physics=False):
     """Only the new budget/seed and pinned parent reference may change.
 
     Includes POD settings, split rules, metadata, topology, variable order and
     every decoder setting; parent candidate lineage is replaced, not accumulated.
     """
     def frozen(graph):
-        _, network, _ = field_candidate_nodes(graph)
+        _, network, _ = field_candidate_nodes(graph, allow_physics=allow_physics)
         snapshot = graph.to_dict()
         node = next(node for node in snapshot["nodes"] if node["node_id"] == network.node_id)
         for key in ("epochs", "batch_size", "lr", "seed", "incremental"):
@@ -49,6 +67,16 @@ def validate_frozen_field_recipe(parent_graph, candidate_graph):
         return json.dumps(snapshot, sort_keys=True, allow_nan=False)
     if frozen(parent_graph) != frozen(candidate_graph):
         raise ValueError("GNN candidate must preserve the parent recipe except its new training budget and seed")
+
+
+def field_candidate_physics(graph):
+    """Internal resolved rules from the frozen recipe, never inferred from weights."""
+    field_candidate_nodes(graph, allow_physics=True)
+    node = next((node for node in graph.nodes if node.component == "PINNConstraint"), None)
+    if node is None:
+        return None
+    return {"enabled": True, "equations": list(node.parameters["equations"]),
+            "lambda_pde": float(node.parameters.get("lambda_pde", .1))}
 
 
 def field_candidate_bindings(graph, artifact):

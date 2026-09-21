@@ -11,7 +11,7 @@ from dataclasses import replace
 import torch
 
 from dsnnml.domain.artifacts import ArtifactRef
-from dsnnml.domain.gnn_incremental import field_candidate_nodes
+from dsnnml.domain.gnn_incremental import field_candidate_nodes, field_candidate_physics
 from dsnnml.domain.model_graph import ModelGraph
 from dsnnml.models.gnn_topology import GNNTopologyConfig, GNNTopologyModel
 from dsnnml.service.candidate_parent import _read_file
@@ -38,7 +38,7 @@ def _candidate(context):
             or not isinstance(value.get("candidate_id"), str)
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", value["candidate_id"])):
         raise ValueError("GNN candidate node requires owned candidate identity and recipe")
-    nodes = field_candidate_nodes(ModelGraph.from_dict(value["recipe"]))
+    nodes = field_candidate_nodes(ModelGraph.from_dict(value["recipe"]), allow_physics=True)
     node = next((node for node in nodes if node.component == context.component), None)
     if node is None or node.node_id != context.node_id or node.parameters != context.parameters:
         raise ValueError("GNN candidate runtime recipe does not match node")
@@ -109,7 +109,9 @@ def execute_candidate_gnn(context):
         if ref.checksum != "sha256:" + hashlib.sha256(raw).hexdigest():
             raise ValueError("candidate POD stage checksum mismatch")
         upstream = decode_snapshot_bytes(raw)
-        pod_node, _, _ = field_candidate_nodes(ModelGraph.from_dict(value["recipe"]))
+        graph = ModelGraph.from_dict(value["recipe"])
+        pod_node, _, _ = field_candidate_nodes(graph, allow_physics=True)
+        physics = field_candidate_physics(graph)
         expected_parent = {**parameters["incremental"], "pod_policy": "frozen_parent_basis_and_mean"}
         if (not isinstance(upstream, dict) or upstream.get("schema_version") != "1.0" or upstream.get("component") != "PODReducer"
                 or upstream.get("node_id") != pod_node.node_id or upstream.get("incremental") != expected_parent
@@ -123,6 +125,7 @@ def execute_candidate_gnn(context):
         with torch.random.fork_rng(devices=[]):
             model = GNNTopologyModel(GNNTopologyConfig(**parent["config"])).to(runtime.device)
         pod_payload, lineage = load_gnn_parent(root, parameters["incremental"], model, identity,
+                                               physics=physics,
                                                check=lambda: _check(context, "gnn_candidate_parent_tensor"))
         store = RunCheckpointStore(runtime.workspace_path("checkpoints/in_progress"), component=context.component,
                                    node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id)
@@ -148,12 +151,14 @@ def execute_candidate_gnn(context):
         budget["patience"] = parameters["early_stopping_patience"]
         with TrainingLogger(runtime.workspace_path("events.jsonl"), job_id=runtime.run_id, subject_id=context.envelope.graph_id,
                             context={"stage_id": context.stage_id, "node_id": context.node_id, "component": context.component}, mode="a") as log:
-            log.run_start(**budget, device=runtime.device, model="GNNTopologyModel", pod_policy="frozen_parent_basis_and_mean",
+            log.run_start(**budget, device=runtime.device, model="GNNTopologyModel+PINN" if physics is not None else "GNNTopologyModel",
+                          physics_contract=parent.get("physics_contract"), pod_policy="frozen_parent_basis_and_mean",
                           num_params=sum(p.numel() for p in model.parameters()), output_variables=parameters["field_variables"])
             def persist(payload):
                 store.save({"candidate_state": payload}, completed_epoch=payload["completed_epoch"])
                 log.epoch(payload["history"][-1])
             fitted = fit_gnn_candidate(model, data, budget, lineage, candidate_id=value["candidate_id"],
+                                       physics_contract=parent.get("physics_contract"),
                                        resume=saved["candidate_state"] if saved is not None else None,
                                        check=lambda point: _check(context, point), on_epoch=persist)
             if fitted.resumed_from_epoch and used_source != runtime.run_id and not store.manifest_path.exists():
@@ -165,6 +170,7 @@ def execute_candidate_gnn(context):
         history = fitted.history
         payload = {"schema_version": "2.0", "component": context.component, "node_id": context.node_id,
                    "candidate_id": value["candidate_id"], "incremental": lineage, "config": copy.deepcopy(vars(model.config)),
+                   "physics_contract": copy.deepcopy(parent.get("physics_contract")),
                    "dataset_fingerprint": identity, "state_dict": {key: tensor.detach().cpu().clone() for key, tensor in model.state_dict().items()},
                    "best_epoch": fitted.best_epoch, "best_val_loss": fitted.best_val_loss, "history": history,
                    "stopped_early": fitted.stopped_early, "completed_epoch": fitted.completed_epoch,
@@ -174,7 +180,9 @@ def execute_candidate_gnn(context):
         path = runtime.workspace_path(f"checkpoints/{context.node_id}-gnn.pt")
         _save(path, payload, context)
         native = runtime.workspace_path("gnn/gnn_field.pt")
-        save_gnn_snapshot(native, model, pod_payload, identity, {"enabled": False, "equations": [], "lambda_pde": 0.},
+        save_gnn_snapshot(native, model, pod_payload, identity,
+                          physics if physics is not None else {"enabled": False, "equations": [], "lambda_pde": 0.},
+                          physics_contract=parent.get("physics_contract"),
                           check=lambda: _check(context, "gnn_candidate_native_snapshot"))
         # Job lifecycle, not node success, owns cleanup after decoder/assessment/card.
     return _result(context, path, payload, "predicted_coefficients", "2.0", native=native)
@@ -216,11 +224,14 @@ def execute_candidate_decoder(context):
         if ref.checksum != "sha256:" + hashlib.sha256(raw).hexdigest():
             raise ValueError("candidate GNN stage checksum mismatch")
         checkpoint = decode_snapshot_bytes(raw)
-        _, network, _ = field_candidate_nodes(ModelGraph.from_dict(value["recipe"]))
+        graph = ModelGraph.from_dict(value["recipe"])
+        _, network, _ = field_candidate_nodes(graph, allow_physics=True)
+        physics = field_candidate_physics(graph)
         lineage = gnn_candidate_lineage(parameters["incremental"], parent, identity)
         if (not isinstance(checkpoint, dict) or checkpoint.get("schema_version") != "2.0"
                 or checkpoint.get("component") != network.component or checkpoint.get("node_id") != network.node_id
                 or checkpoint.get("candidate_id") != value["candidate_id"] or checkpoint.get("incremental") != lineage
+                or checkpoint.get("physics_contract") != parent.get("physics_contract")
                 or checkpoint.get("dataset_fingerprint") != identity or checkpoint.get("config") != parent["config"]):
             raise ValueError("candidate GNN stage identity mismatch")
         pod = checkpoint.get("pod")
@@ -231,13 +242,14 @@ def execute_candidate_decoder(context):
             raise ValueError("candidate GNN POD report does not belong to parent")
         snapshot = {**parent, "state_dict": checkpoint.get("state_dict"), "pod": pod, "dataset_fingerprint": identity}
         validate_gnn_snapshot(snapshot, parent["config"], parent["state_dict"],
-                              {"enabled": False, "equations": [], "lambda_pde": 0.},
+                              physics if physics is not None else {"enabled": False, "equations": [], "lambda_pde": 0.},
+                              require_physics_contract=physics is not None,
                               check=lambda: _check(context, "gnn_candidate_decoder_weights"))
         # Bind decoder metadata to admitted data/recipe, not untrusted caller counts.
         metadata = {**runtime.metadata, "execution_shape": "graph_native_explicit_field", "source_artifact": source,
                     **{key: parameters[key] for key in ("condition_variables", "field_variables", "n_rings", "n_sectors", "epochs", "lr")},
                     "split": {"train": len(data.train), "validation": len(data.validation), "holdout": len(data.holdout),
-                              "seed": parameters["split_seed"]}, "pinn": None, "export_onnx": True,
+                              "seed": parameters["split_seed"]}, "pinn": physics, "export_onnx": True,
                     "fmu_check": False, "fmu_step_ms": 1., "model_relative_path": "onnx/blackbox_step.onnx"}
         metadata["candidate_evaluation_batch_size"] = parameters["batch_size"]
         metadata.pop("gnn_candidate", None)
@@ -255,7 +267,8 @@ def execute_candidate_decoder(context):
             candidate_model = _read_file(runtime.workspace_path("onnx/blackbox_step.onnx"), MAX_SNAPSHOT_BYTES,
                                          missing_code="PARENT_ARTIFACT_MISSING")
             assessment = compare_gnn_models(parent_model, candidate_model, spec["assessment"], parameters,
-                                             parent_pod=parent["pod"], check=lambda point: _check(context, point))
+                                             parent_pod=parent["pod"], physics_contract=parent.get("physics_contract"),
+                                             check=lambda point: _check(context, point))
             lineage["catastrophic_forgetting_evaluated"] = True
         card_path = runtime.workspace_path("card.json")
         card = json.loads(_read_file(card_path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING"))
@@ -271,7 +284,7 @@ def execute_candidate_decoder(context):
     return result
 
 
-def evaluate_candidate_field(model, reducer, conditions, fields, batch_size, *, check=lambda: None):
+def evaluate_candidate_field(model, reducer, conditions, fields, batch_size, *, physics=None, check=lambda: None):
     """Stream full-field metrics; input holdout stays on CPU, no full GPU batch."""
     from dsnnml.training.streaming_regression import RegressionAccumulator
 
@@ -279,6 +292,7 @@ def evaluate_candidate_field(model, reducer, conditions, fields, batch_size, *, 
         raise ValueError("invalid candidate evaluation batch or holdout")
     device = next(model.parameters()).device
     accumulator, relative_sum = RegressionAccumulator(["distortion_field"]), 0.
+    residuals = {name: 0. for name in physics.manifest["residual_names"]} if physics is not None else None
     with torch.no_grad():
         for start in range(0, len(fields), batch_size):
             check()
@@ -291,4 +305,8 @@ def evaluate_candidate_field(model, reducer, conditions, fields, batch_size, *, 
                 raise ValueError("nonfinite candidate full-field relative error")
             relative_sum += float(ratios.double().sum().cpu())
             accumulator.update(prediction.reshape(-1, 1).cpu().numpy(), target.reshape(-1, 1).cpu().numpy())
-    return accumulator.finalize()[0], relative_sum / len(fields)
+            if physics is not None:
+                check()
+                for name, value in physics.loss(prediction).residuals.items():
+                    residuals[name] += float(value) * (len(target) / len(fields))
+    return accumulator.finalize()[0], relative_sum / len(fields), residuals

@@ -5,7 +5,11 @@ import json
 import re
 from contextlib import contextmanager
 
-from dsnnml.domain.gnn_incremental import field_candidate_nodes, validate_frozen_field_recipe
+from dsnnml.domain.gnn_incremental import (
+    field_candidate_nodes,
+    field_candidate_physics,
+    validate_frozen_field_recipe,
+)
 from dsnnml.domain.incremental import validate_incremental
 from dsnnml.domain.model_graph import ModelGraph
 from dsnnml.service.candidate_parent import _read_file
@@ -23,7 +27,7 @@ def resolved_candidate_parameters(graph):
         _string_list,
     )
 
-    _, network, _ = field_candidate_nodes(graph)
+    _, network, _ = field_candidate_nodes(graph, allow_physics=True)
     supplied = network.parameters
     parameters = dict(supplied)
     for key in ("condition_variables", "field_variables"):
@@ -74,7 +78,7 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
     order = json.loads(_read_file(parent / "order.json", 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING"))
     if not isinstance(order, dict) or not isinstance(order.get("recipe_snapshot"), dict):
         raise ValueError("GNN parent lacks a valid saved recipe")
-    validate_frozen_field_recipe(ModelGraph.from_dict(order["recipe_snapshot"]), graph)
+    validate_frozen_field_recipe(ModelGraph.from_dict(order["recipe_snapshot"]), graph, allow_physics=True)
     check("gnn_candidate_parent_snapshot")
     payload = read_pinned_snapshot(parent, spec, "GNNTopologyModel")
     if not isinstance(payload, dict) or not isinstance(payload.get("config"), dict):
@@ -82,7 +86,7 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
     modes = payload["config"].get("pod_modes")
     if type(modes) is not int or modes < 1:
         raise ValueError("GNN parent POD modes are invalid")
-    pod, _, _ = field_candidate_nodes(graph)
+    pod, _, _ = field_candidate_nodes(graph, allow_physics=True)
     requested_modes = pod.parameters.get("n_modes")
     if requested_modes is not None and (type(requested_modes) is not int or requested_modes != modes):
         raise ValueError("GNN parent POD modes do not match its saved recipe")
@@ -103,15 +107,18 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
         with torch.device("meta"):
             model = GNNTopologyModel(configuration)
         validate_gnn_parent(payload, vars(configuration), model.state_dict(), identity,
+                            physics=field_candidate_physics(graph),
                             check=lambda: check("gnn_candidate_parent_tensor"))
         yield parameters, data, payload, identity
 
 
 def prepare_candidate_field_state(context, profile):
     """Prepare adapter metadata without ordinary full-training GPU tensor copies."""
+    from dsnnml.training.config import PINNTrainConfig
     from dsnnml.training.constraint_registry import build_field_constraints
 
-    pod, network, _ = field_candidate_nodes(profile.graph)
+    pod, network, _ = field_candidate_nodes(profile.graph, allow_physics=True)
+    physics = field_candidate_physics(profile.graph)
     order = context.extra.get("production_order") or {}
     candidate_id = order.get("order_id")
     if not isinstance(candidate_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", candidate_id):
@@ -139,7 +146,8 @@ def prepare_candidate_field_state(context, profile):
             "epochs": parameters["epochs"], "lr": parameters["lr"], "patience": parameters["early_stopping_patience"],
             "job_id": context.job_id, "subject_id": profile.graph.graph_id, "subject_name": profile.graph.name,
             "architecture": "GNNTopologyModel", "fmu_step_ms": 1.,
-            "constraint_bundle": build_field_constraints(None, n_rings=parameters["n_rings"], n_sectors=parameters["n_sectors"],
+            "constraint_bundle": build_field_constraints(PINNTrainConfig(**physics) if physics is not None else None,
+                                                         n_rings=parameters["n_rings"], n_sectors=parameters["n_sectors"],
                                                          device=context.device),
             "split": {"train": len(data.train), "validation": len(data.validation), "holdout": len(data.holdout),
                       "seed": parameters["split_seed"]},

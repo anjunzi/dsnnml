@@ -266,7 +266,8 @@ def test_candidate_evaluation_batches_and_centered_relative_l2(tmp_path, monkeyp
         sizes.append(len(batch))
         return original(batch)
     monkeypatch.setattr(model, "reconstruct", reconstruct)
-    actual, actual_relative = stages.evaluate_candidate_field(model, reducer, conditions, fields, 2)
+    actual, actual_relative, residuals = stages.evaluate_candidate_field(model, reducer, conditions, fields, 2)
+    assert residuals is None
     assert sizes == [2, 1]
     assert actual.r2 == pytest.approx(expected.r2, rel=1e-5, abs=1e-6)
     assert actual.rmse == pytest.approx(expected.rmse, rel=1e-5)

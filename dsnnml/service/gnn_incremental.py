@@ -10,6 +10,7 @@ from dsnnml.service.parent_snapshot import read_pinned_snapshot
 def gnn_candidate_lineage(spec, payload, dataset_fingerprint):
     """Describe a candidate; callers must validate pinned parent/data separately."""
     return {**copy.deepcopy(spec), "status": "candidate_pending_approval", "auto_publish": False,
+            **({"physics_contract": copy.deepcopy(payload["physics_contract"])} if "physics_contract" in payload else {}),
             "pod_policy": "frozen_parent_basis_and_mean", "normalization": payload["normalization_policy"],
             "optimizer": "new_Adam", "scheduler": "new_CosineAnnealingLR",
             "parent_dataset_fingerprint": dict(payload["dataset_fingerprint"]),
@@ -17,11 +18,11 @@ def gnn_candidate_lineage(spec, payload, dataset_fingerprint):
             "catastrophic_forgetting_evaluated": False}
 
 
-def validate_gnn_parent(payload, configuration, expected_state, dataset_fingerprint, *, check=lambda: None):
+def validate_gnn_parent(payload, configuration, expected_state, dataset_fingerprint, *, physics=None, check=lambda: None):
     """Pure compatibility checks before installing any state; meta references work.
 
-    This first candidate path excludes physics constraints. A valid inference
-    snapshot with physics provenance is not permission for constrained fine-tuning.
+    Physics must be resolved from the admitted frozen recipe, never guessed from
+    the snapshot. Explicit physics requires verifiable current operator evidence.
     """
     if (not isinstance(dataset_fingerprint, dict)
             or set(dataset_fingerprint) != {"kind", "sha256", "training_sha256", "split_sha256"}
@@ -31,7 +32,8 @@ def validate_gnn_parent(payload, configuration, expected_state, dataset_fingerpr
                    for key in ("sha256", "training_sha256", "split_sha256"))):
         raise ValueError("invalid GNN candidate dataset fingerprint")
     state = validate_gnn_snapshot(payload, configuration, expected_state,
-                                  {"enabled": False, "equations": [], "lambda_pde": 0.0}, check=check)
+                                  physics if physics is not None else {"enabled": False, "equations": [], "lambda_pde": 0.0},
+                                  require_physics_contract=physics is not None, check=check)
     identity = payload["dataset_fingerprint"]
     if (identity["sha256"] == dataset_fingerprint["sha256"]
             or identity["training_sha256"] == dataset_fingerprint["training_sha256"]):
@@ -39,7 +41,7 @@ def validate_gnn_parent(payload, configuration, expected_state, dataset_fingerpr
     return state
 
 
-def load_gnn_parent(workspace, spec, model, dataset_fingerprint, *, check=lambda: None):
+def load_gnn_parent(workspace, spec, model, dataset_fingerprint, *, physics=None, check=lambda: None):
     """Install validated GNN weights and frozen POD, returning POD state and lineage.
 
     Caller must admit the actual pinned dataset, create a new Adam/scheduler and
@@ -56,7 +58,7 @@ def load_gnn_parent(workspace, spec, model, dataset_fingerprint, *, check=lambda
     if root.resolve() != root or parent.resolve() != parent or parent == root or parent.parent != root.parent:
         raise ValueError("incremental parent must be a different service-owned Run")
     payload = read_pinned_snapshot(parent, spec, "GNNTopologyModel")
-    state = validate_gnn_parent(payload, vars(model.config), model.state_dict(), dataset_fingerprint, check=check)
+    state = validate_gnn_parent(payload, vars(model.config), model.state_dict(), dataset_fingerprint, physics=physics, check=check)
     pod_payload = copy.deepcopy(payload["pod"])
     reducer = PODReducer(PODReducerConfig(**pod_payload["config"]))
     reducer.load_state_dict(pod_payload["state_dict"])
