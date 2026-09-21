@@ -107,6 +107,26 @@ def test_build_graph_native_blackbox_training_snapshot(tmp_path):
     assert restored == cfg
 
 
+@pytest.mark.parametrize("seed", [0, 19, 2**32 - 1])
+def test_graph_native_blackbox_seed_is_preserved(tmp_path, seed):
+    (tmp_path / "data.parquet").write_bytes(b"placeholder")
+    profile = _profile(parameters={"input_variables": ["speed"], "output_variables": ["thrust"], "seed": seed})
+    config = build_graph_native_blackbox_config(
+        profile, _bindings(profile, tmp_path / "data.parquet"), job_id="job", job_dir=tmp_path / "job",
+    )
+    assert config.model.primary.config["seed"] == seed
+
+
+@pytest.mark.parametrize("seed", [True, -1, 2**32, 1.5, "19", None])
+def test_graph_native_blackbox_rejects_invalid_seed(tmp_path, seed):
+    (tmp_path / "data.parquet").write_bytes(b"placeholder")
+    with pytest.raises((TypeError, ValueError), match="seed"):
+        profile = _profile(parameters={"input_variables": ["speed"], "output_variables": ["thrust"], "seed": seed})
+        build_graph_native_blackbox_config(
+            profile, _bindings(profile, tmp_path / "data.parquet"), job_id="job", job_dir=tmp_path / "job",
+        )
+
+
 def test_graph_native_blackbox_rejects_invalid_split(tmp_path):
     data = tmp_path / "training.parquet"
     data.write_bytes(b"placeholder")

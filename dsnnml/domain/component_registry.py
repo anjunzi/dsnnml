@@ -164,6 +164,7 @@ _CATALOG = (
         export_formats=("onnx",),
         planned_formats=("fmu",),
         readiness_checks=("fmu_emulation",),
+        parameter_descriptions={"seed": "非负整数且小于 2**32；独立黑匣省略时为 0，同网格时序场省略时为 42；不保证跨设备逐位一致。"},
         parameter_types={
             "input_variables": "list[str]",
             "seed": "int",
@@ -219,6 +220,7 @@ _CATALOG = (
                 ),
                 parameter_names=(
                     "input_variables",
+                    "seed",
                     "output_variables",
                     "hidden_dims",
                     "attention_heads",

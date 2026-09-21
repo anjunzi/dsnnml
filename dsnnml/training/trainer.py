@@ -80,6 +80,7 @@ class Trainer:
         resume_store: RunCheckpointStore | None = None,
         resume_source_root: str | Path | None = None,
         resume_source_job_id: str = "",
+        data_fingerprint: dict | None = None,
     ) -> TrainingResult:
         cfg = self.config
         model = model.to(self._device)
@@ -128,6 +129,10 @@ class Trainer:
             resume_payload = restore.payload
             resume_status = restore.status
             resume_source_job_id = restore.source_job_id
+        if resume_payload is not None and data_fingerprint is not None and resume_payload.get("data_fingerprint") != data_fingerprint:
+            resume_payload = None
+            resume_status = "checkpoint_data_fingerprint_mismatch"
+            resume_source_job_id = ""
         if resume_payload is not None:
             initial_state = {
                 key: value.detach().clone()
@@ -271,6 +276,7 @@ class Trainer:
                     resume_store.save(
                         {
                             "total_epochs": cfg.epochs,
+                            "data_fingerprint": data_fingerprint,
                             "model_state_dict": model.state_dict(),
                             "optimizer_state_dict": optimizer.state_dict(),
                             "scheduler_state_dict": (

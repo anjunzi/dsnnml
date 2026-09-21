@@ -144,6 +144,35 @@ def test_trainer_resumes_optimizer_scheduler_and_history(tmp_path):
     assert not _store(target_root).manifest_path.exists()
 
 
+@pytest.mark.parametrize("source_identity", [None, {"kind": "lstm-window-tensors-v1", "sha256": "b" * 64}, {"kind": "lstm-window-tensors-v1", "sha256": "a" * 64}])
+def test_trainer_checks_loaded_data_before_restoring_weights(tmp_path, source_identity):
+    train, val, _ = _loaders()
+    source_root = tmp_path / "source"
+    token = CancellationToken()
+    source_store = _store(source_root)
+    with pytest.raises(CancellationRequested):
+        _trainer(source_root).fit(
+            _model(), train, val, event_logger=_InterruptAfterEpoch(token),
+            cancellation_token=token, resume_store=source_store,
+            data_fingerprint=source_identity,
+        )
+    source_hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in source_store.root.iterdir()}
+    target_root = tmp_path / "target"
+    identity = {"kind": "lstm-window-tensors-v1", "sha256": "a" * 64}
+    capture = _CaptureLogger()
+    result = _trainer(target_root).fit(
+        _model(), train, val, event_logger=capture, resume_store=_store(target_root),
+        resume_source_root=source_store.root, resume_source_job_id="source",
+        data_fingerprint=identity,
+    )
+    matches = source_identity == identity
+    assert result.resumed_from_epoch == (2 if matches else 0)
+    assert result.resume_status == ("restored" if matches else "checkpoint_data_fingerprint_mismatch")
+    assert result.resume_source_job_id == ("source" if matches else "")
+    assert [item["epoch"] for item in capture.epochs] == ([3, 4] if matches else [1, 2, 3, 4])
+    assert source_hashes == {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in source_store.root.iterdir()}
+
+
 def test_resume_rejects_execution_fingerprint_change(tmp_path):
     source = _store(tmp_path / "source", fingerprint="old-inputs")
     source.save(

@@ -221,11 +221,15 @@ def build_graph_native_blackbox_config(
         raise ValueError("optimizer must be adamw")
 
     units = parameters.get("variable_units")
+    seed = parameters.get("seed", 0)
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
+        raise ValueError("seed must be an integer in [0, 2**32)")
     model_parameters = {
         "hidden_dims": list(hidden_dims),
         "attention_heads": attention_heads,
         "seq_len": seq_len,
         "dropout": dropout,
+        "seed": seed,
     }
     return TrainingConfig(
         subject_id=profile.graph.graph_id,
@@ -364,7 +368,17 @@ def execute_graph_native_blackbox(context):
 
     parquet_config = build_parquet_config(cfg)
     train_loader, validation_loader, test_loader = make_parquet_loaders(parquet_config)
-    torch.manual_seed(0)
+    from dsnnml.service.lstm_snapshot import save_lstm_snapshot, window_dataset_fingerprint
+
+    def snapshot_check():
+        if context.cancellation_token is not None:
+            context.cancellation_token.raise_if_requested("lstm_native_snapshot")
+
+    dataset_fingerprint = window_dataset_fingerprint(
+        (train_loader, validation_loader, test_loader), snapshot_check,
+    )
+    seed = cfg.model.primary.config.get("seed", 0)
+    torch.manual_seed(seed)
     statistics = build_model(cfg).compute_normalization_stats(train_loader)
     model = build_model(cfg, statistics).to(runtime.device)
     output_mean, output_std = model.output_mean, model.output_std
@@ -427,6 +441,7 @@ def execute_graph_native_blackbox(context):
                 resume_source / "checkpoints" / "in_progress" if resume_source is not None else None
             ),
             resume_source_job_id=resume_source_run_id,
+            data_fingerprint=dataset_fingerprint,
         )
 
     token = context.cancellation_token
@@ -485,6 +500,21 @@ def execute_graph_native_blackbox(context):
 
     if token is not None:
         token.raise_if_requested("blackbox_before_card")
+    preprocessing = {
+        "seq_len": parquet_config.seq_len, "stride": parquet_config.stride,
+        "variable_mapping": dict(parquet_config.variable_mapping),
+        "train_ratio": parquet_config.train_ratio, "val_ratio": parquet_config.val_ratio,
+        "test_ratio": parquet_config.test_ratio,
+        "step_ms": cfg.data_pipeline.windower.step_ms,
+        "input_units": [value.unit for value in cfg.model.primary.input_spec.variables],
+        "output_units": [value.unit for value in cfg.model.primary.output_spec.variables],
+        "pinn_enabled": constraint_bundle.enabled, "pinn_equations": constraint_bundle.equations,
+        "pinn_lambda": constraint_bundle.weight,
+    }
+    native_snapshot = save_lstm_snapshot(
+        runtime.workspace_path("lstm/lstm_blackbox.pt"), model, preprocessing, dataset_fingerprint,
+        check=snapshot_check,
+    )
     generator = ModelReportGenerator()
     card = generator.generate(
         model=model,
@@ -502,10 +532,12 @@ def execute_graph_native_blackbox(context):
             "batch_size": parquet_config.batch_size,
             "seq_len": parquet_config.seq_len,
             "stride": parquet_config.stride,
+            "seed": seed,
         },
         artifacts={
             "data_source": parquet_config.source_path,
             "checkpoint": training_result.best_checkpoint_path,
+            "native_snapshot": str(native_snapshot),
             "event_log": str(event_path),
             "onnx_step_model": onnx_path,
         },
@@ -529,6 +561,7 @@ def execute_graph_native_blackbox(context):
     generator.save(card, runtime.workspace_path("card.json"))
     summary = {
         "track": "primary_blackbox",
+        "native_snapshot": str(native_snapshot),
         "best_epoch": training_result.best_epoch,
         "best_val_loss": float(training_result.best_val_loss),
         "r2": float(metrics.r2),
@@ -550,6 +583,7 @@ def execute_graph_native_blackbox(context):
             key: value
             for key, value in {
                 "checkpoint": training_result.best_checkpoint_path,
+                "native_snapshot": str(native_snapshot),
                 "onnx_step_model": onnx_path,
             }.items()
             if value
