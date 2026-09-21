@@ -354,7 +354,8 @@ class DefaultJobRunner:
             "GNNTopologyModel",
             "PODDecoder",
         }:
-            execution_parameters["__graph_artifact_contract__"] = "3.0"
+            # GNN inference snapshots and actual array/split identity are required.
+            execution_parameters["__graph_artifact_contract__"] = "4.0"
         if profile.graph_native_blackbox and component == "LSTMBlackbox":
             # Native inference snapshots and loaded-window identity are required;
             # completed pre-snapshot stages must not bypass their generation.

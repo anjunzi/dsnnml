@@ -1,0 +1,172 @@
+"""Native snapshots are produced by the real fixed field graph, not an API claim."""
+
+import copy
+import hashlib
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import onnxruntime as ort
+import pytest
+import torch
+from fastapi.testclient import TestClient
+
+from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.models.gnn_topology import GNNTopologyConfig, GNNTopologyModel
+from dsnnml.models.reduction import PODReducer, PODReducerConfig
+from dsnnml.service.app import create_app
+from dsnnml.service.gnn_snapshot import gnn_dataset_fingerprint, validate_gnn_snapshot
+from dsnnml.service.node_runner import NodeRunnerRegistry
+from dsnnml.service.runner import DefaultJobRunner, build_production_node_runner
+from tests.service.test_gnn_snapshot import arrays
+from tests.service.test_service_e2e import _wait_terminal
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def inline_runner():
+    registry = NodeRunnerRegistry()
+    for component in ("PODReducer", "GNNTopologyModel", "PODDecoder"):
+        registry.register(build_production_node_runner(component))
+    return DefaultJobRunner(node_runners=registry)
+
+
+def request(root, *, pinn=False, aggregator="sage", device="cpu"):
+    path = root / "field.npz"
+    conditions, fields, *_ = arrays()
+    np.savez_compressed(path, conditions=conditions, fields=fields)
+    body = json.loads((ROOT / "sample_data/minimal_field_chain/production_order.local.json").read_text(encoding="utf-8"))
+    recipe = body["recipe_snapshot"]
+    if not pinn:
+        recipe["nodes"] = [node for node in recipe["nodes"] if node["component"] != "PINNConstraint"]
+    network = next(node for node in recipe["nodes"] if node["component"] == "GNNTopologyModel")
+    network["parameters"].update(condition_variables=["position", "angle"], field_variables=["pressure"],
+                                  n_rings=3, n_sectors=4, n_vars=1, hidden_dim=8, n_layers=1, dropout=0.,
+                                  epochs=2, aggregator=aggregator, train_ratio=.5, val_ratio=.25, test_ratio=.25, split_seed=42)
+    next(node for node in recipe["nodes"] if node["component"] == "PODReducer")["parameters"]["n_modes"] = 3
+    artifact = ArtifactRef.from_local_file("graph-field", path, kind="dataset", format="npz").to_dict()
+    body["data_bindings"] = {"pod.snapshots": artifact, "network.conditions": artifact}
+    body["device"] = device
+    body["acceptance_criteria"] = []
+    body["delivery_options"] = {"onnx_simplify": False, "fmu_readiness_check": False}
+    body.pop("idempotency_key", None)
+    return body
+
+
+@pytest.mark.parametrize("device,aggregator,pinn", [("cpu", "sage", False), ("cpu", "gat", True),
+                                                    ("cuda:0", "sage", True), ("cuda:0", "gat", False)])
+def test_real_graph_exports_portable_snapshot_without_opening_candidates(tmp_path, device, aggregator, pinn):
+    if device != "cpu" and not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+    body = request(tmp_path, pinn=pinn, aggregator=aggregator, device=device)
+    jobs = tmp_path / "jobs"
+    with TestClient(create_app(jobs_dir=jobs)) as client:
+        response = client.post("/production-orders", json=body)
+        assert response.status_code == 202, response.text
+        job = response.json()["job_id"]
+        result = _wait_terminal(client, job)
+        assert result["status"] == "succeeded", result.get("error")
+        stage = next(item for item in client.get(f"/jobs/{job}/stages").json() if item["component"] == "GNNTopologyModel")
+        path = Path(stage["artifacts"]["native_snapshot"])
+        assert path == jobs / job / "gnn/gnn_field.pt"
+        assert stage["artifact_integrity"]["native_snapshot"]["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+        payload = torch.load(path, map_location="cpu", weights_only=True)
+        physics = payload["physics"]
+        assert physics["enabled"] == pinn
+        with torch.device("meta"):
+            expected = GNNTopologyModel(GNNTopologyConfig(**payload["config"]))
+        validate_gnn_snapshot(payload, vars(expected.config), expected.state_dict(), physics)
+        conditions, fields, *_ = arrays()
+        order = torch.randperm(12, generator=torch.Generator().manual_seed(42)).numpy()
+        identity = gnn_dataset_fingerprint(conditions, fields, order[:6], order[6:9], order[9:])
+        assert payload["dataset_fingerprint"] == identity
+        assert stage["outputs"]["stage_state"]["dataset_fingerprint"] == identity
+        assert result["summary"]["dataset_fingerprint"] == identity
+        assert client.get(f"/jobs/{job}/card").json()["extra"]["dataset_fingerprint"] == identity
+        reducer = PODReducer(PODReducerConfig(**payload["pod"]["config"]))
+        reducer.load_state_dict(payload["pod"]["state_dict"])
+        model = GNNTopologyModel(GNNTopologyConfig(**payload["config"])).attach_pod(reducer).eval()
+        model.load_state_dict(payload["state_dict"])
+        response = client.get(f"/jobs/{job}/model")
+        response.raise_for_status()
+        session = ort.InferenceSession(response.content, providers=["CPUExecutionProvider"])
+        with torch.no_grad():
+            reference = model.reconstruct(torch.from_numpy(conditions)).numpy()
+        actual = session.run(None, {session.get_inputs()[0].name: conditions})[0]
+        np.testing.assert_allclose(actual, reference, rtol=1e-4, atol=1e-5)
+        prerequisite = client.get(f"/jobs/{job}/candidate-parent-validation").json()
+        assert not prerequisite["eligible"]
+
+
+@pytest.mark.parametrize("fingerprint_change", [None, "sha256", "training_sha256", "split_sha256"])
+def test_native_save_failure_preserves_final_epoch_for_retry(tmp_path, monkeypatch, fingerprint_change):
+    from dsnnml.service import gnn_snapshot
+    from dsnnml.training.resume_checkpoint import RunCheckpointStore
+
+    body = request(tmp_path)
+    jobs = tmp_path / "jobs"
+    save = gnn_snapshot.save_gnn_snapshot
+    triggered = []
+    def fail(*args, **kwargs):
+        if not triggered:
+            triggered.append(True)
+            raise OSError("injected native save failure")
+        return save(*args, **kwargs)
+    monkeypatch.setattr(gnn_snapshot, "save_gnn_snapshot", fail)
+    with TestClient(create_app(jobs_dir=jobs, runner=inline_runner())) as client:
+        response = client.post("/production-orders", json=body)
+        assert response.status_code == 202, response.text
+        source = response.json()["job_id"]
+        failed = _wait_terminal(client, source)
+        assert failed["status"] == "failed" and "native save failure" in failed["error"]
+        manifests = list((jobs / source / "checkpoints/in_progress").glob("*-resume.json"))
+        assert len(manifests) == 1
+        assert json.loads(manifests[0].read_text(encoding="utf-8"))["completed_epoch"] == 2
+        before = manifests[0].read_bytes()
+        restore = RunCheckpointStore.restore
+        def changed_identity(store, *args, **kwargs):
+            result = restore(store, *args, **kwargs)
+            if fingerprint_change is not None and store.component == "GNNTopologyModel" and result.payload is not None:
+                payload = copy.deepcopy(result.payload)
+                payload["dataset_fingerprint"][fingerprint_change] = "0" * 64
+                return replace(result, payload=payload)
+            return result
+        monkeypatch.setattr(RunCheckpointStore, "restore", changed_identity)
+        response = client.post(f"/jobs/{source}/retry", json={})
+        assert response.status_code == 202, response.text
+        retry = response.json()["job_id"]
+        result = _wait_terminal(client, retry)
+        assert result["status"] == "succeeded", result.get("error")
+        assert result["summary"]["resumed_from_epoch"] == (2 if fingerprint_change is None else 0)
+        events = [event for event in client.get(f"/jobs/{retry}/events").json() if event["event"] == "epoch"]
+        assert len(events) == (0 if fingerprint_change is None else 2)
+        if fingerprint_change is not None:
+            assert result["summary"]["resume_status"] == "checkpoint_state_invalid"
+        assert (jobs / retry / "gnn/gnn_field.pt").exists()
+        assert manifests[0].read_bytes() == before
+
+
+def test_pre_snapshot_completed_contract_is_not_reused(tmp_path, monkeypatch):
+    from dsnnml.service import runner as runner_module
+    from tests.service.test_anomaly_cache_version import _job_context
+
+    body = request(tmp_path)
+    runner = inline_runner()
+    workspace = tmp_path / "run"
+    first = _job_context(workspace, body)
+    first.delivery_options = body["delivery_options"]
+    fingerprint = runner_module.stage_fingerprint
+    def old_contract(*args, **kwargs):
+        parameters = dict(kwargs.get("execution_parameters") or {})
+        if "__graph_artifact_contract__" in parameters:
+            parameters["__graph_artifact_contract__"] = "3.0"
+        return fingerprint(*args, **{**kwargs, "execution_parameters": parameters})
+    with monkeypatch.context() as patch:
+        patch.setattr(runner_module, "stage_fingerprint", old_contract)
+        runner(first)
+    second = _job_context(workspace, body)
+    second.delivery_options = body["delivery_options"]
+    result = runner(second)
+    assert not any(stage.get("cache_hit") for stage in result["stage_results"])
+    assert (workspace / "gnn/gnn_field.pt").exists()

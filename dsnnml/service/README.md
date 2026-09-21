@@ -6,6 +6,9 @@
 独立 Transformer 也已接通候选：新 Adam、冻结父归一化和校准分位数，正常校准窗口重新确定阈值；见[候选规则](../../design/Transformer候选模型开发分解.md)。
 LSTM+PINN、attention、同网格/固定组合、GNN 候选仍未开放。
 
+GNN 固定场代理已补原生推理快照、数据/切分身份和固定拓扑/POD 校验；
+通过 stages 查看 native_snapshot 制品，不能据此开放微调。当前范围及下一步见[GNN 开发分解](../../design/GNN候选模型开发分解.md)。
+
 `POST /jobs/{job_id}/retrain` 已接通复制配置、新单 fresh 和 configuration_source；
 不要求来源模型文件，也不继承来源权重，见[重训接口说明](../../design/重新训练接口接入说明.md)。
 

@@ -942,3 +942,6 @@ def test_unified_field_production_order_uses_graph_shape(
             imported = lineage_by_component[component]
             assert imported["cache_origin"]["source_job_id"] == ref["job_id"]
             Path(imported["artifacts"]["checkpoint"]).resolve().relative_to(lineage_dir.resolve())
+        native = Path(lineage_by_component["GNNTopologyModel"]["artifacts"]["native_snapshot"])
+        native.resolve().relative_to(lineage_dir.resolve())
+        assert native.read_bytes() == (job_dir / "gnn/gnn_field.pt").read_bytes()

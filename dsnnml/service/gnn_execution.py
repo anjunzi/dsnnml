@@ -525,6 +525,7 @@ def execute_graph_field_gnn(context):
     from dsnnml.domain.artifacts import ArtifactRef
     from dsnnml.models.gnn_topology import GNNTopologyConfig, GNNTopologyModel
     from dsnnml.models.reduction import PODFitReport, PODReducer, PODReducerConfig
+    from dsnnml.service.gnn_snapshot import gnn_dataset_fingerprint, save_gnn_snapshot
     from dsnnml.service.node_runner import NodeExecutionResult
     from dsnnml.training.constraint_registry import build_field_constraints
     from dsnnml.training.logger import TrainingLogger
@@ -610,6 +611,12 @@ def execute_graph_field_gnn(context):
     validation_index = order[train_rows : train_rows + validation_rows]
     conditions = torch.from_numpy(np.ascontiguousarray(conditions_np, dtype=np.float32))
     fields = torch.from_numpy(np.ascontiguousarray(fields_np, dtype=np.float32))
+    dataset_fingerprint = gnn_dataset_fingerprint(
+        conditions.numpy(), fields.numpy(), train_index.numpy(), validation_index.numpy(),
+        order[train_rows + validation_rows:].numpy(),
+        check=lambda: context.cancellation_token.raise_if_requested("gnn_dataset_fingerprint")
+        if context.cancellation_token is not None else None,
+    )
     c_train = conditions[train_index].to(runtime.device)
     c_validation = conditions[validation_index].to(runtime.device)
     f_train = fields[train_index].to(runtime.device)
@@ -693,6 +700,8 @@ def execute_graph_field_gnn(context):
     if resume_payload is not None:
         initial_state = {key: value.detach().clone() for key, value in gnn.state_dict().items()}
         try:
+            if resume_payload.get("dataset_fingerprint") != dataset_fingerprint:
+                raise ValueError("GNN recovery data or split identity changed")
             completed_epoch = int(resume_payload["completed_epoch"])
             restored_history = resume_payload["history"]
             if (
@@ -805,6 +814,7 @@ def execute_graph_field_gnn(context):
                     {
                         "total_epochs": epochs,
                         "model_state_dict": gnn.state_dict(),
+                        "dataset_fingerprint": dataset_fingerprint,
                         "optimizer_state_dict": optimizer.state_dict(),
                         "scheduler_state_dict": scheduler.state_dict(),
                         "history": history,
@@ -837,6 +847,7 @@ def execute_graph_field_gnn(context):
         "component": context.component,
         "node_id": context.node_id,
         "config": vars(gnn.config),
+        "dataset_fingerprint": dataset_fingerprint,
         "state_dict": gnn.state_dict(),
         "best_epoch": best_epoch,
         "best_val_loss": float(best_val),
@@ -848,6 +859,13 @@ def execute_graph_field_gnn(context):
         "pod": pod_payload,
     }
     torch.save(checkpoint_payload, checkpoint_path)
+    native_path = runtime.workspace_path("gnn/gnn_field.pt")
+    save_gnn_snapshot(
+        native_path, gnn, pod_payload, dataset_fingerprint,
+        {"enabled": constraint_bundle.enabled, "equations": list(constraint_bundle.equations),
+         "lambda_pde": float(constraint_bundle.weight)},
+        check=lambda: token.raise_if_requested("gnn_native_snapshot") if token is not None else None,
+    )
     resume_store.clear()
     checkpoint_digest = hashlib.sha256()
     with checkpoint_path.open("rb") as stream:
@@ -875,7 +893,7 @@ def execute_graph_field_gnn(context):
             "best_epoch": best_epoch,
             "best_val_loss": float(best_val),
         },
-        artifacts={"checkpoint": str(checkpoint_path)},
+        artifacts={"checkpoint": str(checkpoint_path), "native_snapshot": str(native_path)},
         output_artifacts=output_artifacts,
         outputs={
             "stage_state": {
@@ -883,6 +901,8 @@ def execute_graph_field_gnn(context):
                 "component": context.component,
                 "execution_fingerprint": context.execution_fingerprint,
                 "checkpoint_sha256": digest,
+                "native_snapshot_schema": "1.0",
+                "dataset_fingerprint": dataset_fingerprint,
                 "best_epoch": best_epoch,
                 "best_val_loss": float(best_val),
                 "history": history,
@@ -1168,6 +1188,8 @@ def execute_graph_field_decoder(context):
         },
         extra={
             "data_loader": "npz",
+            "native_snapshot_schema": "1.0",
+            "dataset_fingerprint": checkpoint["dataset_fingerprint"],
             "source_artifact_id": source.artifact_id,
             "dataset_split": dict(split),
             "holdout_field_r2": metrics.r2,
@@ -1186,6 +1208,8 @@ def execute_graph_field_decoder(context):
     generator.save(card, base_card_path)
     summary = {
         "track": "auxiliary_surrogate",
+        "native_snapshot_schema": "1.0",
+        "dataset_fingerprint": checkpoint["dataset_fingerprint"],
         "best_epoch": best_epoch,
         "best_val_loss": best_val,
         "r2": float(metrics.r2),
