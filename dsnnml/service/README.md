@@ -4,7 +4,8 @@
 继续使用现有 candidates 接口，新建 AdamW、冻结父归一化、不自动发布；
 数据、参数和计数解释见 [LSTM 候选接入说明](../../design/LSTM候选模型接入说明.md)。
 独立 Transformer 也已接通候选：新 Adam、冻结父归一化和校准分位数，正常校准窗口重新确定阈值；见[候选规则](../../design/Transformer候选模型开发分解.md)。
-LSTM+PINN、attention、同网格及其它固定组合候选仍未开放。
+同网格 POD/LSTM/Decoder 候选已接通，使用 same-grid-temporal-v1 NPZ、新 Adam、冻结父 POD/尺度/时序合同，
+见[接入说明](../../design/同网格时序场候选接入说明.md)。独立 LSTM+PINN、attention 及未明确列出的其它组合候选仍未开放。
 
 固定 POD→GNN→PODDecoder（可附单个冻结规则场 PINN）已接 candidates/validate、candidates、配对全场评估及自身 epoch 重试；
 冻结父 POD/拓扑/变量/切分，新 Adam 与调度器，候选按批训练和评估。普通 GNN 不接受候选专用 batch_size/seed。

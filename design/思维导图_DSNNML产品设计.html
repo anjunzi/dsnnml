@@ -58,7 +58,8 @@ footer{border-top:1px solid var(--line);margin-top:26px;padding-top:16px;font-si
 <li data-state="done"><div><span class="badge done">已完成</span><b>独立 CNN 增量候选</b></div><small>继承父权重与归一化；不覆盖父模型</small></li>
 <li data-state="done"><div><span class="badge done">受限首版</span><b>独立 LSTM 增量候选</b></div><small>无 PINN · 父快照/窗口校验 · 新 AdamW · 固定测试窗口配对评估 · 本单 epoch 重试；<a href="LSTM候选模型接入说明.md">接入边界</a></small></li>
 <li data-state="done"><div><span class="badge done">受限首版</span><b>固定 POD/GNN 增量候选</b></div><small>可选冻结场 PINN · 父 POD/拓扑/物理规则只读 · 全场误差与物理残差 · 本单 epoch 重试；<a href="GNN候选模型开发分解.md">接入边界</a></small></li>
-<li data-state="todo"><div><span class="badge todo">未实现</span><b>更多算法增量候选</b></div><small>PINN、其它固定组合、HPO 父模型未开放</small></li>
+<li data-state="done"><div><span class="badge done">受限首版</span><b>同网格 POD/LSTM 增量候选</b></div><small>冻结父 POD/系数尺度/时序合同 · 新 Adam · 一步完整场配对评估 · 本单 epoch 重试；<a href="同网格时序场候选接入说明.md">接入边界</a></small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>更多算法增量候选</b></div><small>独立 PINN、FieldSurrogate、JointTemporalField、HPO 父模型未开放</small></li>
 <li data-state="todo"><div><span class="badge todo">未实现</span><b>通用自动调参</b></div><small>候选并行、TPE/贝叶斯、多目标</small></li></ul></section>
 <section><h3>尚未产品化 / 未实现</h3><ul><li data-state="todo"><div><span class="badge todo">未实现</span><b>任意 DAG 联合反传</b></div><small>更多联合组合、CNN 特征组合、跨网格</small></li>
 <li data-state="todo"><div><span class="badge todo">未实现</span><b>CNN 稠密场输出 / PINN 组合</b></div><small>当前仅独立目标向量回归</small></li>
@@ -83,7 +84,7 @@ footer{border-top:1px solid var(--line);margin-top:26px;padding-top:16px;font-si
 <li data-state="done"><div><span class="badge done">已完成</span><b>HPO 候选与候选内部恢复</b></div><small>直接来源、累计预算、损坏拒绝</small></li>
 <li data-state="done"><div><span class="badge done">已完成</span><b>检查点索引与保留清理</b></div><small>直接来源优先；成功清理、可选超期/超额清理</small></li></ul></section>
 <section><h3>恢复缺口</h3><ul><li data-state="partial"><div><span class="badge partial">部分完成</span><b>HPO 硬中断恢复</b></div><small>仅已实现监督退出凭据；恢复准入尚未开放</small></li>
-<li data-state="todo"><div><span class="badge todo">未实现</span><b>同网格组合训练中途续训</b></div><small>已有完成阶段复用，不等于 epoch/batch 恢复</small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>普通同网格训练中途续训</b></div><small>普通新训练仅完成阶段复用；候选训练已支持自身完整 epoch 恢复，不支持 batch 内恢复</small></li>
 <li data-state="todo"><div><span class="badge todo">未实现</span><b>JointTemporalField / SAC 中途续训</b></div><small>当前中断重训</small></li>
 <li data-state="todo"><div><span class="badge todo">未实现</span><b>跨环境 / 任意中断迁移</b></div><small>其它模型 batch 推广、父进程丢失后接管</small></li></ul></section></div></details>
 <details class="branch" id="evaluation" open><summary><span class="number">05</span><span><strong>评估与可信性</strong><small>训练完成 ≠ 工程合格 ≠ 允许上线</small></span></summary><div class="cards"><section><h3>已接通的评估</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>模型卡与端到端报告</b></div><small>回归误差、物理场误差、异常指标等</small></li>

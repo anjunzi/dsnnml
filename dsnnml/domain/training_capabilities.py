@@ -12,7 +12,7 @@ from dsnnml.domain.recovery_capabilities import recovery_capabilities
 def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[str, Any]:
     """A graph declaration is not a job-state or artifact-integrity preflight."""
     supported_parent = None
-    lstm = anomaly = field = False
+    lstm = anomaly = field = temporal = False
     if profile is not None:
         nodes = profile.graph.nodes
         cnn = (
@@ -37,9 +37,10 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
                 field = True
             except ValueError:
                 pass
-        supported_parent = cnn or lstm or anomaly or field
+        temporal = profile.shape == ExecutionShape.TEMPORAL_FIELD
+        supported_parent = cnn or lstm or anomaly or field or temporal
     frozen_fields = ["network_structure", "variable_order", "normalization"]
-    if profile is None or not (lstm or anomaly or field):
+    if profile is None or not (lstm or anomaly or field or temporal):
         frozen_fields.append("grid_shape")
     if profile is None or lstm or anomaly:
         frozen_fields.extend(["window", "preprocessing"])
@@ -47,6 +48,10 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
         frozen_fields.extend(["threshold_quantile", "calibration_policy"])
     if profile is None or field:
         frozen_fields.extend(["parent_recipe", "pod_basis_and_mean", "annulus_topology", "split_parameters", "physics_rules_and_weight"])
+    if profile is None or temporal:
+        frozen_fields.extend(["parent_recipe", "pod_basis_and_mean", "coefficient_normalization", "point_order",
+                              "window", "sampling_interval", "split_parameters"])
+    frozen_fields = list(dict.fromkeys(frozen_fields))
     modes = [
         {
             "operation": "new_training",
@@ -101,9 +106,9 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
             "initialization": "parent_weights_new_optimizer",
             "reason_code": "GRAPH_FINE_TUNE_UNSUPPORTED" if supported_parent is False else "PARENT_ELIGIBILITY_REQUIRED",
             "reason_zh": (
-                "支持独立非 HPO 的 CNN、无 PINN LSTM、Transformer 及固定 POD/GNN 组合（可选冻结场 PINN）；此图不在范围内。"
+                "支持独立非 HPO 的 CNN、无 PINN LSTM、Transformer、固定 POD/GNN（可选冻结场 PINN）及同网格 POD/LSTM；此图不在范围内。"
                 if supported_parent is False else
-                "支持独立非 HPO 的成功 CNN、无 PINN LSTM、Transformer 及固定 POD/GNN 父模型（可选冻结场 PINN）；尚未检查具体父任务和制品。"
+                "支持独立非 HPO 的成功 CNN、无 PINN LSTM、Transformer、固定 POD/GNN（可选冻结场 PINN）及同网格 POD/LSTM；尚未检查具体父任务和制品。"
             ),
             "editable_fields": [] if supported_parent is False else ["artifact", "epochs", "batch_size", "lr", "seed", "device", "reason", "assessment", "idempotency_key"],
             "frozen_fields": [] if supported_parent is False else frozen_fields,
@@ -115,6 +120,7 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
                 "Transformer 冻结父归一化和校准分位数，只用候选正常校准窗口重新拟合阈值；test 不参与校准",
                 "GNN 冻结父 POD 基底/均值、环形拓扑、变量和切分规则；实际训练数组必须变化，新 Adam 与调度器不继承父进度",
                 "GNN 可选单个固定 PINN 节点：冻结方程与正权重，父快照必须保存当前离散规则证明；不支持任意方程、动态权重或多变量物理场",
+                "同网格 POD/LSTM 冻结父 POD、系数尺度、有序测点/变量、窗口及采样间隔；实际训练观测必须变化，新 Adam，不声称长期递推稳定性",
             ] if supported_parent is not False else ["LSTM+PINN、任意 PINN 图、其它固定组合和 SAC 微调尚未开放"],
         },
     ]

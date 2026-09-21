@@ -11,7 +11,10 @@ def recovery_capabilities(profile=None):
         for node in profile.graph.nodes:
             status, granularities = "not_applicable", []
             reason = "此节点未声明迭代训练进度恢复；完成阶段复用须由运行时另行验证。"
-            if profile.shape in (ExecutionShape.TEMPORAL_FIELD, ExecutionShape.JOINT_TEMPORAL, ExecutionShape.SAC_SIMULATION):
+            if profile.shape is ExecutionShape.TEMPORAL_FIELD and node.component == "LSTMBlackbox" and "incremental" in node.parameters:
+                status, granularities = "conditional", ["completed_epoch"]
+                reason = "同网格候选仅恢复本单及直接重试来源的完整 epoch；冻结父 POD/系数尺度，核对候选、父数值身份、实际训练观测、设备和预算；交付失败保留进度，不承诺 batch 或跨环境逐位复现。"
+            elif profile.shape in (ExecutionShape.TEMPORAL_FIELD, ExecutionShape.JOINT_TEMPORAL, ExecutionShape.SAC_SIMULATION):
                 status = "unsupported"
                 reason = "此执行路径未接通内部训练进度恢复；不得根据同名组件在其他路径的能力推断。"
             elif node.component == "CNNFieldEncoder":

@@ -751,13 +751,14 @@ class JobManager:
         try:
             if not isinstance(recipe, dict) or not isinstance(recipe.get("nodes"), list):
                 return
+            temporal = {node.get("component") for node in recipe["nodes"] if isinstance(node, dict)} == {"PODReducer", "LSTMBlackbox", "PODDecoder"}
             owned_nodes = {
                 (node["component"], node["node_id"])
                 for node in recipe["nodes"]
                 if isinstance(node, dict)
                 and isinstance(node.get("component"), str)
                 and (node["component"] in {"TransformerAnomalyDetector", "CNNFieldEncoder"}
-                     or (node["component"] == "GNNTopologyModel"
+                     or ((node["component"] == "GNNTopologyModel" or (temporal and node["component"] == "LSTMBlackbox"))
                          and isinstance(node.get("parameters"), dict) and "incremental" in node["parameters"]))
                 and isinstance(node.get("node_id"), str)
                 and node["node_id"]

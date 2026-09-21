@@ -349,6 +349,9 @@ class DefaultJobRunner:
             runtime_metadata = {**dict(runtime_metadata or {}), "requested_delivery_format": "fmu"}
         if profile.shape.value == "same_grid_temporal_v1":
             execution_parameters["__temporal_artifact_contract__"] = "2.0"
+            if runtime_metadata and "temporal_candidate" in runtime_metadata:
+                execution_parameters["__temporal_candidate_contract__"] = "1.0"
+                execution_parameters["__temporal_candidate_order__"] = runtime_metadata["temporal_candidate"]["candidate_id"]
         if profile.graph_native_explicit_field and component in {
             "PODReducer",
             "GNNTopologyModel",
@@ -593,6 +596,24 @@ class DefaultJobRunner:
         model_relative = model_path.resolve().relative_to(ctx.job_dir.resolve()).as_posix()
         results = []
 
+        candidate_metadata = {}
+        if any("incremental" in node.parameters for node in profile.graph.nodes):
+            from dsnnml.service.temporal_candidate_runtime import open_prepared_temporal_candidate
+
+            order = ctx.extra.get("production_order") or {}
+            candidate_id = order.get("order_id")
+            if not isinstance(candidate_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", candidate_id):
+                raise ValueError("temporal candidate requires its immutable production order id")
+            if order.get("requested_delivery_format", "onnx") != "onnx":
+                raise ValueError("temporal candidates require ONNX delivery")
+            recipe = profile.graph.to_dict()
+            with open_prepared_temporal_candidate(ctx.job_dir, recipe, source.to_dict(),
+                                                  check=lambda point: self._check_cancellation(ctx, point)):
+                pass  # Validate even if every stage would otherwise hit a cache.
+            resume_id, _ = self._resume_source(ctx)
+            candidate_metadata = {"temporal_candidate": {"candidate_id": candidate_id, "recipe": recipe},
+                                  "resume_source_run_id": resume_id}
+
         def execute(node, completed):
             result = self._execute_registered_node(
                 profile,
@@ -600,6 +621,7 @@ class DefaultJobRunner:
                 ctx,
                 node_id=node.node_id,
                 runtime_metadata={
+                    **candidate_metadata,
                     "execution_shape": profile.shape.value,
                     "source_artifact": source.to_dict(),
                     "data_parameters": dict(profile.graph.metadata["temporal_data"]),

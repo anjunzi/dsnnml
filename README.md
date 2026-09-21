@@ -1,5 +1,9 @@
 # DSNNML 模型生产算法服务
 
+同网格 `PODReducer → LSTMBlackbox → PODDecoder` 已接候选 API：冻结父 POD、系数归一化和时序合同，
+继承 LSTM 权重使用新 Adam 训练，支持候选自身完整 epoch 重试及固定数据配对评估。
+见[同网格候选接入说明](design/同网格时序场候选接入说明.md)。不等于任意组合微调或外部 ONNX 训练。
+
 当前源码：固定 POD→GNN→PODDecoder 已支持受控候选微调，可附一个冻结规则的场 PINN 节点；继承权重、冻结父 POD，
 提供全场配对评估与候选自身 epoch 重试；不自动发布、不开放任意组合。API、参数和团队分工见
 [GNN 候选接入规则](design/GNN候选模型开发分解.md)，验证进度见[交付基线](design/项目当前状态与交付基线.md)。
@@ -252,7 +256,7 @@ Linux 记录已观察到的子进程 RSS 采样/最后观察到的 CPU 时间。
 后续优先级、容量实测口径及外部依赖见 [算法服务演进计划](design/算法服务演进计划.md)。
 四类训练入口、微调扩展顺序及前后端分工见 [训练模式与模型微调开发计划](design/训练模式与模型微调开发计划.md)。
 独立 CNN、无 PINN LSTM 和 Transformer 已接受控候选入口；父快照、新数据、固定评估与恢复边界见
-[LSTM 候选接入说明](design/LSTM候选模型接入说明.md)及[Transformer 候选规则](design/Transformer候选模型开发分解.md)。GNN、PINN/固定组合等微调仍待开发。
+[LSTM 候选接入说明](design/LSTM候选模型接入说明.md)及[Transformer 候选规则](design/Transformer候选模型开发分解.md)。固定 POD/GNN（可附冻结场 PINN）及同网格 POD/LSTM 候选已接通；其它组合须逐项开放，不能由组件能力推断。
 黑匣 LSTM 已保存版本化原生快照和实际窗口数据指纹，并用于恢复前的数据一致性检查；
 原生文件与训练进度分开，边界见 [LSTM 原生快照说明](design/LSTM原生训练快照说明.md)。
 统一 HTTP 容量矩阵、显存生命周期采样与显式阈值比较见 [容量验证操作指南](design/CNN容量验证操作指南.md)；

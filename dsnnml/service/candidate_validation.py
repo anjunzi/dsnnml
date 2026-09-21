@@ -123,6 +123,10 @@ def _validate(request, workspace):
         report["observed_hashes"].update(hashes)
         body = IncrementalCandidateSubmit(**request["body"]).model_dump()
         recipe = candidate_recipe(order, parent["job_id"], hashes, body)
+        if {node["component"] for node in recipe["nodes"]} == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
+            from dsnnml.service.temporal_candidate_validation import validate_temporal_candidate
+
+            return validate_temporal_candidate(parent, order_path, recipe, body, report)
         if any(node["component"] == "GNNTopologyModel" for node in recipe["nodes"]):
             from dsnnml.service.gnn_candidate_validation import validate_gnn_candidate
 

@@ -399,7 +399,7 @@ class CandidateAssessmentFileValidation(BaseModel):
     artifact_id: str = Field(..., description="已检查的评估数据制品 ID，不包含服务端文件路径")
     checksum: str = Field(..., description="已通过读前/读后验证的声明 SHA-256；不证明来源独立")
     test_samples: int = Field(..., ge=1, description="test/holdout 观测数；CNN 为网格样本，LSTM 为窗口步，Transformer 为整窗，GNN 为完整场样本；只检查结构")
-    sample_unit: Literal["sample", "window_step", "window", "field_sample"] = Field("sample", description="计数单位；LSTM 窗口步不是去重原始时间点，GNN 完整场样本数不是图节点数")
+    sample_unit: Literal["sample", "window_step", "window", "field_sample", "next_field_target"] = Field("sample", description="计数单位；LSTM 窗口步不是去重时间点，GNN 场样本不是节点数，同网格 next_field_target 表示窗口对应的唯一下一时刻完整场")
     test_windows: Optional[int] = Field(None, ge=1, description="LSTM/Transformer 独立测试窗口数；CNN 不适用")
 
 
@@ -616,7 +616,7 @@ class CandidateAssessmentSubmit(BaseModel):
     model_config = {"extra": "forbid"}
     retention_data: Dict[str, Any] = Field(
         ...,
-        description="旧场景固定 test/holdout 评估引用；CNN: grid-supervised-v1 NPZ，LSTM: timeseries-supervised-v1 Parquet，Transformer: window-anomaly-v1 NPZ，GNN: annulus-field-pairs-v1 NPZ；必须有 SHA-256、metadata.dataset_version 和对应变量顺序，GNN 另需 topology",
+        description="旧场景固定 test/holdout 评估引用；CNN: grid-supervised-v1 NPZ，独立 LSTM: timeseries-supervised-v1 Parquet，Transformer: window-anomaly-v1 NPZ，GNN: annulus-field-pairs-v1 NPZ，同网格 POD/LSTM: same-grid-temporal-v1 NPZ；必须有 SHA-256、metadata.dataset_version 和对应变量顺序，GNN 另需 topology，同网格时序场另需有序 point_ids/field_variables",
     )
     adaptation_data: Dict[str, Any] = Field(
         ...,
@@ -628,7 +628,7 @@ class IncrementalCandidateSubmit(BaseModel):
     model_config = {"extra": "forbid"}
     artifact: Dict[str, Any] = Field(
         ...,
-        description="新增训练 ArtifactRef；CNN: grid-supervised-v1 NPZ，LSTM: timeseries-supervised-v1 Parquet，Transformer: window-anomaly-v1 NPZ，固定 POD/GNN: annulus-field-pairs-v1 NPZ；后三者必须固定 SHA-256、版本和变量元数据，GNN 另需 topology；可选场 PINN 的方程/权重冻结且父快照须有规则证明；实际训练数据须不同，来源隔离由数据方负责",
+        description="新增训练 ArtifactRef；CNN: grid-supervised-v1 NPZ，独立 LSTM: timeseries-supervised-v1 Parquet，Transformer: window-anomaly-v1 NPZ，固定 POD/GNN: annulus-field-pairs-v1 NPZ，同网格 POD/LSTM: same-grid-temporal-v1 NPZ；须满足对应摘要、版本和有序轴元数据合同；GNN 另需 topology，可选场 PINN 的规则冻结且父快照须有证明；同网格时序场冻结父 POD/归一化/窗口/采样间隔；实际训练数据须不同，来源隔离由数据方负责",
     )
     assessment: Optional[CandidateAssessmentSubmit] = Field(
         None, description="可选训练后父子对比；省略不评估旧场景退化；数据来源独立性由平台审核"
@@ -640,7 +640,7 @@ class IncrementalCandidateSubmit(BaseModel):
         2, strict=True, ge=1, le=256, description="候选的新训练总轮次，不是父任务追加轮次"
     )
     batch_size: int = Field(16, strict=True, ge=1, le=1024, description="候选训练批量大小")
-    lr: float = Field(0.0001, gt=0, le=1, description="新优化器学习率；CNN/Transformer/GNN 使用 Adam，LSTM 使用 AdamW")
+    lr: float = Field(0.0001, gt=0, le=1, description="新优化器学习率；CNN/Transformer/GNN/同网格 POD-LSTM 使用 Adam，独立 LSTM 使用 AdamW")
     seed: int = Field(42, strict=True, ge=0, lt=2**32, description="候选训练随机种子")
     device: Optional[str] = Field(None, description="省略沿用父任务设备；cuda 不可用时不自动降级")
     idempotency_key: Optional[str] = Field(

@@ -166,7 +166,7 @@ _CATALOG = (
         readiness_checks=("fmu_emulation",),
         parameter_descriptions={
             "seed": "非负整数且小于 2**32；独立黑匣省略时为 0，同网格时序场省略时为 42；不保证跨设备逐位一致。",
-            "incremental": "受控独立 LSTM 候选父身份，由 POST /jobs/{id}/candidates 生成；固定结构、变量顺序、窗口和父归一化，新 AdamW；可选 assessment 对固定旧/新测试窗口作 ONNX 配对评估；不支持 PINN 或组合，不自动发布。",
+            "incremental": "候选 API 生成的受控父身份；独立 LSTM 冻结窗口/父归一化并用新 AdamW，同网格 POD/LSTM 组合冻结 POD/系数尺度/测点顺序/采样间隔并用新 Adam；支持固定旧新数据配对评估，不支持 LSTM+PINN 或任意组合，不自动发布。",
         },
         parameter_types={
             "input_variables": "list[str]",

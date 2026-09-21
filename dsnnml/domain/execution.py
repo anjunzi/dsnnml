@@ -164,7 +164,14 @@ class GraphExecutionProfile:
             from dsnnml.domain.temporal_graph import validate_temporal_graph
 
             try:
-                validate_temporal_graph(graph)
+                if any("incremental" in node.parameters for node in graph.nodes):
+                    from dsnnml.domain.temporal_incremental import (
+                        resolved_temporal_candidate_parameters,
+                    )
+
+                    resolved_temporal_candidate_parameters(graph)
+                else:
+                    validate_temporal_graph(graph)
             except ValueError as exc:
                 raise ProductionReadinessError(str(exc)) from exc
             shape = ExecutionShape.TEMPORAL_FIELD
@@ -304,6 +311,8 @@ class GraphExecutionProfile:
         if shape is ExecutionShape.BLACKBOX and not profile.graph_native_blackbox:
             raise ProductionReadinessError("LSTM requires a complete graph-native recipe")
         for node in graph.nodes:
+            if shape is ExecutionShape.TEMPORAL_FIELD and node.component == "LSTMBlackbox" and "incremental" in node.parameters:
+                continue  # Exact temporal recipe/spec was validated above, not the independent LSTM contract.
             if node.component == "GNNTopologyModel" and "incremental" not in node.parameters:
                 if any(key in node.parameters for key in ("batch_size", "seed")):
                     raise ProductionReadinessError("GNN batch_size and seed are candidate-only parameters")

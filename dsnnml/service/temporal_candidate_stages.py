@@ -25,6 +25,7 @@ from dsnnml.service.temporal_field_execution import (
     _stage_outputs,
 )
 from dsnnml.service.temporal_snapshot import validate_temporal_snapshot
+from dsnnml.training.logger import TrainingLogger
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
 from dsnnml.training.temporal_candidate import fit_temporal_candidate
 from dsnnml.training.temporal_candidate_identity import temporal_inherited_evidence
@@ -125,15 +126,24 @@ def _network(context, value, prepared, directory):
                               or saved["completed_epoch"] != saved["candidate_state"].get("completed_epoch")):
         raise ValueError("temporal candidate epoch envelope disagrees with state")
 
-    def persist(payload):
-        store.save({"candidate_state": payload}, completed_epoch=payload["completed_epoch"])
+    with TrainingLogger(runtime.workspace_path("events.jsonl"), job_id=runtime.run_id, subject_id=context.envelope.graph_id,
+                        context={"stage_id": context.stage_id, "node_id": context.node_id, "component": context.component}, mode="a") as log:
+        log.run_start(**prepared.budget, device=runtime.device, model="same-grid-temporal-candidate",
+                      num_params=sum(p.numel() for p in prepared.parent.model.parameters()),
+                      output_variables=list(prepared.parent.field_variables), normalization_policy="frozen_parent_pod_coefficient_normalization")
 
-    result = fit_temporal_candidate(prepared.parent, prepared.parent_evidence, prepared.data, **prepared.budget,
-                                    device=runtime.device, candidate_id=value["candidate_id"],
-                                    resume=saved["candidate_state"] if saved is not None else None,
-                                    on_epoch=persist, check=lambda point: _cancel(context, point))
-    if result.resumed_from_epoch and used_source != runtime.run_id and not store.manifest_path.exists():
-        store.save({"candidate_state": saved["candidate_state"]}, completed_epoch=saved["completed_epoch"])
+        def persist(payload):
+            store.save({"candidate_state": payload}, completed_epoch=payload["completed_epoch"])
+            log.epoch({**payload["history"][-1], "lr": prepared.budget["lr"]})
+
+        result = fit_temporal_candidate(prepared.parent, prepared.parent_evidence, prepared.data, **prepared.budget,
+                                        device=runtime.device, candidate_id=value["candidate_id"],
+                                        resume=saved["candidate_state"] if saved is not None else None,
+                                        on_epoch=persist, check=lambda point: _cancel(context, point))
+        if result.resumed_from_epoch and used_source != runtime.run_id and not store.manifest_path.exists():
+            store.save({"candidate_state": saved["candidate_state"]}, completed_epoch=saved["completed_epoch"])
+        log.run_end(best_epoch=result.best_epoch, best_val_loss=result.history[result.best_epoch - 1]["val_loss"],
+                    stopped_early=False, resumed_from_epoch=result.resumed_from_epoch, resume_source_job_id=used_source)
     path = directory / "model.pt"
     _cancel(context, "temporal_candidate_before_native_publish")
     save_temporal_candidate(result, prepared.parent, prepared.parent_evidence, prepared.data, path,

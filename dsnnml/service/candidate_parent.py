@@ -47,8 +47,21 @@ def inspect_candidate_parent(
         order = json.loads(_read_file(order_path, 8 * 1024 * 1024, missing_code="CANDIDATE_PARENT_UNSUPPORTED"))
         nodes = order["recipe_snapshot"]["nodes"]
         is_field = isinstance(nodes, list) and any(isinstance(node, dict) and node.get("component") == "GNNTopologyModel" for node in nodes)
+        is_temporal = (isinstance(nodes, list) and len(nodes) == 3
+                       and {node.get("component") for node in nodes if isinstance(node, dict)} == {"PODReducer", "LSTMBlackbox", "PODDecoder"})
         expected_size = None
-        if is_field:
+        if is_temporal:
+            from dsnnml.domain.model_graph import ModelGraph
+            from dsnnml.domain.temporal_incremental import temporal_candidate_nodes
+            from dsnnml.service.parent_snapshot import _temporal_snapshot_location
+
+            try:
+                temporal_candidate_nodes(ModelGraph.from_dict(order["recipe_snapshot"]))
+            except ValueError as exc:
+                raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "同网格候选仅支持固定 POD/LSTM/解码器的一步场配方。", 422) from exc
+            temporal_location = _temporal_snapshot_location(order_path.parent)
+            checkpoint, expected_size, _ = temporal_location
+        elif is_field:
             components = {node.get("component") for node in nodes if isinstance(node, dict)}
             required = {"PODReducer", "GNNTopologyModel", "PODDecoder"}
             if not ((len(nodes) == 3 and components == required)
@@ -82,6 +95,8 @@ def inspect_candidate_parent(
         if is_field:
             if _gnn_snapshot_location(order_path.parent, hashes) != (checkpoint, expected_size):
                 raise ValueError("GNN native snapshot manifest changed")
+        if is_temporal and _temporal_snapshot_location(order_path.parent, hashes) != temporal_location:
+            raise ValueError("temporal snapshot manifest changed")
         return order, hashes
     except CandidateParentError:
         raise
@@ -102,6 +117,8 @@ def candidate_parent_report(parent, order_path, model_path):
         order, hashes = inspect_candidate_parent(parent, order_path, model_path)
         if any(node.get("component") == "PINNConstraint" for node in order["recipe_snapshot"]["nodes"]):
             result["pending_checks"].append("frozen_parent_physics_contract")
+        if {node.get("component") for node in order["recipe_snapshot"]["nodes"]} == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
+            result["pending_checks"].extend(["frozen_parent_pod", "coefficient_normalization", "temporal_window_and_sampling_interval"])
         result.update(eligible=True, observed_hashes=hashes)
     except CandidateParentError as exc:
         result["issues"] = [{"code": exc.code, "description_zh": exc.message_zh}]
@@ -111,7 +128,7 @@ def candidate_parent_report(parent, order_path, model_path):
 def candidate_recipe(order, job_id, hashes, body):
     """One recipe construction rule for candidate submission and validation."""
     recipe = copy.deepcopy(order["recipe_snapshot"])
-    node = next((node for node in recipe["nodes"] if node["component"] == "GNNTopologyModel"), recipe["nodes"][0])
+    node = next((node for node in recipe["nodes"] if node["component"] in {"GNNTopologyModel", "LSTMBlackbox"}), recipe["nodes"][0])
     node["parameters"].update(
         **{key: body[key] for key in ("epochs", "batch_size", "lr", "seed")},
         incremental={"parent_job_id": job_id, **hashes, "reason": body["reason"]},

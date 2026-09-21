@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-09-21",
+  "updated_at": "2026-09-22",
   "purpose": "前端配置文档快照，不是可直接提交的生产单，也不是新 API Schema",
   "recommendation_policy": "沿用已实现默认值作为首次验证起点；数据字段由数据决定；工程阈值须批准；不承诺最优",
   "production_order_parameters": [
@@ -29,10 +29,10 @@
           "path": "recipe_snapshot.nodes[目标节点].parameters.incremental",
           "name_zh": "父模型继承设置",
           "type": "dict",
-          "range": "由候选 API 生成的固定父身份、SHA-256、原因及可选 assessment；仅独立无 PINN LSTM",
+          "range": "由候选 API 生成的固定父身份、SHA-256、原因及可选 assessment；独立无 PINN LSTM 或严格同网格 POD/LSTM/Decoder，按配方能力区分",
           "default_value": "目录未声明",
           "recommended_value": "调用 POST /jobs/{id}/candidates，不手工填写",
-          "description_zh": "固定结构、变量、窗口预处理与父归一化，使用新 AdamW；新数据窗口摘要须不同；候选不自动发布。",
+          "description_zh": "固定结构、变量、窗口与父归一化；独立 LSTM 使用新 AdamW，同网格 POD/LSTM 使用新 Adam 并冻结父 POD、系数尺度和采样间隔；实际训练内容须不同，不自动发布。",
           "required": "候选入口生成；普通新训练不设置",
           "display": "来源信息/只读",
           "control": "父模型摘要卡"
