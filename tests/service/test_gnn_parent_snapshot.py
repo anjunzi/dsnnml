@@ -14,9 +14,9 @@ from dsnnml.service.candidate_parent import CandidateParentError
 from tests.service.test_gnn_snapshot import fixture
 
 
-def parent_fixture(tmp_path, restored=False):
+def parent_fixture(tmp_path, restored=False, aggregator="sage"):
     parent = tmp_path / "parent"
-    _, _, original, _ = fixture(parent)
+    _, _, original, _ = fixture(parent, aggregator)
     native = parent / ("restored/graph/native_snapshot.pt" if restored else "gnn/gnn_field.pt")
     native.parent.mkdir(parents=True)
     original.rename(native)
