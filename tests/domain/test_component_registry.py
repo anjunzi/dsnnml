@@ -10,17 +10,15 @@ def _catalog():
     return {item.component: item.to_dict() for item in component_catalog()}
 
 
-def test_catalog_keeps_legacy_fields_and_adds_versioned_machine_contracts():
+def test_catalog_has_one_versioned_parameter_definition():
     catalog = _catalog()
 
-    assert COMPONENT_CATALOG_SCHEMA_VERSION == "1.2"
+    assert COMPONENT_CATALOG_SCHEMA_VERSION == "2.0"
     assert len(catalog) == 14
     pod = catalog["PODReducer"]
-    assert pod["parameters"] == {
-        "energy_threshold": "float",
-        "n_modes": "int|null",
-        "columns": "list[str]|null",
-        "time_column": "str|null",
+    assert all("parameters" not in item for item in catalog.values())
+    assert set(pod["parameter_schema"]["properties"]) == {
+        "energy_threshold", "n_modes", "columns", "time_column",
     }
     assert pod["parameter_schema"]["type"] == "object"
     assert pod["parameter_schema"]["additionalProperties"] is False

@@ -27,9 +27,9 @@ def assert_localized(schema):
 def test_all_declared_parameters_have_explicit_chinese_descriptions_and_unchanged_constraints():
     for component in component_catalog():
         result = component.to_dict()
-        assert result["parameters"] == component.parameters
+        assert "parameters" not in result
         assert result["default_parameters"] == component.default_parameters
-        for name, type_name in component.parameters.items():
+        for name, type_name in component.parameter_types.items():
             assert name in component.parameter_descriptions or name in PARAMETER_DESCRIPTIONS_ZH
             schema = result["parameter_schema"]["properties"][name]
             assert_localized(schema)
@@ -58,8 +58,13 @@ def test_http_response_preserves_nested_chinese_annotations(tmp_path):
         response = client.get("/capabilities/components")
         assert response.status_code == 200
         payload = response.json()
-        assert payload["schema_version"] == "1.2"
+        assert payload["schema_version"] == "2.0"
+        openapi = client.get("/openapi.json").json()
+        properties = openapi["components"]["schemas"]["ComponentCapabilityItem"]["properties"]
+        assert "parameters" not in properties
+        assert "parameter_schema" in properties
         for component in payload["components"]:
+            assert "parameters" not in component
             for schema in component["parameter_schema"]["properties"].values():
                 assert_localized(schema)
         components = {c["component"]: c for c in payload["components"]}

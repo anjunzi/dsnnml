@@ -478,7 +478,7 @@ class TestModelGraphContract:
         r = client.get("/capabilities/components")
         assert r.status_code == 200
         payload = r.json()
-        assert payload["schema_version"] == "1.2"
+        assert payload["schema_version"] == "2.0"
         components = {item["component"]: item for item in payload["components"]}
         assert components["LSTMBlackbox"]["status"] == "production"
         assert components["FieldSurrogate"]["status"] == "production"
@@ -494,7 +494,7 @@ class TestModelGraphContract:
         assert components["PINNConstraint"]["training_only"] is True
 
         pod = components["PODReducer"]
-        assert isinstance(pod["parameters"], dict)
+        assert "parameters" not in pod
         assert isinstance(pod["parameter_schema"], dict)
         assert isinstance(pod["default_parameters"], dict)
         contracts = {item["contract_id"]: item for item in pod["node_contracts"]}

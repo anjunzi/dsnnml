@@ -186,9 +186,10 @@ def test_cnn_catalog_declares_only_implemented_supervised_contract():
         "lr": 0.001,
         "seed": 42,
     }
-    assert "in_channels" not in cnn["parameters"] and "n_outputs" not in cnn["parameters"]
+    properties = cnn["parameter_schema"]["properties"]
+    assert "in_channels" not in properties and "n_outputs" not in properties
     assert all(
-        cnn["parameter_schema"]["properties"][name].get("description") for name in cnn["parameters"]
+        properties[name].get("description") for name in properties
     )
     assert len(cnn["node_contracts"]) == 1
     contract = cnn["node_contracts"][0]
@@ -197,5 +198,5 @@ def test_cnn_catalog_declares_only_implemented_supervised_contract():
     assert contract["input_ports"][0]["name"] == "training_data"
     assert contract["input_ports"][0]["artifact_formats"] == ["npz"]
     assert contract["output_ports"][0]["name"] == "predictions"
-    assert set(contract["parameter_names"]) == set(cnn["parameters"])
+    assert set(contract["parameter_names"]) == set(properties)
     assert "epoch-level resume" not in catalog["TransformerAnomalyDetector"]["description"]

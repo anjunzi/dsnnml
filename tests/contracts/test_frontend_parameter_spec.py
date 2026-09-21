@@ -16,11 +16,11 @@ def test_frontend_parameter_inventory_matches_catalog():
     assert len(sections) == len(spec["components"]) == len(catalog)
     for component in catalog:
         rows = sections[component.component]["rows"]
-        assert len(rows) == len(component.parameters)
-        assert {row["parameter"] for row in rows} == set(component.parameters)
+        assert len(rows) == len(component.parameter_types)
+        assert {row["parameter"] for row in rows} == set(component.parameter_types)
         for row in rows:
             key = row["parameter"]
-            assert row["type"] == component.parameters[key]
+            assert row["type"] == component.parameter_types[key]
             for field in ("name_zh", "range", "default_value", "recommended_value", "description_zh", "path", "display", "control"):
                 assert isinstance(row[field], str) and row[field].strip()
                 assert "\ufffd" not in row[field]

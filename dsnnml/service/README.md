@@ -203,13 +203,14 @@ CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/�
 异步失败。独立 POD/DMD/Krylov/BT 属于 CPU/NumPy/SciPy 路径；LSTM/PINN、FieldSurrogate 和
 显式 GNN 场代理可使用 CUDA。外部平台多实例部署时必须按其实际路由实例刷新本目录。
 
-### 4.2 组件能力目录 v1.2
+### 4.2 组件能力目录 v2.0
 
 `GET /capabilities/components` 返回组件“类型能力”，不是某张配方中已经实例化的节点。主要字段：
 
-v1.2 兼容新增 `parameter_schema.properties.<参数名>.description_zh`，提供中文解释；
+v2.0 删除旧 `parameters` 类型映射，参数定义只读取 `parameter_schema`。
+`parameter_schema.properties.<参数名>.description_zh` 提供中文解释；
 已声明的嵌套参数和数组元素（如 HPO 搜索空间）也带此字段。保留既有 `description`、
-类型、默认值及校验约束，不改变 `parameters` 的类型标签映射。`description_zh` 是展示注释，
+类型、默认值及校验约束。`description_zh` 是展示注释，
 不是新增训练参数；提交生产单时不要把 schema 或说明文本混入参数值。
 
 例如 POD 的 `parameter_schema.properties.energy_threshold`：
@@ -222,13 +223,12 @@ v1.2 兼容新增 `parameter_schema.properties.<参数名>.description_zh`，提
 }
 ```
 
-后端原样透传嵌套 JSON，不二次字符串化、不丢弃未知注释字段；如果缓存了 v1.1 能力目录，
+后端原样透传嵌套 JSON，不二次字符串化、不丢弃未知注释字段；如果缓存了 v1.x 能力目录，
 应刷新缓存。前端显示优先级为 `description_zh` → `description` → 参数名，使用普通文本呈现；
 校验仍依赖 schema 和服务端规则，不从中文说明解析约束。未声明子属性的对象当前只有整体说明。
 
 | 字段 | 用途 |
 |---|---|
-| `parameters` | 兼容旧客户端的参数类型标签映射 |
 | `parameter_schema` | 可驱动表单和校验的标准 JSON Schema |
 | `default_parameters` | 组件级默认值 |
 | `node_contracts_complete` | 端口契约是否完整；false 时不得自动创建/连线 |

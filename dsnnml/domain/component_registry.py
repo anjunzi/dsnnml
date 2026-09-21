@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 CapabilityStatus = Literal["production", "library", "planned"]
-COMPONENT_CATALOG_SCHEMA_VERSION = "1.2"
+COMPONENT_CATALOG_SCHEMA_VERSION = "2.0"
 
 
 _TYPE_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -25,7 +25,7 @@ _TYPE_SCHEMAS: dict[str, dict[str, Any]] = {
 
 
 def _json_schema_for(type_name: str) -> dict[str, Any]:
-    """Translate the legacy type label into a standard JSON Schema fragment."""
+    """Translate an internal type label into a standard JSON Schema fragment."""
 
     if type_name == "cnn_hpo":
         from dsnnml.domain.cnn_search import cnn_search_schema
@@ -97,7 +97,7 @@ class ComponentCapability:
     export_formats: tuple[str, ...] = ()
     planned_formats: tuple[str, ...] = ()
     readiness_checks: tuple[str, ...] = ()
-    parameters: dict[str, Any] = field(default_factory=dict)
+    parameter_types: dict[str, str] = field(default_factory=dict)
     default_parameters: dict[str, Any] = field(default_factory=dict)
     required_parameters: tuple[str, ...] = ()
     parameter_descriptions: dict[str, str] = field(default_factory=dict)
@@ -109,7 +109,7 @@ class ComponentCapability:
         properties = {}
         from dsnnml.domain.parameter_localization import localized_parameter_schema
 
-        for name, type_name in self.parameters.items():
+        for name, type_name in self.parameter_types.items():
             schema = _json_schema_for(type_name)
             description = self.parameter_descriptions.get(name)
             if description:
@@ -127,8 +127,6 @@ class ComponentCapability:
             "export_formats": list(self.export_formats),
             "planned_formats": list(self.planned_formats),
             "readiness_checks": list(self.readiness_checks),
-            # Retained for clients already consuming the legacy type-label map.
-            "parameters": dict(self.parameters),
             "parameter_schema": {
                 "type": "object",
                 **({"required": list(self.required_parameters)} if self.required_parameters else {}),
@@ -166,7 +164,7 @@ _CATALOG = (
         export_formats=("onnx",),
         planned_formats=("fmu",),
         readiness_checks=("fmu_emulation",),
-        parameters={
+        parameter_types={
             "input_variables": "list[str]",
             "seed": "int",
             "output_variables": "list[str]",
@@ -242,7 +240,7 @@ _CATALOG = (
         trainable=True,
         export_formats=("onnx",),
         planned_formats=("fmu",),
-        parameters={
+        parameter_types={
             "n_modes": "int|null",
             "energy_threshold": "float",
             "hidden_dims": "list[int]",
@@ -311,7 +309,7 @@ _CATALOG = (
         status="production",
         trainable=True,
         export_formats=("onnx",),
-        parameters={
+        parameter_types={
             "condition_variables": "list[str]",
             "field_variables": "list[str]",
             "n_rings": "int",
@@ -400,7 +398,7 @@ _CATALOG = (
         kind="physics_constraint",
         status="production",
         training_only=True,
-        parameters={
+        parameter_types={
             "target_node": "str",
             "equations": "list[str]",
             "lambda_pde": "float",
@@ -429,7 +427,7 @@ _CATALOG = (
         kind="reduction",
         status="production",
         export_formats=("bundle",),
-        parameters={
+        parameter_types={
             "energy_threshold": "float",
             "n_modes": "int|null",
             "columns": "list[str]|null",
@@ -548,7 +546,7 @@ _CATALOG = (
         kind="reconstruction",
         status="production",
         export_formats=("onnx",),
-        parameters={
+        parameter_types={
             "c": "float|null",
             "ridge": "float",
             "field_variables": "list[str]",
@@ -601,7 +599,7 @@ _CATALOG = (
         kind="reduction",
         status="production",
         export_formats=("bundle",),
-        parameters={
+        parameter_types={
             "energy_threshold": "float",
             "n_modes": "int|null",
             "dt": "float",
@@ -654,7 +652,7 @@ _CATALOG = (
         kind="reduction",
         status="production",
         export_formats=("bundle",),
-        parameters={
+        parameter_types={
             "order": "int",
             "expansion_point": "float",
             "frequency_min": "float",
@@ -707,7 +705,7 @@ _CATALOG = (
         kind="reduction",
         status="production",
         export_formats=("bundle",),
-        parameters={
+        parameter_types={
             "order": "int",
             "frequency_min": "float",
             "frequency_max": "float",
@@ -759,7 +757,7 @@ _CATALOG = (
         trainable=True,
         export_formats=("onnx",),
         required_parameters=("sensor_variables", "seq_len"),
-        parameters={
+        parameter_types={
             "sensor_variables": "list[str]",
             "seq_len": "int",
             "d_model": "int",
@@ -838,7 +836,7 @@ _CATALOG = (
         trainable=True,
         export_formats=("onnx",),
         required_parameters=("input_variables", "output_variables", "grid_height", "grid_width"),
-        parameters={
+        parameter_types={
             "input_variables": "list[str]",
             "output_variables": "list[str]",
             "grid_height": "int",
@@ -906,7 +904,7 @@ _CATALOG = (
     ComponentCapability(
         component="JointTemporalField", display_name="POD + LSTM + 残差解码联合训练",
         kind="neural_network", status="production", trainable=True, export_formats=("onnx",),
-        parameters={"field_variables": "list[str]", "point_ids": "list[str]", "sequence_length": "int",
+        parameter_types={"field_variables": "list[str]", "point_ids": "list[str]", "sequence_length": "int",
                     "stride": "int", "train_fraction": "float", "validation_fraction": "float",
                     "n_modes": "int|null", "energy_threshold": "float", "hidden_dims": "list[int]",
                     "decoder_hidden": "int", "epochs": "int", "batch_size": "int", "lr": "float", "seed": "int", "dropout": "float"},
@@ -925,7 +923,7 @@ _CATALOG = (
         status="production",
         trainable=True,
         export_formats=("onnx",),
-        parameters={"episodes": "int", "horizon": "int", "batch_size": "int", "hidden": "int", "lr": "float", "gamma": "float", "tau": "float", "seed": "int"},
+        parameter_types={"episodes": "int", "horizon": "int", "batch_size": "int", "hidden": "int", "lr": "float", "gamma": "float", "tau": "float", "seed": "int"},
         default_parameters={"episodes": 8, "horizon": 16, "batch_size": 16, "hidden": 32, "lr": .0003, "gamma": .99, "tau": .005, "seed": 42},
         description="受控离线线性模拟器中的 SAC 交互训练；确定性 Actor ONNX，不连接真实设备，不代表安全认证。",
         node_contracts=(NodeContractCapability(contract_id="sac_simulation", description="离线模拟控制策略，训练/验证/测试初态隔离。",

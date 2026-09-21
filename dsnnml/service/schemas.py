@@ -430,10 +430,6 @@ class ComponentCapabilityItem(BaseModel):
         default_factory=list,
         description="交付前需要额外通过的就绪检查",
     )
-    parameters: Dict[str, str] = Field(
-        default_factory=dict,
-        description="兼容旧客户端的参数名到类型标签映射；新客户端使用 parameter_schema",
-    )
     parameter_schema: Dict[str, Any] = Field(
         default_factory=dict,
         description="JSON Schema 参数对象；参数及已有嵌套字段含 description_zh 中文展示说明，保留 description；校验使用类型和约束字段，不解析说明文本",
@@ -456,7 +452,7 @@ class ComponentCapabilityItem(BaseModel):
 class ComponentCatalog(BaseModel):
     schema_version: str = Field(
         ...,
-        description="组件能力目录 Schema 版本；新增兼容字段提升次版本",
+        description="组件能力目录 Schema 版本；2.0 删除旧 parameters 类型映射，参数定义只读取 parameter_schema",
     )
     components: List[ComponentCapabilityItem] = Field(
         ...,
