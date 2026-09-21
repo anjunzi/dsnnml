@@ -184,7 +184,7 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 `stage_id/node_id/component`。生产单支持 `node_id.port → ArtifactRef` 命名绑定，本地
 Parquet 可直接驱动黑匣训练或纯 POD/DMD 快照拟合；显式 GNN 场代理由同一个本地 NPZ 中
 逐行对齐的 `conditions/fields` 驱动，并分别绑定到 `pod.snapshots` 和
-`network.conditions`；旧字符串绑定仍兼容。独立降维单要求
+`network.conditions`；仅接受含 `artifact_id` 的对象，不接受字符串引用或 `id` 别名。独立降维单要求
 `reducer.snapshots` 输入端口，按时间留出集计算 R²、RMSE、MAPE、最大误差和相对 L2，并生成
 含 `manifest.json/reducer.pt/report.json` 的 ZIP bundle。独立 RBF 使用
 `lifter.interpolation_data` NPZ 输入端口，严格区分形状参数拟合样本与独立验证样本，报告

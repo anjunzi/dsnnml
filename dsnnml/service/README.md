@@ -700,11 +700,10 @@ CNN 执行契约从 2.0 升至 3.0，旧阶段/epoch 状态不复用，升级后
 }
 ```
 
-`data_bindings` 支持两种格式：
+`data_bindings` 只支持 `node_id.port → ArtifactRef` 对象：
 
 ```json
 {
-  "training_data": "dataset-v2",
   "network.training_data": {
     "artifact_id": "dataset-version-id",
     "uri": "file:///data/run.parquet",
@@ -763,8 +762,10 @@ v1 `acceptance_criteria` 使用指标到阈值的对象。它只为存量客户�
 `dataset_version`。只有必选项决定 `passed/failed/error`；验收失败不改变 Job 的
 `succeeded`，但 `publishable=false`，平台不得发布。v1 空对象返回 `not_requested`。
 
-第一种是旧别名，响应仍保持字符串；第二种是图原生 `node_id.port → ArtifactRef`。图声明
-`input_ports` 后，所有未由内部边提供的端口都必须绑定，未知端口和与内部边冲突的绑定返回
+不再接受字符串引用、`id` 别名或未限定节点的绑定键。ArtifactRef 只接受 `artifact_id`、
+`uri`、`kind`、`format`、`checksum`、`version`、`metadata`；扩展信息放入 `metadata`。
+除 `metadata` 为对象外，其余字段均为字符串，不自动转换数字/null。所有未由内部边提供的
+`input_ports` 都必须绑定，未知端口（包括节点未声明输入端口）和与内部边冲突的绑定返回
 422。本地路径和 `file://` 可由算法运行时读取并校验 SHA-256；HTTP/S3 等远程 URI 只登记，
 算法服务不会主动下载，须由平台后端物化为授权的本地产物。
 

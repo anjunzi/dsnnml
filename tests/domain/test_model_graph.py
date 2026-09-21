@@ -111,7 +111,7 @@ def test_production_order_always_declares_one_output_asset():
         order_id="PO-1",
         name="Field model order",
         recipe_snapshot=_field_surrogate_graph(),
-        data_bindings={"training_data": "dataset-v3"},
+        data_bindings={},
     )
     assert order.to_dict()["output_asset_count"] == 1
 

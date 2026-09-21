@@ -1,10 +1,13 @@
 """The production-order API is the only public training admission contract."""
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from dsnnml.domain.artifacts import ArtifactBindingSet
+from dsnnml.domain.model_graph import ModelGraph
 from dsnnml.service.app import create_app
 from dsnnml.service.schemas import ProductionOrderSubmit
 
@@ -81,3 +84,42 @@ def test_job_reads_never_import_historical_status_files(tmp_path):
     with TestClient(create_app(jobs_dir=tmp_path, runner=lambda ctx: {})) as client:
         assert client.get("/jobs/historical").status_code == 404
         assert client.get("/jobs").json()["jobs"] == []
+
+
+@pytest.mark.parametrize("bindings", [
+    {"pod.snapshots": "dataset-v1"},
+    {"pod.snapshots": {"id": "dataset-v1"}},
+    {"pod.snapshots": {"artifact_id": "dataset-v1", "id": "other"}},
+    {"training_data": {"artifact_id": "dataset-v1"}},
+    {"pod.snapshots": {"artifact_id": "dataset-v1", "typo": True}},
+])
+def test_old_binding_forms_are_rejected_without_admission(tmp_path, bindings):
+    with TestClient(create_app(jobs_dir=tmp_path, runner=lambda ctx: {})) as client:
+        response = client.post("/production-orders", json={**request(), "data_bindings": bindings})
+        assert response.status_code == 422
+        assert client.get("/jobs").json()["jobs"] == []
+        assert client.get("/production-orders").json()["orders"] == []
+
+
+@pytest.mark.parametrize("artifact", [
+    {"id": "dataset-v1", "uri": "missing.npz"},
+    {"artifact_id": "dataset-v1", "id": "other", "uri": "missing.npz"},
+])
+def test_dataset_preflight_rejects_id_alias(tmp_path, artifact):
+    with TestClient(create_app(jobs_dir=tmp_path, runner=lambda ctx: {})) as client:
+        response = client.post("/datasets/validate", json={
+            "contract_id": "field-snapshots-v1", "artifact": artifact,
+        })
+        assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "path", sorted((Path(__file__).resolve().parents[2] / "sample_data").rglob("production_order*.json")),
+    ids=lambda path: path.parent.name + "/" + path.name,
+)
+def test_shipped_orders_use_current_artifact_contract(path):
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    graph = ModelGraph.from_dict(payload["recipe_snapshot"])
+    bindings = ArtifactBindingSet.from_raw(graph, payload["data_bindings"])
+    assert bindings.bindings
+    assert all(isinstance(value, dict) for value in bindings.to_dict().values())

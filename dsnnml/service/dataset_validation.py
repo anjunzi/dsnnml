@@ -800,7 +800,9 @@ def validate_dataset_artifact(
     parameters: dict[str, Any] | None = None,
 ) -> DatasetValidationReport:
     """Validate one local immutable file and return all discoverable findings."""
-    artifact_id = str(artifact_value.get("artifact_id") or artifact_value.get("id") or "")
+    artifact_id = artifact_value.get("artifact_id", "")
+    if not isinstance(artifact_id, str):
+        artifact_id = ""
     report = DatasetValidationReport(contract_id=contract_id, artifact_id=artifact_id)
     try:
         if contract_id not in _VALIDATORS:

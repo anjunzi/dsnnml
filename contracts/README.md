@@ -1,5 +1,10 @@
 # DSNNML 文件契约
 
+2026-09-21 数据引用合同收紧：运行时 ArtifactRef 只接受对象及 `artifact_id` 正式字段，
+不接受字符串、`id` 别名、未知顶层字段；扩展信息放入 `metadata`。生产单绑定键必须为
+实际声明的外部输入 `node_id.port`。节点执行信封中 ArtifactRef 的 `additionalProperties`
+已同步设为 false。平台 DatasetVersion 的 `object_uri` 合同保持不变，仍须由后端物化为运行时 `uri`。
+
 当前目录新增第十类数据合同 `offline-control-v1`，用于 SAC 的受控离散线性模拟器，
 对应 DatasetVersion 示例已提供。联合组件 `JointTemporalField` 复用 `same-grid-temporal-v1`。
 真实 FMU 和候选版本不改变平台数据库归属，接入边界见

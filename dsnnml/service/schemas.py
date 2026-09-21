@@ -285,9 +285,10 @@ class DatasetValidationRequest(BaseModel):
     @field_validator("artifact")
     @classmethod
     def identifiable_artifact(cls, value: Dict[str, Any]) -> Dict[str, Any]:
-        # An unidentified request cannot produce a persistable validation
-        # report. Keep ArtifactRef's legacy id alias without coercing objects.
-        artifact_id = value.get("artifact_id") or value.get("id")
+        # An unidentified request cannot produce a persistable validation report.
+        if "id" in value:
+            raise ValueError("artifact.id is unsupported; use artifact_id")
+        artifact_id = value.get("artifact_id")
         if not isinstance(artifact_id, str) or not artifact_id.strip():
             raise ValueError("artifact.artifact_id must be a non-empty string")
         uri = value.get("uri")
@@ -552,7 +553,7 @@ class ProductionOrderSubmit(BaseModel):
     )
     data_bindings: Dict[str, Any] = Field(
         default_factory=dict,
-        description=("数据端口绑定：键为 node_id.port，值为 ArtifactRef；旧别名字符串仅为兼容。"),
+        description=("数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。"),
     )
     acceptance_criteria: Union[  # noqa: UP007 - Pydantic evaluates this on Python 3.8
         Dict[str, float], List[AcceptanceCriterionSubmit]

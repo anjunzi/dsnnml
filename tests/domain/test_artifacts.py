@@ -48,24 +48,33 @@ def _graph() -> ModelGraph:
     )
 
 
-def test_legacy_binding_roundtrips_without_response_shape_change():
-    bindings = ArtifactBindingSet.from_raw(
-        ModelGraph(
-            graph_id="legacy",
-            name="legacy",
-            nodes=(
-                ComponentNode(
-                    "network",
-                    "LSTMBlackbox",
-                    ComponentKind.NEURAL_NETWORK,
-                ),
-            ),
-            output_node="network",
-        ),
-        {"training_data": "dataset-v2"},
-    )
+@pytest.mark.parametrize("raw", [
+    "dataset-v2", {"id": "dataset-v2"},
+    {"artifact_id": "dataset-v2", "id": "other"},
+    {"artifact_id": 123}, {"artifact_id": " "},
+    {"artifact_id": "dataset-v2", "metadata": []},
+    {"artifact_id": "dataset-v2", "uri": None},
+    {"artifact_id": "dataset-v2", "extra": True},
+])
+def test_ambiguous_artifact_references_are_rejected(raw):
+    with pytest.raises(ValueError):
+        ArtifactRef.from_value(raw)
 
-    assert bindings.to_dict() == {"training_data": "dataset-v2"}
+
+@pytest.mark.parametrize("name", ["training_data", "unknown.snapshots", "pod.unknown"])
+def test_binding_requires_declared_node_and_port(name):
+    with pytest.raises(ValueError):
+        ArtifactBindingSet.from_raw(_graph(), {name: {"artifact_id": "dataset-v2"}})
+
+
+def test_binding_cannot_invent_input_for_node_without_ports():
+    graph = ModelGraph(
+        graph_id="no-input", name="no input",
+        nodes=(ComponentNode("pod", "PODReducer", ComponentKind.REDUCTION),),
+        output_node="pod",
+    )
+    with pytest.raises(ValueError, match="unknown data input port"):
+        ArtifactBindingSet.from_raw(graph, {"pod.snapshots": {"artifact_id": "dataset"}})
 
 
 def test_graph_ports_require_external_binding_and_reject_conflicts():
@@ -75,8 +84,8 @@ def test_graph_ports_require_external_binding_and_reject_conflicts():
         ArtifactBindingSet.from_raw(
             _graph(),
             {
-                "pod.snapshots": "dataset",
-                "network.coefficients": "illegal-external-input",
+                "pod.snapshots": {"artifact_id": "dataset"},
+                "network.coefficients": {"artifact_id": "illegal-external-input"},
             },
         )
 

@@ -26,24 +26,27 @@ class ArtifactRef:
     checksum: str = ""
     version: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
-    legacy_alias: bool = field(default=False, repr=False)
 
     @classmethod
-    def from_value(cls, raw: str | dict[str, Any]) -> ArtifactRef:
-        if isinstance(raw, str):
-            ref = cls(artifact_id=raw, legacy_alias=True)
-        elif isinstance(raw, dict):
-            ref = cls(
-                artifact_id=str(raw.get("artifact_id") or raw.get("id") or ""),
-                uri=str(raw.get("uri") or ""),
-                kind=str(raw.get("kind") or "dataset"),
-                format=str(raw.get("format") or ""),
-                checksum=str(raw.get("checksum") or ""),
-                version=str(raw.get("version") or ""),
-                metadata=dict(raw.get("metadata") or {}),
-            )
-        else:
-            raise TypeError("artifact reference must be a string or object")
+    def from_value(cls, raw: dict[str, Any]) -> ArtifactRef:
+        if not isinstance(raw, dict):
+            raise ValueError("artifact reference must be an object with artifact_id")
+        unknown = set(raw) - {
+            "artifact_id", "uri", "kind", "format", "checksum", "version", "metadata"
+        }
+        if unknown:
+            raise ValueError("unknown artifact reference fields: " + ", ".join(sorted(unknown)))
+        if not isinstance(raw.get("metadata", {}), dict):
+            raise ValueError("artifact.metadata must be an object")
+        ref = cls(
+            artifact_id=raw.get("artifact_id", ""),
+            uri=raw.get("uri", ""),
+            kind=raw.get("kind", "dataset"),
+            format=raw.get("format", ""),
+            checksum=raw.get("checksum", ""),
+            version=raw.get("version", ""),
+            metadata=dict(raw.get("metadata", {})),
+        )
         ref.validate()
         return ref
 
@@ -79,8 +82,13 @@ class ArtifactRef:
         return ref
 
     def validate(self) -> None:
-        if not self.artifact_id:
+        for name in ("artifact_id", "uri", "kind", "format", "checksum", "version"):
+            if not isinstance(getattr(self, name), str):
+                raise ValueError(f"artifact.{name} must be a string")
+        if not self.artifact_id.strip():
             raise ValueError("artifact_id is required")
+        if not isinstance(self.metadata, dict):
+            raise ValueError("artifact.metadata must be an object")
         if self.checksum and _SHA256.fullmatch(self.checksum) is None:
             raise ValueError("checksum must be a SHA-256 hex digest")
 
@@ -99,9 +107,6 @@ class ArtifactRef:
             }.items()
             if value not in ("", {})
         }
-
-    def to_value(self) -> str | dict[str, Any]:
-        return self.artifact_id if self.legacy_alias else self.to_dict()
 
     def fingerprint_dict(self) -> dict[str, Any]:
         """Stable identity used by execution fingerprints.
@@ -150,7 +155,7 @@ class ArtifactRef:
 
 @dataclass(frozen=True)
 class ArtifactBindingSet:
-    """Normalized external inputs keyed by ``node_id.port`` or a legacy alias."""
+    """External inputs keyed exclusively by declared ``node_id.port``."""
 
     bindings: dict[str, ArtifactRef]
 
@@ -158,23 +163,24 @@ class ArtifactBindingSet:
     def from_raw(
         cls,
         graph: ModelGraph,
-        raw: dict[str, str | dict[str, Any]],
+        raw: dict[str, dict[str, Any]],
     ) -> ArtifactBindingSet:
         node_by_id = {node.node_id: node for node in graph.nodes}
         incoming = {(edge.target_node, edge.target_port) for edge in graph.edges}
         normalized: dict[str, ArtifactRef] = {}
         for name, value in raw.items():
-            if _BINDING_NAME.fullmatch(name) is None:
+            if not isinstance(name, str) or _BINDING_NAME.fullmatch(name) is None:
                 raise ValueError(f"invalid data binding name: {name}")
-            if "." in name:
-                node_id, port = name.rsplit(".", 1)
-                node = node_by_id.get(node_id)
-                if node is None:
-                    raise ValueError(f"data binding node does not exist: {node_id}")
-                if node.input_ports and port not in node.input_ports:
-                    raise ValueError(f"unknown data input port: {name}")
-                if (node_id, port) in incoming:
-                    raise ValueError(f"data binding conflicts with graph edge: {name}")
+            if "." not in name:
+                raise ValueError(f"data binding must use node_id.port: {name}")
+            node_id, port = name.rsplit(".", 1)
+            node = node_by_id.get(node_id)
+            if node is None:
+                raise ValueError(f"data binding node does not exist: {node_id}")
+            if port not in node.input_ports:
+                raise ValueError(f"unknown data input port: {name}")
+            if (node_id, port) in incoming:
+                raise ValueError(f"data binding conflicts with graph edge: {name}")
             normalized[name] = ArtifactRef.from_value(value)
 
         external_required = {
@@ -188,8 +194,8 @@ class ArtifactBindingSet:
             raise ValueError("missing data bindings for graph inputs: " + ", ".join(missing))
         return cls(normalized)
 
-    def to_dict(self) -> dict[str, str | dict[str, Any]]:
-        return {name: artifact.to_value() for name, artifact in sorted(self.bindings.items())}
+    def to_dict(self) -> dict[str, dict[str, Any]]:
+        return {name: artifact.to_dict() for name, artifact in sorted(self.bindings.items())}
 
     def for_node(self, node_id: str) -> dict[str, ArtifactRef]:
         prefix = f"{node_id}."
