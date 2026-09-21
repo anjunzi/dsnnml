@@ -15,6 +15,7 @@ from typing import Any
 import torch
 
 from dsnnml.service.checkpoint_index import CheckpointIndex
+from dsnnml.service.checkpoint_integrity import checkpoint_identity, inspect_checkpoint
 
 
 @dataclass(frozen=True)
@@ -48,8 +49,7 @@ class RunCheckpointStore:
         self.execution_fingerprint = execution_fingerprint
         self.run_id = run_id
         self.checkpoint_index = checkpoint_index
-        identity = f"{component}\0{node_id}".encode()
-        self._stem = hashlib.sha256(identity).hexdigest()[:20]
+        self._stem, _expected = checkpoint_identity(component, node_id, execution_fingerprint)
         self.manifest_path = self.root / f"{self._stem}-resume.json"
 
     @staticmethod
@@ -132,66 +132,12 @@ class RunCheckpointStore:
         self,
         source_root: str | Path | None,
     ) -> tuple[dict[str, Any] | None, str]:
-        if source_root is None:
-            return None, "not_requested"
-        try:
-            source = Path(source_root).resolve(strict=True)
-        except (OSError, ValueError):
-            return None, "source_missing"
-        if not source.is_dir():
-            return None, "source_missing"
-        manifest_path = source / self.manifest_path.name
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return None, "manifest_not_found"
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            return None, "manifest_unreadable"
-        if not isinstance(manifest, dict):
-            return None, "manifest_invalid"
-
-        expected = {
-            "schema_version": self.SCHEMA_VERSION,
-            "kind": "in_progress_training",
-            "component": self.component,
-            "node_id": self.node_id,
-            "execution_fingerprint": self.execution_fingerprint,
-        }
-        mismatch = next(
-            (
-                key
-                for key, value in expected.items()
-                if manifest.get(key) != value
-            ),
-            None,
+        checkpoint_path, manifest, status = inspect_checkpoint(
+            source_root, self.component, self.node_id, self.execution_fingerprint,
         )
-        if mismatch is not None:
-            return None, f"{mismatch}_mismatch"
-
-        checkpoint_file = manifest.get("checkpoint_file")
-        pattern = re.compile(
-            rf"^{re.escape(self._stem)}-[0-9a-f]{{32}}\.pt$"
-        )
-        if not isinstance(checkpoint_file, str) or not pattern.fullmatch(
-            checkpoint_file
-        ):
-            return None, "checkpoint_name_invalid"
-        try:
-            checkpoint_path = (source / checkpoint_file).resolve(strict=True)
-            checkpoint_path.relative_to(source)
-        except (OSError, ValueError):
-            return None, "checkpoint_missing_or_external"
-        try:
-            if not checkpoint_path.is_file():
-                return None, "checkpoint_missing_or_external"
-            if checkpoint_path.stat().st_size != manifest.get("size_bytes"):
-                return None, "checkpoint_size_mismatch"
-            if self._sha256(checkpoint_path) != manifest.get("sha256"):
-                return None, "checkpoint_digest_mismatch"
-        except OSError:
-            # A source Run can replace and prune a generation after discovery.
-            # Reject that candidate instead of aborting the new Run.
-            return None, "checkpoint_unreadable"
+        if checkpoint_path is None:
+            return None, status
+        _stem, expected = checkpoint_identity(self.component, self.node_id, self.execution_fingerprint)
 
         try:
             checkpoint = torch.load(

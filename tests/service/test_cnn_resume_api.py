@@ -67,6 +67,10 @@ def test_retry_prefers_its_declared_source_over_newer_indexed_cnn_epoch(tmp_path
             assert source_stage["status"] == "failed"
             assert client.get(f"/jobs/{source_id}/model").status_code == 409
             assert CheckpointIndex(jobs).epoch_count() == 1
+            preview = client.get(f"/jobs/{source_id}/checkpoint-validation")
+            assert preview.status_code == 200, preview.text
+            assert preview.json()["status"] == "files_verified", preview.json()
+            assert CheckpointIndex(jobs).epoch_count() == 1
 
             # A new order has no declared source: discover epoch 1 globally.
             fail_at["epoch"] = 3

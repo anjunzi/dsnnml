@@ -361,6 +361,26 @@ class CandidateParentValidation(BaseModel):
     issues: List[CandidateParentIssue] = Field(..., description="不满足项；不启动任务、不修改父制品")
 
 
+class CheckpointNodeValidation(BaseModel):
+    node_id: str = Field(..., description="原订单节点 ID")
+    component: str = Field(..., description="算法组件名")
+    status: Literal["not_checked", "not_found", "files_verified", "rejected"] = Field(..., description="未检查、未找到、文件通过或文件拒绝；不代表完整恢复资格")
+    reason: str = Field(..., description="稳定机器原因码，不包含文件路径")
+    description_zh: str = Field(..., description="本次节点检查结果的中文解释")
+
+
+class CheckpointValidation(BaseModel):
+    schema_version: Literal["1.0"] = Field(..., description="检查报告版本")
+    job_id: str = Field(..., description="失败来源任务 ID")
+    check_scope: Literal["direct_node_checkpoint_files"] = Field(..., description="仅原任务直接节点检查点文件，不递归搜索或加载张量")
+    status: Literal["not_checked", "incomplete", "files_verified"] = Field(..., description="范围内检查进展；files_verified 不是可恢复训练保证")
+    checkpoint_eligibility: Literal["not_fully_evaluated"] = Field(..., description="训练恢复资格仍需运行期检查")
+    nodes: List[CheckpointNodeValidation] = Field(..., description="支持的训练节点逐项观察，可包含部分结果")
+    pending_checks: List[str] = Field(..., description="仍需执行的指纹、训练状态和数据检查")
+    excluded_scopes: List[str] = Field(..., description="本接口不覆盖的搜索候选、阶段复用和其他来源")
+    issues: List[CandidateParentIssue] = Field(..., description="检查未完成的原因及中文提示")
+
+
 class RetryValidation(BaseModel):
     schema_version: Literal["1.0"] = Field(..., description="重试受理预检版本")
     job_id: str = Field(..., description="失败来源任务 ID")

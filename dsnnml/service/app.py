@@ -48,6 +48,7 @@ from dsnnml.service.schemas import (
     ApiErrorResponse,
     CandidateParentValidation,
     CandidateValidation,
+    CheckpointValidation,
     ComponentCatalog,
     ComputeDeviceCatalog,
     DatasetContractCatalog,
@@ -558,6 +559,13 @@ def create_app(
             status=info["status"],
             cancel_reason=info["cancel_reason"],
         )
+
+    @app.get("/jobs/{job_id}/checkpoint-validation", response_model=CheckpointValidation,
+             responses=_error_responses(404))
+    def validate_checkpoint_files(job_id: str) -> CheckpointValidation:
+        """只读核对直接节点检查点文件；不保证断点续训，不修改恢复索引。"""
+        _info(job_id)
+        return CheckpointValidation(**manager.validate_checkpoint_files(job_id))
 
     @app.post("/jobs/{job_id}/retry/validate", response_model=RetryValidation,
               responses=_error_responses(404, 422))

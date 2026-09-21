@@ -316,13 +316,17 @@ def test_generation_disappearing_during_read_is_rejected(tmp_path, monkeypatch, 
                 raise FileNotFoundError("checkpoint generation was replaced")
         return original_stat(path, *args, **kwargs)
 
-    def failing_hash(path):
-        raise PermissionError("checkpoint generation is temporarily unreadable")
+    original_open = Path.open
+
+    def failing_open(path, *args, **kwargs):
+        if path == generation:
+            raise PermissionError("checkpoint generation is temporarily unreadable")
+        return original_open(path, *args, **kwargs)
 
     if operation == "stat":
         monkeypatch.setattr(Path, "stat", failing_stat)
     else:
-        monkeypatch.setattr(RunCheckpointStore, "_sha256", staticmethod(failing_hash))
+        monkeypatch.setattr(Path, "open", failing_open)
 
     payload, status = _store(tmp_path / "target").load(source.root)
 

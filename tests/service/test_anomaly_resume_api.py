@@ -69,6 +69,9 @@ def test_retry_prefers_its_own_epoch_source_over_a_newer_global_candidate(
             source_stage = client.get(f"/jobs/{source_id}/stages").json()[0]
             assert source_stage["status"] == "failed"
             assert client.get(f"/jobs/{source_id}/model").status_code == 409
+            preview = client.get(f"/jobs/{source_id}/checkpoint-validation")
+            assert preview.status_code == 200, preview.text
+            assert preview.json()["status"] == "files_verified", preview.json()
 
             # This is a new production order, not a retry. It must find epoch 1
             # by the persistent index, then leave a newer epoch 2 candidate.

@@ -1214,6 +1214,17 @@ class JobManager:
             return None
         return json.loads(p.read_text(encoding="utf-8"))
 
+    def validate_checkpoint_files(self, job_id: str) -> dict[str, Any]:
+        from dsnnml.service.checkpoint_validation import checkpoint_validation_report
+
+        info = self.get(job_id)
+        if info is None:
+            raise KeyError(job_id)
+        record = self._orders.get(info.get("order_id", ""))
+        return checkpoint_validation_report(
+            info, record["order"] if record else {}, self._job_dir(job_id),
+        )
+
     def get_stages(self, job_id: str) -> Optional[list[dict[str, Any]]]:
         if self.get(job_id) is None:
             return None
