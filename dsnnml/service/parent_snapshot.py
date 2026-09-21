@@ -18,7 +18,12 @@ MAX_STAGE_ENTRIES = 64
 
 
 def _gnn_snapshot_location(parent, spec=None):
-    """Resolve one owned completed GNN stage, including copied retry artifacts.
+    path, size, _ = _stage_snapshot_location(parent, "GNNTopologyModel", "native_snapshot", spec)
+    return path, size
+
+
+def _stage_snapshot_location(parent, component, artifact_key, spec=None):
+    """Resolve one owned completed component stage, including retry artifacts.
 
     No canonical-path fallback: a loose file is not evidence of a completed stage.
     Stage JSON reads have a shared byte budget, not a separate budget per file.
@@ -40,10 +45,10 @@ def _gnn_snapshot_location(parent, spec=None):
             manifest = json.loads(raw)
             if not isinstance(manifest, dict):
                 raise ValueError("invalid parent stage manifest")
-            if manifest.get("component") == "GNNTopologyModel":
+            if manifest.get("component") == component:
                 candidates.append((entry.name, manifest))
     if len(candidates) != 1:
-        raise ValueError("parent requires exactly one GNN stage")
+        raise ValueError("parent requires exactly one " + component + " stage")
     filename, manifest = candidates[0]
     stage, node = manifest.get("stage_id"), manifest.get("node_id")
     runtime = manifest.get("execution_runtime")
@@ -51,29 +56,47 @@ def _gnn_snapshot_location(parent, spec=None):
             or not isinstance(stage, str) or not stage or not isinstance(node, str) or not node
             or not isinstance(runtime, dict) or runtime.get("run_id") != parent.name
             or filename != hashlib.sha256(f"{stage}\0{node}".encode()).hexdigest()[:20] + ".json"):
-        raise ValueError("parent GNN stage identity or completion mismatch")
+        raise ValueError("parent stage identity or completion mismatch")
     artifacts, integrity = manifest.get("artifacts"), manifest.get("artifact_integrity")
     if not isinstance(artifacts, dict) or not isinstance(integrity, dict):
-        raise ValueError("missing parent GNN artifact integrity")
-    raw_path, record = artifacts.get("native_snapshot"), integrity.get("native_snapshot")
+        raise ValueError("missing parent stage artifact integrity")
+    raw_path, record = artifacts.get(artifact_key), integrity.get(artifact_key)
     if (not isinstance(raw_path, str) or not raw_path or not isinstance(record, dict)
             or not isinstance(record.get("sha256"), str) or not re.fullmatch("[0-9a-f]{64}", record["sha256"])
             or (spec is not None and record["sha256"] != spec["checkpoint_sha256"])
             or type(record.get("size_bytes")) is not int or not 0 < record["size_bytes"] <= MAX_SNAPSHOT_BYTES):
-        raise ValueError("invalid parent GNN native artifact record")
+        raise ValueError("invalid parent native artifact record")
     path = Path(raw_path)
     if not path.is_absolute():
         path = parent / path
     # Preserve the lexical path for _read_file's symlink/junction rejection.
     if ".." in path.parts or path.absolute() != path.resolve():
-        raise ValueError("invalid parent GNN native artifact path")
+        raise ValueError("invalid parent native artifact path")
     path.absolute().relative_to(parent.absolute())
     if record.get("path") != str(path.absolute()):
-        raise ValueError("parent GNN artifact paths disagree")
-    return path, record["size_bytes"]
+        raise ValueError("parent artifact paths disagree")
+    return path, record["size_bytes"], manifest
 
 
-def read_pinned_snapshot(parent, spec, component):
+def _temporal_snapshot_location(parent, spec=None):
+    """Locate a same-grid LSTM, never the independent blackbox LSTM file."""
+    from dsnnml.domain.temporal_graph import SHAPE
+
+    path, size, manifest = _stage_snapshot_location(parent, "LSTMBlackbox", "checkpoint", spec)
+    outputs = manifest.get("outputs")
+    state = outputs.get("stage_state") if isinstance(outputs, dict) else None
+    fingerprint = manifest.get("execution_fingerprint")
+    if (not isinstance(fingerprint, str) or not re.fullmatch("[0-9a-f]{64}", fingerprint)
+            or not isinstance(state, dict) or state.get("schema_version") != "1.0"
+            or state.get("execution_shape") != SHAPE or state.get("component") != "LSTMBlackbox"
+            or state.get("node_id") != manifest["node_id"] or state.get("execution_fingerprint") != fingerprint
+            or state.get("checkpoint") != str(path.absolute())
+            or state.get("checksum") != "sha256:" + manifest["artifact_integrity"]["checkpoint"]["sha256"]):
+        raise ValueError("parent temporal stage lineage mismatch")
+    return path, size, manifest
+
+
+def read_pinned_snapshot(parent, spec, component, *, execution_shape=None):
     """No model mutation. Caller supplies a service-owned Run and checks semantics.
 
     Bounded archive I/O is not a hard memory limit or an OS security sandbox.
@@ -82,6 +105,8 @@ def read_pinned_snapshot(parent, spec, component):
     from dsnnml.service.candidate_parent import _read_file
 
     validate_incremental(spec, component=component)
+    if execution_shape is not None and (execution_shape != "same_grid_temporal_v1" or component != "LSTMBlackbox"):
+        raise ValueError("unsupported parent snapshot execution shape")
     if component not in _SNAPSHOTS and component != "GNNTopologyModel":
         raise ValueError("unsupported native parent snapshot component")
     if parent.name != spec["parent_job_id"]:
@@ -95,7 +120,9 @@ def read_pinned_snapshot(parent, spec, component):
     if hashlib.sha256(model_bytes).hexdigest() != spec["model_sha256"]:
         raise ValueError("incremental parent model checksum mismatch")
     del model_bytes
-    if component == "GNNTopologyModel":
+    if execution_shape == "same_grid_temporal_v1":
+        path, expected_size, _ = _temporal_snapshot_location(parent, spec)
+    elif component == "GNNTopologyModel":
         path, expected_size = _gnn_snapshot_location(parent, spec)
     else:
         path, expected_size = parent / _SNAPSHOTS[component], None

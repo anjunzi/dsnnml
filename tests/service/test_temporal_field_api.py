@@ -113,6 +113,23 @@ def test_api_two_runs_have_independent_artifacts(tmp_path):
             assert card["job_id"] == job_id
             assert card["model_contract"]["execution_shape"] == "same_grid_temporal_v1"
             assert card["training"]["resume_supported"] is False
+            # Exercise the controlled reader against real process-produced stage
+            # manifests, not only handcrafted locator fixtures. Public candidate
+            # admission for this recipe remains closed.
+            import hashlib
+            from pathlib import Path
+
+            from dsnnml.domain.model_graph import ModelGraph
+            from dsnnml.service.temporal_parent import read_temporal_parent
+
+            stage = next(row for row in stages if row["component"] == "LSTMBlackbox")
+            native = Path(stage["artifacts"]["checkpoint"])
+            spec = {"parent_job_id": job_id, "reason": "internal parent proof",
+                    "checkpoint_sha256": hashlib.sha256(native.read_bytes()).hexdigest(),
+                    "model_sha256": hashlib.sha256(response.content).hexdigest()}
+            fit, evidence = read_temporal_parent(tmp_path / "jobs" / job_id, spec, ModelGraph.from_dict(recipe()))
+            assert fit.model.sequence_length == 3
+            assert evidence["window_plans"]["train"]["stop"] == 28
             from tests.contracts.test_file_contracts import _load_schema, _validate
 
             _validate(_load_schema("model-card.schema.json"), card)
