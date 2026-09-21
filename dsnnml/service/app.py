@@ -64,6 +64,7 @@ from dsnnml.service.schemas import (
     ProductionOrderList,
     ProductionOrderRef,
     ProductionOrderSubmit,
+    TrainingCapabilities,
 )
 
 _TERMINAL = {
@@ -279,6 +280,12 @@ def create_app(
     def list_acceptance_metrics() -> AcceptanceMetricCatalog:
         return AcceptanceMetricCatalog(**acceptance_metric_catalog())
 
+    @app.get("/capabilities/training-modes", response_model=TrainingCapabilities)
+    def list_training_modes() -> TrainingCapabilities:
+        from dsnnml.domain.training_capabilities import training_capabilities
+
+        return TrainingCapabilities(**training_capabilities())
+
     @app.post("/model-graphs/validate", response_model=ModelGraphValidationResult)
     def validate_model_graph(
         body: ModelGraphValidationRequest,
@@ -293,6 +300,7 @@ def create_app(
             GraphValidationError,
             ModelGraph,
         )
+        from dsnnml.domain.training_capabilities import training_capabilities
 
         try:
             graph = ModelGraph.from_dict(body.graph)
@@ -332,6 +340,7 @@ def create_app(
             execution_plan=plan.to_dict(),
             production_ready=True,
             execution_shape=profile.shape.value,
+            training_capabilities=training_capabilities(profile),
             delivery_capability=delivery_capability_for_profile(profile).to_dict(),
         )
 

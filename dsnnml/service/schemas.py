@@ -345,8 +345,30 @@ class DatasetValidationResult(BaseModel):
     )
 
 
+class TrainingOperationCapability(BaseModel):
+    operation: Literal["new_training", "retrain", "retry", "fine_tune"] = Field(..., description="用户操作；不同于图的 staged/joint 训练编排")
+    name_zh: str = Field(..., description="中文入口名")
+    description_zh: str = Field(..., description="操作的中文语义")
+    status: Literal["conditional", "planned", "unsupported"] = Field(..., description="conditional 仍须预检；planned/unsupported 不可开放")
+    endpoint: Optional[str] = Field(None, description="现有提交入口；null 表示不可提交")
+    initialization: str = Field(..., description="初始化或恢复机制；规划入口不代表已实现")
+    reason_code: str = Field(..., description="稳定限制原因码")
+    reason_zh: str = Field(..., description="限制或待校验原因")
+    editable_fields: List[str] = Field(..., description="本入口可提交的字段；类型与范围读取对应 OpenAPI 请求模型")
+    frozen_fields: List[str] = Field(..., description="不得在本入口变更的配置或模型语义")
+    requirements_zh: List[str] = Field(..., description="使用条件与尚未校验的限制")
+
+
+class TrainingCapabilities(BaseModel):
+    schema_version: str = Field(..., description="训练操作声明版本")
+    scope: Literal["service", "graph"] = Field(..., description="全局规则或已通过生产形状检查的具体图")
+    parent_eligibility: Literal["not_evaluated"] = Field(..., description="本声明未检查父任务、原生快照及数据资格，不代表可直接微调")
+    modes: List[TrainingOperationCapability] = Field(..., description="四种训练操作能力")
+
+
 class ModelGraphValidationResult(BaseModel):
     valid: bool = Field(..., description="图结构和字段契约是否有效")
+    training_capabilities: Optional[TrainingCapabilities] = Field(None, description="仅图可生产时返回；不替代具体父任务和制品校验")
     error_items: List[ApiError] = Field(
         default_factory=list, description="图结构错误的稳定错误对象列表"
     )
