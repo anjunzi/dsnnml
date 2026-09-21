@@ -2,21 +2,52 @@
 
 import hashlib
 import math
+from contextlib import contextmanager
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.candidate_assessment import validate_assessment
 
 
 def _digest(path, check):
+    from dsnnml.training.cnn_data import MAX_UNCOMPRESSED_BYTES
+
     digest = hashlib.sha256()
+    size = 0
     with path.open("rb") as stream:
         while True:
             check("candidate_assessment_hash")
             chunk = stream.read(1024 * 1024)
             if not chunk:
                 break
+            size += len(chunk)
+            if size > MAX_UNCOMPRESSED_BYTES + 65536:
+                raise ValueError("assessment dataset exceeds size budget")
             digest.update(chunk)
     return digest.hexdigest()
+
+
+@contextmanager
+def open_assessment_dataset(value, parameters, *, workspace=None, check=lambda point: None):
+    """Open one structurally validated artifact and verify its digest before/after use.
+
+    Caller validates the full assessment metadata via validate_assessment first.
+    This shared reader checks all six arrays; consumers evaluate only test rows.
+    """
+    from dsnnml.training.cnn_data import MAX_UNCOMPRESSED_BYTES, open_cnn_dataset
+
+    check("candidate_assessment_dataset")
+    ref = ArtifactRef.from_value(value)
+    path = ref.local_path(verify_checksum=False)
+    if path is None or not path.is_file() or path.stat().st_size > MAX_UNCOMPRESSED_BYTES + 65536:
+        raise ValueError("assessment requires a bounded local NPZ")
+    expected = ref.checksum[7:].lower()
+    if _digest(path, check) != expected:
+        raise ValueError("assessment dataset checksum mismatch")
+    with open_cnn_dataset(path, parameters, workspace=workspace,
+                          cancellation_check=lambda: check("candidate_assessment_read")) as data:
+        yield ref, data
+    if _digest(path, check) != expected:
+        raise ValueError("assessment dataset changed during evaluation")
 
 
 def compare_models(parent_model, candidate_model, spec, parameters, *, workspace=None, check=lambda point: None):
@@ -28,7 +59,6 @@ def compare_models(parent_model, candidate_model, spec, parameters, *, workspace
     import numpy as np
     import onnxruntime as ort
 
-    from dsnnml.training.cnn_data import MAX_UNCOMPRESSED_BYTES, open_cnn_dataset
     from dsnnml.training.streaming_regression import RegressionAccumulator
 
     validate_assessment(spec, parameters)
@@ -51,17 +81,8 @@ def compare_models(parent_model, candidate_model, spec, parameters, *, workspace
               "production_approved": False, "auto_publish": False,
               "scope": "fixed_test_splits_empirical_comparison", "datasets": {}}
     for role, value in spec.items():
-        check("candidate_assessment_dataset")
-        ref = ArtifactRef.from_value(value)
-        path = ref.local_path(verify_checksum=False)
-        if path is None or not path.is_file() or path.stat().st_size > MAX_UNCOMPRESSED_BYTES + 65536:
-            raise ValueError("assessment requires a bounded local NPZ")
-        expected = ref.checksum[7:].lower()
-        if _digest(path, check) != expected:
-            raise ValueError("assessment dataset checksum mismatch")
         accumulators = [RegressionAccumulator(parameters["output_variables"]) for _ in sessions]
-        with open_cnn_dataset(path, parameters, workspace=workspace,
-                              cancellation_check=lambda: check("candidate_assessment_read")) as data:
+        with open_assessment_dataset(value, parameters, workspace=workspace, check=check) as (ref, data):
             # Bound both row count and flattened elements copied per inference.
             batch_size = max(1, min(64, 262144 // width))
             for start in range(0, len(data.test_grids), batch_size):
@@ -87,8 +108,6 @@ def compare_models(parent_model, candidate_model, spec, parameters, *, workspace
             report["datasets"][role] = {"artifact": ref.to_dict(), "split": "test", "sample_count": len(data.test_grids),
                 "parent_metrics": scores[0].per_variable, "candidate_metrics": scores[1].per_variable,
                 "comparison": differences}
-        if _digest(path, check) != expected:
-            raise ValueError("assessment dataset changed during evaluation")
     check("candidate_assessment_complete")
     return report
 

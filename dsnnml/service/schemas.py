@@ -361,10 +361,22 @@ class CandidateParentValidation(BaseModel):
     issues: List[CandidateParentIssue] = Field(..., description="不满足项；不启动任务、不修改父制品")
 
 
+class CandidateAssessmentFileValidation(BaseModel):
+    artifact_id: str = Field(..., description="已检查的评估数据制品 ID，不包含服务端文件路径")
+    checksum: str = Field(..., description="已通过读前/读后验证的声明 SHA-256；不证明来源独立")
+    test_samples: int = Field(..., ge=2, description="test 切分样本数；只检查结构，不计算评估指标")
+
+
 class CandidateValidation(BaseModel):
     schema_version: Literal["1.0"] = Field(..., description="候选文件与配置预检报告版本")
     job_id: str = Field(..., description="父任务 ID，不创建候选任务")
     resolved_device: Optional[str] = Field(None, description="设备可用性检查通过后的规范设备名；未通过或未检查为 null，不代表容量足够或资源已预留")
+    assessment_status: Literal["not_requested", "not_checked", "files_validated"] = Field(
+        "not_requested", description="未请求评估、评估文件未全部通过、两份文件检查通过；不表示模型评估完成"
+    )
+    assessment_files: Dict[str, CandidateAssessmentFileValidation] = Field(
+        default_factory=dict, description="已通过检查的 retention_data/adaptation_data，失败时可仅有部分结果"
+    )
     check_scope: Literal["candidate_files_and_configuration"] = Field(..., description="检查配置、父快照权重/归一化及新增训练数据，不运行训练或 ONNX")
     eligible: bool = Field(..., description="本次文件与配置检查是否通过；不代表完整运行资格、精度达标或发布批准")
     checked: List[str] = Field(..., description="本次已通过的检查阶段；失败时可能仅完成部分检查")

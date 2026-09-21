@@ -53,6 +53,8 @@ def test_subprocess_preview_is_read_only(candidate, tmp_path):
                                          Path(request["model_path"]), request["body"])
     assert result["eligible"], result
     assert result["resolved_device"] == "cpu"
+    assert result["assessment_status"] == "not_requested"
+    assert result["assessment_files"] == {}
     assert "device_availability" in result["checked"]
     assert "device_capacity" in result["pending_checks"]
     assert result["observed_hashes"]["dataset_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
@@ -302,3 +304,111 @@ def test_unexpected_device_probe_failure_is_sanitized(candidate, tmp_path, monke
     assert result["resolved_device"] is None
     assert result["issues"][0]["code"] == "CANDIDATE_DEVICE_CHECK_FAILED"
     assert "private" not in json.dumps(result)
+
+
+@pytest.fixture
+def assessment_candidate(candidate, tmp_path):
+    from dsnnml.domain.artifacts import ArtifactRef
+
+    request, payload, _ = candidate
+    spec = {}
+    paths = {}
+    for role in ("retention_data", "adaptation_data"):
+        path = tmp_path / (role + ".npz")
+        _dataset(path)
+        paths[role] = path
+        spec[role] = ArtifactRef.from_local_file(role, path, kind="dataset", format="npz", metadata={
+            "contract_id": "grid-supervised-v1", "dataset_version": "v1",
+            "input_variables": payload["parameters"]["input_variables"],
+            "output_variables": payload["parameters"]["output_variables"],
+        }).to_dict()
+    request["body"]["assessment"] = spec
+    return request, paths, payload["parameters"]
+
+
+def test_assessment_preflight_never_runs_models(assessment_candidate, tmp_path, monkeypatch):
+    import onnxruntime
+
+    request, paths, _ = assessment_candidate
+    before = {role: path.read_bytes() for role, path in paths.items()}
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("file preflight must not create an inference session")
+
+    monkeypatch.setattr(onnxruntime, "InferenceSession", forbidden)
+    report = _validate(request, tmp_path / "scratch")
+    assert report["eligible"], report
+    assert report["assessment_status"] == "files_validated"
+    assert set(report["assessment_files"]) == set(paths)
+    for role, path in paths.items():
+        assert report["assessment_files"][role]["test_samples"] == 4
+        assert report["assessment_files"][role]["checksum"] == request["body"]["assessment"][role]["checksum"]
+        assert role + "_files" in report["checked"]
+        assert path.read_bytes() == before[role]
+    assert "assessment_data_execution" in report["pending_checks"]
+    assert "data_provenance_and_release_approval" in report["pending_checks"]
+    assert not list((tmp_path / "scratch").glob("cnn-data-*"))
+
+
+@pytest.mark.parametrize("role", ["retention_data", "adaptation_data"])
+@pytest.mark.parametrize("defect", ["missing", "checksum", "remote", "nan", "shape", "axis"])
+def test_assessment_preflight_rejects_invalid_data(assessment_candidate, tmp_path, role, defect):
+    request, paths, _ = assessment_candidate
+    value = request["body"]["assessment"][role]
+    path = paths[role]
+    if defect == "missing":
+        path.unlink()
+    elif defect == "checksum":
+        value["checksum"] = "sha256:" + "0" * 64
+    elif defect == "remote":
+        value["uri"] = "https://example.invalid/evaluation.npz"
+    elif defect == "axis":
+        value["metadata"]["input_variables"] = ["wrong"]
+    else:
+        with np.load(path) as archive:
+            arrays = {key: archive[key] for key in archive.files}
+        if defect == "nan":
+            arrays["test_targets"].flat[0] = np.nan
+        else:
+            arrays["test_grids"] = arrays["test_grids"][:, :, :-1, :]
+        np.savez(path, **arrays)
+        value["checksum"] = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    report = _validate(request, tmp_path / "scratch")
+    assert not report["eligible"]
+    assert report["assessment_status"] == "not_checked"
+    code = "CANDIDATE_CONFIGURATION_INVALID" if defect == "axis" else "CANDIDATE_" + role.upper() + "_INVALID"
+    assert report["issues"][0]["code"] == code, report
+    assert role not in report["assessment_files"]
+    assert str(tmp_path) not in json.dumps(report)
+    assert not list((tmp_path / "scratch").glob("cnn-data-*"))
+
+
+def test_assessment_reader_detects_mid_read_change_and_cleans_up(assessment_candidate, tmp_path):
+    from dsnnml.service.candidate_assessment import open_assessment_dataset
+
+    request, paths, parameters = assessment_candidate
+    with pytest.raises(ValueError, match="changed"):
+        with open_assessment_dataset(request["body"]["assessment"]["retention_data"], parameters,
+                                     workspace=tmp_path / "scratch"):
+            paths["retention_data"].write_bytes(b"replaced after read")
+    assert not list((tmp_path / "scratch").glob("cnn-data-*"))
+
+
+def test_supervisor_rejects_unchecked_assessment_success(assessment_candidate, monkeypatch):
+    from pathlib import Path
+
+    from dsnnml.service import candidate_validation as module
+
+    request, _, _ = assessment_candidate
+
+    def fake_run(command, **kwargs):
+        result = module._report(request["parent"]["job_id"], True)
+        result["eligible"] = True
+        Path(command[-1]).write_text(json.dumps(result), encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    result = candidate_validation_report(request["parent"], Path(request["order_path"]),
+                                         Path(request["model_path"]), request["body"])
+    assert not result["eligible"]
+    assert result["issues"][0]["code"] == "CANDIDATE_VALIDATION_FAILED"

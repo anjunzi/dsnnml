@@ -22,12 +22,14 @@ MAX_DATASET_BYTES = 256 * 1024 * 1024
 _SLOT = threading.BoundedSemaphore(1)
 
 
-def _report(job_id):
+def _report(job_id, assessment_requested=False):
     return {"schema_version": "1.0", "job_id": job_id, "eligible": False,
             "check_scope": "candidate_files_and_configuration", "checked": [],
             "pending_checks": ["device_capacity", "onnx_execution", "assessment_data_execution",
                                "training_and_quality", "data_provenance_and_release_approval"],
-            "observed_hashes": {}, "resolved_device": None, "issues": []}
+            "observed_hashes": {}, "resolved_device": None, "issues": [],
+            "assessment_status": "not_checked" if assessment_requested else "not_requested",
+            "assessment_files": {}}
 
 
 def _issue(report, code, description):
@@ -38,7 +40,7 @@ def _issue(report, code, description):
 
 def candidate_validation_report(parent, order_path, model_path, body):
     """No job admission, dataset downloads, model execution or parent mutations."""
-    report = _report(parent["job_id"])
+    report = _report(parent["job_id"], body.get("assessment") is not None)
     if not _SLOT.acquire(blocking=False):
         return _issue(report, "CANDIDATE_VALIDATION_BUSY", "已有候选预检在执行，请稍后重试。")
     try:
@@ -68,6 +70,11 @@ def candidate_validation_report(parent, order_path, model_path, body):
             result = CandidateValidation(**json.loads(raw))
             if result.job_id != parent["job_id"] or (result.eligible and result.issues):
                 raise ValueError("inconsistent validation report")
+            if (result.eligible and body.get("assessment") is not None
+                    and result.assessment_status != "files_validated"):
+                raise ValueError("assessment file validation is incomplete")
+            if result.assessment_status == "files_validated" and set(result.assessment_files) != {"retention_data", "adaptation_data"}:
+                raise ValueError("assessment roles are incomplete")
             return result.model_dump()
     except subprocess.TimeoutExpired:
         # subprocess.run kills and joins the direct child before raising.
@@ -106,7 +113,7 @@ def _validate(request, workspace):
     from dsnnml.training.cnn_data import CnnDatasetError, open_cnn_dataset
 
     parent = request["parent"]
-    report = _report(parent["job_id"])
+    report = _report(parent["job_id"], request["body"].get("assessment") is not None)
     code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选参数或模型图不满足当前 CNN 训练规则。"
     try:
         order_path, model_path = Path(request["order_path"]), Path(request["model_path"])
@@ -157,6 +164,20 @@ def _validate(request, workspace):
             ))
         validate_parent_snapshot(payload, parameters, model.state_dict(), digest)
         report["checked"].extend(["snapshot_tensor_state", "normalization", "new_dataset_identity"])
+        if body["assessment"] is not None:
+            from dsnnml.service.candidate_assessment import open_assessment_dataset
+
+            # _parameters already validates assessment metadata and physical axes.
+            for role, name_zh in (("retention_data", "旧场景评估"), ("adaptation_data", "新场景评估")):
+                code = "CANDIDATE_" + role.upper() + "_INVALID"
+                message = name_zh + "数据文件、摘要或网格结构不符合配对评估合同。"
+                with open_assessment_dataset(body["assessment"][role], parameters, workspace=workspace) as (ref, data):
+                    details = {"artifact_id": ref.artifact_id, "checksum": ref.checksum,
+                               "test_samples": len(data.test_grids)}
+                # Record only after the reader's exit hash has also passed.
+                report["assessment_files"][role] = details
+                report["checked"].append(role + "_files")
+            report["assessment_status"] = "files_validated"
         report["eligible"] = True
         return report
     except CandidateParentError as exc:
@@ -169,6 +190,8 @@ def _validate(request, workspace):
         }
         return _issue(report, exc.code, descriptions.get(exc.code, "设备资格检查未通过。"))
     except CnnDatasetError as exc:
+        if code in ("CANDIDATE_RETENTION_DATA_INVALID", "CANDIDATE_ADAPTATION_DATA_INVALID"):
+            return _issue(report, code, message)
         return _issue(report, exc.code, "新增数据不满足 CNN 网格、切分或有限数值合同，请使用数据集校验接口定位。")
     except Exception:
         # Do not return pickle/OS errors, file contents or service paths.

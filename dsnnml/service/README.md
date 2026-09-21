@@ -215,6 +215,7 @@ CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/�
 候选完整请求可提交到 `POST /jobs/{job_id}/candidates/validate` 做限时子进程文件/配置预检，
 包括父权重/归一化、新增训练数据和设备选择/可用性/执行路径，返回 resolved_device。
 不创建任务、不训练、不预留资源；通过不等于显存足够、训练成功、精度达标或获得发布资格。
+提供 assessment 时同时检查两份评估文件，返回 assessment_status/assessment_files；不执行 ONNX 或计算评估指标。
 读取 eligible、checked、pending_checks 和中文 issues，详见上述接口说明。
 选定父任务后可读取 `GET /jobs/{job_id}/candidate-parent-validation`，检查状态、配方、
 服务内制品边界和本次摘要；eligible=true 只表示满足提交前提，未验证权重和新数据。

@@ -133,6 +133,12 @@ def test_candidate_api_assesses_without_changing_parent_or_model_selection(tmp_p
         assert parent_check.json()["observed_hashes"]["model_sha256"] == hashlib.sha256(parent_bytes).hexdigest()
         request = {"artifact": new, "reason": "synthetic", "epochs": 1,
                    "assessment": {"retention_data": ref(data), "adaptation_data": ref(tmp_path / "candidate.npz")}}
+        count_before = len(client.get("/jobs").json()["jobs"])
+        preview = client.post(f"/jobs/{parent}/candidates/validate", json=request)
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["eligible"], preview.text
+        assert preview.json()["assessment_status"] == "files_validated"
+        assert len(client.get("/jobs").json()["jobs"]) == count_before
         invalid = copy.deepcopy(request)
         invalid["assessment"]["retention_data"]["metadata"]["output_variables"] = ["wrong"]
         assert client.post(f"/jobs/{parent}/candidates", json=invalid).status_code == 422
