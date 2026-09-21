@@ -212,33 +212,6 @@ def _validate_epoch_state(payload, model, optimizer, mean, scale, parameters, tr
     return epoch, [dict(record) for record in history]
 
 
-def _classification_metrics(scores, labels, threshold: float) -> dict[str, float]:
-    import numpy as np
-
-    positive = labels == 1
-    detected = scores > threshold
-    tp = int(np.count_nonzero(detected & positive))
-    fp = int(np.count_nonzero(detected & ~positive))
-    n_positive = int(np.count_nonzero(positive))
-    n_negative = len(labels) - n_positive
-    precision = tp / (tp + fp) if tp + fp else 0.0
-    recall = tp / n_positive
-    # Mann-Whitney ROC AUC with average ranks for tied scores; O(N log N).
-    order = np.argsort(scores, kind="stable")
-    ordered = scores[order]
-    _, starts, counts = np.unique(ordered, return_index=True, return_counts=True)
-    ranks = np.repeat(starts + (counts + 1) / 2.0, counts)
-    positive_rank_sum = float(ranks[positive[order]].sum())
-    auc = (positive_rank_sum - n_positive * (n_positive + 1) / 2.0) / (n_positive * n_negative)
-    return {
-        "roc_auc": auc,
-        "f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
-        "precision": precision,
-        "recall": recall,
-        "false_positive_rate": fp / n_negative,
-    }
-
-
 def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionResult:
     """Train only normal training windows, calibrate separately, then evaluate test."""
     from dsnnml.training.anomaly_data import open_anomaly_dataset
@@ -284,6 +257,7 @@ def _execute_dataset(context, parameters, source_path, data):
     )
     from dsnnml.service.anomaly_snapshot import anomaly_dataset_fingerprint, save_anomaly_snapshot
     from dsnnml.service.checkpoint_index import CheckpointIndex
+    from dsnnml.training.anomaly_metrics import binary_anomaly_report
     from dsnnml.training.logger import TrainingLogger
     from dsnnml.training.resume_checkpoint import RunCheckpointStore
 
@@ -574,7 +548,7 @@ def _execute_dataset(context, parameters, source_path, data):
                 raise ValueError("exported anomaly decisions do not match the calibrated threshold")
             delivered_scores.append(result[:, 0])
         test_scores = np.concatenate(delivered_scores)
-        metrics = _classification_metrics(test_scores, data.test_labels, threshold)
+        metrics = binary_anomaly_report(test_scores, data.test_labels, threshold)["metrics"]
         _cancel(context, "anomaly_after_export")
         os.replace(temporary_model, model_path)
     finally:
