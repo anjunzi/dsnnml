@@ -282,6 +282,7 @@ def _execute_dataset(context, parameters, source_path, data):
         TransformerAnomalyConfig,
         TransformerAnomalyDetector,
     )
+    from dsnnml.service.anomaly_snapshot import anomaly_dataset_fingerprint, save_anomaly_snapshot
     from dsnnml.service.checkpoint_index import CheckpointIndex
     from dsnnml.training.logger import TrainingLogger
     from dsnnml.training.resume_checkpoint import RunCheckpointStore
@@ -304,6 +305,9 @@ def _execute_dataset(context, parameters, source_path, data):
     source_run_id = runtime.metadata.get("resume_source_run_id") or ""
     source_workspace = runtime.sibling_workspace(source_run_id) if source_run_id else None
     fingerprint, dataset_sha256 = _training_fingerprint(context, source_path, parameters)
+    dataset_fingerprint = anomaly_dataset_fingerprint(
+        data, check=lambda: _cancel(context, "anomaly_window_fingerprint"),
+    )
     train_mean, train_scale = data.training_statistics(
         batch_size=parameters["batch_size"],
         cancellation_check=lambda: _cancel(context, "anomaly_training_statistics"),
@@ -580,22 +584,10 @@ def _execute_dataset(context, parameters, source_path, data):
     artifact_dir = workspace / "anomaly"
     artifact_dir.mkdir(parents=True, exist_ok=True)
     checkpoint_path = artifact_dir / "transformer_anomaly.pt"
-    torch.save(
-        {
-            "schema_version": "1.0",
-            "component": context.component,
-            "node_id": context.node_id,
-            "execution_fingerprint": context.execution_fingerprint,
-            "config": vars(config),
-            "parameters": parameters,
-            "state_dict": model.state_dict(),
-            "normalization_mean": mean,
-            "normalization_scale": scale,
-            "threshold": threshold,
-            "kind": "inference_snapshot",
-            "resume_supported": False,
-        },
-        checkpoint_path,
+    save_anomaly_snapshot(
+        checkpoint_path, model, parameters["sensor_variables"], mean, scale, threshold,
+        parameters["threshold_quantile"], dataset_fingerprint,
+        check=lambda: _cancel(context, "anomaly_native_snapshot"),
     )
 
     split_sizes = {
@@ -644,6 +636,8 @@ def _execute_dataset(context, parameters, source_path, data):
             "parameters": parameters,
             "training_fingerprint": fingerprint,
             "dataset_sha256": dataset_sha256,
+            "dataset_fingerprint": dataset_fingerprint,
+            "native_snapshot_schema": "2.0",
             "resume": resume_info,
             "split_sizes": split_sizes,
             "normalization": normalization,
@@ -688,6 +682,8 @@ def _execute_dataset(context, parameters, source_path, data):
         "artifacts": artifacts,
         "extra": {
             "delivery_type": "offline_anomaly_detector",
+            "native_snapshot_schema": "2.0",
+            "dataset_fingerprint": dataset_fingerprint,
             "calibration": {name: value for name, value in calibration.items() if name != "scores"},
             "seq_len": data.seq_len,
             "n_sensors": data.n_sensors,
@@ -719,6 +715,7 @@ def _execute_dataset(context, parameters, source_path, data):
         "split_sizes": split_sizes,
         "sample_count": split_sizes["test"],
         "dataset_version": artifact.metadata.get("dataset_version", artifact.version),
+        "dataset_fingerprint": dataset_fingerprint,
         **resume_info,
         "stages": [
             {

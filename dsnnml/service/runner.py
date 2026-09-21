@@ -360,9 +360,9 @@ class DefaultJobRunner:
             # completed pre-snapshot stages must not bypass their generation.
             execution_parameters["__graph_process_contract__"] = "2.0"
         if component == "TransformerAnomalyDetector":
-            # 0.1.3 adds streamed normalization and epoch state. Old completed
-            # stages must not bypass this contract after a same-Run restart.
-            execution_parameters["__anomaly_execution_contract__"] = "2.0"
+            # Portable schema 2.0 inference snapshots bind loaded array identity.
+            # Earlier completed stages must not bypass the snapshot contract.
+            execution_parameters["__anomaly_execution_contract__"] = "3.0"
             runtime_metadata = {
                 **dict(runtime_metadata or {}),
                 "defer_anomaly_checkpoint_cleanup": (

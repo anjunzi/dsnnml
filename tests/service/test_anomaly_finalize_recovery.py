@@ -21,7 +21,7 @@ def _epoch_manifests(jobs, run_id):
     return list((jobs / run_id / "checkpoints" / "in_progress").glob("*-resume.json"))
 
 
-@pytest.mark.parametrize("failure", ["stage_manifest", "acceptance_card", "run_commit"])
+@pytest.mark.parametrize("failure", ["stage_manifest", "acceptance_card", "run_commit", "native_snapshot"])
 def test_finalization_failure_preserves_final_epoch_and_retry_rebuilds_delivery(
     tmp_path,
     monkeypatch,
@@ -35,6 +35,14 @@ def test_finalization_failure_preserves_final_epoch_and_retry_rebuilds_delivery(
     real_stage_write = StageManifestStore._write
     real_path_write = Path.write_text
     real_upsert = ProductionOrderRepository.upsert_run
+    from dsnnml.service import anomaly_snapshot
+    real_snapshot_save = anomaly_snapshot.save_anomaly_snapshot
+
+    def snapshot_save(*args, **kwargs):
+        if failure == "native_snapshot" and not triggered:
+            triggered.append(failure)
+            raise OSError("injected native snapshot finalization failure")
+        return real_snapshot_save(*args, **kwargs)
 
     def stage_write(store, target, manifest):
         if failure == "stage_manifest" and manifest.get("status") == "succeeded" and not triggered:
@@ -60,6 +68,7 @@ def test_finalization_failure_preserves_final_epoch_and_retry_rebuilds_delivery(
         patch.setattr(StageManifestStore, "_write", stage_write)
         patch.setattr(Path, "write_text", card_write)
         patch.setattr(ProductionOrderRepository, "upsert_run", upsert)
+        patch.setattr(anomaly_snapshot, "save_anomaly_snapshot", snapshot_save)
         app = create_app(jobs_dir=jobs, runner=_inline_runner())
         with TestClient(app) as client:
             source_id = _submit(client, request)

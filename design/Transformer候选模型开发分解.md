@@ -6,11 +6,14 @@
 
 已有 `TransformerAnomalyDetector` 独立离线窗口重构训练、正常校准集分位数阈值、
 独立有标签测试、CPU/CUDA、ONNX 导出校验、同条件 epoch 重试。
-已有 `anomaly/transformer_anomaly.pt` 推理快照，但还没有候选父资格、严格兼容校验和继承训练闭环。
+已补 `anomaly/transformer_anomaly.pt` schema 2.0 原生推理快照，集中检查结构、传感器、张量、
+固定位置编码、归一化及校准规则；尚未接通候选父资格与继承训练闭环。
 不能因为存在 `.pt` 文件或组件支持普通训练，就在页面开放微调。
 
 实现位置：`dsnnml/service/anomaly_execution.py`、`dsnnml/training/anomaly_data.py`、
 `dsnnml/models/transformer_anomaly.py`。现有候选入口与受限读取基础可复用，算法语义单独校验。
+新增 `dsnnml/service/anomaly_snapshot.py` 负责实际数组身份、原子保存和无模型修改的校验。
+TM-04.1 的源码基础已接入，交付环境回归及后续 TM-04.2–6 仍待推进。
 
 ## 2. 首版固定规则（待实现，不是新增可提交字段）
 

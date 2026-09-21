@@ -672,6 +672,10 @@ Krylov/BT 使用同一 `reduction` 执行形状，但输入契约不同：
 
 ### 5.4 Transformer 离线窗口异常检测
 
+当前源码的原生推理快照采用 schema 2.0：CPU 权重、固定结构/传感器/归一化/校准规则，
+以及实际数组身份和单独的训练窗口摘要。原子保存，不包含优化器进度；旧完成阶段隔离，
+不迁移旧快照。Transformer 候选 API 尚未开放，不能据此显示“支持微调”。
+
 单节点 `TransformerAnomalyDetector` 使用 `transformer-anomaly-v1` 配方，声明
 `training_data → anomaly_scores`，对应 `window-anomaly-v1` NPZ 数据契约。图校验返回
 `execution_shape=anomaly_detection`，默认由独立节点进程执行。

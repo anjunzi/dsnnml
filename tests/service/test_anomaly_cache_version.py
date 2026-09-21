@@ -44,7 +44,8 @@ def _job_context(workspace, request):
     )
 
 
-def test_same_run_with_legacy_anomaly_stage_reexecutes_current_training_contract(tmp_path):
+@pytest.mark.parametrize("old_parameters", [{}, {"__anomaly_execution_contract__": "2.0"}])
+def test_same_run_with_legacy_anomaly_stage_reexecutes_current_training_contract(tmp_path, old_parameters):
     data_path = tmp_path / "windows.npz"
     _dataset(data_path)
     request = _request(data_path)
@@ -60,14 +61,14 @@ def test_same_run_with_legacy_anomaly_stage_reexecutes_current_training_contract
     store = StageManifestStore(workspace / "stages")
     manifest = store.list()[0]
     envelope = NodeExecutionEnvelope.from_dict(manifest["execution_envelope"])
-    # 0.1.2 used the same graph/config/data identity but no anomaly execution
-    # contract salt. Keep real model/report files and publish a valid old cache
-    # through the public manifest API, including matching file digests.
+    # Both unversioned stages and pre-native-snapshot contract 2.0 are obsolete.
+    # Keep real model/report files and publish a valid old cache through the
+    # public manifest API, including matching file digests.
     legacy_fingerprint = stage_fingerprint(
         first.extra["execution_profile"],
         "TransformerAnomalyDetector",
         inputs=envelope.inputs,
-        execution_parameters={},
+        execution_parameters=old_parameters,
         config_digest=first.extra["config_digest"],
     )
     envelope = replace(envelope, execution_fingerprint=legacy_fingerprint)
