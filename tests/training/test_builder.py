@@ -1,6 +1,7 @@
 # tests/training/test_builder.py
 """builder 配置→模型/约束/训练器 桥接单元测试"""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,6 @@ from dsnnml.models.pinn_framework import (
     TemperatureBoundConstraint,
 )
 from dsnnml.models.reduction import PODReducer
-from dsnnml.tools.config_parser import ConfigParser
 from dsnnml.training.builder import (
     build_auxiliary_model,
     build_constraints,
@@ -25,24 +25,29 @@ from dsnnml.training.builder import (
     build_pod_reducer,
     build_trainer_config,
 )
+from dsnnml.training.config import training_config_from_snapshot
 
 _ROOT = Path(__file__).parent.parent.parent
 
 
 @pytest.fixture
 def cfg():
-    parser = ConfigParser(_ROOT / "configs" / "shared_defaults.yaml")
-    result = parser.parse(_ROOT / "configs" / "subjects" / "aero_performance.yaml")
-    assert result.is_valid, [str(e) for e in result.errors]
-    return result.config
+    return training_config_from_snapshot(
+        json.loads(
+            (_ROOT / "tests/fixtures/aero_performance_training_snapshot.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    )
 
 
 @pytest.fixture
 def dist_cfg():
-    parser = ConfigParser(_ROOT / "configs" / "shared_defaults.yaml")
-    result = parser.parse(_ROOT / "configs" / "subjects" / "distortion.yaml")
-    assert result.is_valid, [str(e) for e in result.errors]
-    return result.config
+    return training_config_from_snapshot(
+        json.loads(
+            (_ROOT / "tests/fixtures/distortion_training_snapshot.json").read_text(encoding="utf-8")
+        )
+    )
 
 
 def _lowrank_field(n=300, d=40, k=6, seed=0):
@@ -73,8 +78,10 @@ class TestBuildModel:
 
     def test_stats_written_back(self, cfg):
         stats = {
-            "input_mean": [0.0] * 7, "input_std": [1.0] * 7,
-            "output_mean": [1.0, 2.0, 3.0], "output_std": [1.0, 1.0, 1.0],
+            "input_mean": [0.0] * 7,
+            "input_std": [1.0] * 7,
+            "output_mean": [1.0, 2.0, 3.0],
+            "output_std": [1.0, 1.0, 1.0],
         }
         model = build_model(cfg, stats)
         assert model.config.output_mean == [1.0, 2.0, 3.0]
@@ -118,8 +125,8 @@ class TestBuildConstraints:
         by_name = {c.name: c for c in constraints}
         temp = by_name["temperature_bound"]
         assert isinstance(temp, TemperatureBoundConstraint)
-        assert temp.T4_idx == 2   # output [F,SFC,T4] → T4=2
-        assert temp.T3_idx == 4   # input [...,T3,...] → T3=4
+        assert temp.T4_idx == 2  # output [F,SFC,T4] → T4=2
+        assert temp.T3_idx == 4  # input [...,T3,...] → T3=4
         sfc = by_name["sfc_consistency"]
         assert isinstance(sfc, SFCConsistencyConstraint)
         assert (sfc.F_idx, sfc.SFC_idx, sfc.Wf_idx) == (0, 1, 2)
@@ -143,8 +150,8 @@ class TestBuildConstraints:
 class TestBuildParquetConfig:
     def test_maps_data_pipeline_fields(self, cfg):
         pc = build_parquet_config(cfg)
-        assert pc.seq_len == 200                       # windower.seq_len
-        assert pc.batch_size == 64                     # training.batch_size
+        assert pc.seq_len == 200  # windower.seq_len
+        assert pc.batch_size == 64  # training.batch_size
         assert pc.input_variables[0] == "N1"
         assert pc.output_variables == ["F", "SFC", "T4"]
         assert abs(pc.train_ratio + pc.val_ratio + pc.test_ratio - 1.0) < 1e-9
@@ -185,8 +192,8 @@ class TestBuildAuxiliary:
         aux = build_auxiliary_model(dist_cfg)
         assert aux.config.n_rings == 8
         assert aux.config.n_sectors == 24
-        assert aux.n_nodes == 192               # N = 8 × 24
-        assert aux.field_dim == 192             # field_dim 缺省 = N
+        assert aux.n_nodes == 192  # N = 8 × 24
+        assert aux.field_dim == 192  # field_dim 缺省 = N
 
     def test_arch_params_from_config(self, dist_cfg):
         aux = build_auxiliary_model(dist_cfg)
@@ -224,9 +231,9 @@ class TestBuildPODReducer:
     def test_fits_reducer(self, dist_cfg):
         reducer, report = build_pod_reducer(_lowrank_field(), dist_cfg)
         assert isinstance(reducer, PODReducer)
-        assert report.field_dim == 40          # _lowrank_field d=40
+        assert report.field_dim == 40  # _lowrank_field d=40
         assert report.n_snapshots == 300
-        assert 1 <= report.n_modes <= 6        # 真实秩 k=6
+        assert 1 <= report.n_modes <= 6  # 真实秩 k=6
 
     def test_field_variables_metadata(self, dist_cfg):
         reducer, _ = build_pod_reducer(_lowrank_field(), dist_cfg)
@@ -255,9 +262,9 @@ class TestBuildDistortionSurrogate:
     def test_reconstruct_shape(self, dist_cfg):
         gnn, _, _ = build_distortion_surrogate(dist_cfg, _lowrank_field())
         gnn.eval()
-        cond = torch.randn(5, 4)               # (B, cond_dim)
+        cond = torch.randn(5, 4)  # (B, cond_dim)
         field = gnn.reconstruct(cond)
-        assert field.shape == (5, 40)          # 还原到 POD 场维 D
+        assert field.shape == (5, 40)  # 还原到 POD 场维 D
 
     def test_topology_preserved_from_config(self, dist_cfg):
         # 拓扑参数仍取自 auxiliary.config（只有 pod_modes/field_dim 对齐 POD）
@@ -269,40 +276,3 @@ class TestBuildDistortionSurrogate:
     def test_missing_auxiliary_raises(self, cfg):
         with pytest.raises(ValueError, match="auxiliary"):
             build_distortion_surrogate(cfg, _lowrank_field())
-
-
-_SUBJECT_DIR = _ROOT / "configs" / "subjects"
-_ALL_SUBJECTS = sorted(p.name for p in _SUBJECT_DIR.glob("*.yaml"))
-
-
-class TestAllSubjectsBuild:
-    """全部 6 个科目配置都能 parse→build（防配置漂移；后端联调前的一键回归）。
-
-    既有用例只覆盖 aero_performance + distortion 两科；其余 4 科若 YAML 漂移
-    （变量名/维度/缺段）在真实数据联调时才暴露就晚了。这里参数化锁住
-    「6 科全部能解析且装配出主模型/训练器」的契约。
-    """
-
-    @pytest.mark.parametrize("subject", _ALL_SUBJECTS)
-    def test_parses_and_builds(self, subject):
-        parser = ConfigParser(_ROOT / "configs" / "shared_defaults.yaml")
-        result = parser.parse(_SUBJECT_DIR / subject)
-        assert result.is_valid, [str(e) for e in result.errors]
-        c = result.config
-
-        primary = build_model(c)
-        assert isinstance(primary, LSTMBlackbox)
-        assert primary.config.input_dim > 0
-        assert primary.config.output_dim > 0
-
-        tc = build_trainer_config(c)
-        assert tc.epochs > 0
-
-        # 声明了 auxiliary 的科目（如 distortion）须能装配出 GNN 代理
-        if c.model.auxiliary is not None:
-            aux = build_auxiliary_model(c)
-            assert isinstance(aux, GNNTopologyModel)
-
-    def test_all_six_subjects_present(self):
-        # 配置目录漂移（漏放/多放科目）也应被发现
-        assert len(_ALL_SUBJECTS) == 6

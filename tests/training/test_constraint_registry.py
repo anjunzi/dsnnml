@@ -1,8 +1,9 @@
+import json
 from pathlib import Path
 
 import torch
 
-from dsnnml.tools.config_parser import ConfigParser
+from dsnnml.training.config import training_config_from_snapshot
 from dsnnml.training.constraint_registry import (
     build_blackbox_constraints,
     build_field_constraints,
@@ -12,11 +13,8 @@ _ROOT = Path(__file__).parent.parent.parent
 
 
 def _config(name):
-    result = ConfigParser(_ROOT / "configs" / "shared_defaults.yaml").parse(
-        _ROOT / "configs" / "subjects" / name
-    )
-    assert result.is_valid
-    return result.config
+    path = _ROOT / "tests/fixtures" / (Path(name).stem + "_training_snapshot.json")
+    return training_config_from_snapshot(json.loads(path.read_text(encoding="utf-8")))
 
 
 def test_blackbox_registry_resolves_equations_from_variable_names():

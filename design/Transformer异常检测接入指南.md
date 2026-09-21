@@ -83,8 +83,8 @@ DSNNML 不自动划分这四个数组，也不重采样、补窗或识别试验�
 Docker 模板的 `/tmp` 是 1 GiB 的内存型 tmpfs，预检解压同样占容器内存。大文件部署时由运维
 为 `TMPDIR` 配置有容量、权限和清理策略的本地 SSD 私有临时目录，不能只扩大内存型 tmpfs。
 
-仍不支持非空运行级 `overrides`，包括 `export_onnx/fmu_check/epochs`；提交前返回
-`422 INVALID_OVERRIDE`。改参数时修改配方快照并创建新生产单。
+不接受任何运行级 `overrides`（包括空对象）；提交前返回
+`422 REQUEST_VALIDATION_FAILED`。改参数时修改配方快照并创建新生产单。
 
 ### 3.1 中断后如何恢复
 
@@ -137,7 +137,7 @@ Docker 模板的 `/tmp` 是 1 GiB 的内存型 tmpfs，预检解压同样占容�
 | 顺序 | API / 操作 | 后端检查 |
 |---|---|---|
 | 1 | `GET /capabilities/components`、`GET /capabilities/devices`、`GET /capabilities/dataset-contracts`、`GET /capabilities/acceptance-metrics` | 组件生产状态、设备、窗口数据契约和五项检测指标 |
-| 2 | `POST /model-graphs/validate`，body 为 `{"graph": recipe_snapshot}` | `valid/production_ready=true`、`requires_legacy_config=false`、离线交付类型 |
+| 2 | `POST /model-graphs/validate`，body 为 `{"graph": recipe_snapshot}` | `valid/production_ready=true`、离线交付类型 |
 | 3 | 数据授权、只读物化；`POST /datasets/validate` | 提交 `contract_id=window-anomaly-v1`、ArtifactRef 与 `seq_len/sensor_variables`；核对摘要、检查 findings 并完成语义审查 |
 | 4 | `POST /production-orders` | 绑定 `detector.training_data`，请求 `onnx`，保存幂等键、`order_id/job_id`，无需 `config_path` |
 | 5 | `GET /jobs/{id}`，可结合 `/logs` SSE、`/events`、`/stages` | 查询权威状态；SSE 不可用时 2～3 秒轮询，终态停止 |

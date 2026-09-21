@@ -41,9 +41,7 @@ def _sha256(path: Path) -> str:
 
 
 def _write_json(path: Path, value: dict[str, Any]) -> None:
-    path.write_text(
-        json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def _snapshot_frame(rows: int) -> pd.DataFrame:
@@ -57,9 +55,7 @@ def _snapshot_frame(rows: int) -> pd.DataFrame:
         ),
         axis=1,
     )
-    basis = np.asarray(
-        [[1.0, 0.2, -0.4, 0.7], [0.1, 0.9, 0.5, -0.3]], dtype=np.float64
-    )
+    basis = np.asarray([[1.0, 0.2, -0.4, 0.7], [0.1, 0.9, 0.5, -0.3]], dtype=np.float64)
     values = modes @ basis
     return pd.DataFrame(
         values.astype(np.float32), columns=["field_0", "field_1", "field_2", "field_3"]
@@ -124,7 +120,6 @@ def _request(
         "acceptance_criteria": {},
         "created_by": "dsnnml-sample-generator",
         "device": "cpu",
-        "overrides": {},
         "requested_delivery_format": "bundle",
         "idempotency_key": f"minimal-{key}-{checksum[:16]}",
     }
@@ -235,9 +230,7 @@ def main() -> None:
     parser.add_argument("--states", type=int, default=8)
     parser.add_argument("--seed", type=int, default=47)
     args = parser.parse_args()
-    paths = generate(
-        args.output_dir.resolve(), args.snapshot_rows, args.states, args.seed
-    )
+    paths = generate(args.output_dir.resolve(), args.snapshot_rows, args.states, args.seed)
     for name, path in paths.items():
         print(f"{name}={path.resolve()}")
 

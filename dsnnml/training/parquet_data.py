@@ -7,7 +7,7 @@
 内置 buffer 负责，统计量训练前从 train_loader 计算）。这样 MockLoader → ParquetLoader
 可直接平替，训练脚本无需改动。
 
-数据管线（对齐 ConfigParser 的 data_pipeline 字段）：
+数据管线（对齐 TrainingConfig 快照的 data_pipeline 字段）：
   reader.source_path        → 单个 .parquet 文件 / 目录（目录下所有 .parquet）
   reader.variable_mapping   → 原始列名 → 规范变量名（如 Fn→F、n1_rpm→N1）
   windower.seq_len / stride → 滑窗长度 / 步长

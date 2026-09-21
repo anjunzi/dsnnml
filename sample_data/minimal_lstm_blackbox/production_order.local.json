@@ -38,7 +38,7 @@
           "attention_heads": 1,
           "seq_len": 4,
           "stride": 4,
-          "dropout": 0.0,
+          "dropout": 0,
           "epochs": 2,
           "batch_size": 4,
           "lr": 0.001,
@@ -73,15 +73,10 @@
   "acceptance_criteria": {},
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
-  "overrides": {
-    "seq_len": 4,
-    "stride": 4,
-    "epochs": 2,
-    "batch_size": 4,
-    "export_onnx": true,
-    "simplify": false,
-    "fmu_check": false
-  },
   "requested_delivery_format": "onnx",
-  "idempotency_key": "minimal-lstm-blackbox-7744acb8bc4256a4"
+  "idempotency_key": "minimal-lstm-blackbox-7744acb8bc4256a4",
+  "delivery_options": {
+    "onnx_simplify": false,
+    "fmu_readiness_check": false
+  }
 }

@@ -50,7 +50,7 @@ class _RecordingBackend:
         )
 
 
-def _context(tmp_path, *, device="cpu", overrides=None):
+def _context(tmp_path, *, device="cpu", delivery_options=None):
     artifact_path = tmp_path / "worker-input.npz"
     artifact_path.write_bytes(b"worker-boundary-fixture-not-read-by-routing")
     artifact = ArtifactRef.from_local_file("grids", artifact_path, format="npz")
@@ -59,14 +59,12 @@ def _context(tmp_path, *, device="cpu", overrides=None):
     graph = _graph()
     return JobContext(
         job_id="run",
-        config_path="",
-        shared_defaults_path="",
         device=device,
         job_dir=workspace,
         events_path=workspace / "events.jsonl",
         card_path=workspace / "card.json",
         model_path=workspace / "onnx" / "blackbox_step.onnx",
-        overrides=overrides or {},
+        delivery_options=delivery_options or {},
         extra={
             "model_graph": graph,
             "production_order": {
@@ -81,7 +79,10 @@ def _context(tmp_path, *, device="cpu", overrides=None):
 @pytest.mark.parametrize("deferred_cleanup", [False, True])
 @pytest.mark.parametrize("source_run_id", ["", "previous"])
 def test_cnn_runner_preserves_graph_contract_and_device_in_isolated_request(
-    tmp_path, device, deferred_cleanup, source_run_id,
+    tmp_path,
+    device,
+    deferred_cleanup,
+    source_run_id,
 ):
     backend = _RecordingBackend()
     backends = NodeExecutionBackendRegistry()
@@ -105,7 +106,8 @@ def test_cnn_runner_preserves_graph_contract_and_device_in_isolated_request(
     assert request.envelope.output_ports == ("predictions",)
     assert request.runtime.device == device
     assert request.runtime.metadata == {
-        "executor": "node_process", "defer_cnn_checkpoint_cleanup": deferred_cleanup,
+        "executor": "node_process",
+        "defer_cnn_checkpoint_cleanup": deferred_cleanup,
         "resume_source_run_id": source_run_id,
     }
     assert request.envelope.execution_fingerprint == stage_fingerprint(
@@ -124,18 +126,15 @@ def test_cnn_runner_preserves_graph_contract_and_device_in_isolated_request(
 
 
 @pytest.mark.parametrize(
-    "overrides", [{"epochs": 1}, {"export_onnx": False}, {"source_path": "other"}]
+    "delivery_options", [{"epochs": 1}, {"export_onnx": False}, {"source_path": "other"}]
 )
-def test_cnn_runner_rejects_runtime_overrides_before_dispatch(tmp_path, overrides):
+def test_cnn_runner_rejects_runtime_overrides_before_dispatch(tmp_path, delivery_options):
     backend = _RecordingBackend()
     backends = NodeExecutionBackendRegistry()
     backends.register(backend)
-    runner = DefaultJobRunner(execution_backends=backends)
-    context = _context(tmp_path, overrides=overrides)
-    with pytest.raises(ValueError, match="per-run overrides are not supported"):
-        runner(context)
+    with pytest.raises(ValueError, match="delivery_options"):
+        _context(tmp_path, delivery_options=delivery_options)
     assert backend.requests == []
-    assert not context.events_path.exists()
 
 
 def test_cnn_production_registry_is_spawn_serializable():
@@ -161,22 +160,31 @@ def test_same_run_does_not_reuse_legacy_cnn_stage_and_card(tmp_path, legacy_cont
     manifest = store.list()[0]
     envelope = NodeExecutionEnvelope.from_dict(manifest["execution_envelope"])
     legacy_fingerprint = stage_fingerprint(
-        context.extra["execution_profile"], "CNNFieldEncoder", node_id="cnn",
+        context.extra["execution_profile"],
+        "CNNFieldEncoder",
+        node_id="cnn",
         inputs=envelope.inputs,
         execution_parameters={"__cnn_execution_contract__": legacy_contract},
         config_digest=context.extra["config_digest"],
     )
     envelope = replace(envelope, execution_fingerprint=legacy_fingerprint)
     old_context = NodeExecutionContext(
-        component=envelope.component, node_id=envelope.node_id, stage_id=envelope.stage_id,
-        inputs=envelope.inputs, execution_fingerprint=legacy_fingerprint, envelope=envelope,
+        component=envelope.component,
+        node_id=envelope.node_id,
+        stage_id=envelope.stage_id,
+        inputs=envelope.inputs,
+        execution_fingerprint=legacy_fingerprint,
+        envelope=envelope,
     )
     card_path = Path(manifest["artifacts"]["base_card"])
     card = json.loads(card_path.read_text(encoding="utf-8"))
     card["training"]["resume_supported"] = False
     for field in (
-        "resume_granularity", "resume_device_policy", "resumed_from_epoch",
-        "resume_status", "resume_source_job_id",
+        "resume_granularity",
+        "resume_device_policy",
+        "resumed_from_epoch",
+        "resume_status",
+        "resume_source_job_id",
     ):
         card["training"].pop(field, None)
     card_path.write_text(json.dumps(card), encoding="utf-8")

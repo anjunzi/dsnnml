@@ -49,8 +49,7 @@ class DeliveryCapability:
         known = {"onnx", "fmu", "bundle"}
         if normalized not in known:
             raise DeliveryCapabilityError(
-                f"unknown delivery format: {requested_format}; "
-                f"expected one of {sorted(known)}"
+                f"unknown delivery format: {requested_format}; expected one of {sorted(known)}"
             )
         if normalized not in self.downloadable_formats:
             if normalized in self.planned_formats:
@@ -59,10 +58,7 @@ class DeliveryCapability:
                     "by the production runner"
                 )
             else:
-                reason = (
-                    f"{normalized} is not supported by execution shape "
-                    f"{self.execution_shape}"
-                )
+                reason = f"{normalized} is not supported by execution shape {self.execution_shape}"
             raise DeliveryCapabilityError(reason)
         return normalized
 
@@ -73,22 +69,33 @@ def delivery_capability_for_profile(
     """Return the formats that the current runner can actually deliver."""
 
     components = {
-        node.component
-        for node in profile.graph.nodes
-        if node.component != "PINNConstraint"
+        node.component for node in profile.graph.nodes if node.component != "PINNConstraint"
     }
-    if profile.shape in {ExecutionShape.GRID_REGRESSION, ExecutionShape.JOINT_TEMPORAL, ExecutionShape.SAC_SIMULATION}:
+    if profile.shape in {
+        ExecutionShape.GRID_REGRESSION,
+        ExecutionShape.JOINT_TEMPORAL,
+        ExecutionShape.SAC_SIMULATION,
+    }:
         from dsnnml.fmu.packaging import available
 
         enabled = available()
-        types = {ExecutionShape.GRID_REGRESSION: "grid_regression_model",
-                 ExecutionShape.JOINT_TEMPORAL: "same_grid_temporal_predictor",
-                 ExecutionShape.SAC_SIMULATION: "offline_simulation_policy"}
-        return DeliveryCapability(execution_shape=profile.shape.value, delivery_type=types[profile.shape],
-            primary_format="onnx", downloadable_formats=("onnx", "fmu") if enabled else ("onnx",),
-            deployable_formats=("onnx",), planned_formats=() if enabled else ("fmu",),
-            notes=("FMU is optional FMI 2.0 CS, stateless batch-one, width<=4096, with external Python/ONNX Runtime dependencies.",
-                   "Native package verification is not target simulation-tool approval or a real-time guarantee."))
+        types = {
+            ExecutionShape.GRID_REGRESSION: "grid_regression_model",
+            ExecutionShape.JOINT_TEMPORAL: "same_grid_temporal_predictor",
+            ExecutionShape.SAC_SIMULATION: "offline_simulation_policy",
+        }
+        return DeliveryCapability(
+            execution_shape=profile.shape.value,
+            delivery_type=types[profile.shape],
+            primary_format="onnx",
+            downloadable_formats=("onnx", "fmu") if enabled else ("onnx",),
+            deployable_formats=("onnx",),
+            planned_formats=() if enabled else ("fmu",),
+            notes=(
+                "FMU is optional FMI 2.0 CS, stateless batch-one, width<=4096, with external Python/ONNX Runtime dependencies.",
+                "Native package verification is not target simulation-tool approval or a real-time guarantee.",
+            ),
+        )
     if profile.shape is ExecutionShape.REDUCTION:
         delivery_type = (
             "offline_reduction_bundle"
@@ -100,9 +107,7 @@ def delivery_capability_for_profile(
             delivery_type=delivery_type,
             primary_format="bundle",
             downloadable_formats=("bundle",),
-            notes=(
-                "Offline bundle; it is not an ONNX model or an FMU package.",
-            ),
+            notes=("Offline bundle; it is not an ONNX model or an FMU package.",),
         )
 
     if profile.shape is ExecutionShape.RECONSTRUCTION:
@@ -136,20 +141,21 @@ def delivery_capability_for_profile(
 
     if profile.shape is ExecutionShape.TEMPORAL_FIELD:
         return DeliveryCapability(
-            execution_shape=profile.shape.value, delivery_type="same_grid_temporal_predictor",
-            primary_format="onnx", downloadable_formats=("onnx",), deployable_formats=("onnx",),
-            notes=("Observed-history one-step same-grid prediction, not recursive rollout or FMU.",
-                   "Input rows flatten time/point/variable; output rows flatten point/variable in C order.",
-                   "Completed-stage reuse only; interrupted LSTM training restarts from epoch one."),
+            execution_shape=profile.shape.value,
+            delivery_type="same_grid_temporal_predictor",
+            primary_format="onnx",
+            downloadable_formats=("onnx",),
+            deployable_formats=("onnx",),
+            notes=(
+                "Observed-history one-step same-grid prediction, not recursive rollout or FMU.",
+                "Input rows flatten time/point/variable; output rows flatten point/variable in C order.",
+                "Completed-stage reuse only; interrupted LSTM training restarts from epoch one.",
+            ),
         )
 
     readiness_checks: tuple[str, ...] = ()
-    if (
-        profile.shape in (ExecutionShape.BLACKBOX, ExecutionShape.LEGACY_COMPOSITE)
-        or (
-            profile.shape is ExecutionShape.FIELD_SURROGATE
-            and "FieldSurrogate" not in components
-        )
+    if profile.shape is ExecutionShape.BLACKBOX or (
+        profile.shape is ExecutionShape.FIELD_SURROGATE and "FieldSurrogate" not in components
     ):
         readiness_checks = ("fmu_emulation",)
     return DeliveryCapability(
@@ -160,24 +166,17 @@ def delivery_capability_for_profile(
         deployable_formats=("onnx",),
         readiness_checks=readiness_checks,
         planned_formats=("fmu",),
-        notes=(
-            "FMU readiness is a compatibility check only; no .fmu package is generated.",
-        ),
+        notes=("FMU readiness is a compatibility check only; no .fmu package is generated.",),
     )
 
 
 def validate_delivery_request(
     capability: DeliveryCapability,
     requested_format: str | None,
-    overrides: dict[str, Any],
 ) -> str | None:
     if requested_format is None:
         return None
     normalized = capability.require(requested_format)
-    if normalized == "onnx" and overrides.get("export_onnx") is False:
-        raise DeliveryCapabilityError(
-            "requested_delivery_format=onnx conflicts with export_onnx=false"
-        )
     return normalized
 
 
@@ -196,7 +195,9 @@ def evaluate_run_delivery(
         available_formats.append("onnx")
     if bundle_path.is_file():
         available_formats.append("bundle")
-    if (bundle_path.parent.parent / "fmu/model.fmu").is_file() and "fmu" in capability.downloadable_formats:
+    if (
+        bundle_path.parent.parent / "fmu/model.fmu"
+    ).is_file() and "fmu" in capability.downloadable_formats:
         available_formats.append("fmu")
 
     readiness: dict[str, str] = {}
@@ -206,23 +207,15 @@ def evaluate_run_delivery(
         elif summary.get("fmu_ready") is False:
             readiness["fmu_emulation"] = "not_run_or_failed"
 
-    normalized = (
-        capability.require(requested_format)
-        if requested_format is not None
-        else None
-    )
+    normalized = capability.require(requested_format) if requested_format is not None else None
     if normalized is not None and normalized not in available_formats:
-        raise DeliveryArtifactMissingError(
-            f"requested {normalized} artifact was not produced"
-        )
+        raise DeliveryArtifactMissingError(f"requested {normalized} artifact was not produced")
 
     result = capability.to_dict()
     result.update(
         requested_format=normalized,
         available_formats=available_formats,
-        primary_artifact_ready=(
-            capability.primary_format in available_formats
-        ),
+        primary_artifact_ready=(capability.primary_format in available_formats),
         readiness=readiness,
     )
     return result

@@ -412,7 +412,7 @@ MLflow 和可选 `onnxsim`。FastAPI 路由使用 3.8 可运行时求值的 `typ
 
 当前生产路径已建立统一节点执行上下文、结果、注册表和错误边界。`LSTMBlackbox` 作为单节点
 执行；场代理按 `PODReducer → GNNTopologyModel → PODDecoder` 三节点执行；POD/DMD 与
-Krylov/BT 按 `reduction` 单节点形状执行；旧组合配置复用相同节点实现。生产单已支持
+Krylov/BT 按 `reduction` 单节点形状执行；旧双模型组合打包路径已移除。生产单已支持
 `node_id.port → ArtifactRef`，提交时校验外部输入端口、内部边冲突和 SHA-256 格式；本地
 Parquet 可直接绑定黑匣数据加载器或 `snapshots` 降维输入，远程 URI 不由算法服务下载。纯
 POD/DMD 使用前 80% 时间快照拟合、后 20% 留出评估，交付包含清单、Torch 检查点和报告的
@@ -421,8 +421,7 @@ POD/DMD/Krylov/BT/RBF、固定 FieldSurrogate，以及声明 `training_data`、�
 完整 LSTM/PINN 和显式 POD→GNN→Decoder 图已不再依赖 `config_path`。图原生 LSTM 由节点
 参数和 ArtifactRef 构造内部类型化训练快照；图原生 GNN 从同一 NPZ 的 `conditions/fields`
 构造带固定随机种子的训练/验证/留出切分，POD 只拟合训练集。两者继续复用原训练器、检查点、
-模型卡和 ONNX 导出链；不完整的存量图和旧组合仍通过该字段兼容未迁移配置。图校验以
-`requires_legacy_config` 明确该要求，缺失必需配置会在入队前拒绝。显式 GNN 的 POD/GNN
+模型卡和 ONNX 导出链；不完整的参数/端口直接拒绝。显式 GNN 的 POD/GNN
 节点现已把具名输出端口发布为带 SHA-256 的 `ArtifactRef`，下游节点按图边解析输入；阶段清单
 记录 `output_artifacts`，下游执行指纹使用稳定的内容身份，跨 Run 导入时可重写本地 URI。
 显式图的 GNN 从 POD 输出重建 reducer、拟合报告和系数；Decoder 从自包含的 GNN v2 输出
@@ -446,7 +445,7 @@ Windows 下的强制取消与硬超时均有真实孙进程心跳停止测试。
 并生成带摘要的自包含 POD 检查点；GNN 节点在工作进程中从条件 NPZ、POD 制品和受控训练元数据
 重建模型、PINN 约束及 epoch 恢复状态；Decoder 从 GNN v2 制品与再次校验的源 NPZ ArtifactRef
 重建留出评估、模型卡、ONNX 和 FMU 自检状态；完整 LSTM/PINN 从 JSON 训练快照、Parquet
-ArtifactRef 与受控恢复来源重建训练及交付状态。旧 YAML/旧组合兼容路径仍由进程内请求执行。
+ArtifactRef 与受控恢复来源重建训练及交付状态。旧 YAML/旧组合兼容路径已移除。
 失败 Run 的任务级原样重试入口
 已落地：创建新 Run、复制原执行
 快照并记录 `source_job_id/root_job_id/attempt`，同一来源的幂等请求在重启后不会重复创建。

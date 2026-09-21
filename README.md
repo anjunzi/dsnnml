@@ -1,5 +1,7 @@
 # DSNNML 模型生产算法服务
 
+> 当前源码已移除旧 YAML/旧组合提交和 `overrides`。旧试验数据不提供迁移，详见[清理说明](design/旧兼容清理说明.md)。冻结的 0.1.16 安装包不包含本次改动。
+
 0.1.16：HPO 在完整候选复用基础上支持候选内部 epoch/batch 续训，严格校验检查点并继承累计预算。
 硬中断、旧记录或预算耗尽时拒绝恢复，不自动重置预算；仍不代表生产发布批准。
 详见 [HPO 搜索恢复开发记录](design/HPO搜索恢复开发记录.md)。
@@ -176,7 +178,6 @@ LSTM/GNN/FieldSurrogate/Transformer epoch 续训已经实现。当前服务部�
 | 空间升维 | 单节点 `RBFLifter` | 可生产；NPZ 坐标/拟合/验证输入，交付无状态 ONNX |
 | 离线窗口异常检测 | 单节点 `TransformerAnomalyDetector` | 可生产；正常训练/正常校准/带标签测试 NPZ，交付整窗检测 ONNX |
 | 规则网格监督回归 | 单节点 `CNNFieldEncoder` | 可生产；三集合网格/目标 NPZ，交付目标向量 ONNX；支持兼容完整 epoch 续训 |
-| 旧组合配置 | LSTM 与场代理兼容组合 | 仅兼容，不用于新产品设计 |
 
 以上十一个生产 Runner 组件通过 `NodeRunnerRegistry` 按执行计划定位节点和阶段（PINN 为附加约束）。GNN 场代理已拆为
 `PODReducer`、`GNNTopologyModel`、`PODDecoder` 三个显式执行步骤；节点异常会携带
@@ -208,11 +209,8 @@ v2 检查点重建 GNN 与 POD，不再继承上游阶段的活动模型对象�
 确定性重建训练切分并生成自包含检查点；GNN 节点从 POD 制品、条件 NPZ 与运行时训练元数据
 重建模型、约束和 epoch 恢复状态；Decoder 从 GNN v2 制品和再次校验的源 NPZ ArtifactRef
 完成留出评估、模型卡、ONNX 与 FMU 自检。参数完整的图原生 LSTM/PINN 也从 JSON 训练快照
-与 Parquet ArtifactRef 在工作进程重建；本地 `payload` 只保留在旧 YAML/旧组合兼容路径。独立
-POD/DMD/Krylov/BT/RBF、固定 `FieldSurrogate`，以及参数完整的
-`LSTMBlackbox`（可附加 `PINNConstraint`）和显式 POD→GNN→Decoder 已可完全按
-ModelGraph、ArtifactRef 和节点参数执行，不再需要 `config_path`；只有参数不完整的存量图和
-旧组合仍通过该字段桥接。
+与 Parquet ArtifactRef 在工作进程重建。所有正式生产形状只接受完整模型图、ArtifactRef 和节点参数，
+不再提供 YAML 回退或旧双模型打包路径。
 
 Krylov/BT 独立 ROM 单要求 `reducer.lti_system` 绑定含 `A/B/C/D` 的 `.npz`；当前 H2 生产
 口径要求连续时间稳定且 `D=0`，Krylov 基线仅承诺单输入，交付包增加
@@ -248,6 +246,7 @@ Linux 记录已观察到的子进程 RSS 采样/最后观察到的 CPU 时间。
 只读查询 NVIDIA 驱动并输出 JSON，包含其它应用占用，不能归因到本服务或当作严格峰值。
 详见 [CNN 接入指南](design/CNN规则网格回归接入指南.md)。
 后续优先级、容量实测口径及外部依赖见 [算法服务演进计划](design/算法服务演进计划.md)。
+四类训练入口、微调扩展顺序及前后端分工见 [训练模式与模型微调开发计划](design/训练模式与模型微调开发计划.md)；新增模型微调仍为待开发，不代表当前 API 已支持。
 统一 HTTP 容量矩阵、显存生命周期采样与显式阈值比较见 [容量验证操作指南](design/CNN容量验证操作指南.md)；
 业务选择与外部输入集中记录在 [未完成开发与待确认清单](design/未完成开发与待确认清单.md)。
 集中确认后的开发顺序与首条新组合范围见 [执行方案](design/集中确认后的开发执行方案.md)；
@@ -358,14 +357,12 @@ HTTP 预测端点，外部后端可复用现有推理 SDK/gRPC，按时间优先
 `grid_regression_model` 使用同一无状态推理入口，按 NCHW 的 C-order 展平网格（W 最快）；
 归一化已内嵌，不得由后端重复执行，也不能误用 NHWC 的展平顺序。
 
-`POST /jobs` 是旧 YAML 兼容接口。统一生产单的 `config_path` 已变为可选：
-`POST /model-graphs/validate` 返回 `requires_legacy_config`。独立 POD/DMD/Krylov/BT/RBF、固定
-`FieldSurrogate`、完整 Transformer/CNN 独立图、声明 `training_data` 端口和输入/输出变量的完整
-LSTM 图，以及输入/变量契约完整的显式 POD→GNN→Decoder 图均返回 false，可省略该字段；不完整的存量图和旧组合返回
-true，缺少配置会在入队前返回 `EXECUTION_CONFIG_REQUIRED`。平台前端不应展示服务器路径。
+训练仅通过 `POST /production-orders` 提交完整配方。`config_path`、`shared_defaults_path`、
+`overrides` 已删除，携带这些字段（即使为空）会返回 422；`POST /jobs` 不再提供提交操作。
+训练参数放在节点 `parameters`，交付优化与检查使用 `delivery_options`。
 
 生产单提交支持 `idempotency_key`：相同键和相同请求返回原订单与任务，不重复执行；同一键
-携带不同请求返回 HTTP 409。显式 `order_id/job_id` 也不可覆盖已有记录。
+携带不同请求返回 HTTP 409。显式 `order_id` 不可覆盖已有记录；`job_id` 由服务生成。
 
 任务重试永不覆盖原运行，只接受 `failed` 状态并创建新的 `job_id`。新运行保存
 `source_job_id/root_job_id/attempt/retry_reason`；同一来源和同一重试幂等键在服务重启后仍返回

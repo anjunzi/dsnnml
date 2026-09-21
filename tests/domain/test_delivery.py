@@ -14,6 +14,14 @@ from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
 
 
 def _profile(graph: dict) -> GraphExecutionProfile:
+    if graph["nodes"][0]["component"] == "LSTMBlackbox":
+        import yaml
+
+        graph = yaml.safe_load(
+            (Path(__file__).resolve().parents[2] / "configs/recipes/blackbox_lstm.yaml").read_text(
+                encoding="utf-8"
+            )
+        )
     model_graph = ModelGraph.from_dict(graph)
     return GraphExecutionProfile.compile(
         model_graph,
@@ -71,31 +79,13 @@ def test_reduction_only_delivers_offline_bundle():
     assert capability.deployable_formats == ()
 
 
-def test_requested_onnx_cannot_disable_export():
-    capability = delivery_capability_for_profile(
-        _profile(
-            {
-                "graph_id": "blackbox",
-                "name": "blackbox",
-                "nodes": [
-                    {
-                        "node_id": "network",
-                        "component": "LSTMBlackbox",
-                        "kind": "neural_network",
-                        "trainable": True,
-                    }
-                ],
-                "output_node": "network",
-            }
-        )
-    )
+def test_requested_delivery_has_no_export_override():
+    import inspect
 
-    with pytest.raises(DeliveryCapabilityError, match="conflicts"):
-        validate_delivery_request(
-            capability,
-            "onnx",
-            {"export_onnx": False},
-        )
+    assert set(inspect.signature(validate_delivery_request).parameters) == {
+        "capability",
+        "requested_format",
+    }
 
 
 def test_explicit_delivery_request_requires_actual_artifact(tmp_path):

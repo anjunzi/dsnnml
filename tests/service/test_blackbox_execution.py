@@ -8,7 +8,7 @@ from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
 from dsnnml.service.blackbox_execution import (
     build_graph_native_blackbox_config,
 )
-from dsnnml.tools.config_parser import (
+from dsnnml.training.config import (
     training_config_from_snapshot,
     training_config_snapshot,
 )
@@ -99,9 +99,7 @@ def test_build_graph_native_blackbox_training_snapshot(tmp_path):
         "speed",
         "fuel",
     ]
-    assert [v.name for v in cfg.model.primary.output_spec.variables] == [
-        "thrust"
-    ]
+    assert [v.name for v in cfg.model.primary.output_spec.variables] == ["thrust"]
     assert cfg.model.pinn.enabled is True
     assert cfg.model.pinn.equations == ["mass_conservation"]
     assert cfg.model.pinn.lambda_pde == pytest.approx(0.25)

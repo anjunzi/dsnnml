@@ -13,18 +13,14 @@ from dsnnml.domain.model_graph import (
     ComponentNode,
     ExecutionPlanner,
     GraphEdge,
-    LegacyModelGraphAdapter,
     ModelGraph,
 )
-from dsnnml.tools.config_parser import ConfigParser
 
 _ROOT = Path(__file__).parent.parent.parent
 
 
 def _recipe(name):
-    raw = yaml.safe_load(
-        (_ROOT / "configs" / "recipes" / name).read_text(encoding="utf-8")
-    )
+    raw = yaml.safe_load((_ROOT / "configs" / "recipes" / name).read_text(encoding="utf-8"))
     graph = ModelGraph.from_dict(raw)
     return graph, ExecutionPlanner.build(graph)
 
@@ -35,30 +31,19 @@ def test_shipped_blackbox_compiles_to_blackbox_shape():
     assert profile.shape is ExecutionShape.BLACKBOX
     assert profile.node_id("LSTMBlackbox") == "network"
     assert profile.graph_native_blackbox is True
-    assert profile.requires_legacy_config is False
 
 
-def test_incomplete_blackbox_keeps_legacy_config_bridge():
+def test_incomplete_blackbox_is_rejected():
     graph = ModelGraph(
-        graph_id="legacy-blackbox",
-        name="Legacy blackbox",
+        graph_id="incomplete",
+        name="Incomplete",
         nodes=(
-            ComponentNode(
-                "network",
-                "LSTMBlackbox",
-                ComponentKind.NEURAL_NETWORK,
-                trainable=True,
-            ),
+            ComponentNode("network", "LSTMBlackbox", ComponentKind.NEURAL_NETWORK, trainable=True),
         ),
         output_node="network",
     )
-    profile = GraphExecutionProfile.compile(
-        graph,
-        ExecutionPlanner.build(graph),
-    )
-
-    assert profile.graph_native_blackbox is False
-    assert profile.requires_legacy_config is True
+    with pytest.raises(ProductionReadinessError, match="complete"):
+        GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
 
 
 def test_shipped_field_recipe_compiles_to_field_shape():
@@ -69,15 +54,12 @@ def test_shipped_field_recipe_compiles_to_field_shape():
     assert profile.stage_id("GNNTopologyModel") == "stage-2"
     assert profile.stage_id("PODDecoder") == "stage-3"
     assert profile.graph_native_explicit_field is True
-    assert profile.requires_legacy_config is False
 
 
 def test_explicit_field_input_port_order_is_not_semantic():
     graph, _ = _recipe("field_surrogate_staged.yaml")
     raw = graph.to_dict()
-    network = next(
-        node for node in raw["nodes"] if node["component"] == "GNNTopologyModel"
-    )
+    network = next(node for node in raw["nodes"] if node["component"] == "GNNTopologyModel")
     network["input_ports"] = ["conditions", "coefficients"]
     reordered = ModelGraph.from_dict(raw)
     profile = GraphExecutionProfile.compile(
@@ -86,7 +68,6 @@ def test_explicit_field_input_port_order_is_not_semantic():
     )
 
     assert profile.graph_native_explicit_field is True
-    assert profile.requires_legacy_config is False
 
 
 def test_pod_lstm_rbf_recipe_compiles_to_field_shape():
@@ -96,7 +77,6 @@ def test_pod_lstm_rbf_recipe_compiles_to_field_shape():
     assert profile.shape is ExecutionShape.FIELD_SURROGATE
     assert profile.node_id("FieldSurrogate") == "surrogate"
     assert graph.nodes[0].input_ports == ("training_data",)
-    assert profile.requires_legacy_config is False
 
 
 def test_wrong_field_topology_is_not_production_ready():
@@ -160,7 +140,6 @@ def test_shipped_reduction_recipe_compiles_to_reduction_shape(recipe):
     profile = GraphExecutionProfile.compile(graph, plan)
     assert profile.shape is ExecutionShape.REDUCTION
     assert profile.stage_id(graph.nodes[0].component) == "stage-1"
-    assert profile.requires_legacy_config is False
 
 
 @pytest.mark.parametrize(
@@ -183,7 +162,6 @@ def test_shipped_rbf_recipe_compiles_to_reconstruction_shape():
 
     assert profile.shape is ExecutionShape.RECONSTRUCTION
     assert profile.node_id("RBFLifter") == "lifter"
-    assert profile.requires_legacy_config is False
 
 
 def test_shipped_anomaly_recipe_has_distinct_offline_delivery():
@@ -192,7 +170,6 @@ def test_shipped_anomaly_recipe_has_distinct_offline_delivery():
     graph, plan = _recipe("transformer_anomaly.yaml")
     profile = GraphExecutionProfile.compile(graph, plan)
     assert profile.shape is ExecutionShape.ANOMALY_DETECTION
-    assert profile.requires_legacy_config is False
     capability = delivery_capability_for_profile(profile)
     assert capability.delivery_type == "offline_anomaly_detector"
     assert capability.require("onnx") == "onnx"
@@ -203,12 +180,15 @@ def test_shipped_anomaly_recipe_has_distinct_offline_delivery():
             capability.require(format_name)
 
 
-@pytest.mark.parametrize("field,value", [
-    ("trainable", False),
-    ("kind", "reconstruction"),
-    ("input_ports", ["windows"]),
-    ("output_ports", ["prediction"]),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("trainable", False),
+        ("kind", "reconstruction"),
+        ("input_ports", ["windows"]),
+        ("output_ports", ["prediction"]),
+    ],
+)
 def test_anomaly_recipe_rejects_incompatible_node_contract(field, value):
     graph, _ = _recipe("transformer_anomaly.yaml")
     raw = graph.to_dict()
@@ -227,14 +207,3 @@ def test_standalone_reduction_requires_explicit_snapshot_port():
     )
     with pytest.raises(ProductionReadinessError, match="snapshots"):
         GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
-
-
-def test_legacy_distortion_compiles_to_compatibility_shape():
-    parsed = ConfigParser(_ROOT / "configs" / "shared_defaults.yaml").parse(
-        _ROOT / "configs" / "subjects" / "distortion.yaml"
-    )
-    assert parsed.is_valid
-    graph = LegacyModelGraphAdapter.from_training_config(parsed.config)
-    profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
-    assert profile.shape is ExecutionShape.LEGACY_COMPOSITE
-    assert profile.requires_legacy_config is True

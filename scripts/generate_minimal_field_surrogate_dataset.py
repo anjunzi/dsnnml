@@ -79,9 +79,7 @@ def generate(output_dir: Path, samples: int, seed: int) -> dict[str, Path]:
         dtype=np.float32,
     )
     dense_axis = np.linspace(0.0, 1.0, 3, dtype=np.float32)
-    dense_coords = np.asarray(
-        [(x, y) for y in dense_axis for x in dense_axis], dtype=np.float32
-    )
+    dense_coords = np.asarray([(x, y) for y in dense_axis for x in dense_axis], dtype=np.float32)
     coarse_fields = _field(conditions, coarse_coords)
     dense_fields = _field(conditions, dense_coords)
     np.savez_compressed(
@@ -171,14 +169,7 @@ def generate(output_dir: Path, samples: int, seed: int) -> dict[str, Path]:
         "acceptance_criteria": {},
         "created_by": "dsnnml-sample-generator",
         "device": "cpu",
-        "overrides": {
-            "seq_len": SEQ_LEN,
-            "stride": 1,
-            "epochs": 2,
-            "batch_size": 2,
-            "export_onnx": True,
-            "fmu_check": False,
-        },
+        "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
         "requested_delivery_format": "onnx",
         "idempotency_key": "minimal-field-surrogate-" + checksum[:16],
     }

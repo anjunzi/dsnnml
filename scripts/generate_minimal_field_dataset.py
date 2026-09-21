@@ -176,11 +176,7 @@ def generate(output_dir: Path, samples: int, seed: int, noise: float) -> dict[st
         "acceptance_criteria": SMOKE_ACCEPTANCE_CRITERIA,
         "created_by": "dsnnml-sample-generator",
         "device": "cpu",
-        "overrides": {
-            "epochs": 2,
-            "export_onnx": True,
-            "fmu_check": False,
-        },
+        "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
         "requested_delivery_format": "onnx",
         "idempotency_key": "minimal-field-chain-" + checksum[:16],
     }

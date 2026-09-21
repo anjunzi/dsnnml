@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from dsnnml.domain.artifacts import ArtifactRef
-from dsnnml.domain.execution import GraphExecutionProfile
+from dsnnml.domain.execution import ExecutionShape, GraphExecutionProfile
 from dsnnml.domain.model_graph import (
     ComponentKind,
     ComponentNode,
@@ -35,7 +35,13 @@ def _profile() -> GraphExecutionProfile:
         edges=(),
         output_node="network",
     )
-    return GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+    return GraphExecutionProfile(
+        shape=ExecutionShape.FIELD_SURROGATE
+        if graph.output_node == "decoder"
+        else ExecutionShape.BLACKBOX,
+        graph=graph,
+        plan=ExecutionPlanner.build(graph),
+    )
 
 
 def test_registry_attaches_graph_identity_to_result():

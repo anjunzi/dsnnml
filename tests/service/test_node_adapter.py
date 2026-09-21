@@ -35,9 +35,7 @@ def test_node_adapter_registry_prefers_node_specific_registration():
     registry.register_component("PODReducer", _adapter({"scope": "component"}))
     registry.register_node("pod-a", _adapter({"scope": "node"}))
 
-    spec = registry.prepare(
-        NodeAdapterContext(node, None, None, {})
-    )
+    spec = registry.prepare(NodeAdapterContext(node, None, None, {}))
 
     assert spec.runtime_metadata == {"scope": "node"}
 
@@ -54,9 +52,7 @@ def test_node_adapter_registry_rejects_duplicate_and_missing_adapters():
     with pytest.raises(ValueError, match="already registered"):
         registry.register_component("GNNTopologyModel", _adapter({}))
     with pytest.raises(KeyError, match="no node execution adapter"):
-        NodeExecutionAdapterRegistry().prepare(
-            NodeAdapterContext(node, None, None, {})
-        )
+        NodeExecutionAdapterRegistry().prepare(NodeAdapterContext(node, None, None, {}))
 
 
 def test_node_adapter_registry_requires_transport_safe_metadata():
@@ -76,9 +72,7 @@ def test_graph_field_adapter_registry_is_pickle_safe_for_windows_spawn():
 
     restored = pickle.loads(pickle.dumps(registry))
 
-    assert restored.resolve(
-        ComponentNode("decoder", "PODDecoder", ComponentKind.RECONSTRUCTION)
-    )
+    assert restored.resolve(ComponentNode("decoder", "PODDecoder", ComponentKind.RECONSTRUCTION))
 
 
 def test_graph_field_adapters_prepare_and_complete_explicit_nodes(tmp_path):
@@ -106,7 +100,7 @@ def test_graph_field_adapters_prepare_and_complete_explicit_nodes(tmp_path):
     job_context = SimpleNamespace(
         job_dir=tmp_path,
         model_path=tmp_path / "onnx" / "model.onnx",
-        overrides={"export_onnx": False, "fmu_check": False},
+        delivery_options={"fmu_readiness_check": False},
         extra={"artifact_bindings": Bindings()},
     )
     constraint = SimpleNamespace(
@@ -209,7 +203,7 @@ def test_graph_field_adapters_prepare_and_complete_explicit_nodes(tmp_path):
     )
     assert decoder_spec.runtime_metadata["source_artifact"]["artifact_id"] == "field-v1"
     assert decoder_spec.runtime_metadata["model_relative_path"] == "onnx/model.onnx"
-    assert decoder_spec.runtime_metadata["export_onnx"] is False
+    assert decoder_spec.runtime_metadata["export_onnx"] is True
 
 
 def test_graph_field_decoder_rejects_model_path_outside_workspace(tmp_path):
@@ -222,11 +216,9 @@ def test_graph_field_decoder_rejects_model_path_outside_workspace(tmp_path):
     job_context = SimpleNamespace(
         job_dir=tmp_path / "run",
         model_path=tmp_path / "outside.onnx",
-        overrides={},
+        delivery_options={},
         extra={
-            "artifact_bindings": SimpleNamespace(
-                for_node=lambda _node_id: {"snapshots": object()}
-            )
+            "artifact_bindings": SimpleNamespace(for_node=lambda _node_id: {"snapshots": object()})
         },
     )
     state = {"dependency_artifacts": {}}

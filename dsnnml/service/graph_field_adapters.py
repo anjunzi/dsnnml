@@ -39,9 +39,7 @@ def _base_spec(
 ) -> NodeExecutionSpec:
     return NodeExecutionSpec(
         runtime_metadata=runtime_metadata,
-        dependency_artifacts=dict(
-            context.state.get("dependency_artifacts") or {}
-        ),
+        dependency_artifacts=dict(context.state.get("dependency_artifacts") or {}),
     )
 
 
@@ -81,9 +79,7 @@ def _prepare_gnn(context: NodeAdapterContext) -> NodeExecutionSpec:
             "job_id": str(state["job_id"]),
             "subject_id": str(state["subject_id"]),
             "pinn": _pinn_metadata(constraint_bundle),
-            "resume_source_run_id": str(
-                state.get("resume_source_run_id") or ""
-            ),
+            "resume_source_run_id": str(state.get("resume_source_run_id") or ""),
         },
     )
 
@@ -94,23 +90,14 @@ def _prepare_decoder(context: NodeAdapterContext) -> NodeExecutionSpec:
     pod_node_id = context.profile.node_id("PODReducer")
     if pod_node_id is None:
         raise ValueError("explicit field graph does not contain PODReducer")
-    source = job_context.extra["artifact_bindings"].for_node(pod_node_id)[
-        "snapshots"
-    ]
-    model_path = job_context.model_path or (
-        job_context.job_dir / "onnx" / "blackbox_step.onnx"
-    )
+    source = job_context.extra["artifact_bindings"].for_node(pod_node_id)["snapshots"]
+    model_path = job_context.model_path or (job_context.job_dir / "onnx" / "blackbox_step.onnx")
     try:
         model_relative_path = (
-            Path(model_path)
-            .resolve()
-            .relative_to(job_context.job_dir.resolve())
-            .as_posix()
+            Path(model_path).resolve().relative_to(job_context.job_dir.resolve()).as_posix()
         )
     except ValueError as exc:
-        raise ValueError(
-            "PODDecoder model_path must stay inside the Run workspace"
-        ) from exc
+        raise ValueError("PODDecoder model_path must stay inside the Run workspace") from exc
     constraint_bundle = state["constraint_bundle"]
     return _base_spec(
         context,
@@ -129,16 +116,10 @@ def _prepare_decoder(context: NodeAdapterContext) -> NodeExecutionSpec:
             "subject_name": str(state["subject_name"]),
             "architecture": str(state["architecture"]),
             "fmu_step_ms": float(state["fmu_step_ms"]),
-            "export_onnx": bool(
-                job_context.overrides.get("export_onnx", True)
-            ),
-            "fmu_check": bool(
-                job_context.overrides.get("fmu_check", True)
-            ),
+            "export_onnx": True,
+            "fmu_check": bool(job_context.delivery_options.get("fmu_readiness_check", True)),
             "model_relative_path": model_relative_path,
-            "stage_results": [
-                result.stage_result() for result in state["node_results"]
-            ],
+            "stage_results": [result.stage_result() for result in state["node_results"]],
             "pinn": _pinn_metadata(constraint_bundle),
         },
     )

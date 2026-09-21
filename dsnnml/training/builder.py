@@ -1,9 +1,8 @@
 # dsnnml/training/builder.py
 """
-配置 → 模型/训练器 桥接层（你 ← 后端：消费 ConfigParser 产出的 TrainingConfig）。
+训练快照 → 模型/训练器桥接层，消费算法服务内部的 TrainingConfig。
 
-ConfigParser 负责把 YAML 解析、变量替换、校验为 TrainingConfig 数据类；本模块
-把那份纯数据配置实例化为可训练对象：
+生产适配器把完整模型图转换为 TrainingConfig 数据类；本模块将其装配为可训练对象：
     TrainingConfig
       ├── model.primary        → LSTMBlackbox（架构 + 输入/输出变量 + 超参）
       ├── model.pinn.equations → [PhysicalConstraint]（按变量名解析列索引）
@@ -33,7 +32,7 @@ from dsnnml.models.pinn_framework import (
     ThrustMonotonicityConstraint,
 )
 from dsnnml.models.reduction import PODFitReport, PODReducer
-from dsnnml.tools.config_parser import TrainingConfig
+from dsnnml.training.config import TrainingConfig
 from dsnnml.training.parquet_data import ParquetDataConfig
 from dsnnml.training.trainer import TrainerConfig
 
@@ -69,8 +68,7 @@ def build_model(cfg: TrainingConfig, stats: dict | None = None) -> LSTMBlackbox:
     primary = cfg.model.primary
     if primary.architecture not in _SUPPORTED_ARCHITECTURES:
         raise ValueError(
-            f"暂不支持的架构: {primary.architecture}"
-            f"（当前支持 {sorted(_SUPPORTED_ARCHITECTURES)}）"
+            f"暂不支持的架构: {primary.architecture}（当前支持 {sorted(_SUPPORTED_ARCHITECTURES)}）"
         )
 
     in_vars = _var_names(primary.input_spec)
@@ -142,26 +140,21 @@ def build_constraints(cfg: TrainingConfig) -> tuple[list[PhysicalConstraint], li
         elif eq == "sfc_consistency":
             f, sfc, wf = out_idx("F"), out_idx("SFC"), in_idx("Wf")
             if f is None or sfc is None or wf is None:
-                warnings.append(
-                    "sfc_consistency 需要输出 F/SFC 与输入 Wf，缺失，已跳过"
-                )
+                warnings.append("sfc_consistency 需要输出 F/SFC 与输入 Wf，缺失，已跳过")
                 continue
-            constraints.append(
-                SFCConsistencyConstraint(F_idx=f, SFC_idx=sfc, Wf_idx=wf)
-            )
+            constraints.append(SFCConsistencyConstraint(F_idx=f, SFC_idx=sfc, Wf_idx=wf))
 
         elif eq == "energy_conservation":
             t4, t3, wf = out_idx("T4"), in_idx("T3"), in_idx("Wf")
             if t4 is None or t3 is None:
-                warnings.append(
-                    "energy_conservation 需要输出 T4 与输入 T3，缺失，已跳过"
-                )
+                warnings.append("energy_conservation 需要输出 T4 与输入 T3，缺失，已跳过")
                 continue
             # W_air（进口空气流量）可选：有则启用严格能量平衡，否则用隐含油气比物理带
             w_air = in_idx("W_air")
             constraints.append(
                 EnergyBalanceConstraint(
-                    T4_idx=t4, T3_idx=t3,
+                    T4_idx=t4,
+                    T3_idx=t3,
                     Wf_idx=wf if wf is not None else 2,
                     W_air_idx=w_air,
                 )
@@ -197,7 +190,7 @@ def build_auxiliary_model(cfg: TrainingConfig) -> GNNTopologyModel | None:
         n_sectors=int(c.get("n_sectors", 24)),
         cond_dim=len(cond_vars),
         pod_modes=int(c.get("pod_modes", 12)),
-        field_dim=c.get("field_dim"),                 # None → 默认 = N
+        field_dim=c.get("field_dim"),  # None → 默认 = N
         input_variables=cond_vars,
         output_variables=_var_names(aux.output_spec),
         hidden_dim=int(c.get("hidden_dim", 64)),
@@ -227,8 +220,10 @@ def build_pod_reducer(
     if cfg is not None and cfg.model.auxiliary is not None:
         field_vars = _var_names(cfg.model.auxiliary.output_spec)
     return PODReducer.fit(
-        snapshots, n_modes=n_modes,
-        energy_threshold=energy_threshold, field_variables=field_vars,
+        snapshots,
+        n_modes=n_modes,
+        energy_threshold=energy_threshold,
+        field_variables=field_vars,
     )
 
 
@@ -270,8 +265,8 @@ def build_distortion_model(
         n_rings=int(c.get("n_rings", 8)),
         n_sectors=int(c.get("n_sectors", 24)),
         cond_dim=len(cond_vars),
-        pod_modes=report.n_modes,                     # 对齐 POD 真实模态数
-        field_dim=report.field_dim,                   # 对齐 POD 场维
+        pod_modes=report.n_modes,  # 对齐 POD 真实模态数
+        field_dim=report.field_dim,  # 对齐 POD 场维
         input_variables=cond_vars,
         output_variables=_var_names(aux.output_spec),
         hidden_dim=int(c.get("hidden_dim", 64)),

@@ -44,16 +44,16 @@ def _profile(raw):
 def test_cnn_grid_regression_is_graph_native_and_onnx_only():
     profile = _profile(_graph())
     assert profile.shape is ExecutionShape.GRID_REGRESSION
-    assert profile.requires_legacy_config is False
     assert profile.stage_id("CNNFieldEncoder") == "stage-1"
     capability = delivery_capability_for_profile(profile)
     assert capability.delivery_type == "grid_regression_model"
     from dsnnml.fmu.packaging import available
+
     assert capability.deployable_formats == ("onnx",)
     assert capability.downloadable_formats == (("onnx", "fmu") if available() else ("onnx",))
     assert capability.planned_formats == (() if available() else ("fmu",))
     assert capability.readiness_checks == ()
-    for unavailable in (("bundle",) if available() else ("fmu", "bundle")):
+    for unavailable in ("bundle",) if available() else ("fmu", "bundle"):
         with pytest.raises(DeliveryCapabilityError):
             capability.require(unavailable)
 

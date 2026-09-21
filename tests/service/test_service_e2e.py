@@ -31,17 +31,36 @@ from dsnnml.service.app import create_app
 from dsnnml.service.stage_manifest import StageManifestStore
 
 _ROOT = Path(__file__).parent.parent.parent
-_CONFIG = _ROOT / "configs" / "subjects" / "aero_performance.yaml"
-_DIST_CONFIG = _ROOT / "configs" / "subjects" / "distortion.yaml"
 
 
 @pytest.fixture(scope="module")
 def synth_parquet(tmp_path_factory):
     """造一段连续轨迹合成 Parquet（复用里程碑4 脚本的生成器）。"""
-    from scripts.train_from_parquet import _synth_parquet
+    from dsnnml.training.data import synth_trajectory_parquet
 
     d = tmp_path_factory.mktemp("e2e_data")
-    return _synth_parquet(d / "run_0001.parquet", rows=3000)
+    return synth_trajectory_parquet(d / "run_0001.parquet", rows=3000)
+
+
+def _lstm_request(path):
+    recipe = yaml.safe_load(
+        (_ROOT / "configs/recipes/blackbox_lstm.yaml").read_text(encoding="utf-8")
+    )
+    recipe["nodes"][0]["parameters"].update(
+        {"epochs": 2, "seq_len": 16, "stride": 8, "batch_size": 32}
+    )
+    return {
+        "name": "LSTM integration",
+        "recipe_snapshot": recipe,
+        "data_bindings": {
+            "network.training_data": {
+                "artifact_id": "trajectory",
+                "uri": path.as_uri(),
+                "format": "parquet",
+            }
+        },
+        "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": True},
+    }
 
 
 def _wait_terminal(client, job_id, timeout=180.0):
@@ -180,7 +199,7 @@ def test_pod_lstm_rbf_field_surrogate_production_order(
             "n_modes": 3,
             "hidden_dims": [12],
             "seq_len": 4,
-            "epochs": 3,
+            "epochs": 2,
             "batch_size": 8,
             "dropout": 0.0,
         }
@@ -199,11 +218,7 @@ def test_pod_lstm_rbf_field_surrogate_production_order(
             }
         },
         "acceptance_criteria": {},
-        "overrides": {
-            "epochs": 2,
-            "export_onnx": True,
-            "fmu_check": False,
-        },
+        "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
     }
     app = create_app(jobs_dir=tmp_path / "jobs", max_workers=1)
     with TestClient(app) as client:
@@ -214,8 +229,6 @@ def test_pod_lstm_rbf_field_surrogate_production_order(
         job_id = response_body["job_id"]
         info = _wait_terminal(client, job_id)
         assert info["status"] == "succeeded", info.get("error")
-        assert info["config_path"] == ""
-        assert info["shared_defaults_path"] == ""
 
         summary = info["summary"]
         assert summary["execution_shape"] == "field_surrogate"
@@ -282,7 +295,7 @@ def test_pod_lstm_rbf_rejects_incomplete_npz(tmp_path):
                 "format": "npz",
             }
         },
-        "overrides": {"export_onnx": False},
+        "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
     }
     app = create_app(jobs_dir=tmp_path / "jobs", max_workers=1)
     with TestClient(app) as client:
@@ -361,7 +374,7 @@ def test_field_surrogate_resumes_and_rejects_tampered_checkpoint(
                 job_dir.name,
                 job_dir,
                 metadata={
-                    "overrides": {"epochs": 3, "export_onnx": False},
+                    "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
                     "model_path": "onnx/field_surrogate_step.onnx",
                     "resume_source_run_id": source_job_id,
                 },
@@ -405,7 +418,8 @@ def test_field_surrogate_resumes_and_rejects_tampered_checkpoint(
     assert resumed_summary["resume_source_job_id"] == "source"
     assert len(resumed_summary["stage_results"]) == 1
     resumed_events = [
-        json.loads(line) for line in (resumed / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        json.loads(line)
+        for line in (resumed / "events.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert resumed_events[0]["resumed_from_epoch"] == 1
     assert [event["epoch"] for event in resumed_events if event["event"] == "epoch"] == [2, 3]
@@ -427,7 +441,8 @@ def test_field_surrogate_resumes_and_rejects_tampered_checkpoint(
     assert fallback_summary["resume_status"] == "checkpoint_size_mismatch"
     assert fallback_summary["resume_source_job_id"] == ""
     fallback_events = [
-        json.loads(line) for line in (fallback / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        json.loads(line)
+        for line in (fallback / "events.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert [event["epoch"] for event in fallback_events if event["event"] == "epoch"] == [1, 2, 3]
     resumed_checkpoint = torch.load(
@@ -489,7 +504,6 @@ def test_standalone_reduction_production_order(
         assert response.status_code == 202, response.text
         info = _wait_terminal(client, response.json()["job_id"])
         assert info["status"] == "succeeded", info.get("error")
-        assert info["config_path"] == ""
         assert info["summary"]["execution_shape"] == "reduction"
         assert info["summary"]["component"] == component
         assert info["summary"]["delivery_type"] == "offline_reduction_bundle"
@@ -564,7 +578,6 @@ def test_standalone_rom_production_order(
         assert response.status_code == 202, response.text
         info = _wait_terminal(client, response.json()["job_id"])
         assert info["status"] == "succeeded", info.get("error")
-        assert info["config_path"] == ""
         assert info["summary"]["execution_shape"] == "reduction"
         assert info["summary"]["component"] == component
         assert info["summary"]["delivery_type"] == "offline_rom_bundle"
@@ -602,19 +615,8 @@ def test_real_pipeline_through_service(tmp_path, synth_parquet):
     app = create_app(jobs_dir=tmp_path / "jobs", max_workers=1)  # 默认 DefaultJobRunner
     with TestClient(app) as client:
         resp = client.post(
-            "/jobs",
-            json={
-                "config_path": str(_CONFIG),
-                "device": "cpu",
-                "overrides": {
-                    "source_path": str(synth_parquet),
-                    "seq_len": 16,
-                    "stride": 8,
-                    "epochs": 2,
-                    "batch_size": 32,
-                    "simplify": False,  # 跳过 onnxsim 提速
-                },
-            },
+            "/production-orders",
+            json=_lstm_request(synth_parquet),
         )
         assert resp.status_code == 202
         job_id = resp.json()["job_id"]
@@ -626,7 +628,7 @@ def test_real_pipeline_through_service(tmp_path, synth_parquet):
         assert "r2" in info["summary"]
         assert info["summary"]["onnx_step_model"]
         assert info["summary"]["output_asset_count"] == 1
-        assert info["summary"]["model_graph"]["output_node"] == "primary_network"
+        assert info["summary"]["model_graph"]["output_node"] == "network"
 
         # FMU 就绪性自检：导出的 ONNX 能在 FMU 模拟器里跑通并测得 p99
         assert info["summary"]["fmu_ready"] is True
@@ -663,27 +665,15 @@ def test_real_pipeline_through_isolated_process(tmp_path, synth_parquet):
     )
     with TestClient(app) as client:
         response = client.post(
-            "/jobs",
-            json={
-                "config_path": str(_CONFIG),
-                "device": "cpu",
-                "overrides": {
-                    "source_path": str(synth_parquet),
-                    "seq_len": 16,
-                    "stride": 8,
-                    "epochs": 1,
-                    "batch_size": 32,
-                    "export_onnx": False,
-                    "simplify": False,
-                },
-            },
+            "/production-orders",
+            json=_lstm_request(synth_parquet),
         )
         assert response.status_code == 202
         info = _wait_terminal(client, response.json()["job_id"])
 
         assert info["status"] == "succeeded", info.get("error")
         assert info["execution_mode"] == "process"
-        assert info["summary"]["best_epoch"] == 1
+        assert info["summary"]["best_epoch"] in (1, 2)
         assert client.get(f"/jobs/{info['job_id']}/card").status_code == 200
         events = client.get(f"/jobs/{info['job_id']}/events").json()
         assert events[0]["event"] == "run_start"
@@ -706,6 +696,9 @@ def test_graph_native_blackbox_and_pinn_run_without_yaml_config(tmp_path, synth_
             },
         }
     )
+    recipe["nodes"][0]["parameters"].update(
+        {"epochs": 2, "seq_len": 16, "stride": 8, "batch_size": 32}
+    )
     app = create_app(jobs_dir=tmp_path / "jobs", max_workers=1)
     with TestClient(app) as client:
         response = client.post(
@@ -721,21 +714,13 @@ def test_graph_native_blackbox_and_pinn_run_without_yaml_config(tmp_path, synth_
                         "format": "parquet",
                     }
                 },
-                "overrides": {
-                    "seq_len": 16,
-                    "stride": 8,
-                    "epochs": 2,
-                    "batch_size": 32,
-                    "export_onnx": False,
-                    "fmu_check": False,
-                },
+                "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
             },
         )
         assert response.status_code == 202, response.text
         job_id = response.json()["job_id"]
         info = _wait_terminal(client, job_id)
         assert info["status"] == "succeeded", info.get("error")
-        assert info["config_path"] == ""
 
         card = client.get(f"/jobs/{job_id}/card").json()
         assert card["artifacts"]["data_source"] == str(synth_parquet)
@@ -749,79 +734,6 @@ def test_graph_native_blackbox_and_pinn_run_without_yaml_config(tmp_path, synth_
         assert stages[0]["cache_reusable"] is True
         assert stages[0]["artifact_integrity"]["checkpoint"]["size_bytes"] > 0
         assert Path(stages[0]["artifacts"]["checkpoint"]).exists()
-
-
-def test_distortion_combined_through_service(tmp_path):
-    """进气畸变科目：同时含 model.primary + model.auxiliary → 服务自动走双模型合并轨。
-
-    一次提交同时训练主黑匣 LSTM（自造合成 Parquet 代真实数据）与辅助 POD→GNN 拓扑代理
-    （自造合成 cond→畸变场），验证 service → DefaultJobRunner._run_combined →
-    主轨 (_run_primary_blackbox) + 辅助轨 (_run_auxiliary_surrogate) 两子轨各产 ONNX，
-    顶层 events 合并、顶层 card 聚合两份子卡片，且 /model 交付主黑匣 LSTM step 模型。
-    overrides 压到最小规模仅验链路非精度。
-    """
-    app = create_app(jobs_dir=tmp_path / "jobs", max_workers=1)  # 默认 DefaultJobRunner
-    with TestClient(app) as client:
-        resp = client.post(
-            "/jobs",
-            json={
-                "config_path": str(_DIST_CONFIG),
-                "device": "cpu",
-                "overrides": {
-                    "epochs": 2,
-                    "seq_len": 16,
-                    "stride": 8,
-                    "batch_size": 32,
-                    "simplify": False,
-                },
-            },
-        )
-        assert resp.status_code == 202
-        job_id = resp.json()["job_id"]
-
-        info = _wait_terminal(client, job_id)
-        assert info["status"] == "succeeded", info.get("error")
-
-        # summary 标记合并轨，并带主轨 r2/onnx 与辅助轨 r2
-        s = info["summary"]
-        assert s["track"] == "combined"
-        assert "r2" in s and "auxiliary_r2" in s
-        assert s["onnx_step_model"]
-        assert s["primary"]["track"] == "primary_blackbox"
-        assert s["auxiliary"]["track"] == "auxiliary_surrogate"
-        # distortion.yaml 声明 pinn.enabled → 辅助轨叠加空间守恒物理项，记录守恒残差
-        assert s["auxiliary"]["pinn_enabled"] is True
-        assert s["output_asset_count"] == 1
-        assert s["model_graph"]["output_node"] == "model_output"
-        cons = s["auxiliary"]["conservation_residual"]
-        assert "mass_residual" in cons and "momentum_residual" in cons
-
-        # 顶层事件流合并了两子轨：首行 run_start、末行 run_end，且两模型都出现
-        events = client.get(f"/jobs/{job_id}/events").json()
-        assert events[0]["event"] == "run_start"
-        assert events[-1]["event"] == "run_end"
-        models_seen = {e.get("model") for e in events}
-        assert {"primary", "auxiliary"} <= models_seen
-
-        # 顶层卡片聚合两份子卡片：主轨 LSTM + 辅助 GNN（含 POD 物理信息）
-        card = client.get(f"/jobs/{job_id}/card").json()
-        assert card["track"] == "combined"
-        assert card["model_contract"]["output_asset_count"] == 1
-        assert card["models"]["primary"]["architecture"] == "LSTMBlackbox"
-        aux_card = card["models"]["auxiliary"]
-        assert aux_card["architecture"] == "GNNTopologyModel"
-        assert aux_card["physics"]["pod_modes"] >= 1
-        assert aux_card["physics"]["pinn_enabled"] is True
-        assert "momentum_conservation" in aux_card["physics"]["pinn_equations"]
-        assert "conservation_residual" in aux_card["physics"]
-
-        # /model 交付主黑匣 LSTM step 模型，可下载且合法
-        r = client.get(f"/jobs/{job_id}/model")
-        assert r.status_code == 200
-        import onnx
-
-        m = onnx.load_from_string(r.content)
-        onnx.checker.check_model(m)
 
 
 def test_unified_field_production_order_uses_graph_shape(
@@ -838,6 +750,7 @@ def test_unified_field_production_order_uses_graph_shape(
             "n_sectors": 4,
             "hidden_dim": 8,
             "n_layers": 1,
+            "epochs": 2,
         }
     )
     order_request = {
@@ -860,11 +773,7 @@ def test_unified_field_production_order_uses_graph_shape(
             },
         },
         "acceptance_criteria": {"r2": 0.9},
-        "overrides": {
-            "epochs": 2,
-            "export_onnx": False,
-            "fmu_check": False,
-        },
+        "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
     }
     app = create_app(jobs_dir=tmp_path / "jobs", max_workers=1)
     with TestClient(app) as client:
@@ -952,14 +861,12 @@ def test_unified_field_production_order_uses_graph_shape(
         job_dir = tmp_path / "jobs" / ref["job_id"]
         rerun_context = JobContext(
             job_id=ref["job_id"],
-            config_path="",
-            shared_defaults_path=str(_ROOT / "configs" / "shared_defaults.yaml"),
             device="cpu",
             job_dir=job_dir,
             events_path=job_dir / "events.jsonl",
             card_path=job_dir / "card.json",
             model_path=job_dir / "onnx" / "blackbox_step.onnx",
-            overrides=dict(order_request["overrides"]),
+            delivery_options=dict(order_request["delivery_options"]),
             extra={
                 "production_order": order["order"],
                 "model_graph": recipe,
@@ -969,7 +876,7 @@ def test_unified_field_production_order_uses_graph_shape(
         assert [stage.get("cache_hit", False) for stage in rerun_summary["stage_results"]] == [
             True,
             True,
-            False,
+            True,
         ]
 
         restored_manifests = client.get(f"/jobs/{ref['job_id']}/stages").json()
@@ -980,7 +887,7 @@ def test_unified_field_production_order_uses_graph_shape(
             assert restored["cache_hit_count"] == 1
             assert restored["cache_validation"]["status"] == "hit"
             assert restored["outputs"]["stage_state"]["component"] == component
-        assert restored_by_component["PODDecoder"]["cache_reusable"] is False
+        assert restored_by_component["PODDecoder"]["cache_reusable"] is True
 
         gnn_checkpoint = Path(restored_by_component["GNNTopologyModel"]["artifacts"]["checkpoint"])
         gnn_checkpoint.write_bytes(gnn_checkpoint.read_bytes() + b"tampered")
@@ -1002,14 +909,12 @@ def test_unified_field_production_order_uses_graph_shape(
         lineage_dir = tmp_path / "jobs" / "lineage-rerun"
         lineage_context = JobContext(
             job_id="lineage-rerun",
-            config_path="",
-            shared_defaults_path=str(_ROOT / "configs" / "shared_defaults.yaml"),
             device="cpu",
             job_dir=lineage_dir,
             events_path=lineage_dir / "events.jsonl",
             card_path=lineage_dir / "card.json",
             model_path=lineage_dir / "onnx" / "blackbox_step.onnx",
-            overrides=dict(order_request["overrides"]),
+            delivery_options=dict(order_request["delivery_options"]),
             extra={
                 "production_order": order["order"],
                 "model_graph": recipe,
@@ -1017,6 +922,15 @@ def test_unified_field_production_order_uses_graph_shape(
             },
         )
         lineage_summary = client.app.state.manager._runner(lineage_context)
+        assert lineage_context.model_path.is_file()
+        assert (
+            Path(lineage_summary["onnx_step_model"]).resolve()
+            == lineage_context.model_path.resolve()
+        )
+        assert (
+            json.loads(lineage_context.card_path.read_text(encoding="utf-8"))["job_id"]
+            == "lineage-rerun"
+        )
         assert [stage.get("cache_hit", False) for stage in lineage_summary["stage_results"]] == [
             True,
             True,

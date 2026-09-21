@@ -20,28 +20,30 @@ def _recipe() -> dict:
     return {
         "graph_id": "transformer-anomaly-v1",
         "name": "Transformer window anomaly detector",
-        "nodes": [{
-            "node_id": "detector",
-            "component": "TransformerAnomalyDetector",
-            "kind": "neural_network",
-            "trainable": True,
-            "input_ports": ["training_data"],
-            "output_ports": ["anomaly_scores"],
-            "parameters": {
-                "seq_len": 8,
-                "sensor_variables": ["sensor_1", "sensor_2", "sensor_3"],
-                "d_model": 8,
-                "n_heads": 2,
-                "n_layers": 1,
-                "ffn_dim": 16,
-                "dropout": 0.0,
-                "epochs": 2,
-                "batch_size": 8,
-                "lr": 0.001,
-                "threshold_quantile": 0.95,
-                "seed": 42,
-            },
-        }],
+        "nodes": [
+            {
+                "node_id": "detector",
+                "component": "TransformerAnomalyDetector",
+                "kind": "neural_network",
+                "trainable": True,
+                "input_ports": ["training_data"],
+                "output_ports": ["anomaly_scores"],
+                "parameters": {
+                    "seq_len": 8,
+                    "sensor_variables": ["sensor_1", "sensor_2", "sensor_3"],
+                    "d_model": 8,
+                    "n_heads": 2,
+                    "n_layers": 1,
+                    "ffn_dim": 16,
+                    "dropout": 0.0,
+                    "epochs": 2,
+                    "batch_size": 8,
+                    "lr": 0.001,
+                    "threshold_quantile": 0.95,
+                    "seed": 42,
+                },
+            }
+        ],
         "edges": [],
         "output_node": "detector",
     }
@@ -53,10 +55,7 @@ def _dataset(path: Path) -> dict[str, np.ndarray]:
     physical_scale = np.asarray([2.0, 10.0, 0.25], dtype=np.float32)
 
     def normal(count: int) -> np.ndarray:
-        return (
-            physical_mean
-            + rng.normal(size=(count, 8, 3)).astype(np.float32) * physical_scale
-        )
+        return physical_mean + rng.normal(size=(count, 8, 3)).astype(np.float32) * physical_scale
 
     test = normal(12)
     test[6:] += 12.0 * physical_scale
@@ -141,11 +140,14 @@ def test_anomaly_production_api_exports_predictions_matching_holdout_metrics(tmp
     ]
     app = create_app(jobs_dir=tmp_path / "jobs")
     with TestClient(app) as client:
-        preflight = client.post("/datasets/validate", json={
-            "contract_id": "window-anomaly-v1",
-            "artifact": request["data_bindings"]["detector.training_data"],
-            "parameters": request["recipe_snapshot"]["nodes"][0]["parameters"],
-        })
+        preflight = client.post(
+            "/datasets/validate",
+            json={
+                "contract_id": "window-anomaly-v1",
+                "artifact": request["data_bindings"]["detector.training_data"],
+                "parameters": request["recipe_snapshot"]["nodes"][0]["parameters"],
+            },
+        )
         assert preflight.status_code == 200, preflight.text
         assert preflight.json()["valid"] is True
         assert any(
@@ -183,12 +185,16 @@ def test_anomaly_production_api_exports_predictions_matching_holdout_metrics(tmp
         assert card["evaluation"]["per_variable"] == {}
         assert card["normalization"]["source"] == "train_windows_only"
         np.testing.assert_allclose(
-            card["normalization"]["mean"], arrays["train_windows"].mean(axis=(0, 1)),
-            rtol=1e-5, atol=1e-5,
+            card["normalization"]["mean"],
+            arrays["train_windows"].mean(axis=(0, 1)),
+            rtol=1e-5,
+            atol=1e-5,
         )
         np.testing.assert_allclose(
-            card["normalization"]["scale"], arrays["train_windows"].std(axis=(0, 1)),
-            rtol=1e-5, atol=1e-5,
+            card["normalization"]["scale"],
+            arrays["train_windows"].std(axis=(0, 1)),
+            rtol=1e-5,
+            atol=1e-5,
         )
         assert card["extra"]["calibration"]["source"] == "calibration_windows_only"
 
@@ -214,10 +220,12 @@ def test_anomaly_production_api_exports_predictions_matching_holdout_metrics(tmp
     assert latency > 0
     assert set(np.unique(predictions[:, 1])) <= {0.0, 1.0}
     np.testing.assert_array_equal(
-        predictions[:, 1], predictions[:, 0] > info["summary"]["threshold"],
+        predictions[:, 1],
+        predictions[:, 0] > info["summary"]["threshold"],
     )
     calibration_predictions, _ = engine.predict(
-        "detector", arrays["calibration_windows"].reshape(12, 24),
+        "detector",
+        arrays["calibration_windows"].reshape(12, 24),
     )
     expected_threshold = np.quantile(calibration_predictions[:, 0], 0.95)
     assert info["summary"]["threshold"] == pytest.approx(expected_threshold, rel=1e-4, abs=1e-4)
@@ -234,9 +242,11 @@ def test_anomaly_production_api_exports_predictions_matching_holdout_metrics(tmp
 def test_anomaly_capabilities_expose_offline_window_and_device_contract(tmp_path):
     app = create_app(jobs_dir=tmp_path / "jobs")
     with TestClient(app) as client:
-        component = next(item for item in client.get("/capabilities/components").json()[
-            "components"
-        ] if item["component"] == "TransformerAnomalyDetector")
+        component = next(
+            item
+            for item in client.get("/capabilities/components").json()["components"]
+            if item["component"] == "TransformerAnomalyDetector"
+        )
         assert component["status"] == "production"
         assert component["trainable"] is True
         assert component["node_contracts_complete"] is True
@@ -249,7 +259,6 @@ def test_anomaly_capabilities_expose_offline_window_and_device_contract(tmp_path
         assert result.status_code == 200, result.text
         profile = result.json()
         assert profile["production_ready"] is True
-        assert profile["requires_legacy_config"] is False
         assert profile["execution_shape"] == "anomaly_detection"
         delivery = profile["delivery_capability"]
         assert delivery["delivery_type"] == "offline_anomaly_detector"
@@ -288,7 +297,7 @@ def test_anomaly_run_overrides_are_rejected_before_job_creation(tmp_path, overri
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
         response = client.post("/production-orders", json=request)
         assert response.status_code == 422, response.text
-        assert response.json()["error"]["code"] == "INVALID_OVERRIDE"
+        assert response.json()["error"]["code"] == "REQUEST_VALIDATION_FAILED"
         assert response.json()["error"]["location"]["field"] == "overrides"
         assert client.get("/jobs").json()["jobs"] == []
 
@@ -300,15 +309,20 @@ def test_anomaly_cuda_admission_uses_catalog_without_running_gpu_training(tmp_pa
         device_count=lambda: 1,
         get_device_properties=lambda index: properties,
     )
-    runtime = ComputeDeviceRuntime(SimpleNamespace(
-        __version__="test", version=SimpleNamespace(cuda="12.1"), cuda=cuda,
-    ))
+    runtime = ComputeDeviceRuntime(
+        SimpleNamespace(
+            __version__="test",
+            version=SimpleNamespace(cuda="12.1"),
+            cuda=cuda,
+        )
+    )
     request = _request(tmp_path / "not-read.npz")
     request["device"] = "gpu"
     # Admission only: the fake runner records the selected resource and performs
     # no training, allowing this test to run on a CPU-only developer machine.
     app = create_app(
-        jobs_dir=tmp_path / "jobs", compute_devices=runtime,
+        jobs_dir=tmp_path / "jobs",
+        compute_devices=runtime,
         runner=lambda context: {"selected_device": context.device},
     )
     with TestClient(app) as client:

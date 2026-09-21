@@ -26,10 +26,8 @@ def _fingerprint(
 ) -> str:
     return repository.request_fingerprint(
         order,
-        config_path="configs/example.yaml",
-        shared_defaults_path=None,
         device="cpu",
-        overrides={},
+        delivery_options={},
     )
 
 
@@ -79,6 +77,7 @@ def test_order_and_initial_run_commit_together(tmp_path, monkeypatch):
         initial_run=initial_run,
     )
     with monkeypatch.context() as patch:
+
         def fail_run_insert(*_args):
             raise sqlite3.OperationalError("interrupted run insert")
 
@@ -107,17 +106,18 @@ def test_legacy_status_cannot_overwrite_authoritative_run(tmp_path):
     assert restarted.get_run(job_dir.name)["error"] == "admission failed"
 
 
-@pytest.mark.parametrize("changed", [
-    {"job_id": "different-run"},
-    {"order_id": "different-order"},
-    {"status": "succeeded"},
-])
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"job_id": "different-run"},
+        {"order_id": "different-order"},
+        {"status": "succeeded"},
+    ],
+)
 def test_initial_run_identity_must_match_reservation(tmp_path, changed):
     repository = ProductionOrderRepository(tmp_path)
     order = _order()
-    initial_run = {
-        "job_id": "initial-run", "order_id": order["order_id"], "status": "pending"
-    }
+    initial_run = {"job_id": "initial-run", "order_id": order["order_id"], "status": "pending"}
     initial_run.update(changed)
     with pytest.raises(ValueError, match="initial_run"):
         repository.reserve(
@@ -148,46 +148,14 @@ def test_initial_run_cannot_overwrite_existing_run(tmp_path):
     assert repository.get_run(original["job_id"]) == original
 
 
-def test_legacy_json_is_imported_idempotently(tmp_path):
-    order = _order("po-legacy")
-    legacy_orders = tmp_path / "_orders"
-    legacy_orders.mkdir()
-    (legacy_orders / "po-legacy.json").write_text(
-        json.dumps(
-            {
-                "order": order,
-                "job_ids": ["job-legacy"],
-                "latest_job_id": "job-legacy",
-                "request_fingerprint": "legacy-fingerprint",
-                "idempotency_key": "legacy-submit",
-                "created_at": "2026-07-25T00:00:00Z",
-                "updated_at": "2026-07-25T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
+def test_historical_json_is_not_imported(tmp_path):
+    run_dir = tmp_path / "historical"
+    run_dir.mkdir()
+    (run_dir / "status.json").write_text(
+        json.dumps({"job_id": "historical", "status": "failed"}), encoding="utf-8"
     )
-    job_dir = tmp_path / "job-legacy"
-    job_dir.mkdir()
-    (job_dir / "status.json").write_text(
-        json.dumps(
-            {
-                "job_id": "job-legacy",
-                "order_id": "po-legacy",
-                "status": "succeeded",
-                "submitted_at": "2026-07-25T00:00:00Z",
-            }
-        ),
-        encoding="utf-8",
-    )
-    (job_dir / "order.json").write_text(json.dumps(order), encoding="utf-8")
-
-    first = ProductionOrderRepository(tmp_path)
-    second = ProductionOrderRepository(tmp_path)
-
-    assert first.get("po-legacy")["job_ids"] == ["job-legacy"]
-    assert second.get_run("job-legacy")["status"] == "succeeded"
-    assert len(second.list()) == 1
-    assert len(second.list_runs()) == 1
+    repository = ProductionOrderRepository(tmp_path)
+    assert repository.get_run("historical") is None
 
 
 def test_run_ordering_compares_legacy_utc_and_beijing_by_instant(tmp_path):

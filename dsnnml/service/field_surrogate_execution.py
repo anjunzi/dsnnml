@@ -152,13 +152,7 @@ def execute_field_surrogate(
     runtime = context.runtime
     workspace = runtime.local_workspace()
     metadata = runtime.metadata
-    overrides = metadata.get("overrides") or {}
-    if not isinstance(overrides, dict):
-        raise ValueError("FieldSurrogate runtime overrides must be an object")
     parameters = context.parameters
-    for name in ("epochs", "seq_len", "stride", "batch_size"):
-        if name in overrides:
-            parameters[name] = overrides[name]
     _cancel(context, "field_surrogate_before_read")
     arrays, n_vars, source_path = _load_training_data(context)
     _cancel(context, "field_surrogate_after_read")
@@ -173,7 +167,7 @@ def execute_field_surrogate(
     epochs = _positive_int(
         parameters,
         "epochs",
-        int(overrides.get("epochs", 20)),
+        20,
     )
     batch_size = _positive_int(parameters, "batch_size", 16)
     hidden_dims = parameters.get("hidden_dims", [64, 32])
@@ -262,9 +256,7 @@ def execute_field_surrogate(
     resume_status = "not_requested"
     resume_source_job_id = str(metadata.get("resume_source_run_id") or "")
     resume_source_root = (
-        runtime.sibling_workspace(resume_source_job_id)
-        if resume_source_job_id
-        else None
+        runtime.sibling_workspace(resume_source_job_id) if resume_source_job_id else None
     )
     resume_store = RunCheckpointStore(
         workspace / "checkpoints" / "in_progress",
@@ -472,33 +464,32 @@ def execute_field_surrogate(
 
     onnx_path: str | None = None
     _cancel(context, "field_surrogate_before_export")
-    if overrides.get("export_onnx", True):
-        raw_model_path = metadata.get("model_path") or "onnx/field_surrogate_step.onnx"
-        if not isinstance(raw_model_path, str):
-            raise ValueError("FieldSurrogate runtime model_path must be a string")
-        destination = runtime.workspace_path(raw_model_path)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        wrapper = FieldSurrogateStepWrapper(model.cpu()).eval()
-        temporary_model = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
+    raw_model_path = metadata.get("model_path") or "onnx/field_surrogate_step.onnx"
+    if not isinstance(raw_model_path, str):
+        raise ValueError("FieldSurrogate runtime model_path must be a string")
+    destination = runtime.workspace_path(raw_model_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    wrapper = FieldSurrogateStepWrapper(model.cpu()).eval()
+    temporary_model = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        torch.onnx.export(
+            wrapper,
+            wrapper.dummy_inputs(),
+            str(temporary_model),
+            input_names=wrapper.input_names(),
+            output_names=wrapper.output_names(),
+            opset_version=18,
+            dynamo=False,
+        )
+        _cancel(context, "field_surrogate_after_export")
+        os.replace(temporary_model, destination)
+    finally:
+        # Only clean this export attempt; never remove a prior delivery.
         try:
-            torch.onnx.export(
-                wrapper,
-                wrapper.dummy_inputs(),
-                str(temporary_model),
-                input_names=wrapper.input_names(),
-                output_names=wrapper.output_names(),
-                opset_version=18,
-                dynamo=False,
-            )
-            _cancel(context, "field_surrogate_after_export")
-            os.replace(temporary_model, destination)
-        finally:
-            # Only clean this export attempt; never remove a prior delivery.
-            try:
-                temporary_model.unlink(missing_ok=True)
-            except OSError:
-                pass
-        onnx_path = str(destination)
+            temporary_model.unlink(missing_ok=True)
+        except OSError:
+            pass
+    onnx_path = str(destination)
 
     _cancel(context, "field_surrogate_before_card")
     card = {

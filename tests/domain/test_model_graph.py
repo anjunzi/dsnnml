@@ -9,11 +9,9 @@ from dsnnml.domain.model_graph import (
     ExecutionPlanner,
     GraphEdge,
     GraphValidationError,
-    LegacyModelGraphAdapter,
     ModelGraph,
     ProductionOrder,
 )
-from dsnnml.tools.config_parser import ConfigParser
 
 _ROOT = Path(__file__).parent.parent.parent
 
@@ -118,28 +116,12 @@ def test_production_order_always_declares_one_output_asset():
     assert order.to_dict()["output_asset_count"] == 1
 
 
-def test_legacy_combined_config_adapts_to_single_output_graph():
-    parser = ConfigParser(_ROOT / "configs" / "shared_defaults.yaml")
-    result = parser.parse(_ROOT / "configs" / "subjects" / "distortion.yaml")
-    assert result.is_valid
-
-    graph = LegacyModelGraphAdapter.from_training_config(result.config)
-    graph.validate()
-
-    assert graph.output_node == "model_output"
-    assert sum(node.kind is ComponentKind.OUTPUT for node in graph.nodes) == 1
-    assert any(node.component == "PINNConstraint" for node in graph.nodes)
-    assert ExecutionPlanner.build(graph).stages
-
-
 @pytest.mark.parametrize(
     "recipe_name",
     ["blackbox_lstm.yaml", "field_surrogate_staged.yaml"],
 )
 def test_shipped_v4_recipes_are_valid(recipe_name):
-    raw = yaml.safe_load(
-        (_ROOT / "configs" / "recipes" / recipe_name).read_text(encoding="utf-8")
-    )
+    raw = yaml.safe_load((_ROOT / "configs" / "recipes" / recipe_name).read_text(encoding="utf-8"))
     graph = ModelGraph.from_dict(raw)
     assert graph.output_node
     assert ExecutionPlanner.build(graph).stages

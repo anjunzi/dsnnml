@@ -64,7 +64,7 @@ CNN 接收一张或多通道二维规则网格，例如同一截面上按固定�
 
 可选默认值：`channels=[16,32]`、`kernel_size=3`、`epochs=20`、`batch_size=16`、
 `lr=0.001`、`seed=42`。参数的最新类型和限制读取组件目录的 `parameter_schema`。
-训练参数属于配方快照，不接受运行级非空 `overrides`；修改参数需要创建新的生产单。
+训练参数属于配方快照，不接受运行级 `overrides`（包括空对象）；修改参数需要创建新的生产单。
 图必须是单个可训练 CNN 节点，`training_mode=staged`，输入 `training_data`，输出 `predictions`。
 
 训练采用 Adam、分批监督回归。输入按通道在训练样本和空间轴上统计均值/标准差，

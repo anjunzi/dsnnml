@@ -1,8 +1,7 @@
 """SQLite control-plane repository for production orders and training runs.
 
-SQLite is the local single-instance persistence baseline.  Existing
-``_orders/*.json`` and ``*/status.json`` records are imported idempotently so
-upgrading does not require an offline migration command.
+SQLite is the local single-instance persistence baseline. Historical JSON indexes
+are not imported; only current database records are authoritative.
 """
 
 from __future__ import annotations
@@ -54,7 +53,6 @@ class ProductionOrderRepository:
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.jobs_dir / "control_plane.sqlite3"
         self._initialize_schema()
-        self._import_legacy_files()
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.db_path, timeout=30)
@@ -98,10 +96,8 @@ class ProductionOrderRepository:
     def request_fingerprint(
         order: dict[str, Any],
         *,
-        config_path: str | None,
-        shared_defaults_path: str | None,
         device: str,
-        overrides: dict[str, Any],
+        delivery_options: dict[str, Any],
     ) -> str:
         immutable_order = dict(order)
         immutable_order.pop("order_id", None)
@@ -109,10 +105,8 @@ class ProductionOrderRepository:
             {
                 "order": immutable_order,
                 "execution": {
-                    "config_path": config_path or "",
-                    "shared_defaults_path": shared_defaults_path,
                     "device": device,
-                    "overrides": overrides,
+                    "delivery_options": delivery_options,
                 },
             }
         )
@@ -120,104 +114,6 @@ class ProductionOrderRepository:
     @staticmethod
     def _valid_id(value: str) -> bool:
         return _SAFE_ID.fullmatch(value) is not None
-
-    def _import_legacy_files(self) -> None:
-        """Import old JSON indexes and run snapshots without overwriting DB data."""
-        legacy_orders = self.jobs_dir / "_orders"
-        with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            if legacy_orders.exists():
-                for path in legacy_orders.glob("*.json"):
-                    try:
-                        record = json.loads(path.read_text(encoding="utf-8"))
-                        order = record["order"]
-                        order_id = str(order["order_id"])
-                        job_ids = list(record.get("job_ids", []))
-                        reserved_job_id = str(
-                            record.get("latest_job_id")
-                            or (job_ids[-1] if job_ids else "")
-                        )
-                        if not self._valid_id(order_id) or not reserved_job_id:
-                            continue
-                        connection.execute(
-                            """
-                            INSERT OR IGNORE INTO production_orders (
-                                order_id, order_json, reserved_job_id,
-                                request_fingerprint, idempotency_key,
-                                created_at, updated_at
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                            """,
-                            (
-                                order_id,
-                                _json_dump(order),
-                                reserved_job_id,
-                                str(
-                                    record.get("request_fingerprint")
-                                    or _fingerprint({"legacy_order": order})
-                                ),
-                                str(record.get("idempotency_key") or ""),
-                                str(record.get("created_at") or _utc_now()),
-                                str(record.get("updated_at") or _utc_now()),
-                            ),
-                        )
-                    except (
-                        OSError,
-                        json.JSONDecodeError,
-                        KeyError,
-                        TypeError,
-                        sqlite3.IntegrityError,
-                    ):
-                        continue
-
-            for status_path in self.jobs_dir.glob("*/status.json"):
-                try:
-                    info = json.loads(status_path.read_text(encoding="utf-8"))
-                    existing = connection.execute(
-                        "SELECT 1 FROM training_runs WHERE job_id = ?",
-                        (str(info["job_id"]),),
-                    ).fetchone()
-                    if existing is None:
-                        self._upsert_run(connection, info)
-                    self._import_order_snapshot(connection, info)
-                except (
-                    OSError,
-                    json.JSONDecodeError,
-                    KeyError,
-                    TypeError,
-                    ValueError,
-                ):
-                    continue
-
-    def _import_order_snapshot(
-        self,
-        connection: sqlite3.Connection,
-        info: dict[str, Any],
-    ) -> None:
-        order_id = str(info.get("order_id") or "")
-        job_id = str(info["job_id"])
-        if not order_id or not self._valid_id(order_id):
-            return
-        order_path = self.jobs_dir / job_id / "order.json"
-        if not order_path.exists():
-            return
-        order = json.loads(order_path.read_text(encoding="utf-8"))
-        now = str(info.get("submitted_at") or _utc_now())
-        connection.execute(
-            """
-            INSERT OR IGNORE INTO production_orders (
-                order_id, order_json, reserved_job_id, request_fingerprint,
-                idempotency_key, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, '', ?, ?)
-            """,
-            (
-                order_id,
-                _json_dump(order),
-                job_id,
-                _fingerprint({"legacy_order": order}),
-                now,
-                now,
-            ),
-        )
 
     def reserve(
         self,

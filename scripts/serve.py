@@ -9,14 +9,14 @@
       --cancel-grace-seconds 30 --run-timeout-seconds 21600
 
 后端用法（真实训练，DefaultJobRunner）：
-  POST /jobs {"config_path": ".../aero_performance.yaml", "device": "cpu"}
+  POST /production-orders （完整 recipe_snapshot、data_bindings、device）
     → 立即拿到 {job_id, status}
   GET  /jobs/{id}          轮询状态
   GET  /jobs/{id}/logs     SSE 实时追尾训练事件
   GET  /jobs/{id}/card     训练完成后取模型卡片
 
-注意：DefaultJobRunner 走真实 Parquet 链路，需 reader.source_path 指向真实数据；
-若要本地体验全链路，可先用 scripts/train_from_parquet.py 造一份合成 Parquet。
+注意：训练数据通过 ArtifactRef 绑定；服务不接受本地 YAML 配置路径。
+本地全链路样例由 scripts/generate_minimal_lstm_dataset.py 生成。
 """
 
 import argparse
@@ -31,8 +31,7 @@ def main() -> None:
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--jobs-dir", default=None, help="任务产物根目录（缺省用临时目录）")
-    ap.add_argument("--max-workers", type=int, default=1,
-                    help="并发训练数；默认 1，尊重单 GPU")
+    ap.add_argument("--max-workers", type=int, default=1, help="并发训练数；默认 1，尊重单 GPU")
     ap.add_argument(
         "--execution-mode",
         choices=("thread", "process"),
@@ -82,9 +81,7 @@ def main() -> None:
         cancel_grace_seconds=args.cancel_grace_seconds,
         run_timeout_seconds=args.run_timeout_seconds,
         checkpoint_retention_days=args.checkpoint_retention_days,
-        checkpoint_retention_per_identity=(
-            args.checkpoint_retention_per_identity
-        ),
+        checkpoint_retention_per_identity=(args.checkpoint_retention_per_identity),
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
 

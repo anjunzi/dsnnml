@@ -14,7 +14,7 @@ from dsnnml.domain.artifacts import ArtifactBindingSet
 from dsnnml.domain.execution import GraphExecutionProfile
 from dsnnml.domain.model_graph import ComponentKind
 from dsnnml.service.checkpoint_index import CheckpointIndex
-from dsnnml.tools.config_parser import PINNTrainConfig
+from dsnnml.training.config import PINNTrainConfig
 
 
 @dataclass(frozen=True)
@@ -133,16 +133,10 @@ def _field_pinn_config(
     weights: list[float] = []
     for node in constraints:
         raw_equations = node.parameters.get("equations", [])
-        if (
-            not isinstance(raw_equations, list)
-            or not all(
-                isinstance(equation, str) and equation.strip()
-                for equation in raw_equations
-            )
+        if not isinstance(raw_equations, list) or not all(
+            isinstance(equation, str) and equation.strip() for equation in raw_equations
         ):
-            raise ValueError(
-                f"constraint {node.node_id} equations must be a list of strings"
-            )
+            raise ValueError(f"constraint {node.node_id} equations must be a list of strings")
         equations.extend(equation.strip() for equation in raw_equations)
         weights.append(
             _finite_float(
@@ -187,13 +181,8 @@ def _local_npz(
     snapshots_path = snapshots_ref.local_path()
     conditions_path = conditions_ref.local_path()
     if snapshots_path is None or conditions_path is None:
-        raise ValueError(
-            "algorithm runtime cannot materialize remote field training artifacts"
-        )
-    if (
-        not snapshots_path.is_file()
-        or snapshots_path.suffix.lower() != ".npz"
-    ):
+        raise ValueError("algorithm runtime cannot materialize remote field training artifacts")
+    if not snapshots_path.is_file() or snapshots_path.suffix.lower() != ".npz":
         raise ValueError("field training artifact must be an NPZ file")
     if snapshots_path.resolve() != conditions_path.resolve():
         raise ValueError(
@@ -211,14 +200,8 @@ def build_graph_native_field_snapshot(
     if not profile.graph_native_explicit_field:
         raise ValueError("explicit field-surrogate graph-native contract is incomplete")
 
-    pod = next(
-        node for node in profile.graph.nodes if node.component == "PODReducer"
-    )
-    network = next(
-        node
-        for node in profile.graph.nodes
-        if node.component == "GNNTopologyModel"
-    )
+    pod = next(node for node in profile.graph.nodes if node.component == "PODReducer")
+    network = next(node for node in profile.graph.nodes if node.component == "GNNTopologyModel")
     pod_parameters = dict(pod.parameters)
     parameters = dict(network.parameters)
     source_path, artifact_id = _local_npz(
@@ -230,15 +213,11 @@ def build_graph_native_field_snapshot(
     try:
         with np.load(source_path, allow_pickle=False) as payload:
             if "conditions" not in payload or "fields" not in payload:
-                raise ValueError(
-                    "field training NPZ must contain conditions and fields arrays"
-                )
+                raise ValueError("field training NPZ must contain conditions and fields arrays")
             conditions_np = np.asarray(payload["conditions"])
             fields_np = np.asarray(payload["fields"])
     except (OSError, ValueError) as exc:
-        if isinstance(exc, ValueError) and str(exc).startswith(
-            "field training NPZ"
-        ):
+        if isinstance(exc, ValueError) and str(exc).startswith("field training NPZ"):
             raise
         raise ValueError(f"cannot read field training NPZ: {exc}") from exc
 
@@ -261,9 +240,7 @@ def build_graph_native_field_snapshot(
     condition_variables = _string_list(parameters, "condition_variables")
     field_variables = _string_list(parameters, "field_variables")
     if conditions_np.shape[1] != len(condition_variables):
-        raise ValueError(
-            "conditions column count must match condition_variables"
-        )
+        raise ValueError("conditions column count must match condition_variables")
 
     n_rings = _positive_int(parameters, "n_rings", 8)
     n_sectors = _positive_int(parameters, "n_sectors", 24)
@@ -272,9 +249,7 @@ def build_graph_native_field_snapshot(
         raise ValueError("n_vars must match the number of field_variables")
     expected_field_dim = n_rings * n_sectors * n_vars
     if fields_np.shape[1] != expected_field_dim:
-        raise ValueError(
-            "fields column count must equal n_rings * n_sectors * n_vars"
-        )
+        raise ValueError("fields column count must equal n_rings * n_sectors * n_vars")
     aggregator = str(parameters.get("aggregator", "sage"))
     if aggregator not in {"sage", "gat"}:
         raise ValueError("aggregator must be sage or gat")
@@ -321,23 +296,16 @@ def build_graph_native_field_snapshot(
     n_test = row_count - n_train - n_val
     if n_train < 2 or n_val < 1 or n_test < 1:
         raise ValueError(
-            "field training split requires at least 2 train, 1 validation, "
-            "and 1 holdout rows"
+            "field training split requires at least 2 train, 1 validation, and 1 holdout rows"
         )
 
     pinn = _field_pinn_config(profile, network.node_id)
     if pinn is not None and pinn.enabled and n_vars != 1:
-        raise ValueError(
-            "field physics constraints currently require exactly one field variable"
-        )
+        raise ValueError("field physics constraints currently require exactly one field variable")
 
     return GraphNativeFieldSnapshot(
-        conditions=torch.from_numpy(
-            np.ascontiguousarray(conditions_np, dtype=np.float32)
-        ),
-        fields=torch.from_numpy(
-            np.ascontiguousarray(fields_np, dtype=np.float32)
-        ),
+        conditions=torch.from_numpy(np.ascontiguousarray(conditions_np, dtype=np.float32)),
+        fields=torch.from_numpy(np.ascontiguousarray(fields_np, dtype=np.float32)),
         condition_variables=condition_variables,
         field_variables=field_variables,
         n_rings=n_rings,
@@ -399,9 +367,7 @@ def build_graph_native_field_snapshot(
 def execute_pod_component(context):
     """Dispatch POD by production shape inside a spawn-safe worker."""
     runtime = context.runtime
-    execution_shape = "" if runtime is None else str(
-        runtime.metadata.get("execution_shape") or ""
-    )
+    execution_shape = "" if runtime is None else str(runtime.metadata.get("execution_shape") or "")
     if execution_shape == "graph_native_explicit_field":
         return execute_graph_field_pod(context)
     if execution_shape == "same_grid_temporal_v1":
@@ -447,15 +413,11 @@ def execute_graph_field_pod(context):
         raise ValueError("graph field POD train_rows must be at least two")
     pod_n_modes = metadata.get("pod_n_modes")
     if pod_n_modes is not None and (
-        isinstance(pod_n_modes, bool)
-        or not isinstance(pod_n_modes, int)
-        or pod_n_modes < 1
+        isinstance(pod_n_modes, bool) or not isinstance(pod_n_modes, int) or pod_n_modes < 1
     ):
         raise ValueError("graph field POD pod_n_modes must be a positive integer or null")
     raw_energy_threshold = metadata.get("pod_energy_threshold", 0.99)
-    if isinstance(raw_energy_threshold, bool) or not isinstance(
-        raw_energy_threshold, (int, float)
-    ):
+    if isinstance(raw_energy_threshold, bool) or not isinstance(raw_energy_threshold, (int, float)):
         raise ValueError("graph field POD energy threshold must be numeric")
     energy_threshold = float(raw_energy_threshold)
     if not math.isfinite(energy_threshold) or not 0.0 < energy_threshold <= 1.0:
@@ -504,9 +466,7 @@ def execute_graph_field_pod(context):
     if token is not None:
         token.raise_if_requested("graph_field_pod_complete")
 
-    checkpoint_path = runtime.workspace_path(
-        f"checkpoints/{context.node_id}-pod.pt"
-    )
+    checkpoint_path = runtime.workspace_path(f"checkpoints/{context.node_id}-pod.pt")
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
@@ -633,9 +593,7 @@ def execute_graph_field_gnn(context):
     pod_payload = torch.load(pod_path, map_location=runtime.device, weights_only=True)
     if not isinstance(pod_payload, dict):
         raise ValueError("graph field GNN POD checkpoint must be an object")
-    if pod_payload.get("schema_version") != "1.0" or (
-        pod_payload.get("component") != "PODReducer"
-    ):
+    if pod_payload.get("schema_version") != "1.0" or (pod_payload.get("component") != "PODReducer"):
         raise ValueError("graph field GNN POD checkpoint identity is invalid")
     pod_config = pod_payload.get("config")
     pod_state = pod_payload.get("state_dict")
@@ -650,9 +608,7 @@ def execute_graph_field_gnn(context):
     order = torch.randperm(conditions_np.shape[0], generator=generator)
     train_index = order[:train_rows]
     validation_index = order[train_rows : train_rows + validation_rows]
-    conditions = torch.from_numpy(
-        np.ascontiguousarray(conditions_np, dtype=np.float32)
-    )
+    conditions = torch.from_numpy(np.ascontiguousarray(conditions_np, dtype=np.float32))
     fields = torch.from_numpy(np.ascontiguousarray(fields_np, dtype=np.float32))
     c_train = conditions[train_index].to(runtime.device)
     c_validation = conditions[validation_index].to(runtime.device)
@@ -728,20 +684,14 @@ def execute_graph_field_gnn(context):
         checkpoint_index=CheckpointIndex(runtime.local_workspace().parent),
     )
     restore = resume_store.restore(
-        (
-            resume_source / "checkpoints" / "in_progress"
-            if resume_source is not None
-            else None
-        ),
+        (resume_source / "checkpoints" / "in_progress" if resume_source is not None else None),
         source_job_id=resume_source_run_id,
     )
     resume_payload = restore.payload
     resume_status = restore.status
     resume_source_run_id = restore.source_job_id
     if resume_payload is not None:
-        initial_state = {
-            key: value.detach().clone() for key, value in gnn.state_dict().items()
-        }
+        initial_state = {key: value.detach().clone() for key, value in gnn.state_dict().items()}
         try:
             completed_epoch = int(resume_payload["completed_epoch"])
             restored_history = resume_payload["history"]
@@ -762,9 +712,7 @@ def execute_graph_field_gnn(context):
             if not isinstance(best_state, dict):
                 raise ValueError("best state missing")
             raw_first_loss = resume_payload.get("first_loss")
-            first_loss = (
-                float(raw_first_loss) if raw_first_loss is not None else None
-            )
+            first_loss = float(raw_first_loss) if raw_first_loss is not None else None
             resumed_from_epoch = completed_epoch
         except (KeyError, TypeError, ValueError, RuntimeError):
             gnn.load_state_dict(initial_state)
@@ -821,9 +769,7 @@ def execute_graph_field_gnn(context):
             optimizer.zero_grad()
             data_loss = loss_fn(gnn(c_train), coeff_train)
             if constraint_bundle.enabled:
-                physics_loss = constraint_bundle.penalty(
-                    gnn.reconstruct(c_train), c_train, gnn
-                )
+                physics_loss = constraint_bundle.penalty(gnn.reconstruct(c_train), c_train, gnn)
                 loss = data_loss + lam_phys * physics_loss
             else:
                 physics_loss = None
@@ -835,9 +781,7 @@ def execute_graph_field_gnn(context):
                 first_loss = data_loss.item()
             gnn.eval()
             with torch.no_grad():
-                validation_loss = loss_fn(
-                    gnn(c_validation), coeff_validation
-                ).item()
+                validation_loss = loss_fn(gnn(c_validation), coeff_validation).item()
             record = {
                 "epoch": epoch,
                 "train_loss": data_loss.item(),
@@ -854,8 +798,7 @@ def execute_graph_field_gnn(context):
             if validation_loss < best_val - 1e-9:
                 best_val, best_epoch = validation_loss, epoch
                 best_state = {
-                    key: value.detach().clone()
-                    for key, value in gnn.state_dict().items()
+                    key: value.detach().clone() for key, value in gnn.state_dict().items()
                 }
             try:
                 resume_store.save(
@@ -886,12 +829,8 @@ def execute_graph_field_gnn(context):
         )
 
     last_loss = history[-1]["train_loss"] if history else 1.0
-    coefficient_reduction = (
-        first_loss / max(last_loss, 1e-12) if first_loss else 1.0
-    )
-    checkpoint_path = runtime.workspace_path(
-        f"checkpoints/{context.node_id}-gnn.pt"
-    )
+    coefficient_reduction = first_loss / max(last_loss, 1e-12) if first_loss else 1.0
+    checkpoint_path = runtime.workspace_path(f"checkpoints/{context.node_id}-gnn.pt")
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     checkpoint_payload = {
         "schema_version": "2.0",
@@ -950,9 +889,7 @@ def execute_graph_field_gnn(context):
                 "coeff_mse_reduction": coefficient_reduction,
                 "resumed_from_epoch": resumed_from_epoch,
                 "resume_status": resume_status,
-                "resume_source_job_id": (
-                    resume_source_run_id if resumed_from_epoch else ""
-                ),
+                "resume_source_job_id": (resume_source_run_id if resumed_from_epoch else ""),
             }
         },
     )
@@ -960,7 +897,10 @@ def execute_graph_field_gnn(context):
 
 def execute_graph_field_decoder(context):
     """Evaluate and deliver a graph-native field model from its GNN artifact."""
-    if context.runtime is not None and context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1":
+    if (
+        context.runtime is not None
+        and context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1"
+    ):
         from dsnnml.service.temporal_field_execution import execute_temporal_node
 
         return execute_temporal_node(context)
@@ -1011,9 +951,7 @@ def execute_graph_field_decoder(context):
     try:
         with np.load(source_path, allow_pickle=False) as loaded:
             if "conditions" not in loaded or "fields" not in loaded:
-                raise ValueError(
-                    "field training NPZ must contain conditions and fields arrays"
-                )
+                raise ValueError("field training NPZ must contain conditions and fields arrays")
             conditions_np = np.asarray(loaded["conditions"])
             fields_np = np.asarray(loaded["fields"])
     except (OSError, ValueError) as exc:
@@ -1043,9 +981,7 @@ def execute_graph_field_decoder(context):
         generator=torch.Generator().manual_seed(split_seed),
     )
     holdout_index = order[train_rows + validation_rows :]
-    conditions = torch.from_numpy(
-        np.ascontiguousarray(conditions_np, dtype=np.float32)
-    )
+    conditions = torch.from_numpy(np.ascontiguousarray(conditions_np, dtype=np.float32))
     fields = torch.from_numpy(np.ascontiguousarray(fields_np, dtype=np.float32))
     holdout_conditions = conditions[holdout_index].to(runtime.device)
     holdout_fields = fields[holdout_index].to(runtime.device)
@@ -1090,9 +1026,7 @@ def execute_graph_field_decoder(context):
     history = checkpoint.get("history")
     if not isinstance(config, dict) or not isinstance(model_state, dict):
         raise ValueError("GNNTopologyModel checkpoint fields are incomplete")
-    if not isinstance(history, list) or not all(
-        isinstance(item, dict) for item in history
-    ):
+    if not isinstance(history, list) or not all(isinstance(item, dict) for item in history):
         raise ValueError("GNNTopologyModel training history is invalid")
     gnn = GNNTopologyModel(GNNTopologyConfig(**config)).attach_pod(reducer)
     gnn = gnn.to(runtime.device)
@@ -1223,9 +1157,7 @@ def execute_graph_field_decoder(context):
             "field_dim": report.field_dim,
             "pinn_enabled": constraint_bundle.enabled,
             "pinn_lambda": constraint_bundle.weight,
-            "pinn_equations": (
-                constraint_bundle.equations if constraint_bundle.enabled else []
-            ),
+            "pinn_equations": (constraint_bundle.equations if constraint_bundle.enabled else []),
             "constraint_warnings": constraint_bundle.warnings,
             **({"conservation_residual": conservation} if conservation else {}),
         },
@@ -1250,6 +1182,8 @@ def execute_graph_field_decoder(context):
         },
     )
     generator.save(card, runtime.workspace_path("card.json"))
+    base_card_path = runtime.workspace_path("decoder/base_card.json")
+    generator.save(card, base_card_path)
     summary = {
         "track": "auxiliary_surrogate",
         "best_epoch": best_epoch,
@@ -1259,9 +1193,7 @@ def execute_graph_field_decoder(context):
         "onnx_step_model": onnx_path,
         "surrogate_p99_us": (latency or {}).get("p99_us"),
         "pinn_enabled": constraint_bundle.enabled,
-        "pinn_equations": (
-            constraint_bundle.equations if constraint_bundle.enabled else []
-        ),
+        "pinn_equations": (constraint_bundle.equations if constraint_bundle.enabled else []),
         "constraint_warnings": constraint_bundle.warnings,
         "stage_results": stage_results,
         "fmu_ready": bool(fmu_report and fmu_report.get("ok")),
@@ -1289,7 +1221,9 @@ def execute_graph_field_decoder(context):
         }
     return NodeExecutionResult(
         metrics=decoder_metrics,
-        artifacts={"onnx_step_model": onnx_path} if onnx_path else {},
+        artifacts={"onnx_step_model": onnx_path, "base_card": str(base_card_path)}
+        if onnx_path
+        else {},
         output_artifacts=output_artifacts,
         outputs={"summary": summary},
     )
@@ -1372,9 +1306,7 @@ def _graph_field_fmu_readiness(onnx_path, condition_dim, step_ms):
         generator = np.random.default_rng(0)
         steps = 256
         for index in range(steps):
-            emulator.set_cond(
-                generator.standard_normal(condition_dim).astype("float32")
-            )
+            emulator.set_cond(generator.standard_normal(condition_dim).astype("float32"))
             if not emulator.do_step(
                 index * step_ms / 1000.0,
                 step_ms / 1000.0,
@@ -1405,9 +1337,11 @@ def _runtime_bool(metadata, name):
 
 def _runtime_string_list(metadata, name, *, allow_empty=False):
     value = metadata.get(name)
-    if not isinstance(value, list) or (
-        not allow_empty and not value
-    ) or not all(isinstance(item, str) and item.strip() for item in value):
+    if (
+        not isinstance(value, list)
+        or (not allow_empty and not value)
+        or not all(isinstance(item, str) and item.strip() for item in value)
+    ):
         raise ValueError(f"graph field runtime {name} must be a list of strings")
     normalized = [item.strip() for item in value]
     if len(set(normalized)) != len(normalized):
@@ -1455,9 +1389,7 @@ def _runtime_bounded_float(metadata, name, minimum, maximum):
         raise ValueError(f"graph field runtime {name} must be numeric")
     result = float(value)
     if not math.isfinite(result) or not minimum <= result <= maximum:
-        raise ValueError(
-            f"graph field runtime {name} must be in [{minimum}, {maximum}]"
-        )
+        raise ValueError(f"graph field runtime {name} must be in [{minimum}, {maximum}]")
     return result
 
 

@@ -1,0 +1,267 @@
+{
+  "subject_id": "SUBJ-DIST-001",
+  "subject_name": "������������",
+  "data_pipeline": {
+    "reader": {
+      "tool": "MultiSourceReader",
+      "source_path": "/data/datasets/distortion/raw",
+      "channels": 36,
+      "format": "parquet",
+      "missing_value_strategy": "interpolate",
+      "variable_mapping": {
+        "Fn": "F",
+        "n1_rpm": "N1",
+        "n2_rpm": "N2",
+        "dpcp_total": "DPCP",
+        "dptot_ratio": "DPTOT"
+      }
+    },
+    "quality_checker": {
+      "tool": "DataQualityChecker",
+      "method": "IQR",
+      "threshold": 3,
+      "missing_value_strategy": "interpolate"
+    },
+    "windower": {
+      "tool": "TimeSeriesWindower",
+      "seq_len": 200,
+      "step_ms": 10,
+      "stride": 1
+    },
+    "dataset_splitter": {
+      "tool": "DatasetSplitter",
+      "output_dir": "/data/datasets/distortion/splits",
+      "train_ratio": 0.7,
+      "val_ratio": 0.15,
+      "test_ratio": 0.15,
+      "split_strategy": "temporal",
+      "dvc_enabled": true
+    },
+    "physical_validator": {
+      "tool": "PhysicalBoundaryValidator",
+      "boundary_file": "configs/boundaries/aero_engine_v1.yaml",
+      "on_violation": "warn",
+      "violation_tag_column": "_phys_violation"
+    },
+    "distortion_extractor": {
+      "tool": "DistortionPatternExtractor",
+      "probe_layout": "40_point_rake",
+      "output_variables": [
+        "DPCP",
+        "DPTOT"
+      ],
+      "distortion_index_method": "ARP1420"
+    }
+  },
+  "model": {
+    "primary": {
+      "architecture": "LSTMBlackbox",
+      "input_spec": {
+        "variables": [
+          {
+            "name": "N1",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "N2",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "Wf",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "P3",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "T3",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "P_inlet",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "T_inlet",
+            "unit": "",
+            "dtype": "float32"
+          }
+        ]
+      },
+      "output_spec": {
+        "variables": [
+          {
+            "name": "F",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "SFC",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "T4",
+            "unit": "",
+            "dtype": "float32"
+          }
+        ]
+      },
+      "config": {
+        "hidden_dims": [
+          256,
+          128,
+          64
+        ],
+        "attention_heads": 4,
+        "seq_len": 200,
+        "dropout": 0.1
+      }
+    },
+    "pinn": {
+      "enabled": true,
+      "equations": [
+        "mass_conservation",
+        "momentum_conservation"
+      ],
+      "lambda_pde": 0.1,
+      "lambda_bc": 0.05,
+      "lambda_ic": 0.01,
+      "weight_strategy": "gradnorm",
+      "rar_enabled": true,
+      "rar_config": {
+        "warmup_steps": 1000,
+        "refine_every": 500,
+        "top_k": 100
+      }
+    },
+    "auxiliary": {
+      "architecture": "GNNTopologyModel",
+      "input_spec": {
+        "variables": [
+          {
+            "name": "baffle_position_x",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "baffle_opening_theta",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "DPCP",
+            "unit": "",
+            "dtype": "float32"
+          },
+          {
+            "name": "DPTOT",
+            "unit": "",
+            "dtype": "float32"
+          }
+        ]
+      },
+      "output_spec": {
+        "variables": [
+          {
+            "name": "distortion_field_reconstructed",
+            "unit": "",
+            "dtype": "float32"
+          }
+        ]
+      },
+      "config": {
+        "n_rings": 8,
+        "n_sectors": 24,
+        "pod_modes": 12,
+        "hidden_dim": 64,
+        "n_layers": 3,
+        "graphsage_aggregator": "mean",
+        "gat_heads": 8,
+        "max_nodes": 5000,
+        "max_edges": 20000
+      },
+      "integration": "gate"
+    }
+  },
+  "training": {
+    "executor": "TrainingExecutor",
+    "epochs": 120,
+    "lr": 0.0003,
+    "batch_size": 32,
+    "checkpoint_dir": "/models/checkpoints/distortion",
+    "early_stopping": {
+      "patience": 10,
+      "monitor": "val_loss",
+      "min_delta": 0.00001
+    },
+    "lr_scheduler": {
+      "type": "cosine",
+      "config": {}
+    },
+    "multi_gpu": {
+      "enabled": false,
+      "backend": "ddp",
+      "num_gpus": 1
+    },
+    "ewc": {
+      "enabled": false,
+      "lambda_ewc": 0.4,
+      "base_model_path": ""
+    },
+    "optimizer": "adamw"
+  },
+  "evaluation": {
+    "metrics": [
+      "R2",
+      "RMSE",
+      "MAPE",
+      "MaxError"
+    ],
+    "physical_residual": {
+      "enabled": true,
+      "threshold": 0.001
+    },
+    "conservation_check": {
+      "interface": "IF-01",
+      "tolerance": 0.001
+    },
+    "generalization": {
+      "enabled": true,
+      "out_of_range_ratio": 0.05
+    },
+    "onnx_consistency": {
+      "enabled": true,
+      "max_diff_threshold": 0.00001
+    },
+    "distortion_accuracy": {
+      "enabled": true,
+      "target_variable": "DPCP",
+      "threshold": 0.02
+    }
+  },
+  "export": {
+    "onnx": {
+      "output_path": "/models/onnx/distortion_model.onnx",
+      "opset": 18,
+      "optimize": true,
+      "custom_ops": []
+    },
+    "fmu": {
+      "enabled": true,
+      "step_ms": 1,
+      "variables_file": "configs/fmu_specs/blackbox_variables.yaml",
+      "output_path": "/models/fmu/distortion_model.fmu",
+      "platforms": [
+        "x86_nvidia"
+      ]
+    }
+  }
+}

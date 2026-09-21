@@ -13,40 +13,6 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, Field, field_validator
 
 
-class JobSubmit(BaseModel):
-    """POST /jobs 请求体。config_path 指向后端落盘的科目配置 YAML。"""
-
-    config_path: str = Field(..., description="科目配置 YAML 路径（后端交付）")
-    shared_defaults_path: Optional[str] = Field(
-        None, description="shared_defaults.yaml 路径；缺省用仓库内置"
-    )
-    device: str = Field(
-        "cpu",
-        description="训练设备：cpu | gpu（cuda:0 别名）| cuda | cuda:N；提交前校验可用性",
-    )
-    job_id: Optional[str] = Field(
-        None,
-        min_length=1,
-        max_length=128,
-        pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$",
-        description="可选指定 job_id；仅允许字母、数字、点、下划线和连字符",
-    )
-    overrides: Dict[str, Any] = Field(
-        default_factory=dict,
-        description=(
-            "临时覆写（无需改 YAML）。白名单：epochs/seq_len/stride/batch_size/"
-            "source_path/export_onnx/simplify"
-        ),
-    )
-
-
-class JobRef(BaseModel):
-    """POST /jobs 立即返回（学习尚在后台）。"""
-
-    job_id: str = Field(..., description="算法运行 ID；后续状态、事件和产物接口均使用该 ID")
-    status: str = Field(..., description="提交后的初始状态，通常为 pending")
-
-
 class JobRetryRequest(BaseModel):
     """POST /jobs/{id}/retry 请求体；不接受参数变更。"""
 
@@ -118,21 +84,12 @@ class JobInfo(BaseModel):
         ...,
         description="运行状态：pending | running | canceling | canceled | failed | succeeded",
     )
-    subject_id: str = Field("", description="旧接口的科目 ID；统一生产单可能为空")
-    order_id: str = Field("", description="关联生产单 ID；旧 /jobs 提交可能为空")
+    subject_id: str = Field("", description="算法报告标识，生产单可能为空")
+    order_id: str = Field("", description="关联生产单 ID")
     order_name: str = Field("", description="提交时冻结的生产单名称")
     device: str = Field(
         "cpu",
         description="规范化后的目标训练设备：cpu 或 cuda:N",
-    )
-    config_path: str = Field(
-        "", description="旧 YAML 兼容路径；外部平台不得展示、解析或据此扫描目录"
-    )
-    shared_defaults_path: str = Field(
-        "", description="算法默认配置来源；仅供兼容审计，外部平台不得解析"
-    )
-    overrides: Dict[str, Any] = Field(
-        default_factory=dict, description="本次运行实际接收的白名单临时覆写"
     )
     submitted_at: str = Field(
         ...,
@@ -403,10 +360,6 @@ class ModelGraphValidationResult(BaseModel):
         False, description="当前算法服务是否可按该图正式生产；与 valid 分开判断"
     )
     execution_shape: str = Field("", description="算法服务识别出的生产执行形状；未知或无效时为空")
-    requires_legacy_config: Optional[bool] = Field(
-        None,
-        description="是否必须提供旧 config_path；无法判定时为 null，完整图原生形状为 false",
-    )
     readiness_errors: List[str] = Field(
         default_factory=list,
         description="兼容文本生产就绪问题；新客户端应优先读取 readiness_error_items",
@@ -543,35 +496,59 @@ class AcceptanceCriterionSubmit(BaseModel):
 
 class CandidateAssessmentSubmit(BaseModel):
     model_config = {"extra": "forbid"}
-    retention_data: Dict[str, Any] = Field(..., description="旧场景评估 ArtifactRef；grid-supervised-v1，仅 test 切分；SHA-256 与 metadata.dataset_version/input_variables/output_variables 必填")
-    adaptation_data: Dict[str, Any] = Field(..., description="新场景评估 ArtifactRef；同样仅 test 切分；父子模型使用同一数据，不参与选优，不自动发布")
+    retention_data: Dict[str, Any] = Field(
+        ...,
+        description="旧场景评估 ArtifactRef；grid-supervised-v1，仅 test 切分；SHA-256 与 metadata.dataset_version/input_variables/output_variables 必填",
+    )
+    adaptation_data: Dict[str, Any] = Field(
+        ...,
+        description="新场景评估 ArtifactRef；同样仅 test 切分；父子模型使用同一数据，不参与选优，不自动发布",
+    )
 
 
 class IncrementalCandidateSubmit(BaseModel):
     model_config = {"extra": "forbid"}
-    artifact: Dict[str, Any] = Field(..., description="新增 grid-supervised-v1 数据 ArtifactRef；必须与父数据摘要不同，来源隔离由数据方负责")
-    assessment: Optional[CandidateAssessmentSubmit] = Field(None, description="可选训练后父子对比；省略不评估旧场景退化；数据来源独立性由平台审核")
-    reason: str = Field(..., min_length=1, max_length=1000, description="增量候选训练原因；不代表发布批准")
-    epochs: int = Field(2, strict=True, ge=1, le=256, description="候选的新训练总轮次，不是父任务追加轮次")
+    artifact: Dict[str, Any] = Field(
+        ...,
+        description="新增 grid-supervised-v1 数据 ArtifactRef；必须与父数据摘要不同，来源隔离由数据方负责",
+    )
+    assessment: Optional[CandidateAssessmentSubmit] = Field(
+        None, description="可选训练后父子对比；省略不评估旧场景退化；数据来源独立性由平台审核"
+    )
+    reason: str = Field(
+        ..., min_length=1, max_length=1000, description="增量候选训练原因；不代表发布批准"
+    )
+    epochs: int = Field(
+        2, strict=True, ge=1, le=256, description="候选的新训练总轮次，不是父任务追加轮次"
+    )
     batch_size: int = Field(16, strict=True, ge=1, le=1024, description="候选训练批量大小")
-    lr: float = Field(.0001, gt=0, le=1, description="新 Adam 优化器学习率")
+    lr: float = Field(0.0001, gt=0, le=1, description="新 Adam 优化器学习率")
     seed: int = Field(42, strict=True, ge=0, lt=2**32, description="候选训练随机种子")
     device: Optional[str] = Field(None, description="省略沿用父任务设备；cuda 不可用时不自动降级")
-    idempotency_key: Optional[str] = Field(None, max_length=128, description="复用现有生产单幂等语义")
+    idempotency_key: Optional[str] = Field(
+        None, max_length=128, description="复用现有生产单幂等语义"
+    )
+
+
+class DeliveryOptions(BaseModel):
+    """交付选项不得覆盖节点训练参数。"""
+
+    model_config = {"extra": "forbid"}
+    onnx_simplify: bool = Field(True, strict=True, description="是否执行支持路径的 ONNX 图简化")
+    fmu_readiness_check: bool = Field(
+        True, strict=True, description="是否执行支持路径的 FMU 模拟就绪检查；不代表生成 FMU"
+    )
 
 
 class ProductionOrderSubmit(BaseModel):
+    model_config = {"extra": "forbid"}
+    delivery_options: DeliveryOptions = Field(
+        default_factory=DeliveryOptions, description="交付选项，不含训练参数"
+    )
     name: str = Field(..., description="生产单显示名称")
     recipe_snapshot: Dict[str, Any] = Field(
         ...,
         description="提交时冻结的 ModelGraph/配方快照；后续运行不得原地修改",
-    )
-    config_path: Optional[str] = Field(
-        None,
-        description=(
-            "旧执行兼容桥；仅参数或端口不完整的存量图需要。完整 LSTM/PINN、显式 "
-            "POD→GNN→Decoder、独立降维/ROM/RBF 和固定 FieldSurrogate 均应省略。"
-        ),
     )
     data_bindings: Dict[str, Any] = Field(
         default_factory=dict,
@@ -594,16 +571,9 @@ class ProductionOrderSubmit(BaseModel):
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$",
         description="可选指定生产单 ID；仅允许字母、数字、点、下划线和连字符",
     )
-    shared_defaults_path: Optional[str] = Field(
-        None, description="旧共享默认配置路径；通常省略并使用算法服务内置值"
-    )
     device: str = Field(
         "cpu",
         description="目标训练设备：cpu | gpu（cuda:0 别名）| cuda | cuda:N",
-    )
-    overrides: Dict[str, Any] = Field(
-        default_factory=dict,
-        description="一次运行的白名单参数覆写；不会修改 recipe_snapshot",
     )
     requested_delivery_format: Optional[str] = Field(
         None,

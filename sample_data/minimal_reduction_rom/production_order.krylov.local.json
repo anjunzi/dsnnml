@@ -18,9 +18,9 @@
         ],
         "parameters": {
           "order": 4,
-          "expansion_point": 0.0,
+          "expansion_point": 0,
           "frequency_min": 0.01,
-          "frequency_max": 100.0,
+          "frequency_max": 100,
           "frequency_points": 32
         }
       }
@@ -52,7 +52,10 @@
   "acceptance_criteria": {},
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
-  "overrides": {},
   "requested_delivery_format": "bundle",
-  "idempotency_key": "minimal-krylov-59d55f0805684a39"
+  "idempotency_key": "minimal-krylov-59d55f0805684a39",
+  "delivery_options": {
+    "onnx_simplify": true,
+    "fmu_readiness_check": true
+  }
 }

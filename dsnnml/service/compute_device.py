@@ -7,7 +7,15 @@ from typing import Any
 
 _CUDA_PATTERN = re.compile(r"^cuda(?::([0-9]+))?$")
 GPU_ACCELERATED_EXECUTION_SHAPES = frozenset(
-    {"blackbox", "field_surrogate", "legacy_composite", "anomaly_detection", "grid_regression", "same_grid_temporal_v1", "joint_temporal_v1", "sac_simulation_v1"}
+    {
+        "blackbox",
+        "field_surrogate",
+        "anomaly_detection",
+        "grid_regression",
+        "same_grid_temporal_v1",
+        "joint_temporal_v1",
+        "sac_simulation_v1",
+    }
 )
 GPU_ACCELERATED_COMPONENTS = (
     "LSTMBlackbox",
@@ -83,13 +91,12 @@ class ComputeDeviceRuntime:
             for index in range(count):
                 try:
                     properties = torch.cuda.get_device_properties(index)
-                    capability = getattr(properties, "major", None), getattr(
-                        properties, "minor", None
+                    capability = (
+                        getattr(properties, "major", None),
+                        getattr(properties, "minor", None),
                     )
                     capability_text = (
-                        f"{capability[0]}.{capability[1]}"
-                        if None not in capability
-                        else ""
+                        f"{capability[0]}.{capability[1]}" if None not in capability else ""
                     )
                     devices.append(
                         {
@@ -98,9 +105,7 @@ class ComputeDeviceRuntime:
                             "index": index,
                             "name": str(getattr(properties, "name", f"CUDA {index}")),
                             "available": True,
-                            "total_memory_bytes": int(
-                                getattr(properties, "total_memory", 0)
-                            ),
+                            "total_memory_bytes": int(getattr(properties, "total_memory", 0)),
                             "compute_capability": capability_text,
                         }
                     )
@@ -127,9 +132,7 @@ class ComputeDeviceRuntime:
             "cuda_available": available and count > 0,
             "cuda_device_count": count,
             "cuda_unavailable_reason": reason,
-            "gpu_accelerated_execution_shapes": sorted(
-                GPU_ACCELERATED_EXECUTION_SHAPES
-            ),
+            "gpu_accelerated_execution_shapes": sorted(GPU_ACCELERATED_EXECUTION_SHAPES),
             "gpu_accelerated_components": list(GPU_ACCELERATED_COMPONENTS),
             "devices": devices,
         }
@@ -172,17 +175,13 @@ class ComputeDeviceRuntime:
         return f"cuda:{index}"
 
     def ensure_execution_shape(self, device: str, execution_shape: str) -> None:
-        if device.startswith("cuda:") and execution_shape not in (
-            GPU_ACCELERATED_EXECUTION_SHAPES
-        ):
+        if device.startswith("cuda:") and execution_shape not in (GPU_ACCELERATED_EXECUTION_SHAPES):
             raise ComputeDeviceError(
                 "COMPUTE_DEVICE_UNSUPPORTED",
                 f"execution shape '{execution_shape}' is CPU-only",
                 requested=device,
                 details={
                     "execution_shape": execution_shape,
-                    "gpu_accelerated_execution_shapes": sorted(
-                        GPU_ACCELERATED_EXECUTION_SHAPES
-                    ),
+                    "gpu_accelerated_execution_shapes": sorted(GPU_ACCELERATED_EXECUTION_SHAPES),
                 },
             )

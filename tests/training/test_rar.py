@@ -7,7 +7,7 @@
 
 import torch
 
-from dsnnml.tools.config_parser import RARConfig
+from dsnnml.training.config import RARConfig
 from dsnnml.training.rar import RARSampler
 
 
@@ -41,8 +41,13 @@ class TestSamplingBasics:
         assert torch.all((pool >= 0.0) & (pool <= 1.0))
 
     def test_multidim_bounds(self):
-        s = RARSampler(bounds=([0.0, -1.0, 2.0], [1.0, 1.0, 5.0]),
-                       n_initial=20, top_k=10, n_max=100, pool_size=100)
+        s = RARSampler(
+            bounds=([0.0, -1.0, 2.0], [1.0, 1.0, 5.0]),
+            n_initial=20,
+            top_k=10,
+            n_max=100,
+            pool_size=100,
+        )
         p = s.initial_points()
         assert p.shape == (20, 3)
         assert torch.all(p[:, 1] >= -1.0) and torch.all(p[:, 2] <= 5.0)
@@ -60,16 +65,16 @@ class TestRefinement:
         # 加密点应明显聚集在 x≈0.8（高残差区）
         s = _sampler(top_k=80, pool_size=2000)
         pts = s.initial_points()
-        added = s.refine(pts, _hotspot_residual)[pts.shape[0]:]
+        added = s.refine(pts, _hotspot_residual)[pts.shape[0] :]
         frac_near = (added[:, 0].sub(0.8).abs() < 0.1).float().mean().item()
         assert frac_near > 0.8, frac_near
 
     def test_refine_respects_n_max(self):
         s = _sampler(n_initial=50, top_k=100, n_max=120)
         pts = s.initial_points()
-        pts = s.refine(pts, _hotspot_residual)   # 50→120（封顶，仅加 70）
+        pts = s.refine(pts, _hotspot_residual)  # 50→120（封顶，仅加 70）
         assert pts.shape[0] == 120
-        pts = s.refine(pts, _hotspot_residual)   # 已满 → 不再增长
+        pts = s.refine(pts, _hotspot_residual)  # 已满 → 不再增长
         assert pts.shape[0] == 120
 
     def test_refine_pool_smaller_than_topk(self):
@@ -97,8 +102,9 @@ class TestSchedule:
 class TestConfigBridge:
     def test_from_config_maps_fields(self):
         rar = RARConfig(warmup_steps=300, refine_every=70, top_k=25)
-        s = RARSampler.from_config(rar, bounds=([0.0], [1.0]),
-                                   n_initial=10, n_max=200, pool_size=100)
+        s = RARSampler.from_config(
+            rar, bounds=([0.0], [1.0]), n_initial=10, n_max=200, pool_size=100
+        )
         assert s.warmup_steps == 300
         assert s.refine_every == 70
         assert s.top_k == 25
@@ -107,10 +113,12 @@ class TestConfigBridge:
 class TestValidation:
     def test_bad_bounds_raises(self):
         import pytest
+
         with pytest.raises(ValueError):
-            RARSampler(bounds=([1.0], [0.0]))   # upper < lower
+            RARSampler(bounds=([1.0], [0.0]))  # upper < lower
 
     def test_n_max_below_initial_raises(self):
         import pytest
+
         with pytest.raises(ValueError):
             RARSampler(bounds=([0.0], [1.0]), n_initial=100, n_max=50)

@@ -53,7 +53,10 @@
   "acceptance_criteria": {},
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
-  "overrides": {},
   "requested_delivery_format": "bundle",
-  "idempotency_key": "minimal-pod-840e3186d7f74983"
+  "idempotency_key": "minimal-pod-840e3186d7f74983",
+  "delivery_options": {
+    "onnx_simplify": true,
+    "fmu_readiness_check": true
+  }
 }

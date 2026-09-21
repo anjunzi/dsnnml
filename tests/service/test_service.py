@@ -38,10 +38,7 @@ class _LineageRetryRunner:
     def __call__(self, ctx: JobContext) -> dict:
         from dsnnml.domain.execution import GraphExecutionProfile
         from dsnnml.domain.model_graph import (
-            ComponentKind,
-            ComponentNode,
             ExecutionPlanner,
-            GraphEdge,
             ModelGraph,
         )
         from dsnnml.service.node_runner import (
@@ -51,28 +48,22 @@ class _LineageRetryRunner:
         )
         from dsnnml.service.stage_manifest import StageManifestStore
 
-        graph = ModelGraph(
-            graph_id="retry-lineage",
-            name="retry lineage",
-            nodes=(
-                ComponentNode("pod", "PODReducer", ComponentKind.REDUCTION),
-                ComponentNode(
-                    "network",
-                    "GNNTopologyModel",
-                    ComponentKind.NEURAL_NETWORK,
-                    trainable=True,
-                ),
-                ComponentNode(
-                    "decoder",
-                    "PODDecoder",
-                    ComponentKind.RECONSTRUCTION,
-                ),
-            ),
-            edges=(
-                GraphEdge("pod", "network"),
-                GraphEdge("network", "decoder"),
-            ),
-            output_node="decoder",
+        graph = ModelGraph.from_dict(_production_request()["recipe_snapshot"])
+        # A single POD graph is sufficient to exercise stage restore lineage.
+        graph = ModelGraph.from_dict(
+            {
+                "graph_id": "retry-pod",
+                "name": "Retry POD",
+                "nodes": [
+                    {
+                        "node_id": "pod",
+                        "component": "PODReducer",
+                        "kind": "reduction",
+                        "input_ports": ["snapshots"],
+                    }
+                ],
+                "output_node": "pod",
+            }
         )
         profile = GraphExecutionProfile.compile(
             graph,
@@ -100,13 +91,16 @@ class _LineageRetryRunner:
         registry.register(FunctionNodeRunner("PODReducer", execute))
         store = StageManifestStore(
             ctx.job_dir / "stages",
-            restore_sources=list(
-                ctx.extra.get("stage_restore_sources") or []
-            ),
+            restore_sources=list(ctx.extra.get("stage_restore_sources") or []),
         )
         result = registry.execute(
             profile,
             "PODReducer",
+            inputs={
+                "snapshots": __import__(
+                    "dsnnml.domain.artifacts", fromlist=["ArtifactRef"]
+                ).ArtifactRef(artifact_id="snapshots")
+            },
             execution_fingerprint="a" * 64,
             observer=store,
         )
@@ -115,12 +109,8 @@ class _LineageRetryRunner:
         resume_sources = list(ctx.extra.get("run_resume_sources") or [])
         return {
             "cache_hit": result.cache_hit,
-            "resume_source_job_id": (
-                resume_sources[0][0] if resume_sources else ""
-            ),
-            "resume_source_dir": (
-                str(resume_sources[0][1]) if resume_sources else ""
-            ),
+            "resume_source_job_id": (resume_sources[0][0] if resume_sources else ""),
+            "resume_source_dir": (str(resume_sources[0][1]) if resume_sources else ""),
         }
 
 
@@ -146,9 +136,7 @@ class _CooperativeRunner:
         self.started.set()
         while True:
             if ctx.cancellation_token is not None:
-                ctx.cancellation_token.raise_if_requested(
-                    "cooperative_test_loop"
-                )
+                ctx.cancellation_token.raise_if_requested("cooperative_test_loop")
             time.sleep(0.005)
 
 
@@ -176,6 +164,40 @@ class _ArtifactBlockingRunner:
         if not self.release.wait(timeout=5):
             raise RuntimeError("artifact blocking runner timed out")
         return {"partial": True}
+
+
+def _production_request(**changes):
+    payload = {
+        "name": "Engine blackbox order",
+        "recipe_snapshot": {
+            "graph_id": "blackbox-v1",
+            "name": "Blackbox",
+            "nodes": [
+                {
+                    "node_id": "network",
+                    "component": "LSTMBlackbox",
+                    "kind": "neural_network",
+                    "trainable": True,
+                    "input_ports": ["training_data"],
+                    "output_ports": ["predictions"],
+                    "parameters": {
+                        "input_variables": ["speed", "fuel"],
+                        "output_variables": ["thrust"],
+                    },
+                }
+            ],
+            "output_node": "network",
+        },
+        "data_bindings": {
+            "network.training_data": {
+                "artifact_id": "dataset-v2",
+                "uri": "file:///fixture.parquet",
+                "format": "parquet",
+            }
+        },
+    }
+    payload.update(changes)
+    return payload
 
 
 def _fake_runner(ctx: JobContext) -> dict:
@@ -210,9 +232,7 @@ def _process_cooperative_runner(ctx: JobContext) -> dict:
     (ctx.job_dir / "process-started").write_text("ready", encoding="utf-8")
     while True:
         if ctx.cancellation_token is not None:
-            ctx.cancellation_token.raise_if_requested(
-                "isolated_cooperative_loop"
-            )
+            ctx.cancellation_token.raise_if_requested("isolated_cooperative_loop")
         time.sleep(0.01)
 
 
@@ -295,51 +315,11 @@ class TestHealth:
 
 
 class TestOpenApiContract:
-    def test_structured_error_responses_are_documented(self, client):
-        schema = client.get("/openapi.json").json()
-        paths = schema["paths"]
-
-        assert set(paths["/jobs"]["post"]["responses"]) >= {
-            "202", "400", "409", "422"
-        }
-        assert set(paths["/production-orders"]["post"]["responses"]) >= {
-            "202", "400", "409", "422"
-        }
-        assert set(paths["/jobs/{job_id}/retry"]["post"]["responses"]) >= {
-            "202", "400", "404", "409", "422"
-        }
-        assert set(paths["/jobs/{job_id}/cancel"]["post"]["responses"]) >= {
-            "200", "404", "409", "422"
-        }
-        assert set(paths["/jobs/{job_id}/card"]["get"]["responses"]) >= {
-            "200", "404", "409"
-        }
-        assert set(paths["/jobs/{job_id}/model"]["get"]["responses"]) >= {
-            "200", "404", "409"
-        }
-        assert set(paths["/jobs/{job_id}/bundle"]["get"]["responses"]) >= {
-            "200", "404", "409"
-        }
-        assert "404" in paths["/jobs/{job_id}"]["get"]["responses"]
-        response_schema = paths["/jobs"]["post"]["responses"]["400"][
-            "content"
-        ]["application/json"]["schema"]
-        assert response_schema["$ref"].endswith("/ApiErrorResponse")
-        production_order_schema = schema["components"]["schemas"][
-            "ProductionOrderSubmit"
-        ]
-        assert "config_path" not in production_order_schema["required"]
-        validation_schema = schema["components"]["schemas"][
-            "ModelGraphValidationResult"
-        ]
-        assert "requires_legacy_config" in validation_schema["properties"]
-
     def test_core_api_fields_include_openapi_descriptions(self, client):
         schema = client.get("/openapi.json").json()
         component_schemas = schema["components"]["schemas"]
         documented_models = (
-            "JobSubmit",
-            "JobRef",
+            "DeliveryOptions",
             "JobRetryRequest",
             "JobRetryRef",
             "JobCancelRequest",
@@ -370,44 +350,22 @@ class TestOpenApiContract:
 
         missing = []
         for model_name in documented_models:
-            for field_name, field_schema in component_schemas[model_name][
-                "properties"
-            ].items():
+            for field_name, field_schema in component_schemas[model_name]["properties"].items():
                 if not field_schema.get("description", "").strip():
                     missing.append(f"{model_name}.{field_name}")
 
         assert missing == []
-        config_description = component_schemas["ProductionOrderSubmit"][
-            "properties"
-        ]["config_path"]["description"]
-        assert "显式 POD→GNN→Decoder" in config_description
-        assert "均应省略" in config_description
+        assert "config_path" not in component_schemas["ProductionOrderSubmit"]["properties"]
 
 
 class TestModelGraphContract:
     @staticmethod
     def _production_order_payload(cfg_file, **changes):
-        payload = {
-            "name": "Engine blackbox order",
-            "recipe_snapshot": {
-                "graph_id": "blackbox-v1",
-                "name": "Blackbox",
-                "nodes": [
-                    {
-                        "node_id": "network",
-                        "component": "LSTMBlackbox",
-                        "kind": "neural_network",
-                        "trainable": True,
-                    }
-                ],
-                "output_node": "network",
-            },
-            "config_path": str(cfg_file),
-            "data_bindings": {"training_data": "dataset-v2"},
-            "acceptance_criteria": {"r2": 0.98},
-        }
-        payload.update(changes)
-        return payload
+        return (
+            _production_request(acceptance_criteria={"r2": 0.98}, **changes)
+            if "acceptance_criteria" not in changes
+            else _production_request(**changes)
+        )
 
     def test_production_order_rejects_unknown_acceptance_metric(
         self,
@@ -483,7 +441,7 @@ class TestModelGraphContract:
             cfg_file,
             acceptance_criteria=criteria,
             data_bindings={
-                "training_data": {
+                "network.training_data": {
                     "artifact_id": "dataset-v2",
                     "metadata": {
                         "variable_units": {"outlet_temperature": "K"},
@@ -495,18 +453,14 @@ class TestModelGraphContract:
         submitted = client.post("/production-orders", json=payload)
         assert submitted.status_code == 202, submitted.text
         info = _wait_terminal(client, submitted.json()["job_id"])
-        order = client.get(
-            f"/production-orders/{submitted.json()['order_id']}"
-        ).json()["order"]
+        order = client.get(f"/production-orders/{submitted.json()['order_id']}").json()["order"]
 
         assert order["acceptance_criteria"] == criteria
         assert info["status"] == "succeeded"
         assert info["acceptance_status"] == "passed"
         assert info["acceptance"]["criteria_version"] == "v2"
         assert info["acceptance"]["schema_version"] == "2.0"
-        assert info["acceptance"]["optional_warning_criteria"] == [
-            "outlet-rmse"
-        ]
+        assert info["acceptance"]["optional_warning_criteria"] == ["outlet-rmse"]
 
     def test_acceptance_metric_catalog_exposes_scope_and_unit_rules(self, client):
         response = client.get("/capabilities/acceptance-metrics")
@@ -531,17 +485,12 @@ class TestModelGraphContract:
         assert components["FieldSurrogate"]["trainable"] is True
         assert components["LSTMBlackbox"]["export_formats"] == ["onnx"]
         assert components["LSTMBlackbox"]["planned_formats"] == ["fmu"]
-        assert components["LSTMBlackbox"]["readiness_checks"] == [
-            "fmu_emulation"
-        ]
+        assert components["LSTMBlackbox"]["readiness_checks"] == ["fmu_emulation"]
         assert components["FieldSurrogate"]["export_formats"] == ["onnx"]
         assert components["FieldSurrogate"]["planned_formats"] == ["fmu"]
         assert components["DMDReducer"]["status"] == "production"
         assert components["KrylovReducer"]["status"] == "production"
-        assert (
-            components["BalancedTruncationReducer"]["status"]
-            == "production"
-        )
+        assert components["BalancedTruncationReducer"]["status"] == "production"
         assert components["PINNConstraint"]["training_only"] is True
 
         pod = components["PODReducer"]
@@ -549,12 +498,8 @@ class TestModelGraphContract:
         assert isinstance(pod["parameter_schema"], dict)
         assert isinstance(pod["default_parameters"], dict)
         contracts = {item["contract_id"]: item for item in pod["node_contracts"]}
-        assert contracts["standalone_reduction"]["output_ports"][0]["name"] == (
-            "bundle"
-        )
-        assert contracts["staged_field_encoder"]["output_ports"][0]["name"] == (
-            "coefficients"
-        )
+        assert contracts["standalone_reduction"]["output_ports"][0]["name"] == ("bundle")
+        assert contracts["staged_field_encoder"]["output_ports"][0]["name"] == ("coefficients")
         assert components["RBFLifter"]["status"] == "production"
         assert components["RBFLifter"]["node_contracts_complete"] is True
         assert components["RBFLifter"]["export_formats"] == ["onnx"]
@@ -583,31 +528,6 @@ class TestModelGraphContract:
         assert len(body["execution_plan"]["stages"]) == 2
         assert body["production_ready"] is False
         assert body["readiness_errors"]
-
-    def test_validate_production_ready_blackbox(self, client):
-        graph = {
-            "graph_id": "ready",
-            "name": "Ready blackbox",
-            "nodes": [
-                {
-                    "node_id": "network",
-                    "component": "LSTMBlackbox",
-                    "kind": "neural_network",
-                    "trainable": True,
-                }
-            ],
-            "output_node": "network",
-        }
-        r = client.post("/model-graphs/validate", json={"graph": graph})
-        assert r.status_code == 200
-        assert r.json()["valid"] is True
-        assert r.json()["production_ready"] is True
-        assert r.json()["execution_shape"] == "blackbox"
-        assert r.json()["requires_legacy_config"] is True
-        delivery = r.json()["delivery_capability"]
-        assert delivery["downloadable_formats"] == ["onnx"]
-        assert delivery["planned_formats"] == ["fmu"]
-        assert delivery["readiness_checks"] == ["fmu_emulation"]
 
     def test_validate_complete_blackbox_does_not_require_legacy_config(
         self,
@@ -640,61 +560,6 @@ class TestModelGraphContract:
 
         assert response.status_code == 200
         assert response.json()["production_ready"] is True
-        assert response.json()["requires_legacy_config"] is False
-
-    def test_complete_blackbox_ignores_unneeded_legacy_config_path(
-        self,
-        client,
-    ):
-        payload = {
-            "name": "Graph-native blackbox",
-            "recipe_snapshot": {
-                "graph_id": "graph-native-blackbox",
-                "name": "Graph-native blackbox",
-                "nodes": [
-                    {
-                        "node_id": "network",
-                        "component": "LSTMBlackbox",
-                        "kind": "neural_network",
-                        "trainable": True,
-                        "input_ports": ["training_data"],
-                        "output_ports": ["predictions"],
-                        "parameters": {
-                            "input_variables": ["speed", "fuel"],
-                            "output_variables": ["thrust"],
-                        },
-                    }
-                ],
-                "output_node": "network",
-            },
-            "config_path": "/obsolete/not-mounted.yaml",
-            "data_bindings": {
-                "network.training_data": {
-                    "artifact_id": "dataset-v1",
-                    "uri": "s3://bucket/data.parquet",
-                    "format": "parquet",
-                }
-            },
-        }
-
-        response = client.post("/production-orders", json=payload)
-
-        assert response.status_code == 202
-        info = _wait_terminal(client, response.json()["job_id"])
-        assert info["status"] == "succeeded"
-        assert info["config_path"] == ""
-
-    def test_blackbox_order_without_legacy_config_is_rejected(self, client):
-        payload = self._production_order_payload("unused")
-        payload.pop("config_path")
-
-        response = client.post("/production-orders", json=payload)
-
-        assert response.status_code == 422
-        assert response.json()["error"]["code"] == (
-            "EXECUTION_CONFIG_REQUIRED"
-        )
-        assert response.json()["error"]["location"]["field"] == "config_path"
 
     def test_production_order_rejects_unavailable_fmu(self, client, cfg_file):
         payload = self._production_order_payload(cfg_file)
@@ -703,28 +568,10 @@ class TestModelGraphContract:
         response = client.post("/production-orders", json=payload)
 
         assert response.status_code == 422
-        assert response.json()["error"]["code"] == (
-            "DELIVERY_FORMAT_UNSUPPORTED"
-        )
-        assert response.json()["error"]["location"]["field"] == (
-            "requested_delivery_format"
-        )
+        assert response.json()["error"]["code"] == ("DELIVERY_FORMAT_UNSUPPORTED")
+        assert response.json()["error"]["location"]["field"] == ("requested_delivery_format")
 
-    def test_requested_onnx_rejects_disabled_export(self, client, cfg_file):
-        payload = self._production_order_payload(cfg_file)
-        payload["requested_delivery_format"] = "onnx"
-        payload["overrides"] = {"export_onnx": False}
-
-        response = client.post("/production-orders", json=payload)
-
-        assert response.status_code == 422
-        assert response.json()["error"]["code"] == (
-            "DELIVERY_FORMAT_UNSUPPORTED"
-        )
-
-    def test_production_order_returns_and_persists_delivery_capability(
-        self, client, cfg_file
-    ):
+    def test_production_order_returns_and_persists_delivery_capability(self, client, cfg_file):
         payload = self._production_order_payload(cfg_file)
         payload["requested_delivery_format"] = "onnx"
 
@@ -752,9 +599,7 @@ class TestModelGraphContract:
         assert r.json()["error_items"][0]["code"] == "GRAPH_INVALID"
         assert r.json()["error_items"][0]["location"]["field"] == "graph"
 
-    def test_unified_production_order_persists_recipe_snapshot(
-        self, client, cfg_file
-    ):
+    def test_unified_production_order_persists_recipe_snapshot(self, client, cfg_file):
         r = client.post(
             "/production-orders",
             json=self._production_order_payload(cfg_file),
@@ -791,16 +636,12 @@ class TestModelGraphContract:
         response = client.post("/production-orders", json=payload)
 
         assert response.status_code == 202, response.text
-        saved = client.get(
-            f"/production-orders/{response.json()['order_id']}"
-        ).json()
+        saved = client.get(f"/production-orders/{response.json()['order_id']}").json()
         binding = saved["order"]["data_bindings"]["network.training_data"]
         assert binding["artifact_id"] == "dataset-v4"
         assert binding["uri"] == dataset.as_uri()
 
-    def test_production_order_rejects_missing_graph_input_binding(
-        self, client, cfg_file
-    ):
+    def test_production_order_rejects_missing_graph_input_binding(self, client, cfg_file):
         payload = self._production_order_payload(cfg_file)
         payload["recipe_snapshot"]["nodes"][0]["input_ports"] = ["training_data"]
         payload["data_bindings"] = {}
@@ -810,9 +651,7 @@ class TestModelGraphContract:
         assert response.status_code == 422
         assert "network.training_data" in response.text
 
-    def test_production_order_rejects_non_production_shape_with_stable_code(
-        self, client, cfg_file
-    ):
+    def test_production_order_rejects_non_production_shape_with_stable_code(self, client, cfg_file):
         payload = self._production_order_payload(cfg_file)
         payload["recipe_snapshot"] = {
             "graph_id": "not-ready",
@@ -857,9 +696,7 @@ class TestModelGraphContract:
 
         listed = client.get("/production-orders")
         assert listed.status_code == 200
-        order_ids = {
-            item["order"]["order_id"] for item in listed.json()["orders"]
-        }
+        order_ids = {item["order"]["order_id"] for item in listed.json()["orders"]}
         assert first.json()["order_id"] in order_ids
 
     def test_idempotency_key_rejects_different_request(self, client, cfg_file):
@@ -928,7 +765,13 @@ class TestModelGraphContract:
         changed = self._production_order_payload(
             cfg_file,
             order_id="po-client-owned",
-            data_bindings={"training_data": "dataset-v3"},
+            data_bindings={
+                "network.training_data": {
+                    "artifact_id": "dataset-v3",
+                    "uri": "file:///changed.parquet",
+                    "format": "parquet",
+                }
+            },
         )
         created = client.post("/production-orders", json=first)
         replay = client.post("/production-orders", json=first)
@@ -959,26 +802,26 @@ class TestProductionOrderAdmission:
                 "recipe_snapshot": {
                     "graph_id": "atomic-pod",
                     "name": "POD",
-                    "nodes": [{
-                        "node_id": "pod",
-                        "component": "PODReducer",
-                        "kind": "reduction",
-                        "input_ports": ["snapshots"],
-                    }],
+                    "nodes": [
+                        {
+                            "node_id": "pod",
+                            "component": "PODReducer",
+                            "kind": "reduction",
+                            "input_ports": ["snapshots"],
+                        }
+                    ],
                     "output_node": "pod",
                 },
             },
-            "config_path": None,
             "idempotency_key": "atomic-submit",
         }
 
-    def test_dispatch_failure_is_durable_and_only_explicit_retry_runs(
-        self, tmp_path, monkeypatch
-    ):
+    def test_dispatch_failure_is_durable_and_only_explicit_retry_runs(self, tmp_path, monkeypatch):
         calls = []
         manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
         try:
             with monkeypatch.context() as patch:
+
                 def fail_dispatch(*_args, **_kwargs):
                     raise RuntimeError("queue unavailable")
 
@@ -1001,9 +844,7 @@ class TestProductionOrderAdmission:
             manager.shutdown()
         assert calls == [retried["job_id"]]
 
-    def test_restart_recovers_reserved_run_without_any_job_directory(
-        self, tmp_path, monkeypatch
-    ):
+    def test_restart_recovers_reserved_run_without_any_job_directory(self, tmp_path, monkeypatch):
         calls = []
         manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
         try:
@@ -1039,9 +880,7 @@ class TestProductionOrderAdmission:
             restarted.shutdown()
         assert calls == [retried["job_id"]]
 
-    def test_job_directory_failure_still_persists_failed_run(
-        self, tmp_path, monkeypatch
-    ):
+    def test_job_directory_failure_still_persists_failed_run(self, tmp_path, monkeypatch):
         calls = []
         manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
         mkdir = Path.mkdir
@@ -1066,57 +905,17 @@ class TestProductionOrderAdmission:
             manager.shutdown()
         assert calls == []
 
-    def test_legacy_reservation_is_recovered_by_matching_replay_only(
-        self, tmp_path
-    ):
-        request = self._request()
-        repository = ProductionOrderRepository(tmp_path)
-        repository.reserve(
-            order=request["order"],
-            job_id="legacy-reserved-run",
-            request_fingerprint=repository.request_fingerprint(
-                request["order"], config_path=None, shared_defaults_path=None,
-                device="cpu", overrides={},
-            ),
-            idempotency_key=request["idempotency_key"],
-        )
-        calls = []
-        manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
-        try:
-            conflicting = {**request, "overrides": {"epochs": 7}}
-            with pytest.raises(ValueError, match="different request"):
-                manager.submit_production_order(**conflicting)
-            assert manager.get("legacy-reserved-run") is None
-
-            # Server-generated order IDs may differ across identical HTTP retries.
-            replay_request = {
-                **request,
-                "order": {**request["order"], "order_id": "new-generated-id"},
-            }
-            failed, order_id, replayed = manager.submit_production_order(**replay_request)
-            assert replayed is True
-            assert order_id == "atomic-order"
-            assert failed["job_id"] == "legacy-reserved-run"
-            assert failed["root_job_id"] == "legacy-reserved-run"
-            assert failed["order_id"] == "atomic-order"
-            assert failed["status"] == JobStatus.FAILED
-            assert failed["config_path"] == ""
-            assert "admission interrupted" in failed["error"]
-            assert calls == []
-            retried, _ = manager.retry(failed["job_id"])
-        finally:
-            manager.shutdown()
-        assert calls == [retried["job_id"]]
-
     def test_concurrent_replay_dispatches_only_one_run(self, tmp_path):
         calls = []
         manager = JobManager(tmp_path, runner=lambda ctx: calls.append(ctx.job_id))
         try:
             with ThreadPoolExecutor(max_workers=8) as clients:
-                results = list(clients.map(
-                    lambda _: manager.submit_production_order(**self._request()),
-                    range(8),
-                ))
+                results = list(
+                    clients.map(
+                        lambda _: manager.submit_production_order(**self._request()),
+                        range(8),
+                    )
+                )
             assert sum(not replayed for _, _, replayed in results) == 1
             assert len({info["job_id"] for info, _, _ in results}) == 1
         finally:
@@ -1126,7 +925,7 @@ class TestProductionOrderAdmission:
 
 class TestSubmitAndStatus:
     def test_submit_returns_202_and_job_id(self, client, cfg_file):
-        r = client.post("/jobs", json={"config_path": str(cfg_file)})
+        r = client.post("/production-orders", json=_production_request())
         assert r.status_code == 202
         body = r.json()
         assert body["job_id"]
@@ -1134,57 +933,16 @@ class TestSubmitAndStatus:
         assert body["status"] in ("pending", "running")
 
     def test_job_reaches_succeeded(self, client, cfg_file):
-        job_id = client.post("/jobs", json={"config_path": str(cfg_file)}).json()["job_id"]
+        job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
         info = _wait_terminal(client, job_id)
         assert info["status"] == "succeeded"
         assert info["summary"]["r2"] == 0.91
         assert info["started_at"] and info["finished_at"]
 
-    def test_submit_missing_config_400(self, client):
-        r = client.post("/jobs", json={"config_path": "/no/such/file.yaml"})
-        assert r.status_code == 400
-
-    def test_explicit_job_id_honored(self, client, cfg_file):
-        r = client.post(
-            "/jobs", json={"config_path": str(cfg_file), "job_id": "myjob01"}
-        )
-        assert r.json()["job_id"] == "myjob01"
-
-    def test_duplicate_job_id_rejected_without_overwrite(self, client, cfg_file):
-        payload = {"config_path": str(cfg_file), "job_id": "stable-job-id"}
-        assert client.post("/jobs", json=payload).status_code == 202
-        duplicate = client.post("/jobs", json=payload)
-        assert duplicate.status_code == 409
-        assert "already exists" in duplicate.json()["detail"]
-
-    def test_job_id_rejects_path_traversal(self, client, cfg_file):
-        payload = {"config_path": str(cfg_file), "job_id": "../escape"}
-        response = client.post("/jobs", json=payload)
-        assert response.status_code == 422
-        assert response.json()["error"]["code"] == "REQUEST_VALIDATION_FAILED"
-        assert response.json()["error"]["location"]["field"] == "job_id"
-
-    def test_unknown_override_rejected_400(self, client, cfg_file):
-        r = client.post(
-            "/jobs",
-            json={"config_path": str(cfg_file), "overrides": {"bogus": 1}},
-        )
-        assert r.status_code == 400
-        assert "bogus" in r.json()["detail"]
-        assert r.json()["error"]["code"] == "INVALID_OVERRIDE"
-        assert r.json()["error"]["details"]["unknown"] == ["bogus"]
-
-    def test_allowed_override_accepted(self, client, cfg_file):
-        r = client.post(
-            "/jobs",
-            json={"config_path": str(cfg_file), "overrides": {"epochs": 1}},
-        )
-        assert r.status_code == 202
-
 
 class TestArtifacts:
     def test_events_returned_after_completion(self, client, cfg_file):
-        job_id = client.post("/jobs", json={"config_path": str(cfg_file)}).json()["job_id"]
+        job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
         _wait_terminal(client, job_id)
         r = client.get(f"/jobs/{job_id}/events")
         assert r.status_code == 200
@@ -1193,7 +951,7 @@ class TestArtifacts:
         assert events[-1]["event"] == "run_end"
 
     def test_card_returned_after_completion(self, client, cfg_file):
-        job_id = client.post("/jobs", json={"config_path": str(cfg_file)}).json()["job_id"]
+        job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
         _wait_terminal(client, job_id)
         r = client.get(f"/jobs/{job_id}/card")
         assert r.status_code == 200
@@ -1206,7 +964,7 @@ class TestArtifacts:
 
     def test_model_404_when_not_exported(self, client, cfg_file):
         # fake runner 不产 ONNX → 模型端点应 404（但任务本身存在）
-        job_id = client.post("/jobs", json={"config_path": str(cfg_file)}).json()["job_id"]
+        job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
         _wait_terminal(client, job_id)
         assert client.get(f"/jobs/{job_id}/model").status_code == 404
 
@@ -1214,7 +972,7 @@ class TestArtifacts:
 class TestListing:
     def test_list_includes_submitted(self, client, cfg_file):
         ids = {
-            client.post("/jobs", json={"config_path": str(cfg_file)}).json()["job_id"]
+            client.post("/production-orders", json=_production_request()).json()["job_id"]
             for _ in range(3)
         }
         for jid in ids:
@@ -1232,17 +990,10 @@ class TestFailurePath:
     def test_failing_runner_marks_failed(self, tmp_path, cfg_file):
         app = create_app(jobs_dir=tmp_path / "j", runner=_failing_runner, max_workers=1)
         with TestClient(app) as c:
-            job_id = c.post("/jobs", json={"config_path": str(cfg_file)}).json()["job_id"]
+            job_id = c.post("/production-orders", json=_production_request()).json()["job_id"]
             info = _wait_terminal(c, job_id)
             assert info["status"] == "failed"
             assert "boom" in info["error"]
-
-    @pytest.mark.parametrize("config_path", ["", "   "])
-    def test_legacy_job_rejects_empty_config_path(self, client, config_path):
-        response = client.post("/jobs", json={"config_path": config_path})
-
-        assert response.status_code == 400
-        assert response.json()["error"]["code"] == "CONFIG_NOT_FOUND"
 
 
 class TestIsolatedRunner:
@@ -1256,9 +1007,7 @@ class TestIsolatedRunner:
             run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             detail = _wait_terminal(client, job_id, timeout=35.0)
 
             assert detail["status"] == "succeeded"
@@ -1266,9 +1015,7 @@ class TestIsolatedRunner:
             assert detail["summary"]["child_pid"] != os.getpid()
             assert client.get(f"/jobs/{job_id}/card").status_code == 200
 
-    def test_process_mode_cooperative_cancel_uses_shared_signal(
-        self, tmp_path, cfg_file
-    ):
+    def test_process_mode_cooperative_cancel_uses_shared_signal(self, tmp_path, cfg_file):
         jobs_dir = tmp_path / "process-cooperative"
         app = create_app(
             jobs_dir=jobs_dir,
@@ -1279,9 +1026,7 @@ class TestIsolatedRunner:
             run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             _wait_path(jobs_dir / job_id / "process-started")
 
             response = client.post(
@@ -1295,9 +1040,7 @@ class TestIsolatedRunner:
             assert detail["cancel_reason"] == "stop isolated runner"
             assert detail["cancel_safe_point"] == "isolated_cooperative_loop"
 
-    def test_process_mode_forces_uncooperative_runner_after_grace(
-        self, tmp_path, cfg_file
-    ):
+    def test_process_mode_forces_uncooperative_runner_after_grace(self, tmp_path, cfg_file):
         jobs_dir = tmp_path / "process-force-cancel"
         app = create_app(
             jobs_dir=jobs_dir,
@@ -1308,9 +1051,7 @@ class TestIsolatedRunner:
             run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             _wait_path(jobs_dir / job_id / "process-started")
             client.post(
                 f"/jobs/{job_id}/cancel",
@@ -1319,9 +1060,7 @@ class TestIsolatedRunner:
             detail = _wait_terminal(client, job_id, timeout=5.0)
 
             assert detail["status"] == "canceled"
-            assert detail["cancel_safe_point"] == (
-                "process_terminated_after_cancel_grace"
-            )
+            assert detail["cancel_safe_point"] == ("process_terminated_after_cancel_grace")
             termination = detail["process_termination"]
             assert termination["requested_scope"] == "process_tree"
             assert termination["process_terminated"] is True
@@ -1329,17 +1068,9 @@ class TestIsolatedRunner:
             assert detail["artifact_quarantine"]["complete"] is True
             assert not (jobs_dir / job_id / "card.json").exists()
             assert not (jobs_dir / job_id / "onnx").exists()
-            assert (
-                jobs_dir
-                / job_id
-                / "_incomplete"
-                / "final-artifacts"
-                / "card.json"
-            ).exists()
+            assert (jobs_dir / job_id / "_incomplete" / "final-artifacts" / "card.json").exists()
 
-    def test_process_mode_hard_timeout_fails_and_quarantines(
-        self, tmp_path, cfg_file
-    ):
+    def test_process_mode_hard_timeout_fails_and_quarantines(self, tmp_path, cfg_file):
         jobs_dir = tmp_path / "process-timeout"
         app = create_app(
             jobs_dir=jobs_dir,
@@ -1353,25 +1084,19 @@ class TestIsolatedRunner:
             run_timeout_seconds=20.0,
         )
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             _wait_path(jobs_dir / job_id / "process-started")
             detail = _wait_terminal(client, job_id, timeout=26.0)
 
             assert detail["status"] == "failed"
             assert "IsolatedRunnerTimeoutError" in detail["error"]
-            assert detail["artifact_quarantine"]["safe_point"] == (
-                "process_run_timeout"
-            )
+            assert detail["artifact_quarantine"]["safe_point"] == ("process_run_timeout")
             assert detail["process_termination"]["reason"] == "run_timeout"
             assert detail["process_termination"]["process_terminated"] is True
             assert not (jobs_dir / job_id / "card.json").exists()
             assert client.get(f"/jobs/{job_id}/card").status_code == 409
 
-    def test_process_mode_terminates_grandchild_process_tree(
-        self, tmp_path, cfg_file
-    ):
+    def test_process_mode_terminates_grandchild_process_tree(self, tmp_path, cfg_file):
         jobs_dir = tmp_path / "process-tree"
         app = create_app(
             jobs_dir=jobs_dir,
@@ -1382,9 +1107,7 @@ class TestIsolatedRunner:
             run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             heartbeat = jobs_dir / job_id / "grandchild-heartbeat"
             _wait_path(heartbeat)
             client.post(
@@ -1420,9 +1143,7 @@ class TestIsolatedRunner:
             run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             _wait_path(jobs_dir / job_id / "process-started")
 
             if os.name == "nt":
@@ -1437,6 +1158,7 @@ class TestIsolatedRunner:
                     ),
                 )
             elif os.name == "posix":
+
                 def fail_tree_termination(*_args, **_kwargs):
                     raise OSError("simulated process-tree failure")
 
@@ -1470,21 +1192,15 @@ class TestIsolatedRunner:
             run_timeout_seconds=30.0,
         )
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             detail = _wait_terminal(client, job_id, timeout=35.0)
 
             assert detail["status"] == "failed"
             assert "IsolatedRunnerError" in detail["error"]
             assert "RuntimeError: boom" in detail["error"]
-            assert detail["artifact_quarantine"]["safe_point"] == (
-                "isolated_runner_failure"
-            )
+            assert detail["artifact_quarantine"]["safe_point"] == ("isolated_runner_failure")
 
-    def test_process_mode_shutdown_cancels_active_child(
-        self, tmp_path, cfg_file
-    ):
+    def test_process_mode_shutdown_cancels_active_child(self, tmp_path, cfg_file):
         jobs_dir = tmp_path / "process-shutdown"
         manager = JobManager(
             jobs_dir=jobs_dir,
@@ -1494,7 +1210,9 @@ class TestIsolatedRunner:
             cancel_grace_seconds=0.15,
             run_timeout_seconds=None,
         )
-        job = manager.submit(config_path=str(cfg_file))
+        job = manager.submit_production_order(
+            order={"order_id": "direct-order", **_production_request()}
+        )[0]
         _wait_path(jobs_dir / job["job_id"] / "process-started")
 
         started = time.monotonic()
@@ -1505,15 +1223,11 @@ class TestIsolatedRunner:
         assert elapsed < 5.0
         assert detail["status"] == "canceled"
         assert detail["cancel_reason"] == "service shutdown"
-        assert detail["cancel_safe_point"] == (
-            "process_terminated_after_cancel_grace"
-        )
+        assert detail["cancel_safe_point"] == ("process_terminated_after_cancel_grace")
 
 
 class TestFailureRetry:
-    def test_failed_job_retry_creates_new_run_with_lineage(
-        self, tmp_path, cfg_file
-    ):
+    def test_failed_job_retry_creates_new_run_with_lineage(self, tmp_path, cfg_file):
         calls = {"count": 0}
 
         def fail_once(ctx):
@@ -1528,9 +1242,7 @@ class TestFailureRetry:
             max_workers=1,
         )
         with TestClient(app) as c:
-            source_id = c.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            source_id = c.post("/production-orders", json=_production_request()).json()["job_id"]
             assert _wait_terminal(c, source_id)["status"] == "failed"
 
             response = c.post(
@@ -1549,20 +1261,15 @@ class TestFailureRetry:
             assert retry_ref["idempotent_replay"] is False
 
             retried = _wait_terminal(c, retry_ref["job_id"])
-            assert retried["status"] == "succeeded"
+            assert retried["status"] == "succeeded", retried.get("error")
             assert retried["retry_reason"] == "transient worker failure"
-            assert retried["config_path"] == str(cfg_file)
 
-    def test_retry_imports_verified_source_stage_into_new_run(
-        self, tmp_path, cfg_file
-    ):
+    def test_retry_imports_verified_source_stage_into_new_run(self, tmp_path, cfg_file):
         runner = _LineageRetryRunner()
         jobs_dir = tmp_path / "lineage-retry"
         app = create_app(jobs_dir=jobs_dir, runner=runner, max_workers=1)
         with TestClient(app) as c:
-            source_id = c.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            source_id = c.post("/production-orders", json=_production_request()).json()["job_id"]
             assert _wait_terminal(c, source_id)["status"] == "failed"
 
             retry_ref = c.post(
@@ -1574,28 +1281,21 @@ class TestFailureRetry:
             assert retried["status"] == "succeeded"
             assert retried["summary"]["cache_hit"] is True
             assert retried["summary"]["resume_source_job_id"] == source_id
-            assert Path(
-                retried["summary"]["resume_source_dir"]
-            ).resolve() == (jobs_dir / source_id).resolve()
+            assert (
+                Path(retried["summary"]["resume_source_dir"]).resolve()
+                == (jobs_dir / source_id).resolve()
+            )
             assert runner.node_calls == 1
-            stages = c.get(
-                f"/jobs/{retry_ref['job_id']}/stages"
-            ).json()
+            stages = c.get(f"/jobs/{retry_ref['job_id']}/stages").json()
             assert stages[0]["cache_origin"]["source_job_id"] == source_id
             imported = Path(stages[0]["artifacts"]["checkpoint"]).resolve()
-            imported.relative_to(
-                (jobs_dir / retry_ref["job_id"]).resolve()
-            )
+            imported.relative_to((jobs_dir / retry_ref["job_id"]).resolve())
 
-    def test_retry_idempotency_survives_service_restart(
-        self, tmp_path, cfg_file
-    ):
+    def test_retry_idempotency_survives_service_restart(self, tmp_path, cfg_file):
         jobs_dir = tmp_path / "retry-restart"
         app = create_app(jobs_dir=jobs_dir, runner=_failing_runner, max_workers=1)
         with TestClient(app) as c:
-            source_id = c.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            source_id = c.post("/production-orders", json=_production_request()).json()["job_id"]
             _wait_terminal(c, source_id)
             first = c.post(
                 f"/jobs/{source_id}/retry",
@@ -1619,16 +1319,16 @@ class TestFailureRetry:
             assert replay.json()["job_id"] == retry_id
             assert replay.json()["idempotent_replay"] is True
 
-    def test_concurrent_retry_with_same_key_creates_one_run(
-        self, tmp_path, cfg_file
-    ):
+    def test_concurrent_retry_with_same_key_creates_one_run(self, tmp_path, cfg_file):
         manager = JobManager(
             jobs_dir=tmp_path / "retry-concurrent",
             runner=_failing_runner,
             max_workers=1,
         )
         try:
-            source_id = manager.submit(config_path=str(cfg_file))["job_id"]
+            source_id = manager.submit_production_order(
+                order={"order_id": "concurrent-order", **_production_request()}
+            )[0]["job_id"]
             end = time.monotonic() + 5
             while manager.get(source_id)["status"] != JobStatus.FAILED:
                 if time.monotonic() >= end:
@@ -1652,9 +1352,7 @@ class TestFailureRetry:
         finally:
             manager.shutdown()
 
-    def test_production_order_retry_is_added_to_same_order(
-        self, tmp_path, cfg_file
-    ):
+    def test_production_order_retry_is_added_to_same_order(self, tmp_path, cfg_file):
         calls = {"count": 0}
 
         def fail_once(ctx):
@@ -1678,9 +1376,7 @@ class TestFailureRetry:
             ).json()
             _wait_terminal(c, retry_ref["job_id"])
 
-            order = c.get(
-                f"/production-orders/{order_ref['order_id']}"
-            ).json()
+            order = c.get(f"/production-orders/{order_ref['order_id']}").json()
             assert [item["job_id"] for item in order["jobs"]] == [
                 order_ref["job_id"],
                 retry_ref["job_id"],
@@ -1733,8 +1429,6 @@ class TestFailureRetry:
             source_id = created.json()["job_id"]
             source = _wait_terminal(client, source_id)
             assert source["status"] == "failed"
-            assert source["config_path"] == ""
-            assert source["shared_defaults_path"] == ""
 
             retried = client.post(
                 f"/jobs/{source_id}/retry",
@@ -1746,13 +1440,9 @@ class TestFailureRetry:
                 retried.json()["job_id"],
             )
             assert retry_info["status"] == "succeeded"
-            assert retry_info["config_path"] == ""
-            assert retry_info["shared_defaults_path"] == ""
 
     def test_non_failed_job_is_not_retryable(self, client, cfg_file):
-        source_id = client.post(
-            "/jobs", json={"config_path": str(cfg_file)}
-        ).json()["job_id"]
+        source_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
         assert _wait_terminal(client, source_id)["status"] == "succeeded"
 
         response = client.post(f"/jobs/{source_id}/retry", json={})
@@ -1783,14 +1473,10 @@ class TestJobCancellation:
                 raise RuntimeError("acceptance test timed out")
             return result
 
-        monkeypatch.setattr(
-            JobManager, "_apply_acceptance", pause_after_acceptance
-        )
+        monkeypatch.setattr(JobManager, "_apply_acceptance", pause_after_acceptance)
         app = create_app(jobs_dir=jobs_dir, runner=_fake_runner)
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             try:
                 assert acceptance_ready.wait(timeout=5)
                 response = client.post(
@@ -1810,12 +1496,8 @@ class TestJobCancellation:
             assert detail["artifact_quarantine"]["complete"] is True
             assert client.get(f"/jobs/{job_id}/card").status_code == 409
             assert not (jobs_dir / job_id / "card.json").exists()
-            assert (
-                jobs_dir / job_id / "_incomplete" / "final-artifacts" / "card.json"
-            ).is_file()
-            assert client.get(f"/jobs/{job_id}/events").json()[-1]["event"] == (
-                "run_canceled"
-            )
+            assert (jobs_dir / job_id / "_incomplete" / "final-artifacts" / "card.json").is_file()
+            assert client.get(f"/jobs/{job_id}/events").json()[-1]["event"] == ("run_canceled")
 
         restarted = JobManager(jobs_dir=jobs_dir, runner=_fake_runner)
         try:
@@ -1823,17 +1505,15 @@ class TestJobCancellation:
         finally:
             restarted.shutdown()
 
-    def test_pending_order_run_is_canceled_atomically_and_persists(
-        self, tmp_path, cfg_file
-    ):
+    def test_pending_order_run_is_canceled_atomically_and_persists(self, tmp_path, cfg_file):
         jobs_dir = tmp_path / "cancel-jobs"
         runner = _BlockingRunner()
         app = create_app(jobs_dir=jobs_dir, runner=runner, max_workers=1)
         canceled_id = ""
         with TestClient(app) as client:
-            first_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            first_id = client.post("/production-orders", json=_production_request()).json()[
+                "job_id"
+            ]
             assert runner.started.wait(timeout=2)
 
             payload = TestModelGraphContract._production_order_payload(cfg_file)
@@ -1857,9 +1537,7 @@ class TestJobCancellation:
             assert detail["finished_at"]
             assert detail["cancel_reason"] == "operator withdrew queued run"
 
-            order = client.get(
-                f"/production-orders/{order_ref['order_id']}"
-            ).json()
+            order = client.get(f"/production-orders/{order_ref['order_id']}").json()
             assert order["job"]["job_id"] == canceled_id
             assert order["job"]["status"] == "canceled"
 
@@ -1867,9 +1545,7 @@ class TestJobCancellation:
             assert stream.status_code == 200
             assert '"status": "canceled"' in stream.text
 
-            running_cancel = client.post(
-                f"/jobs/{first_id}/cancel", json={}
-            )
+            running_cancel = client.post(f"/jobs/{first_id}/cancel", json={})
             assert running_cancel.status_code == 200
             assert running_cancel.json()["status"] == "canceling"
             assert client.get("/health").json()["active_jobs"] == 1
@@ -1891,9 +1567,7 @@ class TestJobCancellation:
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "JOB_NOT_FOUND"
 
-    def test_running_job_stops_at_cooperative_safe_point(
-        self, tmp_path, cfg_file
-    ):
+    def test_running_job_stops_at_cooperative_safe_point(self, tmp_path, cfg_file):
         runner = _CooperativeRunner()
         app = create_app(
             jobs_dir=tmp_path / "cooperative-cancel",
@@ -1901,9 +1575,7 @@ class TestJobCancellation:
             max_workers=1,
         )
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             assert runner.started.wait(timeout=2)
 
             response = client.post(
@@ -1933,9 +1605,7 @@ class TestJobCancellation:
         runner = _ArtifactBlockingRunner()
         app = create_app(jobs_dir=jobs_dir, runner=runner, max_workers=1)
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             assert runner.started.wait(timeout=2)
 
             cancel = client.post(
@@ -1947,19 +1617,14 @@ class TestJobCancellation:
             blocked_model = client.get(f"/jobs/{job_id}/model")
             assert blocked_card.status_code == 409
             assert blocked_model.status_code == 409
-            assert (
-                blocked_card.json()["error"]["code"]
-                == "JOB_ARTIFACTS_UNAVAILABLE"
-            )
+            assert blocked_card.json()["error"]["code"] == "JOB_ARTIFACTS_UNAVAILABLE"
 
             runner.release.set()
             detail = _wait_terminal(client, job_id)
             assert detail["status"] == "canceled"
             quarantine = detail["artifact_quarantine"]
             assert quarantine["complete"] is True
-            assert {
-                entry["source"] for entry in quarantine["entries"]
-            } == {
+            assert {entry["source"] for entry in quarantine["entries"]} == {
                 "card.json",
                 "onnx",
                 "primary/card.json",
@@ -1974,15 +1639,9 @@ class TestJobCancellation:
             assert not (job_dir / "auxiliary" / "card.json").exists()
             assert (job_dir / "checkpoints" / "best.pt").exists()
             assert (
-                job_dir
-                / "_incomplete"
-                / "final-artifacts"
-                / "onnx"
-                / "blackbox_step.onnx"
+                job_dir / "_incomplete" / "final-artifacts" / "onnx" / "blackbox_step.onnx"
             ).exists()
-            assert (
-                job_dir / "_incomplete" / "artifact-quarantine.json"
-            ).exists()
+            assert (job_dir / "_incomplete" / "artifact-quarantine.json").exists()
 
             assert client.get(f"/jobs/{job_id}/card").status_code == 409
             assert client.get(f"/jobs/{job_id}/model").status_code == 409
@@ -2013,25 +1672,19 @@ class TestJobCancellation:
             fail_manifest_write,
         )
         with TestClient(app) as client:
-            job_id = client.post(
-                "/jobs", json={"config_path": str(cfg_file)}
-            ).json()["job_id"]
+            job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
             assert runner.started.wait(timeout=2)
-            assert (
-                client.post(f"/jobs/{job_id}/cancel", json={}).json()["status"]
-                == "canceling"
-            )
+            assert client.post(f"/jobs/{job_id}/cancel", json={}).json()["status"] == "canceling"
             runner.release.set()
 
             detail = _wait_terminal(client, job_id)
             assert detail["status"] == "canceled"
             assert detail["artifact_quarantine"]["complete"] is False
-            assert "simulated quarantine manifest failure" in (
-                detail["artifact_quarantine"]["manifest_error"]
+            assert (
+                "simulated quarantine manifest failure"
+                in (detail["artifact_quarantine"]["manifest_error"])
             )
-            assert not (
-                jobs_dir / job_id / "_incomplete" / "artifact-quarantine.json"
-            ).exists()
+            assert not (jobs_dir / job_id / "_incomplete" / "artifact-quarantine.json").exists()
             assert client.get(f"/jobs/{job_id}/card").status_code == 409
             assert client.get(f"/jobs/{job_id}/model").status_code == 409
 
@@ -2040,9 +1693,8 @@ class TestOrphanRecovery:
     def _seed_status(self, jobs_dir, job_id, status):
         d = jobs_dir / job_id
         d.mkdir(parents=True, exist_ok=True)
-        (d / "status.json").write_text(
-            json.dumps({"job_id": job_id, "status": status, "summary": {}}),
-            encoding="utf-8",
+        ProductionOrderRepository(jobs_dir).upsert_run(
+            {"job_id": job_id, "status": status, "summary": {}}
         )
 
     def test_running_job_marked_failed_on_restart(self, tmp_path):
@@ -2059,13 +1711,7 @@ class TestOrphanRecovery:
         assert mgr.get("pend01")["status"] == JobStatus.FAILED
         assert mgr.get("canceling01")["status"] == JobStatus.FAILED
         assert not canceling_card.exists()
-        assert (
-            jobs_dir
-            / "canceling01"
-            / "_incomplete"
-            / "final-artifacts"
-            / "card.json"
-        ).exists()
+        assert (jobs_dir / "canceling01" / "_incomplete" / "final-artifacts" / "card.json").exists()
 
     def test_terminal_jobs_untouched_on_restart(self, tmp_path):
         jobs_dir = tmp_path / "jobs"
@@ -2073,9 +1719,7 @@ class TestOrphanRecovery:
         mgr = JobManager(jobs_dir=jobs_dir, runner=lambda ctx: {})
         assert mgr.get("done01")["status"] == JobStatus.SUCCEEDED
 
-    def test_manifest_failure_does_not_block_orphan_recovery(
-        self, tmp_path, monkeypatch
-    ):
+    def test_manifest_failure_does_not_block_orphan_recovery(self, tmp_path, monkeypatch):
         jobs_dir = tmp_path / "jobs"
         self._seed_status(jobs_dir, "canceling01", JobStatus.CANCELING)
 
@@ -2092,8 +1736,9 @@ class TestOrphanRecovery:
             recovered = mgr.get("canceling01")
             assert recovered["status"] == JobStatus.FAILED
             assert recovered["artifact_quarantine"]["complete"] is False
-            assert "simulated restart manifest failure" in (
-                recovered["artifact_quarantine"]["manifest_error"]
+            assert (
+                "simulated restart manifest failure"
+                in (recovered["artifact_quarantine"]["manifest_error"])
             )
         finally:
             mgr.shutdown()
@@ -2116,14 +1761,12 @@ class TestOrphanRecovery:
             assert detail.status_code == 200
             assert detail.json()["job"]["job_id"] == ref["job_id"]
             listed = client.get("/production-orders").json()["orders"]
-            assert [item["order"]["order_id"] for item in listed] == [
-                ref["order_id"]
-            ]
+            assert [item["order"]["order_id"] for item in listed] == [ref["order_id"]]
 
 
 class TestSSE:
     def test_logs_stream_ends(self, client, cfg_file):
-        job_id = client.post("/jobs", json={"config_path": str(cfg_file)}).json()["job_id"]
+        job_id = client.post("/production-orders", json=_production_request()).json()["job_id"]
         _wait_terminal(client, job_id)
         with client.stream("GET", f"/jobs/{job_id}/logs") as resp:
             assert resp.status_code == 200

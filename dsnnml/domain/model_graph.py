@@ -144,13 +144,9 @@ class ModelGraph:
             source = node_by_id[edge.source_node]
             target = node_by_id[edge.target_node]
             if source.output_ports and edge.source_port not in source.output_ports:
-                issues.append(
-                    f"unknown source port: {edge.source_node}.{edge.source_port}"
-                )
+                issues.append(f"unknown source port: {edge.source_node}.{edge.source_port}")
             if target.input_ports and edge.target_port not in target.input_ports:
-                issues.append(
-                    f"unknown target port: {edge.target_node}.{edge.target_port}"
-                )
+                issues.append(f"unknown target port: {edge.target_node}.{edge.target_port}")
             port_key = (edge.target_node, edge.target_port)
             if port_key in incoming_ports:
                 issues.append(
@@ -184,13 +180,9 @@ class ModelGraph:
                 and node.node_id not in reaches_output
             )
             if orphaned:
-                issues.append(
-                    f"nodes do not contribute to output_node: {', '.join(orphaned)}"
-                )
+                issues.append(f"nodes do not contribute to output_node: {', '.join(orphaned)}")
 
-        constraints = [
-            node for node in self.nodes if node.kind is ComponentKind.PHYSICS_CONSTRAINT
-        ]
+        constraints = [node for node in self.nodes if node.kind is ComponentKind.PHYSICS_CONSTRAINT]
         for constraint in constraints:
             target_id = constraint.parameters.get("target_node")
             target = node_by_id.get(str(target_id))
@@ -199,9 +191,7 @@ class ModelGraph:
                     f"constraint {constraint.node_id} target_node does not exist: {target_id}"
                 )
             elif not target.trainable:
-                issues.append(
-                    f"constraint {constraint.node_id} must target a trainable node"
-                )
+                issues.append(f"constraint {constraint.node_id} must target a trainable node")
 
         queue = [node_id for node_id, degree in indegree.items() if degree == 0]
         visited = 0
@@ -262,9 +252,7 @@ class ExecutionPlanner:
     @staticmethod
     def build(graph: ModelGraph) -> ExecutionPlan:
         graph.validate()
-        computational = [
-            n for n in graph.nodes if n.kind is not ComponentKind.PHYSICS_CONSTRAINT
-        ]
+        computational = [n for n in graph.nodes if n.kind is not ComponentKind.PHYSICS_CONSTRAINT]
         if graph.training_mode is TrainingMode.JOINT:
             return ExecutionPlan(
                 graph_id=graph.graph_id,
@@ -355,118 +343,3 @@ class ProductionOrder:
             "created_by": self.created_by,
             "output_asset_count": 1,
         }
-
-
-class LegacyModelGraphAdapter:
-    """Convert the old primary/auxiliary config into one canonical model graph."""
-
-    @staticmethod
-    def from_training_config(cfg: Any) -> ModelGraph:
-        nodes: list[ComponentNode] = []
-        edges: list[GraphEdge] = []
-        outputs: list[str] = []
-
-        primary = getattr(cfg.model, "primary", None)
-        if primary is not None:
-            nodes.append(
-                ComponentNode(
-                    node_id="primary_network",
-                    component=primary.architecture,
-                    kind=ComponentKind.NEURAL_NETWORK,
-                    trainable=True,
-                    parameters=dict(primary.config or {}),
-                    metadata={"legacy_role": "primary"},
-                )
-            )
-            outputs.append("primary_network")
-
-        auxiliary = getattr(cfg.model, "auxiliary", None)
-        if auxiliary is not None:
-            nodes.extend(
-                [
-                    ComponentNode(
-                        node_id="auxiliary_reducer",
-                        component="PODReducer",
-                        kind=ComponentKind.REDUCTION,
-                        parameters={
-                            "n_modes": (auxiliary.config or {}).get("pod_modes")
-                        },
-                        metadata={"legacy_role": "auxiliary"},
-                    ),
-                    ComponentNode(
-                        node_id="auxiliary_network",
-                        component=auxiliary.architecture,
-                        kind=ComponentKind.NEURAL_NETWORK,
-                        trainable=True,
-                        parameters=dict(auxiliary.config or {}),
-                        metadata={"legacy_role": "auxiliary"},
-                    ),
-                    ComponentNode(
-                        node_id="auxiliary_reconstruction",
-                        component="PODDecoder",
-                        kind=ComponentKind.RECONSTRUCTION,
-                        metadata={"legacy_role": "auxiliary"},
-                    ),
-                ]
-            )
-            edges.extend(
-                [
-                    GraphEdge("auxiliary_reducer", "auxiliary_network"),
-                    GraphEdge("auxiliary_network", "auxiliary_reconstruction"),
-                ]
-            )
-            outputs.append("auxiliary_reconstruction")
-
-        pinn = getattr(cfg.model, "pinn", None)
-        if pinn is not None and pinn.enabled:
-            target = "auxiliary_network" if auxiliary is not None else "primary_network"
-            nodes.append(
-                ComponentNode(
-                    node_id="physics_constraints",
-                    component="PINNConstraint",
-                    kind=ComponentKind.PHYSICS_CONSTRAINT,
-                    parameters={
-                        "target_node": target,
-                        "equations": list(pinn.equations),
-                        "lambda_pde": pinn.lambda_pde,
-                        "lambda_bc": pinn.lambda_bc,
-                        "weight_strategy": pinn.weight_strategy,
-                    },
-                    metadata={"training_only": True},
-                )
-            )
-
-        if len(outputs) == 1:
-            output_node = outputs[0]
-        else:
-            output_node = "model_output"
-            nodes.append(
-                ComponentNode(
-                    node_id=output_node,
-                    component="LegacyCompositeOutput",
-                    kind=ComponentKind.OUTPUT,
-                    metadata={
-                        "compatibility_bridge": True,
-                        "warning": "Legacy primary/auxiliary package; migrate to an explicit recipe.",
-                    },
-                )
-            )
-            for index, source in enumerate(outputs):
-                edges.append(
-                    GraphEdge(source, output_node, target_port=f"input_{index}")
-                )
-
-        graph = ModelGraph(
-            graph_id=f"legacy-{getattr(cfg, 'subject_id', '') or 'model'}",
-            name=getattr(cfg, "subject_name", "") or "Legacy model recipe",
-            nodes=tuple(nodes),
-            edges=tuple(edges),
-            output_node=output_node,
-            training_mode=TrainingMode.STAGED,
-            metadata={
-                "source": "legacy_config",
-                "deprecated_terms": ["subject", "primary", "auxiliary"],
-            },
-        )
-        graph.validate()
-        return graph

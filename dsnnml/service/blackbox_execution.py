@@ -10,7 +10,7 @@ from dsnnml.domain.artifacts import ArtifactBindingSet
 from dsnnml.domain.execution import GraphExecutionProfile
 from dsnnml.domain.model_graph import ComponentKind
 from dsnnml.service.checkpoint_index import CheckpointIndex
-from dsnnml.tools.config_parser import (
+from dsnnml.training.config import (
     DataPipelineConfig,
     DatasetSplitterConfig,
     EarlyStoppingConfig,
@@ -79,20 +79,13 @@ def _variable_specs(
 ) -> list[VariableSpec]:
     if raw_units is None:
         units: dict[str, str] = {}
-    elif (
-        isinstance(raw_units, dict)
-        and all(
-            isinstance(name, str) and isinstance(unit, str)
-            for name, unit in raw_units.items()
-        )
+    elif isinstance(raw_units, dict) and all(
+        isinstance(name, str) and isinstance(unit, str) for name, unit in raw_units.items()
     ):
         units = raw_units
     else:
         raise ValueError("variable_units must be an object of string values")
-    return [
-        VariableSpec(name=name, unit=units.get(name, "dimensionless"))
-        for name in names
-    ]
+    return [VariableSpec(name=name, unit=units.get(name, "dimensionless")) for name in names]
 
 
 def _pinn_config(
@@ -114,16 +107,10 @@ def _pinn_config(
     weights: list[float] = []
     for node in constraints:
         raw_equations = node.parameters.get("equations", [])
-        if (
-            not isinstance(raw_equations, list)
-            or not all(
-                isinstance(equation, str) and equation.strip()
-                for equation in raw_equations
-            )
+        if not isinstance(raw_equations, list) or not all(
+            isinstance(equation, str) and equation.strip() for equation in raw_equations
         ):
-            raise ValueError(
-                f"constraint {node.node_id} equations must be a list of strings"
-            )
+            raise ValueError(f"constraint {node.node_id} equations must be a list of strings")
         equations.extend(equation.strip() for equation in raw_equations)
         weights.append(
             _finite_float(
@@ -134,9 +121,7 @@ def _pinn_config(
             )
         )
     if len({round(weight, 15) for weight in weights}) > 1:
-        raise ValueError(
-            "blackbox constraint nodes must use the same lambda_pde"
-        )
+        raise ValueError("blackbox constraint nodes must use the same lambda_pde")
     unique_equations = list(dict.fromkeys(equations))
     return PINNTrainConfig(
         enabled=bool(unique_equations),
@@ -155,17 +140,11 @@ def build_graph_native_blackbox_config(
     """Build the typed training snapshot without reading a YAML file."""
     if not profile.graph_native_blackbox:
         raise ValueError("LSTMBlackbox graph-native contract is incomplete")
-    node = next(
-        node
-        for node in profile.graph.nodes
-        if node.component == "LSTMBlackbox"
-    )
+    node = next(node for node in profile.graph.nodes if node.component == "LSTMBlackbox")
     parameters = dict(node.parameters)
     inputs = artifact_bindings.for_node(node.node_id)
     if set(inputs) != {"training_data"}:
-        raise ValueError(
-            "LSTMBlackbox requires exactly one training_data input"
-        )
+        raise ValueError("LSTMBlackbox requires exactly one training_data input")
     artifact = inputs["training_data"]
     if artifact.format and artifact.format.lower() not in {
         "parquet",
@@ -174,16 +153,12 @@ def build_graph_native_blackbox_config(
         raise ValueError("LSTMBlackbox training_data format must be parquet")
     source_path = artifact.local_path()
     if source_path is None:
-        raise ValueError(
-            "algorithm runtime cannot materialize remote training_data artifact"
-        )
+        raise ValueError("algorithm runtime cannot materialize remote training_data artifact")
     if source_path.is_file() and source_path.suffix.lower() not in {
         ".parquet",
         ".pq",
     }:
-        raise ValueError(
-            "LSTMBlackbox training_data must be Parquet or a Parquet directory"
-        )
+        raise ValueError("LSTMBlackbox training_data must be Parquet or a Parquet directory")
     if not source_path.is_file() and not source_path.is_dir():
         raise ValueError("LSTMBlackbox training_data does not exist")
 
@@ -194,21 +169,16 @@ def build_graph_native_blackbox_config(
         not isinstance(hidden_dims, list)
         or not hidden_dims
         or any(
-            isinstance(value, bool)
-            or not isinstance(value, int)
-            or value < 1
+            isinstance(value, bool) or not isinstance(value, int) or value < 1
             for value in hidden_dims
         )
     ):
         raise ValueError("hidden_dims must be a non-empty list of positive integers")
 
     variable_mapping = parameters.get("variable_mapping", {})
-    if (
-        not isinstance(variable_mapping, dict)
-        or not all(
-            isinstance(source, str) and isinstance(target, str)
-            for source, target in variable_mapping.items()
-        )
+    if not isinstance(variable_mapping, dict) or not all(
+        isinstance(source, str) and isinstance(target, str)
+        for source, target in variable_mapping.items()
     ):
         raise ValueError("variable_mapping must be an object of string values")
 
@@ -230,15 +200,9 @@ def build_graph_native_blackbox_config(
     if lr == 0.0:
         raise ValueError("lr must be greater than 0")
 
-    train_ratio = _finite_float(
-        parameters, "train_ratio", 0.7, minimum=0.0, maximum=1.0
-    )
-    val_ratio = _finite_float(
-        parameters, "val_ratio", 0.15, minimum=0.0, maximum=1.0
-    )
-    test_ratio = _finite_float(
-        parameters, "test_ratio", 0.15, minimum=0.0, maximum=1.0
-    )
+    train_ratio = _finite_float(parameters, "train_ratio", 0.7, minimum=0.0, maximum=1.0)
+    val_ratio = _finite_float(parameters, "val_ratio", 0.15, minimum=0.0, maximum=1.0)
+    test_ratio = _finite_float(parameters, "test_ratio", 0.15, minimum=0.0, maximum=1.0)
     if min(train_ratio, val_ratio, test_ratio) <= 0.0:
         raise ValueError("train/val/test ratios must be greater than 0")
     if not math.isclose(
@@ -274,9 +238,7 @@ def build_graph_native_blackbox_config(
                 format="parquet",
                 variable_mapping=dict(variable_mapping),
             ),
-            quality_checker=QualityCheckerConfig(
-                tool="DataQualityChecker"
-            ),
+            quality_checker=QualityCheckerConfig(tool="DataQualityChecker"),
             windower=WindowerConfig(
                 tool="TimeSeriesWindower",
                 seq_len=seq_len,
@@ -296,12 +258,8 @@ def build_graph_native_blackbox_config(
         model=ModelConfig(
             primary=PrimaryModelConfig(
                 architecture="LSTMBlackbox",
-                input_spec=IOSpec(
-                    variables=_variable_specs(input_variables, units)
-                ),
-                output_spec=IOSpec(
-                    variables=_variable_specs(output_variables, units)
-                ),
+                input_spec=IOSpec(variables=_variable_specs(input_variables, units)),
+                output_spec=IOSpec(variables=_variable_specs(output_variables, units)),
                 config=model_parameters,
             ),
             pinn=_pinn_config(profile, node.node_id),
@@ -342,7 +300,10 @@ def build_graph_native_blackbox_config(
 
 def execute_graph_native_blackbox(context):
     """Train and deliver a graph-native LSTM from a JSON config snapshot."""
-    if context.runtime is not None and context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1":
+    if (
+        context.runtime is not None
+        and context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1"
+    ):
         from dsnnml.service.temporal_field_execution import execute_temporal_node
 
         return execute_temporal_node(context)
@@ -350,12 +311,12 @@ def execute_graph_native_blackbox(context):
     import torch.nn as nn
 
     from dsnnml.service.node_runner import NodeExecutionResult
-    from dsnnml.tools.config_parser import training_config_from_snapshot
     from dsnnml.training.builder import (
         build_model,
         build_parquet_config,
         build_trainer_config,
     )
+    from dsnnml.training.config import training_config_from_snapshot
     from dsnnml.training.constraint_registry import build_blackbox_constraints
     from dsnnml.training.logger import TrainingLogger
     from dsnnml.training.metrics import compute_metrics
@@ -374,10 +335,7 @@ def execute_graph_native_blackbox(context):
     if not isinstance(snapshot, dict):
         raise ValueError("graph-native LSTM training config must be an object")
     cfg = training_config_from_snapshot(snapshot)
-    overrides = metadata.get("overrides")
-    if not isinstance(overrides, dict):
-        raise ValueError("graph-native LSTM overrides must be an object")
-    _apply_graph_blackbox_overrides(cfg, overrides)
+    delivery_options = metadata.get("delivery_options") or {}
 
     inputs = context.inputs
     if set(inputs) != {"training_data"}:
@@ -399,29 +357,19 @@ def execute_graph_native_blackbox(context):
     if not source_path.is_file() and not source_path.is_dir():
         raise ValueError("graph-native LSTM training_data does not exist")
     cfg.data_pipeline.reader.source_path = str(source_path)
-    cfg.data_pipeline.dataset_splitter.output_dir = str(
-        runtime.workspace_path("data_splits")
-    )
+    cfg.data_pipeline.dataset_splitter.output_dir = str(runtime.workspace_path("data_splits"))
     cfg.training.checkpoint_dir = str(runtime.workspace_path("checkpoints"))
-    model_relative_path = str(
-        metadata.get("model_relative_path") or "onnx/blackbox_step.onnx"
-    )
+    model_relative_path = str(metadata.get("model_relative_path") or "onnx/blackbox_step.onnx")
     cfg.export.onnx.output_path = str(runtime.workspace_path(model_relative_path))
 
     parquet_config = build_parquet_config(cfg)
-    train_loader, validation_loader, test_loader = make_parquet_loaders(
-        parquet_config
-    )
+    train_loader, validation_loader, test_loader = make_parquet_loaders(parquet_config)
     torch.manual_seed(0)
     statistics = build_model(cfg).compute_normalization_stats(train_loader)
     model = build_model(cfg, statistics).to(runtime.device)
     output_mean, output_std = model.output_mean, model.output_std
-    input_variables = [
-        variable.name for variable in cfg.model.primary.input_spec.variables
-    ]
-    output_variables = [
-        variable.name for variable in cfg.model.primary.output_spec.variables
-    ]
+    input_variables = [variable.name for variable in cfg.model.primary.input_spec.variables]
+    output_variables = [variable.name for variable in cfg.model.primary.output_spec.variables]
     constraint_bundle = build_blackbox_constraints(
         cfg.model.pinn,
         input_variables=input_variables,
@@ -476,9 +424,7 @@ def execute_graph_native_blackbox(context):
             cancellation_token=context.cancellation_token,
             resume_store=resume_store,
             resume_source_root=(
-                resume_source / "checkpoints" / "in_progress"
-                if resume_source is not None
-                else None
+                resume_source / "checkpoints" / "in_progress" if resume_source is not None else None
             ),
             resume_source_job_id=resume_source_run_id,
         )
@@ -526,19 +472,16 @@ def execute_graph_native_blackbox(context):
 
     onnx_path = None
     fmu_report = None
-    if bool(overrides.get("export_onnx", True)):
-        if token is not None:
-            token.raise_if_requested("blackbox_before_export")
-        onnx_path = _export_graph_blackbox_onnx(
-            model,
-            cfg,
-            runtime.device,
-            simplify=bool(
-                overrides.get("simplify", cfg.export.onnx.optimize)
-            ),
-        )
-        if bool(overrides.get("fmu_check", True)):
-            fmu_report = _graph_blackbox_fmu_readiness(onnx_path, cfg)
+    if token is not None:
+        token.raise_if_requested("blackbox_before_export")
+    onnx_path = _export_graph_blackbox_onnx(
+        model,
+        cfg,
+        runtime.device,
+        simplify=bool(delivery_options.get("onnx_simplify", cfg.export.onnx.optimize)),
+    )
+    if bool(delivery_options.get("fmu_readiness_check", True)):
+        fmu_report = _graph_blackbox_fmu_readiness(onnx_path, cfg)
 
     if token is not None:
         token.raise_if_requested("blackbox_before_card")
@@ -613,39 +556,6 @@ def execute_graph_native_blackbox(context):
         },
         outputs={"summary": summary},
     )
-
-
-def _apply_graph_blackbox_overrides(cfg, overrides):
-    allowed = {
-        "epochs",
-        "seq_len",
-        "stride",
-        "batch_size",
-        "export_onnx",
-        "simplify",
-        "fmu_check",
-    }
-    unknown = set(overrides) - allowed
-    if unknown:
-        if "source_path" in unknown:
-            raise ValueError(
-                "graph-native LSTM source_path override is not allowed; "
-                "use the training_data ArtifactRef"
-            )
-        raise ValueError(f"unknown graph-native LSTM overrides: {sorted(unknown)}")
-    if "epochs" in overrides:
-        cfg.training.epochs = int(overrides["epochs"])
-    if "batch_size" in overrides:
-        cfg.training.batch_size = int(overrides["batch_size"])
-    if "seq_len" in overrides:
-        sequence_length = int(overrides["seq_len"])
-        cfg.data_pipeline.windower.seq_len = sequence_length
-        cfg.model.primary.config["seq_len"] = sequence_length
-    if "stride" in overrides:
-        cfg.data_pipeline.windower.stride = int(overrides["stride"])
-    for name in ("export_onnx", "simplify", "fmu_check"):
-        if name in overrides and not isinstance(overrides[name], bool):
-            raise ValueError(f"graph-native LSTM {name} override must be boolean")
 
 
 def _export_graph_blackbox_onnx(model, cfg, device, *, simplify):

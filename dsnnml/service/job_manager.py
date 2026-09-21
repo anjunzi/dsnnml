@@ -70,7 +70,7 @@ def _utc_now() -> str:
 
 
 def _timestamp_sort_key(value: Any) -> float:
-    """Sort legacy UTC and current UTC+08:00 task timestamps by instant."""
+    """Sort ISO 8601 task timestamps by instant."""
     raw = str(value or "")
     try:
         parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
@@ -140,18 +140,12 @@ def _isolated_runner_entry(
         )
 
 
-_DEFAULT_SHARED = (
-    Path(__file__).parent.parent.parent / "configs" / "shared_defaults.yaml"
-)
-
-
 class JobManager:
     def __init__(
         self,
         jobs_dir: str | Path,
         runner: JobRunner | None = None,
         max_workers: int = 1,
-        shared_defaults_path: str | Path | None = None,
         execution_mode: str = "thread",
         cancel_grace_seconds: float = 30.0,
         run_timeout_seconds: float | None = None,
@@ -166,38 +160,28 @@ class JobManager:
         if run_timeout_seconds is not None and run_timeout_seconds <= 0:
             raise ValueError("run_timeout_seconds must be greater than zero")
         if execution_mode == "thread" and run_timeout_seconds is not None:
-            raise ValueError(
-                "run_timeout_seconds requires execution_mode='process'"
-            )
+            raise ValueError("run_timeout_seconds requires execution_mode='process'")
         if checkpoint_retention_days is not None and (
-            isinstance(checkpoint_retention_days, bool)
-            or checkpoint_retention_days <= 0
+            isinstance(checkpoint_retention_days, bool) or checkpoint_retention_days <= 0
         ):
             raise ValueError("checkpoint_retention_days must be greater than zero")
         if (
             isinstance(checkpoint_retention_per_identity, bool)
             or checkpoint_retention_per_identity <= 0
         ):
-            raise ValueError(
-                "checkpoint_retention_per_identity must be greater than zero"
-            )
+            raise ValueError("checkpoint_retention_per_identity must be greater than zero")
         self.jobs_dir = Path(jobs_dir)
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self._runner: JobRunner = runner or DefaultJobRunner()
         self._pool = ThreadPoolExecutor(max_workers=max_workers)
-        self._shared_defaults = str(shared_defaults_path or _DEFAULT_SHARED)
         self._execution_mode = execution_mode
         self._cancel_grace_seconds = float(cancel_grace_seconds)
         self._run_timeout_seconds = (
-            float(run_timeout_seconds)
-            if run_timeout_seconds is not None
-            else None
+            float(run_timeout_seconds) if run_timeout_seconds is not None else None
         )
         self._compute_devices = compute_devices or ComputeDeviceRuntime()
         self._mp_context = (
-            multiprocessing.get_context("spawn")
-            if execution_mode == "process"
-            else None
+            multiprocessing.get_context("spawn") if execution_mode == "process" else None
         )
         self._lock = threading.Lock()
         self._order_submit_lock = threading.Lock()
@@ -213,8 +197,7 @@ class JobManager:
             protected = {
                 str(info["job_id"])
                 for info in self._orders.list_runs()
-                if info.get("status")
-                in (JobStatus.PENDING, JobStatus.RUNNING, JobStatus.CANCELING)
+                if info.get("status") in (JobStatus.PENDING, JobStatus.RUNNING, JobStatus.CANCELING)
             }
             self.checkpoint_retention_report = self._checkpoint_index.prune_epochs(
                 max_candidates_per_identity=checkpoint_retention_per_identity,
@@ -234,12 +217,10 @@ class JobManager:
                 JobStatus.CANCELING,
             ):
                 if orphan_status == JobStatus.CANCELING:
-                    info["artifact_quarantine"] = (
-                        self._quarantine_final_artifacts(
-                            info["job_id"],
-                            reason=str(info.get("cancel_reason") or ""),
-                            safe_point="service_restart_recovery",
-                        )
+                    info["artifact_quarantine"] = self._quarantine_final_artifacts(
+                        info["job_id"],
+                        reason=str(info.get("cancel_reason") or ""),
+                        safe_point="service_restart_recovery",
                     )
                 info["status"] = JobStatus.FAILED
                 info["finished_at"] = _beijing_now()
@@ -282,9 +263,7 @@ class JobManager:
         temporary = path.with_name(f".status-{uuid.uuid4().hex}.tmp")
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            temporary.write_text(
-                json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
+            temporary.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
             temporary.replace(path)
         except OSError as exc:
             _LOGGER.warning("Could not write run status snapshot %s: %s", path, exc)
@@ -301,22 +280,18 @@ class JobManager:
             return dict(info)
 
     # ── 提交 ────────────────────────────────────────────────────
-    def submit(
+    def _submit_retry(
         self,
-        config_path: str | None,
         device: str = "cpu",
-        shared_defaults_path: str | None = None,
         job_id: str | None = None,
-        overrides: dict[str, Any] | None = None,
+        delivery_options: dict[str, Any] | None = None,
         production_order: dict[str, Any] | None = None,
         lineage: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         info = self._build_submission_info(
-            config_path=config_path,
             device=device,
-            shared_defaults_path=shared_defaults_path,
             job_id=job_id,
-            overrides=overrides,
+            delivery_options=delivery_options,
             production_order=production_order,
             lineage=lineage,
         )
@@ -325,35 +300,23 @@ class JobManager:
     def _build_submission_info(
         self,
         *,
-        config_path: str | None,
         device: str,
-        shared_defaults_path: str | None = None,
         job_id: str | None = None,
-        overrides: dict[str, Any] | None = None,
+        delivery_options: dict[str, Any] | None = None,
         production_order: dict[str, Any] | None = None,
         lineage: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Freeze the complete run snapshot before durable admission."""
         device = self._compute_devices.resolve(device)
         job_id = job_id or uuid.uuid4().hex[:12]
-        config_path = self._validate_execution_config(
-            config_path,
-            production_order,
-        )
-        resolved_shared_defaults = (
-            str(shared_defaults_path or self._shared_defaults)
-            if config_path
-            else ""
-        )
+        self._validate_production_order(production_order)
         lineage = dict(lineage or {})
         return {
             "job_id": job_id,
             "status": JobStatus.PENDING,
             "subject_id": "",
             "device": device,
-            "config_path": config_path,
-            "shared_defaults_path": resolved_shared_defaults,
-            "overrides": dict(overrides or {}),
+            "delivery_options": dict(delivery_options or {}),
             "submitted_at": _beijing_now(),
             "started_at": None,
             "finished_at": None,
@@ -370,12 +333,8 @@ class JobManager:
             "root_job_id": str(lineage.get("root_job_id") or job_id),
             "attempt": int(lineage.get("attempt") or 1),
             "retry_reason": str(lineage.get("retry_reason") or ""),
-            "retry_idempotency_key": str(
-                lineage.get("retry_idempotency_key") or ""
-            ),
-            "retry_request_fingerprint": str(
-                lineage.get("retry_request_fingerprint") or ""
-            ),
+            "retry_idempotency_key": str(lineage.get("retry_idempotency_key") or ""),
+            "retry_request_fingerprint": str(lineage.get("retry_request_fingerprint") or ""),
             "execution_mode": self._execution_mode,
             "cancel_grace_seconds": self._cancel_grace_seconds,
             "run_timeout_seconds": self._run_timeout_seconds,
@@ -392,12 +351,9 @@ class JobManager:
         """Dispatch an admitted run once; synchronous failures remain retryable."""
         job_id = info["job_id"]
         with self._lock:
-            if (
-                job_id in self._jobs
-                or (not reserved and (
-                    self._orders.get_run(job_id) is not None
-                    or self._status_path(job_id).exists()
-                ))
+            if job_id in self._jobs or (
+                not reserved
+                and (self._orders.get_run(job_id) is not None or self._status_path(job_id).exists())
             ):
                 raise OrderConflictError(f"job_id already exists: {job_id}")
             if reserved and self._orders.get_run(job_id) != info:
@@ -414,10 +370,13 @@ class JobManager:
                     )
                 self._persist(info)
                 future = self._pool.submit(
-                    self._run, job_id, info["config_path"],
-                    info["shared_defaults_path"], info["device"],
-                    dict(info["overrides"]), dict(production_order or {}),
-                    info["source_job_id"], token,
+                    self._run,
+                    job_id,
+                    info["device"],
+                    dict(info["delivery_options"]),
+                    dict(production_order or {}),
+                    info["source_job_id"],
+                    token,
                 )
                 self._futures[job_id] = future
             except Exception as exc:
@@ -450,21 +409,14 @@ class JobManager:
                 return dict(info)
             if status not in (JobStatus.PENDING, JobStatus.RUNNING):
                 raise JobNotCancelableError(
-                    "only pending or running jobs can be canceled; "
-                    f"{job_id} is {status}"
+                    f"only pending or running jobs can be canceled; {job_id} is {status}"
                 )
             token = self._cancel_tokens.get(job_id)
             if token is None:
-                raise JobNotCancelableError(
-                    f"job has no live cancellation token: {job_id}"
-                )
+                raise JobNotCancelableError(f"job has no live cancellation token: {job_id}")
             future = self._futures.get(job_id)
             token.request(reason)
-            immediate = bool(
-                status == JobStatus.PENDING
-                and future is not None
-                and future.cancel()
-            )
+            immediate = bool(status == JobStatus.PENDING and future is not None and future.cancel())
             if immediate:
                 info.update(
                     status=JobStatus.CANCELING,
@@ -493,10 +445,8 @@ class JobManager:
         self,
         *,
         order: dict[str, Any],
-        config_path: str | None,
         device: str = "cpu",
-        shared_defaults_path: str | None = None,
-        overrides: dict[str, Any] | None = None,
+        delivery_options: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
     ) -> tuple[dict[str, Any], str, bool]:
         """Persist an immutable order and submit its first run atomically.
@@ -505,25 +455,19 @@ class JobManager:
         idempotency key and creating the corresponding job.
         """
         device = self._compute_devices.resolve(device)
-        config_path = self._validate_execution_config(config_path, order)
-        normalized_overrides = dict(overrides or {})
+        self._validate_production_order(order)
+        normalized_delivery_options = dict(delivery_options or {})
         fingerprint = self._orders.request_fingerprint(
             order,
-            config_path=config_path,
-            shared_defaults_path=(
-                shared_defaults_path if config_path else None
-            ),
             device=device,
-            overrides=normalized_overrides,
+            delivery_options=normalized_delivery_options,
         )
         with self._order_submit_lock:
             proposed_job_id = uuid.uuid4().hex[:12]
             initial_run = self._build_submission_info(
-                config_path=config_path,
                 device=device,
-                shared_defaults_path=shared_defaults_path,
                 job_id=proposed_job_id,
-                overrides=normalized_overrides,
+                delivery_options=normalized_delivery_options,
                 production_order=order,
             )
             record, replayed = self._orders.reserve(
@@ -538,53 +482,22 @@ class JobManager:
             if replayed:
                 existing = self.get(job_id)
                 if existing is None:
-                    # Older releases could commit the order without its run.
-                    # reserve() has already proved an identical request under
-                    # the submission lock, so its execution snapshot is usable
-                    # for an explicit retry, never for automatic dispatch.
-                    existing = dict(initial_run)
-                    existing.update(
-                        job_id=job_id,
-                        root_job_id=job_id,
-                        order_id=order_id,
-                        order_name=str(record["order"].get("name") or ""),
-                        submitted_at=(
-                            record.get("created_at") or initial_run["submitted_at"]
-                        ),
-                        status=JobStatus.FAILED,
-                        finished_at=_beijing_now(),
-                        error="Run admission interrupted before initial run persistence",
+                    raise OrderConflictError(
+                        "Order references a missing current Run; historical repair is unsupported"
                     )
-                    self._persist(existing)
                 return existing, order_id, True
             info = self._enqueue_run(initial_run, order, reserved=True)
             return info, order_id, False
 
     @staticmethod
-    def _validate_execution_config(
-        config_path: str | None,
-        production_order: dict[str, Any] | None,
-    ) -> str:
-        """Normalize the optional YAML bridge and enforce runner requirements."""
-        normalized = str(config_path or "")
-        if not normalized.strip():
-            normalized = ""
-        if production_order is not None:
-            from dsnnml.domain.execution import GraphExecutionProfile
-            from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
+    def _validate_production_order(production_order: dict[str, Any] | None) -> None:
+        if not production_order:
+            raise ValueError("a complete production order is required")
+        from dsnnml.domain.execution import GraphExecutionProfile
+        from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
 
-            graph = ModelGraph.from_dict(production_order["recipe_snapshot"])
-            profile = GraphExecutionProfile.compile(
-                graph,
-                ExecutionPlanner.build(graph),
-            )
-            if not profile.requires_legacy_config:
-                return ""
-        if normalized:
-            if not Path(normalized).is_file():
-                raise FileNotFoundError(f"配置文件不存在: {normalized}")
-            return normalized
-        raise FileNotFoundError("当前执行形状需要 config_path 兼容配置")
+        graph = ModelGraph.from_dict(production_order["recipe_snapshot"])
+        GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
 
     def retry(
         self,
@@ -616,22 +529,16 @@ class JobManager:
             ).encode("utf-8")
             fingerprint = hashlib.sha256(canonical).hexdigest()
             if idempotency_key:
-                retry_identity = (
-                    f"{source_job_id}\0{idempotency_key}".encode()
-                )
-                retry_job_id = (
-                    "retry-" + hashlib.sha256(retry_identity).hexdigest()[:20]
-                )
+                retry_identity = f"{source_job_id}\0{idempotency_key}".encode()
+                retry_job_id = "retry-" + hashlib.sha256(retry_identity).hexdigest()[:20]
                 existing = self.get(retry_job_id)
                 if existing is not None:
                     if (
                         existing.get("source_job_id") != source_job_id
-                        or existing.get("retry_request_fingerprint")
-                        != fingerprint
+                        or existing.get("retry_request_fingerprint") != fingerprint
                     ):
                         raise OrderConflictError(
-                            "idempotency_key was already used for a different "
-                            "retry request"
+                            "idempotency_key was already used for a different retry request"
                         )
                     return existing, True
             else:
@@ -644,30 +551,20 @@ class JobManager:
                 if record is not None:
                     order = dict(record["order"])
                 else:
-                    order_path = self.order_path(source_job_id)
-                    if order_path.exists():
-                        order = json.loads(order_path.read_text(encoding="utf-8"))
+                    raise FileNotFoundError("Current production order snapshot is missing")
 
             try:
                 source_attempt = int(source.get("attempt") or 1)
             except (TypeError, ValueError):
                 source_attempt = 1
-            info = self.submit(
-                config_path=str(source.get("config_path") or ""),
+            info = self._submit_retry(
                 device=str(source.get("device") or "cpu"),
-                shared_defaults_path=(
-                    str(source.get("shared_defaults_path"))
-                    if source.get("shared_defaults_path")
-                    else self._shared_defaults
-                ),
                 job_id=retry_job_id,
-                overrides=dict(source.get("overrides") or {}),
+                delivery_options=dict(source.get("delivery_options") or {}),
                 production_order=order or None,
                 lineage={
                     "source_job_id": source_job_id,
-                    "root_job_id": (
-                        str(source.get("root_job_id") or source_job_id)
-                    ),
+                    "root_job_id": (str(source.get("root_job_id") or source_job_id)),
                     "attempt": source_attempt + 1,
                     "retry_reason": reason,
                     "retry_idempotency_key": idempotency_key or "",
@@ -680,10 +577,8 @@ class JobManager:
     def _run(
         self,
         job_id: str,
-        config_path: str,
-        shared_defaults_path: str,
         device: str,
-        overrides: dict[str, Any],
+        delivery_options: dict[str, Any],
         production_order: dict[str, Any],
         source_job_id: str,
         cancellation_token: CancellationToken,
@@ -716,14 +611,12 @@ class JobManager:
             return
         ctx = JobContext(
             job_id=job_id,
-            config_path=config_path,
-            shared_defaults_path=shared_defaults_path,
             device=device,
             job_dir=self._job_dir(job_id),
             events_path=self.events_path(job_id),
             card_path=self.card_path(job_id),
             model_path=self.model_path(job_id),
-            overrides=overrides,
+            delivery_options=delivery_options,
             cancellation_token=cancellation_token,
             extra={
                 # Internal lifecycle ownership, never a production-order option.
@@ -832,14 +725,18 @@ class JobManager:
             # SQLite commits success, maintenance errors cannot reverse it.
             if succeeded_persisted:
                 self._cleanup_succeeded_deferred_checkpoints(
-                    job_id, recipe=production_order.get("recipe_snapshot"),
+                    job_id,
+                    recipe=production_order.get("recipe_snapshot"),
                 )
             with self._lock:
                 self._futures.pop(job_id, None)
                 self._cancel_tokens.pop(job_id, None)
 
     def _cleanup_succeeded_deferred_checkpoints(
-        self, job_id: str, *, recipe: dict[str, Any] | None,
+        self,
+        job_id: str,
+        *,
+        recipe: dict[str, Any] | None,
     ) -> None:
         """Clean only this successful recipe's deferred epochs, never source Runs."""
         try:
@@ -851,7 +748,8 @@ class JobManager:
                 if isinstance(node, dict)
                 and isinstance(node.get("component"), str)
                 and node["component"] in {"TransformerAnomalyDetector", "CNNFieldEncoder"}
-                and isinstance(node.get("node_id"), str) and node["node_id"]
+                and isinstance(node.get("node_id"), str)
+                and node["node_id"]
             }
             if not owned_nodes:
                 return
@@ -869,9 +767,14 @@ class JobManager:
                     if path.resolve(strict=True) != path or not path.is_file():
                         raise ValueError("checkpoint cleanup manifest is not Run-owned")
                     manifest = json.loads(path.read_text(encoding="utf-8"))
-                    if not isinstance(manifest, dict) or (
-                        manifest.get("component"), manifest.get("node_id"),
-                    ) not in owned_nodes:
+                    if (
+                        not isinstance(manifest, dict)
+                        or (
+                            manifest.get("component"),
+                            manifest.get("node_id"),
+                        )
+                        not in owned_nodes
+                    ):
                         continue
                     if (
                         manifest.get("schema_version") != "1.0"
@@ -894,11 +797,13 @@ class JobManager:
                     )
                     if store.manifest_path != path:
                         raise ValueError("checkpoint cleanup manifest name does not match node")
-                    stem = path.name[:-len("-resume.json")]
+                    stem = path.name[: -len("-resume.json")]
                     checkpoint_name = manifest.get("checkpoint_file")
-                    if not isinstance(checkpoint_name, str) or re.fullmatch(
-                        re.escape(stem) + r"-[0-9a-f]{32}\.pt", checkpoint_name
-                    ) is None:
+                    if (
+                        not isinstance(checkpoint_name, str)
+                        or re.fullmatch(re.escape(stem) + r"-[0-9a-f]{32}\.pt", checkpoint_name)
+                        is None
+                    ):
                         raise ValueError("checkpoint cleanup filename does not match node")
                     checkpoint_path = root / checkpoint_name
                     if checkpoint_path.resolve() != checkpoint_path:
@@ -907,11 +812,15 @@ class JobManager:
                 except Exception as exc:  # noqa: BLE001 - post-commit maintenance only
                     _LOGGER.warning(
                         "Could not clean deferred checkpoint %s for succeeded Run %s: %s",
-                        path, job_id, exc,
+                        path,
+                        job_id,
+                        exc,
                     )
         except Exception as exc:  # noqa: BLE001 - never reverse durable Run success
             _LOGGER.warning(
-                "Could not clean deferred checkpoints for succeeded Run %s: %s", job_id, exc,
+                "Could not clean deferred checkpoints for succeeded Run %s: %s",
+                job_id,
+                exc,
             )
 
     def _invoke_runner(self, context: JobContext) -> dict[str, Any]:
@@ -936,9 +845,7 @@ class JobManager:
             production_order.get("acceptance_criteria"),
             summary,
             card,
-            variable_units=variable_units_from_bindings(
-                production_order.get("data_bindings")
-            ),
+            variable_units=variable_units_from_bindings(production_order.get("data_bindings")),
         )
         enriched_summary = dict(summary)
         enriched_summary["acceptance_status"] = acceptance["status"]
@@ -991,8 +898,7 @@ class JobManager:
             except Exception as exc:
                 start_event.set()
                 raise IsolatedRunnerError(
-                    "failed to start isolated runner: "
-                    f"{type(exc).__name__}: {exc}"
+                    f"failed to start isolated runner: {type(exc).__name__}: {exc}"
                 ) from exc
             while process.is_alive():
                 now = time.monotonic()
@@ -1001,10 +907,7 @@ class JobManager:
                     cancel_event.set()
                     if cancel_started_at is None:
                         cancel_started_at = now
-                    elif (
-                        now - cancel_started_at
-                        >= self._cancel_grace_seconds
-                    ):
+                    elif now - cancel_started_at >= self._cancel_grace_seconds:
                         forced_cancel = True
                         termination = self._terminate_process(
                             process,
@@ -1065,16 +968,13 @@ class JobManager:
                 result = result_queue.get(timeout=1.0)
             except queue.Empty as exc:
                 raise IsolatedRunnerError(
-                    "isolated runner exited without a result "
-                    f"(exitcode={process.exitcode})"
+                    f"isolated runner exited without a result (exitcode={process.exitcode})"
                 ) from exc
             status = result.get("status")
             if status == "succeeded":
                 summary = result.get("summary")
                 if not isinstance(summary, dict):
-                    raise IsolatedRunnerError(
-                        "isolated runner returned a non-object summary"
-                    )
+                    raise IsolatedRunnerError("isolated runner returned a non-object summary")
                 return summary
             if status == "canceled":
                 reason = (
@@ -1086,9 +986,7 @@ class JobManager:
                     reason,
                     str(result.get("safe_point") or "isolated_runner"),
                 )
-            raise IsolatedRunnerError(
-                str(result.get("error") or "isolated runner failed")
-            )
+            raise IsolatedRunnerError(str(result.get("error") or "isolated runner failed"))
         finally:
             if process.is_alive():
                 termination = self._terminate_process(
@@ -1198,16 +1096,12 @@ class JobManager:
             try:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 if destination.exists():
-                    raise FileExistsError(
-                        f"quarantine destination already exists: {destination}"
-                    )
+                    raise FileExistsError(f"quarantine destination already exists: {destination}")
                 source.replace(destination)
                 entries.append(
                     {
                         "source": relative.as_posix(),
-                        "destination": destination.relative_to(
-                            job_dir
-                        ).as_posix(),
+                        "destination": destination.relative_to(job_dir).as_posix(),
                         "status": "quarantined",
                     }
                 )
@@ -1216,9 +1110,7 @@ class JobManager:
                 entries.append(
                     {
                         "source": relative.as_posix(),
-                        "destination": destination.relative_to(
-                            job_dir
-                        ).as_posix(),
+                        "destination": destination.relative_to(job_dir).as_posix(),
                         "status": "error",
                         "error": f"{type(exc).__name__}: {exc}",
                     }
@@ -1246,9 +1138,7 @@ class JobManager:
         """Atomically persist the audit manifest without owning job state."""
         quarantine_root.mkdir(parents=True, exist_ok=True)
         manifest = quarantine_root / "artifact-quarantine.json"
-        temporary = quarantine_root / (
-            f".artifact-quarantine-{uuid.uuid4().hex}.tmp"
-        )
+        temporary = quarantine_root / (f".artifact-quarantine-{uuid.uuid4().hex}.tmp")
         try:
             temporary.write_text(
                 json.dumps(record, ensure_ascii=False, indent=2),
@@ -1292,28 +1182,10 @@ class JobManager:
         persisted = self._orders.get_run(job_id)
         if persisted is not None:
             return persisted
-        # 兼容控制面启用前遗留、但未被启动迁移读到的状态文件。
-        sp = self._status_path(job_id)
-        if sp.exists():
-            info = json.loads(sp.read_text(encoding="utf-8"))
-            self._orders.upsert_run(info)
-            return info
         return None
 
     def list(self) -> list[dict[str, Any]]:
-        seen = {
-            info["job_id"]: info
-            for info in self._orders.list_runs()
-            if "job_id" in info
-        }
-        for sp in self.jobs_dir.glob("*/status.json"):
-            try:
-                info = json.loads(sp.read_text(encoding="utf-8"))
-                if info["job_id"] not in seen:
-                    self._orders.upsert_run(info)
-                    seen[info["job_id"]] = info
-            except (OSError, json.JSONDecodeError, KeyError):
-                continue
+        seen = {info["job_id"]: info for info in self._orders.list_runs() if "job_id" in info}
         with self._lock:
             seen.update({k: dict(v) for k, v in self._jobs.items()})
         return sorted(
@@ -1381,8 +1253,7 @@ class JobManager:
                 active = [
                     job_id
                     for job_id, info in self._jobs.items()
-                    if info.get("status")
-                    in (JobStatus.PENDING, JobStatus.RUNNING)
+                    if info.get("status") in (JobStatus.PENDING, JobStatus.RUNNING)
                 ]
             for job_id in active:
                 try:

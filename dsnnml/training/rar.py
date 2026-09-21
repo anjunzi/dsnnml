@@ -15,7 +15,7 @@
   · 三维流场代理（4.3）的空间配点；
   · 畸变代理的工况（条件）空间自适应加密（bounds=cond 取值范围）。
 
-配置契约对齐 `config_parser.RARConfig`：warmup_steps / refine_every / top_k。
+配置契约对齐 `training.config.RARConfig`：warmup_steps / refine_every / top_k。
 纯训练期工具，不进 ONNX/FMU 推理路径。
 """
 
@@ -117,7 +117,7 @@ class RARSampler:
     # ── 便捷：跑满整条自适应轨迹（供离线验证/无在线训练时）──────
     @classmethod
     def from_config(cls, rar_cfg, bounds, **kw) -> RARSampler:
-        """从 `config_parser.RARConfig` 构造（warmup_steps/refine_every/top_k）。"""
+        """从 `training.config.RARConfig` 构造（warmup_steps/refine_every/top_k）。"""
         return cls(
             bounds,
             top_k=rar_cfg.top_k,

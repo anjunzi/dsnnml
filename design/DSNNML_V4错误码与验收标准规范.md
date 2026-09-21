@@ -22,19 +22,19 @@
 {
   "detail": "旧客户端继续读取的文本或列表",
   "error": {
-    "code": "INVALID_OVERRIDE",
-    "message": "未知的 overrides 字段",
+    "code": "REQUEST_VALIDATION_FAILED",
+    "message": "请求包含已移除的 overrides 字段",
     "location": {
       "field": "overrides",
       "node_id": null,
       "stage_id": null,
       "component": null
     },
-    "suggestion": "请删除未知字段或从能力 Schema 选择可覆写参数。",
+    "suggestion": "请将训练参数填写到配方节点 parameters，并删除 overrides。",
     "retryable": false,
     "details": {
       "unknown": ["bogus"],
-      "allowed": ["epochs", "seq_len"]
+      "removed": ["overrides", "config_path", "shared_defaults_path"]
     }
   }
 }

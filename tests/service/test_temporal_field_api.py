@@ -12,20 +12,62 @@ from tests.service.test_temporal_field_execution import source
 
 
 def recipe():
-    return {"graph_id": "same-grid-temporal-staged-v1", "name": "Same-grid temporal predictor",
-            "training_mode": "staged", "output_node": "decoder",
-            "metadata": {"temporal_data": {"field_variables": ["pressure"], "point_ids": ["a", "b", "c"],
-                                            "sequence_length": 3}},
-            "nodes": [
-                {"node_id": "pod", "component": "PODReducer", "kind": "reduction", "trainable": False,
-                 "input_ports": ["snapshots"], "output_ports": ["coefficients"], "parameters": {"n_modes": 2}},
-                {"node_id": "network", "component": "LSTMBlackbox", "kind": "neural_network", "trainable": True,
-                 "input_ports": ["coefficients"], "output_ports": ["predicted_coefficients"],
-                 "parameters": {"hidden_dims": [4], "epochs": 2}},
-                {"node_id": "decoder", "component": "PODDecoder", "kind": "reconstruction", "trainable": False,
-                 "input_ports": ["coefficients"], "output_ports": ["reconstructed_field"], "parameters": {}}],
-            "edges": [{"source_node": "pod", "source_port": "coefficients", "target_node": "network", "target_port": "coefficients"},
-                      {"source_node": "network", "source_port": "predicted_coefficients", "target_node": "decoder", "target_port": "coefficients"}]}
+    return {
+        "graph_id": "same-grid-temporal-staged-v1",
+        "name": "Same-grid temporal predictor",
+        "training_mode": "staged",
+        "output_node": "decoder",
+        "metadata": {
+            "temporal_data": {
+                "field_variables": ["pressure"],
+                "point_ids": ["a", "b", "c"],
+                "sequence_length": 3,
+            }
+        },
+        "nodes": [
+            {
+                "node_id": "pod",
+                "component": "PODReducer",
+                "kind": "reduction",
+                "trainable": False,
+                "input_ports": ["snapshots"],
+                "output_ports": ["coefficients"],
+                "parameters": {"n_modes": 2},
+            },
+            {
+                "node_id": "network",
+                "component": "LSTMBlackbox",
+                "kind": "neural_network",
+                "trainable": True,
+                "input_ports": ["coefficients"],
+                "output_ports": ["predicted_coefficients"],
+                "parameters": {"hidden_dims": [4], "epochs": 2},
+            },
+            {
+                "node_id": "decoder",
+                "component": "PODDecoder",
+                "kind": "reconstruction",
+                "trainable": False,
+                "input_ports": ["coefficients"],
+                "output_ports": ["reconstructed_field"],
+                "parameters": {},
+            },
+        ],
+        "edges": [
+            {
+                "source_node": "pod",
+                "source_port": "coefficients",
+                "target_node": "network",
+                "target_port": "coefficients",
+            },
+            {
+                "source_node": "network",
+                "source_port": "predicted_coefficients",
+                "target_node": "decoder",
+                "target_port": "coefficients",
+            },
+        ],
+    }
 
 
 def wait(client, job_id):
@@ -40,13 +82,17 @@ def wait(client, job_id):
 
 def test_api_two_runs_have_independent_artifacts(tmp_path):
     data = source(tmp_path)
-    body = {"name": "temporal API", "recipe_snapshot": recipe(), "data_bindings": {"pod.snapshots": data.to_dict()},
-            "device": "cpu", "requested_delivery_format": "onnx"}
+    body = {
+        "name": "temporal API",
+        "recipe_snapshot": recipe(),
+        "data_bindings": {"pod.snapshots": data.to_dict()},
+        "device": "cpu",
+        "requested_delivery_format": "onnx",
+    }
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
         validated = client.post("/model-graphs/validate", json={"graph": recipe()}).json()
         assert validated["production_ready"] is True, validated
         assert validated["execution_shape"] == "same_grid_temporal_v1"
-        assert validated["requires_legacy_config"] is False
         ids = []
         for _ in range(2):
             response = client.post("/production-orders", json=body)
@@ -68,11 +114,14 @@ def test_api_two_runs_have_independent_artifacts(tmp_path):
             assert card["model_contract"]["execution_shape"] == "same_grid_temporal_v1"
             assert card["training"]["resume_supported"] is False
             from tests.contracts.test_file_contracts import _load_schema, _validate
+
             _validate(_load_schema("model-card.schema.json"), card)
             assert client.get(f"/jobs/{job_id}/bundle").status_code == 404
 
 
-@pytest.mark.parametrize("mutation", ["missing_data", "bad_window", "unknown_parameter", "wrong_ports", "joint"])
+@pytest.mark.parametrize(
+    "mutation", ["missing_data", "bad_window", "unknown_parameter", "wrong_ports", "joint"]
+)
 def test_invalid_temporal_graph_not_production_ready(tmp_path, mutation):
     graph = copy.deepcopy(recipe())
     if mutation == "missing_data":
@@ -91,9 +140,16 @@ def test_invalid_temporal_graph_not_production_ready(tmp_path, mutation):
         assert response.json()["production_ready"] is False
 
 
-@pytest.mark.parametrize("extra", [{"overrides": {"epochs": 3}}, {"requested_delivery_format": "fmu"}])
+@pytest.mark.parametrize(
+    "extra", [{"overrides": {"epochs": 3}}, {"requested_delivery_format": "fmu"}]
+)
 def test_unsupported_temporal_order_does_not_create_run(tmp_path, extra):
-    body = {"name": "reject", "recipe_snapshot": recipe(), "data_bindings": {"pod.snapshots": source(tmp_path).to_dict()}, **extra}
+    body = {
+        "name": "reject",
+        "recipe_snapshot": recipe(),
+        "data_bindings": {"pod.snapshots": source(tmp_path).to_dict()},
+        **extra,
+    }
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
         response = client.post("/production-orders", json=body)
         assert response.status_code == 422, response.text
@@ -108,7 +164,11 @@ def test_failed_decoder_retry_reuses_completed_stages(tmp_path, monkeypatch):
     from dsnnml.service.temporal_field_execution import execute_temporal_node
 
     data = source(tmp_path)
-    body = {"name": "retry temporal", "recipe_snapshot": recipe(), "data_bindings": {"pod.snapshots": data.to_dict()}}
+    body = {
+        "name": "retry temporal",
+        "recipe_snapshot": recipe(),
+        "data_bindings": {"pod.snapshots": data.to_dict()},
+    }
     registry = NodeRunnerRegistry()
     for component in ("PODReducer", "LSTMBlackbox", "PODDecoder"):
         registry.register(FunctionNodeRunner(component, execute_temporal_node))
@@ -122,7 +182,9 @@ def test_failed_decoder_retry_reuses_completed_stages(tmp_path, monkeypatch):
         return original(*args, **kwargs)
 
     monkeypatch.setattr(torch.onnx, "export", fail_once)
-    with TestClient(create_app(jobs_dir=tmp_path / "jobs", runner=DefaultJobRunner(node_runners=registry))) as client:
+    with TestClient(
+        create_app(jobs_dir=tmp_path / "jobs", runner=DefaultJobRunner(node_runners=registry))
+    ) as client:
         response = client.post("/production-orders", json=body)
         assert response.status_code == 202, response.text
         first = response.json()["job_id"]
@@ -139,7 +201,9 @@ def test_failed_decoder_retry_reuses_completed_stages(tmp_path, monkeypatch):
         assert card["job_id"] == second != first
 
 
-@pytest.mark.parametrize("mutation", ["valid", "missing_checksum", "wrong_contract", "missing_parameters", "corrupt_zip"])
+@pytest.mark.parametrize(
+    "mutation", ["valid", "missing_checksum", "wrong_contract", "missing_parameters", "corrupt_zip"]
+)
 def test_temporal_dataset_preflight(tmp_path, mutation):
     data = source(tmp_path).to_dict()
     parameters = recipe()["metadata"]["temporal_data"]
@@ -151,11 +215,21 @@ def test_temporal_dataset_preflight(tmp_path, mutation):
         parameters = {}
     elif mutation == "corrupt_zip":
         import hashlib
+
         path = tmp_path / "broken.npz"
         path.write_bytes(b"not a zip archive")
-        data.update(uri=path.as_uri(), checksum="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest())
+        data.update(
+            uri=path.as_uri(), checksum="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        )
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
-        response = client.post("/datasets/validate", json={"contract_id": "same-grid-temporal-v1", "artifact": data, "parameters": parameters})
+        response = client.post(
+            "/datasets/validate",
+            json={
+                "contract_id": "same-grid-temporal-v1",
+                "artifact": data,
+                "parameters": parameters,
+            },
+        )
         assert response.status_code == 200, response.text
         assert response.json()["valid"] is (mutation == "valid")
         assert client.get("/jobs").json()["jobs"] == []

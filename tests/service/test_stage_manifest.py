@@ -7,7 +7,7 @@ import pytest
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.cancellation import CancellationRequested
-from dsnnml.domain.execution import GraphExecutionProfile
+from dsnnml.domain.execution import ExecutionShape, GraphExecutionProfile
 from dsnnml.domain.model_graph import (
     ComponentKind,
     ComponentNode,
@@ -45,7 +45,13 @@ def _profile() -> GraphExecutionProfile:
         ),
         output_node="network",
     )
-    return GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+    return GraphExecutionProfile(
+        shape=ExecutionShape.FIELD_SURROGATE
+        if graph.output_node == "decoder"
+        else ExecutionShape.BLACKBOX,
+        graph=graph,
+        plan=ExecutionPlanner.build(graph),
+    )
 
 
 def _training_input() -> dict[str, ArtifactRef]:
@@ -95,7 +101,13 @@ def _pod_profile() -> GraphExecutionProfile:
         ),
         output_node="decoder",
     )
-    return GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+    return GraphExecutionProfile(
+        shape=ExecutionShape.FIELD_SURROGATE
+        if graph.output_node == "decoder"
+        else ExecutionShape.BLACKBOX,
+        graph=graph,
+        plan=ExecutionPlanner.build(graph),
+    )
 
 
 def test_stage_fingerprint_is_stable_and_tracks_artifact_version():
@@ -599,9 +611,7 @@ def test_global_checkpoint_index_discards_tampered_candidate_and_recomputes(
 
 def test_direct_retry_source_takes_priority_over_global_index(tmp_path):
     jobs_dir = tmp_path / "jobs"
-    active_checkpoint = {
-        "path": jobs_dir / "indexed" / "checkpoints" / "pod.pt"
-    }
+    active_checkpoint = {"path": jobs_dir / "indexed" / "checkpoints" / "pod.pt"}
     calls = 0
 
     def run(_context):

@@ -42,7 +42,7 @@ from dsnnml.service.job_manager import (
     JobStatus,
 )
 from dsnnml.service.order_repository import OrderConflictError
-from dsnnml.service.runner import _ALLOWED_OVERRIDES, JobRunner
+from dsnnml.service.runner import JobRunner
 from dsnnml.service.schemas import (
     AcceptanceMetricCatalog,
     ApiErrorResponse,
@@ -57,10 +57,8 @@ from dsnnml.service.schemas import (
     JobCancelRequest,
     JobInfo,
     JobList,
-    JobRef,
     JobRetryRef,
     JobRetryRequest,
-    JobSubmit,
     ModelGraphValidationRequest,
     ModelGraphValidationResult,
     ProductionOrderList,
@@ -95,7 +93,6 @@ def create_app(
     jobs_dir: str | Path | None = None,
     runner: JobRunner | None = None,
     max_workers: int = 1,
-    shared_defaults_path: str | Path | None = None,
     execution_mode: str = "thread",
     cancel_grace_seconds: float = 30.0,
     run_timeout_seconds: float | None = None,
@@ -112,7 +109,6 @@ def create_app(
         jobs_dir=jobs_dir,
         runner=runner,
         max_workers=max_workers,
-        shared_defaults_path=shared_defaults_path,
         execution_mode=execution_mode,
         cancel_grace_seconds=cancel_grace_seconds,
         run_timeout_seconds=run_timeout_seconds,
@@ -340,59 +336,8 @@ def create_app(
             execution_plan=plan.to_dict(),
             production_ready=True,
             execution_shape=profile.shape.value,
-            requires_legacy_config=profile.requires_legacy_config,
             delivery_capability=delivery_capability_for_profile(profile).to_dict(),
         )
-
-    @app.post(
-        "/jobs",
-        response_model=JobRef,
-        status_code=202,
-        responses=_error_responses(400, 409, 422),
-    )
-    def submit_job(body: JobSubmit) -> JobRef:
-        unknown = set(body.overrides) - _ALLOWED_OVERRIDES
-        if unknown:
-            message = (
-                f"未知的 overrides 字段: {sorted(unknown)}；允许: {sorted(_ALLOWED_OVERRIDES)}"
-            )
-            raise ApiHTTPException(
-                400,
-                "INVALID_OVERRIDE",
-                message,
-                field="overrides",
-                suggestion="请删除未知字段或从能力 Schema 选择可覆写参数。",
-                details={
-                    "unknown": sorted(unknown),
-                    "allowed": sorted(_ALLOWED_OVERRIDES),
-                },
-            )
-        device = _resolve_device(body.device)
-        try:
-            info = manager.submit(
-                config_path=body.config_path,
-                device=device,
-                shared_defaults_path=body.shared_defaults_path,
-                job_id=body.job_id,
-                overrides=body.overrides,
-            )
-        except FileNotFoundError as exc:
-            raise ApiHTTPException(
-                400,
-                "CONFIG_NOT_FOUND",
-                str(exc),
-                field="config_path",
-                suggestion="请确认配置文件已经由后端登记且路径可访问。",
-            ) from exc
-        except OrderConflictError as exc:
-            raise ApiHTTPException(
-                409,
-                "JOB_CONFLICT",
-                str(exc),
-                field="job_id",
-                suggestion="请使用新的任务标识，或查询原任务。",
-            ) from exc
-        return JobRef(job_id=info["job_id"], status=info["status"])
 
     @app.post(
         "/production-orders",
@@ -417,20 +362,6 @@ def create_app(
             ProductionOrder,
         )
 
-        unknown = set(body.overrides) - _ALLOWED_OVERRIDES
-        if unknown:
-            message = f"unknown overrides: {sorted(unknown)}"
-            raise ApiHTTPException(
-                400,
-                "INVALID_OVERRIDE",
-                message,
-                field="overrides",
-                suggestion="请删除未知字段或从能力 Schema 选择可覆写参数。",
-                details={
-                    "unknown": sorted(unknown),
-                    "allowed": sorted(_ALLOWED_OVERRIDES),
-                },
-            )
         order_id = body.order_id or f"po-{uuid.uuid4().hex[:12]}"
         raw_acceptance = body.acceptance_criteria
         if isinstance(raw_acceptance, list):
@@ -453,36 +384,10 @@ def create_app(
                     ),
                     details={"requested": exc.requested, **exc.details},
                 ) from exc
-            if profile.requires_legacy_config and not str(body.config_path or "").strip():
-                raise ApiHTTPException(
-                    422,
-                    "EXECUTION_CONFIG_REQUIRED",
-                    (
-                        "当前生产形状仍需要 config_path 兼容配置；"
-                        "独立降维/ROM/RBF 和固定 FieldSurrogate 可省略"
-                    ),
-                    field="config_path",
-                    suggestion=(
-                        "请由平台后端提供算法服务可访问的配置快照，或改用已经图原生化的生产形状。"
-                    ),
-                    details={"execution_shape": profile.shape.value},
-                )
-            if profile.shape.value in {"anomaly_detection", "grid_regression", "same_grid_temporal_v1", "joint_temporal_v1", "sac_simulation_v1"} and body.overrides:
-                component_name = profile.graph.nodes[0].component
-                node_id = profile.graph.nodes[0].node_id
-                raise ApiHTTPException(
-                    422,
-                    "INVALID_OVERRIDE",
-                    f"{component_name} 训练参数必须写入配方快照，不支持临时 overrides。",
-                    field="overrides",
-                    suggestion=f"请将训练参数写入 {node_id} 节点的 parameters 后重新提交。",
-                    details={"execution_shape": profile.shape.value},
-                )
             delivery_capability = delivery_capability_for_profile(profile)
             requested_delivery_format = validate_delivery_request(
                 delivery_capability,
                 body.requested_delivery_format,
-                body.overrides,
             )
             variable_units = variable_units_from_bindings(body.data_bindings)
             normalize_acceptance_criteria(
@@ -499,12 +404,11 @@ def create_app(
             )
             order_snapshot = order.to_dict()
             order_snapshot["requested_delivery_format"] = requested_delivery_format
+            order_snapshot["delivery_options"] = body.delivery_options.model_dump()
             info, persisted_order_id, replayed = manager.submit_production_order(
                 order=order_snapshot,
-                config_path=body.config_path,
                 device=device,
-                shared_defaults_path=body.shared_defaults_path,
-                overrides=body.overrides,
+                delivery_options=body.delivery_options.model_dump(),
                 idempotency_key=body.idempotency_key,
             )
         except ProductionReadinessError as exc:
@@ -529,10 +433,10 @@ def create_app(
         except FileNotFoundError as exc:
             raise ApiHTTPException(
                 400,
-                "CONFIG_NOT_FOUND",
+                "ARTIFACT_NOT_FOUND",
                 str(exc),
-                field="config_path",
-                suggestion="请确认配置文件已经由后端登记且路径可访问。",
+                field="data_bindings",
+                suggestion="请确认绑定的数据制品已由后端物化且路径可访问。",
             ) from exc
         except OrderConflictError as exc:
             raise ApiHTTPException(
@@ -691,8 +595,8 @@ def create_app(
                 400,
                 "RETRY_SNAPSHOT_UNAVAILABLE",
                 str(exc),
-                field="config_path",
-                suggestion="请恢复原运行引用的配置快照后重试。",
+                field="job_id",
+                suggestion="请检查原运行的不可变生产单与恢复制品是否完整。",
             ) from exc
         except OrderConflictError as exc:
             raise ApiHTTPException(
@@ -826,52 +730,107 @@ def create_app(
             filename=filename,
         )
 
-    @app.post("/jobs/{job_id}/candidates", response_model=ProductionOrderRef, status_code=202,
-              responses=_error_responses(404, 409, 422))
-    def create_incremental_candidate(job_id: str, body: IncrementalCandidateSubmit) -> ProductionOrderRef:
+    @app.post(
+        "/jobs/{job_id}/candidates",
+        response_model=ProductionOrderRef,
+        status_code=202,
+        responses=_error_responses(404, 409, 422),
+    )
+    def create_incremental_candidate(
+        job_id: str, body: IncrementalCandidateSubmit
+    ) -> ProductionOrderRef:
         """从已成功普通 CNN 模型创建独立增量候选；不修改父 Run、不执行发布。"""
         import copy
         import hashlib
 
         parent = _info(job_id)
         if parent["status"] != JobStatus.SUCCEEDED:
-            raise ApiHTTPException(409, "PARENT_NOT_SUCCEEDED", "Candidate parent must be succeeded", field="job_id")
+            raise ApiHTTPException(
+                409, "PARENT_NOT_SUCCEEDED", "Candidate parent must be succeeded", field="job_id"
+            )
         order_path = manager.order_path(job_id)
         if not order_path.is_file():
-            raise ApiHTTPException(422, "CANDIDATE_PARENT_UNSUPPORTED", "Parent must have a production order", field="job_id")
+            raise ApiHTTPException(
+                422,
+                "CANDIDATE_PARENT_UNSUPPORTED",
+                "Parent must have a production order",
+                field="job_id",
+            )
         order = json.loads(order_path.read_text(encoding="utf-8"))
         recipe = copy.deepcopy(order["recipe_snapshot"])
         if len(recipe["nodes"]) != 1 or recipe["nodes"][0]["component"] != "CNNFieldEncoder":
-            raise ApiHTTPException(422, "CANDIDATE_PARENT_UNSUPPORTED", "Initial candidate API supports standalone CNN only", field="job_id")
+            raise ApiHTTPException(
+                422,
+                "CANDIDATE_PARENT_UNSUPPORTED",
+                "Initial candidate API supports standalone CNN only",
+                field="job_id",
+            )
         node = recipe["nodes"][0]
         if "hpo" in node["parameters"]:
-            raise ApiHTTPException(422, "CANDIDATE_PARENT_UNSUPPORTED", "HPO parents require an explicit selected-model recipe; not supported yet", field="job_id")
+            raise ApiHTTPException(
+                422,
+                "CANDIDATE_PARENT_UNSUPPORTED",
+                "HPO parents require an explicit selected-model recipe; not supported yet",
+                field="job_id",
+            )
         checkpoint = order_path.parent / "cnn/cnn_field.pt"
         model = manager.model_path(job_id)
         if not checkpoint.is_file() or not model.is_file():
-            raise ApiHTTPException(409, "PARENT_ARTIFACT_MISSING", "Parent CNN snapshot and ONNX are required", field="job_id")
+            raise ApiHTTPException(
+                409,
+                "PARENT_ARTIFACT_MISSING",
+                "Parent CNN snapshot and ONNX are required",
+                field="job_id",
+            )
         for path in (checkpoint, model):
             if path.resolve() != path.absolute() or path.stat().st_size > 128 * 1024 * 1024:
-                raise ApiHTTPException(409, "PARENT_ARTIFACT_INVALID", "Parent artifacts must be bounded service-owned files", field="job_id")
-        node["parameters"].update(epochs=body.epochs, batch_size=body.batch_size, lr=body.lr, seed=body.seed,
-            incremental={"parent_job_id": job_id, "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
-                         "model_sha256": hashlib.sha256(model.read_bytes()).hexdigest(), "reason": body.reason})
+                raise ApiHTTPException(
+                    409,
+                    "PARENT_ARTIFACT_INVALID",
+                    "Parent artifacts must be bounded service-owned files",
+                    field="job_id",
+                )
+        node["parameters"].update(
+            epochs=body.epochs,
+            batch_size=body.batch_size,
+            lr=body.lr,
+            seed=body.seed,
+            incremental={
+                "parent_job_id": job_id,
+                "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+                "model_sha256": hashlib.sha256(model.read_bytes()).hexdigest(),
+                "reason": body.reason,
+            },
+        )
         if body.assessment is not None:
             node["parameters"]["incremental"]["assessment"] = body.assessment.model_dump()
-        return submit_production_order(ProductionOrderSubmit(name="Incremental candidate of " + job_id,
-            recipe_snapshot=recipe, data_bindings={node["node_id"] + ".training_data": body.artifact},
-            device=body.device or parent.get("device", "cpu"), requested_delivery_format="onnx",
-            idempotency_key=body.idempotency_key))
+        return submit_production_order(
+            ProductionOrderSubmit(
+                name="Incremental candidate of " + job_id,
+                recipe_snapshot=recipe,
+                data_bindings={node["node_id"] + ".training_data": body.artifact},
+                device=body.device or parent.get("device", "cpu"),
+                requested_delivery_format="onnx",
+                idempotency_key=body.idempotency_key,
+            )
+        )
 
     @app.get("/jobs/{job_id}/fmu", responses=_error_responses(404, 409))
     def get_fmu(job_id: str) -> FileResponse:
         """下载显式请求并通过原生加载/步进校验的 FMI 2.0 CS 包；宿主须安装运行依赖。"""
         info = _info(job_id)
         if info["status"] != JobStatus.SUCCEEDED:
-            raise ApiHTTPException(409, "JOB_ARTIFACTS_UNAVAILABLE", "FMU requires a succeeded job", field="job_id")
+            raise ApiHTTPException(
+                409, "JOB_ARTIFACTS_UNAVAILABLE", "FMU requires a succeeded job", field="job_id"
+            )
         path = manager.card_path(job_id).parent / "fmu/model.fmu"
         if not path.is_file():
-            raise ApiHTTPException(404, "FMU_ARTIFACT_NOT_READY", "No verified FMU was requested or generated", field="job_id")
+            raise ApiHTTPException(
+                404,
+                "FMU_ARTIFACT_NOT_READY",
+                "No verified FMU was requested or generated",
+                field="job_id",
+            )
         return FileResponse(path, media_type="application/zip", filename=f"{job_id}.fmu")
 
     @app.get(

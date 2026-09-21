@@ -1,5 +1,7 @@
 # DSNNML HTTP 训练控制面
 
+> 当前源码已移除旧 YAML/旧组合提交和 `overrides`。旧试验数据不提供迁移，详见[清理说明](../../design/旧兼容清理说明.md)。冻结的 0.1.16 安装包不包含本次改动。
+
 0.1.16：HPO 通过已有 retry 接口恢复失败任务的完整候选及已验证的候选内部进度，继承累计预算。
 不新增请求字段或业务数据库要求；模型卡增加 `resumed_candidate`，事件增加 `hpo_trial_resumed`。
 取消任务仍不可 retry；硬中断或不可信来源拒绝恢复。后端不要直接读取任务目录，字段说明见
@@ -52,7 +54,7 @@
 7. `POST /jobs/{job_id}/cancel`（排队运行原子取消；运行中任务协作取消）
 8. `POST /jobs/{job_id}/retry`（仅失败运行的原样重试）
 
-`POST /jobs` 仅用于旧 YAML 兼容。新前端不得继续创建 `subject/primary/auxiliary` 产品概念。
+训练唯一提交入口为 `POST /production-orders`；`POST /jobs` 已移除。
 
 ## 2. 启动
 
@@ -311,7 +313,7 @@ Content-Type: application/json
 
 - 仅 `failed` 可重试；`pending/running/succeeded` 返回 `JOB_NOT_RETRYABLE`；
 - 始终创建新 Run，不覆盖原运行、事件或产物；
-- 复制原 Run 的 `config_path/shared_defaults_path/device/overrides` 和不可变订单快照；
+- 复制原 Run 的 `device/delivery_options` 和不可变订单快照；
 - 同一来源与同一 `idempotency_key` 返回同一 Run；不同请求复用时返回
   `JOB_RETRY_CONFLICT`；
 - `reason` 只用于审计，不允许借此改参数；成功后的调参重训使用后续独立接口；
@@ -353,7 +355,6 @@ Content-Type: application/json
 | `execution_plan` | 拓扑阶段和节点顺序 |
 | `production_ready` | 当前 Runner 是否已支持该完整形状 |
 | `execution_shape` | `blackbox`、`field_surrogate`、`reduction`、`reconstruction`、`anomaly_detection`、`legacy_composite` |
-| `requires_legacy_config` | 生产提交是否仍必须提供 `config_path`；图不合法/未就绪时为 null |
 | `readiness_errors` | 未接生产组件或不支持拓扑的原因 |
 
 保存草稿时允许 `valid=true, production_ready=false`；提交生产时必须两者都为 true。
@@ -395,7 +396,7 @@ reducer、拟合报告和训练系数，Decoder 从自包含 GNN v2 检查点重
 切分元数据和自包含检查点在工作进程执行；GNN 节点通过条件 NPZ、POD 制品、训练参数及恢复
 来源元数据在工作进程重建；Decoder 从 GNN v2 制品及再次校验的源 NPZ ArtifactRef 完成留出
 评估、模型卡、ONNX 与 FMU 自检。参数完整的图原生 LSTM/PINN 也从 JSON 训练快照和 Parquet
-ArtifactRef 在工作进程重建；当前只有旧 YAML/旧组合兼容路径仍内联。
+ArtifactRef 在工作进程重建；旧 YAML/旧组合路径已移除。
 
 `StagedDagExecutor` 已提供不依赖组件名称的分阶段 DAG 调度内核：按 `ExecutionPlan` 和
 `node_id` 确定执行顺序，只向节点传递真实上游结果，并在下游启动前验证每条边要求的
@@ -559,13 +560,12 @@ SHA-256；`dsnnml-remote-evidence-manifest` 再按演练计划校验 13 类记�
 - 生产单绑定 `network.training_data`。算法运行时接受本地 Parquet 文件或目录，远程对象仍由
   平台后端物化；
 - `hidden_dims/attention_heads/seq_len/stride/dropout/epochs/batch_size/lr` 等训练参数均来自
-  节点快照，缺省值由算法服务固定提供；`overrides` 只用于一次运行的白名单覆写；
+  节点快照，缺省值由算法服务固定提供；不接受临时训练参数覆写；
 - 可添加一个或多个指向 LSTM 节点的 `PINNConstraint`。`equations` 合并去重；多个约束节点
   必须使用相同 `lambda_pde`，避免训练权重含义不明确；
 - 数据按时间先切为训练/验证/测试段，再分别造窗；输入输出列名来自模型图，不再固定为某一
   科目或固定三输出；
-- 参数完整时图校验返回 `requires_legacy_config=false`。不完整存量图仍返回 true，可继续使用
-  原 YAML，不改变既有订单行为。
+- 图必须完整，不完整的参数或端口直接拒绝，不再通过 YAML 补齐。
 
 ### 5.1 图原生显式 GNN 场代理
 
@@ -580,7 +580,7 @@ SHA-256；`dsnnml-remote-evidence-manifest` 再按演练计划校验 13 类记�
   `n_rings × n_sectors × n_vars`；当前场物理约束只支持一个场变量通道；
 - 样本按 `split_seed` 固定打乱后划分训练、验证和留出集；POD 只拟合训练集，避免验证/留出
   泄漏；模型卡记录本地来源、平台 Artifact ID、加载器和实际切分数；
-- `config_path` 可省略，`requires_legacy_config=false`；远程对象仍须由平台后端先物化为本地
+- 不接受配置文件路径；远程对象仍须由平台后端先物化为本地
   只读 NPZ；
 - POD 与 GNN 阶段检查点可在同任务命中或从直接来源 Run 导入；上游摘要变化会自动使下游缓存
   失效，PODDecoder 始终在当前 Run 重建模型卡和最终交付。
@@ -591,7 +591,7 @@ SHA-256；`dsnnml-remote-evidence-manifest` 再按演练计划校验 13 类记�
   `input_ports: [snapshots]`；
 - 生产单必须绑定 `reducer.snapshots`；算法服务只解析本地 `file:`/本地路径 Parquet，远程对象
   下载、鉴权和临时物化由平台后端完成；
-- `config_path` 可省略；执行指纹由不可变模型图、节点参数和 ArtifactRef 生成；
+- 不接受配置文件路径；执行指纹由不可变模型图、节点参数和 ArtifactRef 生成；
 - `columns` 可显式指定场变量；省略时选择除 `time_column` 外的全部数值列；
 - POD 至少需要 3 个快照，DMD 至少需要 4 个；前 80% 拟合，后 20% 做时间留出评估；
 - `GET /jobs/{id}/bundle` 返回 `reduction_bundle.zip`，内含 `manifest.json`、`reducer.pt` 和
@@ -615,7 +615,7 @@ Krylov/BT 使用同一 `reduction` 执行形状，但输入契约不同：
 - 图必须只有一个可训练 `FieldSurrogate` 节点，并声明 `input_ports: [training_data]`；
 - 生产单绑定 `surrogate.training_data`。本地 NPZ 必须包含二维有限数组
   `conditions/coarse_fields/dense_fields/coarse_coords/dense_coords`；
-- `config_path` 可省略；训练超参数来自节点 `parameters` 和允许的 `overrides`；
+- 不接受配置文件路径；训练超参数来自节点 `parameters`；
 - `coarse_fields` 与 `dense_fields` 的样本数必须和 `conditions` 一致，场宽度必须分别等于
   坐标节点数乘以变量通道数；
 - 原始时序先按 70%/15%/15% 划分训练、验证和测试段，再在各段独立生成窗口；POD、归一化和
@@ -635,11 +635,11 @@ Krylov/BT 使用同一 `reduction` 执行形状，但输入契约不同：
 
 单节点 `TransformerAnomalyDetector` 使用 `transformer-anomaly-v1` 配方，声明
 `training_data → anomaly_scores`，对应 `window-anomaly-v1` NPZ 数据契约。图校验返回
-`execution_shape=anomaly_detection, requires_legacy_config=false`，默认由独立节点进程执行。
+`execution_shape=anomaly_detection`，默认由独立节点进程执行。
 
 正常训练窗口只用于归一化和重构训练，正常校准窗口只拟合阈值，带标签测试窗口只用于最终
 评估；三集合来源独立性、正常性及窗口时间语义由平台数据方审查。所有参数写入节点快照，
-非空 `overrides` 在受理前返回 `422 INVALID_OVERRIDE`。0.1.3 已支持完整 epoch 续训与全局索引：
+任何 `overrides` 字段在受理前返回 `422 REQUEST_VALIDATION_FAILED`。0.1.3 已支持完整 epoch 续训与全局索引：
 失败任务 retry 优先指定来源，取消任务另建生产单查找兼容断点。按实际摘要中的
 `resumed_from_epoch/resume_status/resume_source_job_id` 展示，不保证新单必然恢复。
 NPZ 在本地临时磁盘展开为内存映射，训练统计和归一化分批进行；预检亦需系统临时磁盘。
@@ -657,10 +657,10 @@ API 流程把异常检测 checkpoint 清理延后到 Run 成功持久化之后�
 ### 5.5 CNN 规则网格监督回归
 
 `CNNFieldEncoder` 使用单节点 `cnn-grid-regression-v1` 配方，端口为
-`training_data → predictions`，`execution_shape=grid_regression`，无需 `config_path`。
+`training_data → predictions`，`execution_shape=grid_regression`，不接受 `config_path`。
 数据合同为 `grid-supervised-v1`，六个数组显式区分训练、验证、测试网格和目标。
 图中必填 `input_variables/output_variables/grid_height/grid_width`，只支持 staged。
-其它参数读取组件目录的 Schema；非空 `overrides` 在受理前返回 `422 INVALID_OVERRIDE`。
+其它参数读取组件目录的 Schema；任何 `overrides` 字段在受理前返回 `422 REQUEST_VALIDATION_FAILED`。
 
 默认独立节点进程，CPU/CUDA 训练。输入与目标的统计量仅拟合训练集，验证集选择 best_epoch，
 独立测试集计算逐目标物理量指标。下载的 ONNX 直接接收 `(B,C*H*W)` 原始物理网格，
@@ -696,7 +696,7 @@ CNN 执行契约从 2.0 升至 3.0，旧阶段/epoch 状态不复用，升级后
   "created_by": "user-id",
   "idempotency_key": "web-submit-20260726-001",
   "device": "cpu",
-  "overrides": {"epochs": 100}
+  "delivery_options": {"onnx_simplify": true, "fmu_readiness_check": true}
 }
 ```
 
@@ -768,23 +768,15 @@ v1 `acceptance_criteria` 使用指标到阈值的对象。它只为存量客户�
 422。本地路径和 `file://` 可由算法运行时读取并校验 SHA-256；HTTP/S3 等远程 URI 只登记，
 算法服务不会主动下载，须由平台后端物化为授权的本地产物。
 
-`config_path` 是可选的兼容桥接字段。平台后端按图校验返回的
-`requires_legacy_config` 决定是否提供：
+训练只接受完整模型图，不接收 `config_path`、`shared_defaults_path` 或 `overrides`。
+未知顶层字段明确返回 422，不静默忽略。`GET /jobs` 及运行查询/重试/取消接口保留。
 
-- `false`：完整 LSTM/PINN 图、显式 POD→GNN→Decoder、独立 POD/DMD/Krylov/BT 或固定
-  `FieldSurrogate`，省略该字段；
-- `true`：参数/数据端口不完整的存量图或旧组合，必须提供
-  算法服务可访问的配置快照；
-- 缺少必需配置时返回 422 `EXECUTION_CONFIG_REQUIRED`，不会创建任务。
+`delivery_options` 可声明两个严格布尔值（默认 true）：
 
-该字段不得在用户界面展示，也不能成为长期业务主键。`POST /jobs` 始终是旧 YAML 兼容接口，
-仍强制需要有效配置文件。
+- `onnx_simplify`：LSTM ONNX 图简化开关；其它路径的导出器不使用该开关。
+- `fmu_readiness_check`：LSTM 和显式 GNN 场代理的模拟就绪检查；不等于真实 FMU 打包。
 
-允许的 `overrides`：
-
-`epochs / seq_len / stride / batch_size / source_path / export_onnx / simplify / fmu_check`
-
-未知字段返回 400，避免拼写错误静默失效。
+训练参数统一来自节点 `parameters`；ONNX 生产形状始终生成模型，不再提供关闭导出的临时开关。
 
 ### 交付能力检查
 
@@ -800,8 +792,7 @@ v1 `acceptance_criteria` 使用指标到阈值的对象。它只为存量客户�
   `primary_artifact_ready` 可作为发布前置条件。
 
 生产单可选声明 `requested_delivery_format`。不支持的格式返回
-`DELIVERY_FORMAT_UNSUPPORTED`；显式要求 ONNX 却设置 `export_onnx=false` 也会在排队前拒绝。
-未声明该字段的旧生产单继续兼容，可用于只训练不导出的内部任务。
+`DELIVERY_FORMAT_UNSUPPORTED`。省略交付格式时仍按生产形状生成默认交付物，不代表“只训练不导出”。
 
 ### 幂等与不可变语义
 
@@ -810,13 +801,13 @@ v1 `acceptance_criteria` 使用指标到阈值的对象。它只为存量客户�
 - 相同 `idempotency_key` + 不同请求：返回 409；
 - 相同显式 `order_id` + 相同请求：视为安全重放；
 - 相同显式 `order_id` + 不同请求：返回 409；
-- 重复显式 `job_id`：返回 409，不覆盖原任务目录。
+- `job_id` 由服务生成，提交生产单不能指定或覆盖运行 ID。
 
 `order_id/job_id` 是文件和数据库技术标识，仅允许字母、数字、点、下划线和连字符，长度不超过
 128；用户可读名称使用 `name`。非法 ID 返回 422，不能作为路径使用。
 
 当前 SQLite Repository 已提供事务化订单预留、订单/运行查询、并发幂等和跨服务重启恢复。
-启动时会幂等导入旧 `_orders/*.json` 与 `*/status.json`。外部业务后端应在自己的 PostgreSQL
+启动时只读取当前 SQLite，不导入历史 JSON 索引。外部业务后端应在自己的 PostgreSQL
 等数据库中实现业务分页、筛选、访问控制和调参重训流程，并保存算法 `order_id/job_id` 映射；
 它不迁移、替换或直接查询本服务的内部 SQLite。
 
@@ -907,7 +898,7 @@ Python 模型对象；制品契约版本同时进入阶段指纹，旧缓存会�
 参数或解析 Torch 检查点。`contracts/node-execution-request.schema.json` 在信封外增加
 `request_id` 与 `NodeRuntimeResources`，描述 Run、已物化工作目录和目标设备；生产 Runner 已按
 该请求调度，独立 POD/DMD/Krylov/BT、固定 `FieldSurrogate`、显式场代理全部三个节点及完整
-LSTM/PINN 均默认由工作进程消费同一 JSON；仅旧 YAML/旧组合兼容路径仍内联执行。
+LSTM/PINN 均默认由工作进程消费同一 JSON；不再保留旧 YAML/旧组合执行分支。
 当前请求只允许算法服务自身注册的 Runner，不是外部代码执行接口；阶段清单的
 `execution_runtime` 只保留安全的执行方式、Run 和设备审计信息，不暴露 `workspace_uri`。
 

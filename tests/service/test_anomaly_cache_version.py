@@ -32,8 +32,6 @@ def _job_context(workspace, request):
     workspace.mkdir(exist_ok=True)
     return JobContext(
         job_id=workspace.name,
-        config_path="",
-        shared_defaults_path="",
         device="cpu",
         job_dir=workspace,
         events_path=workspace / "events.jsonl",
@@ -51,9 +49,11 @@ def test_same_run_with_legacy_anomaly_stage_reexecutes_current_training_contract
     _dataset(data_path)
     request = _request(data_path)
     workspace = tmp_path / "run"
-    runner = DefaultJobRunner(node_runners=build_production_node_runner_registry(
-        "TransformerAnomalyDetector",
-    ))
+    runner = DefaultJobRunner(
+        node_runners=build_production_node_runner_registry(
+            "TransformerAnomalyDetector",
+        )
+    )
     first = _job_context(workspace, request)
     runner(first)
 
@@ -83,8 +83,11 @@ def test_same_run_with_legacy_anomaly_stage_reexecutes_current_training_contract
     legacy_card = json.loads(card_path.read_text(encoding="utf-8"))
     legacy_card["training"]["resume_supported"] = False
     for key in (
-        "resume_granularity", "resume_device_policy", "resumed_from_epoch",
-        "resume_status", "resume_source_job_id",
+        "resume_granularity",
+        "resume_device_policy",
+        "resumed_from_epoch",
+        "resume_status",
+        "resume_source_job_id",
     ):
         legacy_card["training"].pop(key, None)
     card_path.write_text(json.dumps(legacy_card), encoding="utf-8")
@@ -108,10 +111,15 @@ def test_same_run_with_legacy_anomaly_stage_reexecutes_current_training_contract
 
 def test_field_surrogate_does_not_resume_an_epoch_from_the_unversioned_loss_contract(tmp_path):
     data_path = _field_dataset(tmp_path / "fields.npz")
-    request = json.loads((ROOT / "sample_data/minimal_field_surrogate/production_order.local.json")
-                         .read_text(encoding="utf-8"))
+    request = json.loads(
+        (ROOT / "sample_data/minimal_field_surrogate/production_order.local.json").read_text(
+            encoding="utf-8"
+        )
+    )
     request["data_bindings"]["surrogate.training_data"] = {
-        "artifact_id": "cache-contract-fields", "uri": str(data_path), "format": "npz",
+        "artifact_id": "cache-contract-fields",
+        "uri": str(data_path),
+        "format": "npz",
     }
     runner = DefaultJobRunner(node_runners=build_production_node_runner_registry("FieldSurrogate"))
     source = _job_context(tmp_path / "source", request)
@@ -121,20 +129,27 @@ def test_field_surrogate_does_not_resume_an_epoch_from_the_unversioned_loss_cont
     manifest = StageManifestStore(source.job_dir / "stages").list()[0]
     envelope = NodeExecutionEnvelope.from_dict(manifest["execution_envelope"])
     current_store = RunCheckpointStore(
-        source.job_dir / "checkpoints/in_progress", component="FieldSurrogate",
-        node_id=envelope.node_id, execution_fingerprint=envelope.execution_fingerprint,
+        source.job_dir / "checkpoints/in_progress",
+        component="FieldSurrogate",
+        node_id=envelope.node_id,
+        execution_fingerprint=envelope.execution_fingerprint,
     )
     payload, status = current_store.load(current_store.root)
     assert status == "restored"
     assert payload["completed_epoch"] == 1
     legacy_fingerprint = stage_fingerprint(
-        source.extra["execution_profile"], "FieldSurrogate", inputs=envelope.inputs,
-        execution_parameters={}, config_digest=source.extra["config_digest"],
+        source.extra["execution_profile"],
+        "FieldSurrogate",
+        inputs=envelope.inputs,
+        execution_parameters={},
+        config_digest=source.extra["config_digest"],
     )
     # Persist an otherwise valid completed epoch using the 0.1.2 identity. The
     # current version must not combine its batched reduction with old history.
     legacy_store = RunCheckpointStore(
-        current_store.root, component="FieldSurrogate", node_id=envelope.node_id,
+        current_store.root,
+        component="FieldSurrogate",
+        node_id=envelope.node_id,
         execution_fingerprint=legacy_fingerprint,
     )
     legacy_store.save(payload, completed_epoch=1)

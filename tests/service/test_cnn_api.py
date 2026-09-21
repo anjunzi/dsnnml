@@ -18,19 +18,31 @@ def _recipe() -> dict:
     return {
         "graph_id": "cnn-grid-regression-v1",
         "name": "Synthetic supervised grid regression",
-        "nodes": [{
-            "node_id": "cnn", "component": "CNNFieldEncoder",
-            "kind": "neural_network", "trainable": True,
-            "input_ports": ["training_data"], "output_ports": ["predictions"],
-            "parameters": {
-                "input_variables": ["pressure_grid", "temperature_grid"],
-                "output_variables": ["pressure_mean", "temperature_mean"],
-                "grid_height": 4, "grid_width": 5, "channels": [4, 8],
-                "kernel_size": 3, "epochs": 2, "batch_size": 3,
-                "lr": 0.001, "seed": 42,
-            },
-        }],
-        "edges": [], "output_node": "cnn", "training_mode": "staged",
+        "nodes": [
+            {
+                "node_id": "cnn",
+                "component": "CNNFieldEncoder",
+                "kind": "neural_network",
+                "trainable": True,
+                "input_ports": ["training_data"],
+                "output_ports": ["predictions"],
+                "parameters": {
+                    "input_variables": ["pressure_grid", "temperature_grid"],
+                    "output_variables": ["pressure_mean", "temperature_mean"],
+                    "grid_height": 4,
+                    "grid_width": 5,
+                    "channels": [4, 8],
+                    "kernel_size": 3,
+                    "epochs": 2,
+                    "batch_size": 3,
+                    "lr": 0.001,
+                    "seed": 42,
+                },
+            }
+        ],
+        "edges": [],
+        "output_node": "cnn",
+        "training_mode": "staged",
     }
 
 
@@ -52,16 +64,24 @@ def _dataset(path: Path) -> dict[str, np.ndarray]:
 
 def _request(path: Path) -> dict:
     return {
-        "name": "CNN API integration", "recipe_snapshot": _recipe(),
-        "data_bindings": {"cnn.training_data": {
-            "artifact_id": "cnn-api-dataset-v1", "uri": path.as_uri(),
-            "format": "npz", "kind": "dataset", "version": "synthetic-1",
-            "metadata": {
-                "contract_id": "grid-supervised-v1", "dataset_version": "synthetic-1",
-                "variable_units": {"pressure_mean": "Pa", "temperature_mean": "K"},
-            },
-        }},
-        "requested_delivery_format": "onnx", "device": "cpu",
+        "name": "CNN API integration",
+        "recipe_snapshot": _recipe(),
+        "data_bindings": {
+            "cnn.training_data": {
+                "artifact_id": "cnn-api-dataset-v1",
+                "uri": path.as_uri(),
+                "format": "npz",
+                "kind": "dataset",
+                "version": "synthetic-1",
+                "metadata": {
+                    "contract_id": "grid-supervised-v1",
+                    "dataset_version": "synthetic-1",
+                    "variable_units": {"pressure_mean": "Pa", "temperature_mean": "K"},
+                },
+            }
+        },
+        "requested_delivery_format": "onnx",
+        "device": "cpu",
     }
 
 
@@ -82,19 +102,37 @@ def test_cnn_api_exports_physical_predictions_and_scoped_acceptance(tmp_path):
     arrays = _dataset(path)
     request = _request(path)
     # Loose synthetic thresholds check plumbing, not engineering accuracy.
-    request["acceptance_criteria"] = [{
-        "criterion_id": "overall_r2", "metric": "r2", "operator": "gte",
-        "threshold": -1e6, "scope": "end_to_end", "unit": "1", "required": True,
-    }] + [{
-        "criterion_id": variable + "_rmse", "metric": "rmse", "operator": "lte",
-        "threshold": 1e6, "scope": "output." + variable, "unit": unit, "required": True,
-    } for variable, unit in (("pressure_mean", "Pa"), ("temperature_mean", "K"))]
+    request["acceptance_criteria"] = [
+        {
+            "criterion_id": "overall_r2",
+            "metric": "r2",
+            "operator": "gte",
+            "threshold": -1e6,
+            "scope": "end_to_end",
+            "unit": "1",
+            "required": True,
+        }
+    ] + [
+        {
+            "criterion_id": variable + "_rmse",
+            "metric": "rmse",
+            "operator": "lte",
+            "threshold": 1e6,
+            "scope": "output." + variable,
+            "unit": unit,
+            "required": True,
+        }
+        for variable, unit in (("pressure_mean", "Pa"), ("temperature_mean", "K"))
+    ]
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
-        response = client.post("/datasets/validate", json={
-            "contract_id": "grid-supervised-v1",
-            "artifact": request["data_bindings"]["cnn.training_data"],
-            "parameters": request["recipe_snapshot"]["nodes"][0]["parameters"],
-        })
+        response = client.post(
+            "/datasets/validate",
+            json={
+                "contract_id": "grid-supervised-v1",
+                "artifact": request["data_bindings"]["cnn.training_data"],
+                "parameters": request["recipe_snapshot"]["nodes"][0]["parameters"],
+            },
+        )
         assert response.status_code == 200, response.text
         assert response.json()["valid"] is True
         response = client.post("/production-orders", json=request)
@@ -124,12 +162,16 @@ def test_cnn_api_exports_physical_predictions_and_scoped_acceptance(tmp_path):
         assert normalization["source"] == "train_grids_and_train_targets_only"
         assert card["evaluation"]["source"] == "test_grids_only"
         np.testing.assert_allclose(
-            normalization["input_mean"], arrays["train_grids"].mean(axis=(0, 2, 3)),
-            rtol=1e-5, atol=1e-5,
+            normalization["input_mean"],
+            arrays["train_grids"].mean(axis=(0, 2, 3)),
+            rtol=1e-5,
+            atol=1e-5,
         )
         np.testing.assert_allclose(
-            normalization["output_mean"], arrays["train_targets"].mean(axis=0),
-            rtol=1e-5, atol=1e-5,
+            normalization["output_mean"],
+            arrays["train_targets"].mean(axis=0),
+            rtol=1e-5,
+            atol=1e-5,
         )
         assert card["acceptance"] == info["acceptance"]
         model_response = client.get(f"/jobs/{job_id}/model")
@@ -155,11 +197,17 @@ def test_cnn_api_exports_physical_predictions_and_scoped_acceptance(tmp_path):
     single, _ = engine.predict("cnn", flat[0])
     np.testing.assert_allclose(single[0], predictions[0], rtol=1e-5, atol=1e-5)
     for index, variable in enumerate(("pressure_mean", "temperature_mean")):
-        measured = float(np.sqrt(np.mean(
-            (predictions[:, index] - arrays["test_targets"][:, index]) ** 2,
-        )))
+        measured = float(
+            np.sqrt(
+                np.mean(
+                    (predictions[:, index] - arrays["test_targets"][:, index]) ** 2,
+                )
+            )
+        )
         assert card["evaluation"]["per_variable"][variable]["rmse"] == pytest.approx(
-            measured, rel=1e-5, abs=1e-5,
+            measured,
+            rel=1e-5,
+            abs=1e-5,
         )
         criterion = info["acceptance"]["criteria"][index + 1]
         assert criterion["actual"] == pytest.approx(measured, rel=1e-5, abs=1e-5)
@@ -176,13 +224,15 @@ def test_cnn_capabilities_describe_required_grid_binding_and_no_fmu(tmp_path):
         assert component["export_formats"] == ["onnx"]
         assert component["planned_formats"] == component["readiness_checks"] == []
         assert set(component["parameter_schema"]["required"]) == {
-            "input_variables", "output_variables", "grid_height", "grid_width",
+            "input_variables",
+            "output_variables",
+            "grid_height",
+            "grid_width",
         }
         result = client.post("/model-graphs/validate", json={"graph": _recipe()})
         assert result.status_code == 200, result.text
         profile = result.json()
         assert profile["production_ready"] is True
-        assert profile["requires_legacy_config"] is False
         assert profile["execution_shape"] == "grid_regression"
         assert profile["delivery_capability"]["readiness_checks"] == []
         devices = client.get("/capabilities/devices").json()
@@ -209,7 +259,7 @@ def test_cnn_temporary_training_overrides_create_no_job(tmp_path, overrides):
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
         response = client.post("/production-orders", json=request)
         assert response.status_code == 422, response.text
-        assert response.json()["error"]["code"] == "INVALID_OVERRIDE"
+        assert response.json()["error"]["code"] == "REQUEST_VALIDATION_FAILED"
         assert client.get("/jobs").json()["jobs"] == []
 
 
