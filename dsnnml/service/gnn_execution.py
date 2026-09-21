@@ -366,6 +366,10 @@ def build_graph_native_field_snapshot(
 
 def execute_pod_component(context):
     """Dispatch POD by production shape inside a spawn-safe worker."""
+    if context.runtime is not None and "gnn_candidate" in context.runtime.metadata:
+        from dsnnml.service.gnn_candidate_stages import execute_candidate_pod
+
+        return execute_candidate_pod(context)
     runtime = context.runtime
     execution_shape = "" if runtime is None else str(runtime.metadata.get("execution_shape") or "")
     if execution_shape == "graph_native_explicit_field":
@@ -520,6 +524,10 @@ def execute_graph_field_pod(context):
 
 def execute_graph_field_gnn(context):
     """Train a graph-native GNN from NPZ and the upstream POD artifact."""
+    if context.runtime is not None and "gnn_candidate" in context.runtime.metadata:
+        from dsnnml.service.gnn_candidate_stages import execute_candidate_gnn
+
+        return execute_candidate_gnn(context)
     import hashlib
 
     from dsnnml.domain.artifacts import ArtifactRef
@@ -917,6 +925,10 @@ def execute_graph_field_gnn(context):
 
 def execute_graph_field_decoder(context):
     """Evaluate and deliver a graph-native field model from its GNN artifact."""
+    if context.runtime is not None and "gnn_candidate" in context.runtime.metadata:
+        from dsnnml.service.gnn_candidate_stages import execute_candidate_decoder
+
+        return execute_candidate_decoder(context)
     if (
         context.runtime is not None
         and context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1"
@@ -1003,8 +1015,10 @@ def execute_graph_field_decoder(context):
     holdout_index = order[train_rows + validation_rows :]
     conditions = torch.from_numpy(np.ascontiguousarray(conditions_np, dtype=np.float32))
     fields = torch.from_numpy(np.ascontiguousarray(fields_np, dtype=np.float32))
-    holdout_conditions = conditions[holdout_index].to(runtime.device)
-    holdout_fields = fields[holdout_index].to(runtime.device)
+    candidate_batch = metadata.get("candidate_evaluation_batch_size")
+    holdout_device = "cpu" if candidate_batch is not None else runtime.device
+    holdout_conditions = conditions[holdout_index].to(holdout_device)
+    holdout_fields = fields[holdout_index].to(holdout_device)
 
     inputs = context.inputs
     if set(inputs) != {"coefficients"}:
@@ -1078,19 +1092,29 @@ def execute_graph_field_decoder(context):
     if token is not None:
         token.raise_if_requested("decoder_evaluation")
     gnn.eval()
-    with torch.no_grad():
-        reconstructed = gnn.reconstruct(holdout_conditions)
-    numerator = torch.linalg.norm(holdout_fields - reconstructed, dim=-1)
-    denominator = torch.linalg.norm(
-        holdout_fields - reducer.field_mean,
-        dim=-1,
-    ).clamp(min=1e-12)
-    relative_l2 = float((numerator / denominator).mean())
-    metrics = compute_metrics(
-        reconstructed.reshape(-1, 1).cpu(),
-        holdout_fields.reshape(-1, 1).cpu(),
-        ["distortion_field"],
-    )
+    if candidate_batch is not None:
+        from dsnnml.service.gnn_candidate_stages import evaluate_candidate_field
+
+        if constraint_bundle.enabled:
+            raise ValueError("candidate field evaluation cannot enable PINN")
+        metrics, relative_l2 = evaluate_candidate_field(
+            gnn, reducer, holdout_conditions, holdout_fields, candidate_batch,
+            check=lambda: token.raise_if_requested("candidate_decoder_evaluation") if token is not None else None,
+        )
+    else:
+        with torch.no_grad():
+            reconstructed = gnn.reconstruct(holdout_conditions)
+        numerator = torch.linalg.norm(holdout_fields - reconstructed, dim=-1)
+        denominator = torch.linalg.norm(
+            holdout_fields - reducer.field_mean,
+            dim=-1,
+        ).clamp(min=1e-12)
+        relative_l2 = float((numerator / denominator).mean())
+        metrics = compute_metrics(
+            reconstructed.reshape(-1, 1).cpu(),
+            holdout_fields.reshape(-1, 1).cpu(),
+            ["distortion_field"],
+        )
     conservation = None
     if constraint_bundle.enabled:
         with torch.no_grad():

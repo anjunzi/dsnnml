@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import zipfile
 from pathlib import Path
 
@@ -16,7 +17,7 @@ MAX_STAGE_MANIFEST_BYTES = 8 * 1024 * 1024
 MAX_STAGE_ENTRIES = 64
 
 
-def _gnn_snapshot_location(parent, spec):
+def _gnn_snapshot_location(parent, spec=None):
     """Resolve one owned completed GNN stage, including copied retry artifacts.
 
     No canonical-path fallback: a loose file is not evidence of a completed stage.
@@ -56,7 +57,8 @@ def _gnn_snapshot_location(parent, spec):
         raise ValueError("missing parent GNN artifact integrity")
     raw_path, record = artifacts.get("native_snapshot"), integrity.get("native_snapshot")
     if (not isinstance(raw_path, str) or not raw_path or not isinstance(record, dict)
-            or record.get("sha256") != spec["checkpoint_sha256"]
+            or not isinstance(record.get("sha256"), str) or not re.fullmatch("[0-9a-f]{64}", record["sha256"])
+            or (spec is not None and record["sha256"] != spec["checkpoint_sha256"])
             or type(record.get("size_bytes")) is not int or not 0 < record["size_bytes"] <= MAX_SNAPSHOT_BYTES):
         raise ValueError("invalid parent GNN native artifact record")
     path = Path(raw_path)
@@ -77,8 +79,6 @@ def read_pinned_snapshot(parent, spec, component):
     Bounded archive I/O is not a hard memory limit or an OS security sandbox.
     API previews must retain their separate timed-process isolation.
     """
-    import torch
-
     from dsnnml.service.candidate_parent import _read_file
 
     validate_incremental(spec, component=component)
@@ -105,6 +105,15 @@ def read_pinned_snapshot(parent, spec, component):
         raise ValueError("incremental parent checkpoint size mismatch")
     if hashlib.sha256(raw).hexdigest() != spec["checkpoint_sha256"]:
         raise ValueError("incremental parent checkpoint checksum mismatch")
+    return decode_snapshot_bytes(raw)
+
+
+def decode_snapshot_bytes(raw):
+    """Bounded restricted CPU decode; caller must first verify ownership and SHA."""
+    import torch
+
+    if not isinstance(raw, bytes) or not raw or len(raw) > MAX_SNAPSHOT_BYTES:
+        raise ValueError("native checkpoint bytes exceed size budget")
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         if sum(item.file_size for item in archive.infolist()) > MAX_SNAPSHOT_BYTES:
             raise ValueError("incremental parent expanded checkpoint is too large")

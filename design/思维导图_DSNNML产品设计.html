@@ -57,7 +57,8 @@ footer{border-top:1px solid var(--line);margin-top:26px;padding-top:16px;font-si
 <section><h3>调参与模型迭代</h3><ul><li data-state="done"><div><span class="badge done">已完成</span><b>CNN 有限候选 HPO</b></div><small>验证集选优；候选数、时间、轮数预算</small></li>
 <li data-state="done"><div><span class="badge done">已完成</span><b>独立 CNN 增量候选</b></div><small>继承父权重与归一化；不覆盖父模型</small></li>
 <li data-state="done"><div><span class="badge done">受限首版</span><b>独立 LSTM 增量候选</b></div><small>无 PINN · 父快照/窗口校验 · 新 AdamW · 固定测试窗口配对评估 · 本单 epoch 重试；<a href="LSTM候选模型接入说明.md">接入边界</a></small></li>
-<li data-state="todo"><div><span class="badge todo">未实现</span><b>更多算法增量候选</b></div><small>LSTM+PINN、GNN、固定组合、HPO 父模型未开放</small></li>
+<li data-state="done"><div><span class="badge done">受限首版</span><b>固定 POD/GNN 增量候选</b></div><small>无 PINN · 冻结父 POD/拓扑 · 分批训练与全场评估 · 本单 epoch 重试；<a href="GNN候选模型开发分解.md">接入边界</a></small></li>
+<li data-state="todo"><div><span class="badge todo">未实现</span><b>更多算法增量候选</b></div><small>PINN、其它固定组合、HPO 父模型未开放</small></li>
 <li data-state="todo"><div><span class="badge todo">未实现</span><b>通用自动调参</b></div><small>候选并行、TPE/贝叶斯、多目标</small></li></ul></section>
 <section><h3>尚未产品化 / 未实现</h3><ul><li data-state="todo"><div><span class="badge todo">未实现</span><b>任意 DAG 联合反传</b></div><small>更多联合组合、CNN 特征组合、跨网格</small></li>
 <li data-state="todo"><div><span class="badge todo">未实现</span><b>CNN 稠密场输出 / PINN 组合</b></div><small>当前仅独立目标向量回归</small></li>

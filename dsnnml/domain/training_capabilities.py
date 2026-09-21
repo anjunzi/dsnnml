@@ -12,7 +12,7 @@ from dsnnml.domain.recovery_capabilities import recovery_capabilities
 def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[str, Any]:
     """A graph declaration is not a job-state or artifact-integrity preflight."""
     supported_parent = None
-    lstm = anomaly = False
+    lstm = anomaly = field = False
     if profile is not None:
         nodes = profile.graph.nodes
         cnn = (
@@ -29,14 +29,24 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
         anomaly = (profile.shape == ExecutionShape.ANOMALY_DETECTION and len(nodes) == 1
                    and nodes[0].component == "TransformerAnomalyDetector"
                    and profile.graph.training_mode.value == "staged" and "hpo" not in nodes[0].parameters)
-        supported_parent = cnn or lstm or anomaly
+        if profile.graph_native_explicit_field:
+            from dsnnml.domain.gnn_incremental import field_candidate_nodes
+
+            try:
+                field_candidate_nodes(profile.graph)
+                field = True
+            except ValueError:
+                pass
+        supported_parent = cnn or lstm or anomaly or field
     frozen_fields = ["network_structure", "variable_order", "normalization"]
-    if profile is None or not (lstm or anomaly):
+    if profile is None or not (lstm or anomaly or field):
         frozen_fields.append("grid_shape")
     if profile is None or lstm or anomaly:
         frozen_fields.extend(["window", "preprocessing"])
     if profile is None or anomaly:
         frozen_fields.extend(["threshold_quantile", "calibration_policy"])
+    if profile is None or field:
+        frozen_fields.extend(["parent_recipe", "pod_basis_and_mean", "annulus_topology", "split_parameters"])
     modes = [
         {
             "operation": "new_training",
@@ -63,7 +73,7 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
             "reason_zh": "须有原数据库订单；新配置重新经过生产准入，不要求来源模型制品。" if retraining_supported(profile) else "该执行路径尚未开放 fresh 重训。",
             "editable_fields": ["name", "recipe_snapshot", "data_bindings", "device", "acceptance_criteria", "delivery_options", "requested_delivery_format", "created_by", "order_id", "idempotency_key", "initialization_policy"] if retraining_supported(profile) else [],
             "frozen_fields": [],
-            "requirements_zh": ["省略配置字段时复制原配置；显式对象完整替换，不做深层合并", "初始化固定 fresh；复制时移除继承的 CNN/LSTM/Transformer incremental，显式传入的配方不自动改写", "配置来源不是权重父模型；不覆盖来源、不继承验收结果或发布状态", "降维等非神经网络按重新拟合理解"] if retraining_supported(profile) else ["同网格时序场、JointTemporalField、SAC 的 fresh 资格待验证"],
+            "requirements_zh": ["省略配置字段时复制原配置；显式对象完整替换，不做深层合并", "初始化固定 fresh；复制时移除继承的 CNN/LSTM/Transformer/GNN incremental，GNN 另移除候选专用 batch_size/seed；显式传入的配方不自动改写", "配置来源不是权重父模型；不覆盖来源、不继承验收结果或发布状态", "降维等非神经网络按重新拟合理解"] if retraining_supported(profile) else ["同网格时序场、JointTemporalField、SAC 的 fresh 资格待验证"],
         },
         {
             "operation": "retry",
@@ -91,9 +101,9 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
             "initialization": "parent_weights_new_optimizer",
             "reason_code": "GRAPH_FINE_TUNE_UNSUPPORTED" if supported_parent is False else "PARENT_ELIGIBILITY_REQUIRED",
             "reason_zh": (
-                "当前仅支持独立非 HPO 的 CNN、无 PINN LSTM 或 Transformer；此图不在支持范围内。"
+                "支持独立非 HPO 的 CNN、无 PINN LSTM、Transformer 及无 PINN 固定 POD/GNN 组合；此图不在范围内。"
                 if supported_parent is False else
-                "仅独立非 HPO 的成功 CNN、无 PINN LSTM 或 Transformer 父模型可申请；尚未检查具体父任务和制品。"
+                "支持独立非 HPO 的成功 CNN、无 PINN LSTM、Transformer 及无 PINN 固定 POD/GNN 父模型；尚未检查具体父任务和制品。"
             ),
             "editable_fields": [] if supported_parent is False else ["artifact", "epochs", "batch_size", "lr", "seed", "device", "reason", "assessment", "idempotency_key"],
             "frozen_fields": [] if supported_parent is False else frozen_fields,
@@ -103,7 +113,8 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
                 "仅有外部 ONNX 不具备训练资格；具体参数约束见 IncrementalCandidateSubmit",
                 "旧/新场景配对评估不参与训练选优，候选不自动发布",
                 "Transformer 冻结父归一化和校准分位数，只用候选正常校准窗口重新拟合阈值；test 不参与校准",
-            ] if supported_parent is not False else ["LSTM+PINN、GNN、固定组合和 SAC 微调尚未开放"],
+                "GNN 冻结父 POD 基底/均值、环形拓扑、变量和切分规则；实际训练数组必须变化，新 Adam 与调度器不继承父进度",
+            ] if supported_parent is not False else ["PINN、其它固定组合和 SAC 微调尚未开放"],
         },
     ]
     for mode in modes:

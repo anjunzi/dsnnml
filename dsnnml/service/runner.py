@@ -356,6 +356,9 @@ class DefaultJobRunner:
         }:
             # GNN inference snapshots and actual array/split identity are required.
             execution_parameters["__graph_artifact_contract__"] = "4.0"
+            if runtime_metadata and "gnn_candidate" in runtime_metadata:
+                execution_parameters["__gnn_candidate_contract__"] = "1.0"
+                execution_parameters["__gnn_candidate_order__"] = runtime_metadata["gnn_candidate"]["candidate_id"]
         if profile.graph_native_blackbox and component == "LSTMBlackbox":
             # Native inference snapshots and loaded-window identity are required;
             # completed pre-snapshot stages must not bypass their generation.
@@ -764,6 +767,11 @@ class DefaultJobRunner:
         from dsnnml.training.constraint_registry import build_field_constraints
 
         profile = ctx.extra["execution_profile"]
+        network = next(node for node in profile.graph.nodes if node.component == "GNNTopologyModel")
+        if "incremental" in network.parameters:
+            from dsnnml.service.gnn_candidate_runtime import prepare_candidate_field_state
+
+            return prepare_candidate_field_state(ctx, profile)
         snapshot = build_graph_native_field_snapshot(
             profile,
             ctx.extra["artifact_bindings"],

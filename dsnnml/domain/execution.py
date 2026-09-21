@@ -304,6 +304,21 @@ class GraphExecutionProfile:
         if shape is ExecutionShape.BLACKBOX and not profile.graph_native_blackbox:
             raise ProductionReadinessError("LSTM requires a complete graph-native recipe")
         for node in graph.nodes:
+            if node.component == "GNNTopologyModel" and "incremental" not in node.parameters:
+                if any(key in node.parameters for key in ("batch_size", "seed")):
+                    raise ProductionReadinessError("GNN batch_size and seed are candidate-only parameters")
+            if node.component == "GNNTopologyModel" and "incremental" in node.parameters:
+                from dsnnml.domain.gnn_incremental import field_candidate_nodes
+                from dsnnml.domain.incremental import validate_incremental
+
+                try:
+                    field_candidate_nodes(graph)
+                    parameters = {"n_rings": 8, "n_sectors": 24,
+                                  "n_vars": len(node.parameters.get("field_variables", [])), **node.parameters}
+                    validate_incremental(node.parameters["incremental"], parameters, node.component)
+                except ValueError as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
+                continue
             if "incremental" not in node.parameters or node.component == "CNNFieldEncoder":
                 continue
             supported = (

@@ -16,9 +16,14 @@ def build_retraining_request(source, order, body):
     if "recipe_snapshot" not in supplied:
         for node in inherited["recipe_snapshot"]["nodes"]:
             parameters = node.get("parameters", {})
-            if node["component"] in {"CNNFieldEncoder", "LSTMBlackbox", "TransformerAnomalyDetector"} and "incremental" in parameters:
+            if node["component"] in {"CNNFieldEncoder", "LSTMBlackbox", "TransformerAnomalyDetector", "GNNTopologyModel"} and "incremental" in parameters:
                 del parameters["incremental"]
                 removed.append(node["node_id"] + ".incremental")
+                if node["component"] == "GNNTopologyModel":
+                    for key in ("batch_size", "seed"):
+                        if key in parameters:
+                            del parameters[key]
+                            removed.append(node["node_id"] + "." + key)
     inherited.update(name="重新训练：" + str(order["name"]), device=source.get("device", "cpu"), created_by="")
     inherited.update(supplied)
     inherited["initialization_policy"] = "fresh"

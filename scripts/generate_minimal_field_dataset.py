@@ -10,6 +10,7 @@ identical to production code and tests.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import sys
@@ -53,7 +54,7 @@ def _array_manifest(value: np.ndarray, description: str) -> dict[str, Any]:
     }
 
 
-def generate(output_dir: Path, samples: int, seed: int, noise: float) -> dict[str, Path]:
+def generate(output_dir: Path, samples: int, seed: int, noise: float, *, include_candidate: bool = False) -> dict[str, Path]:
     if samples < 7:
         raise ValueError(
             "samples must be at least 7 so the 0.70/0.15/0.15 split retains "
@@ -184,11 +185,44 @@ def generate(output_dir: Path, samples: int, seed: int, noise: float) -> dict[st
         json.dumps(request, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    return {
+    paths = {
         "dataset": dataset_path,
         "manifest": manifest_path,
         "request": request_path,
     }
+    if include_candidate:
+        from dsnnml.domain.artifacts import ArtifactRef
+
+        # Preserve the ordinary PINN example; candidate scope gets its own parent.
+        parent = copy.deepcopy(request)
+        parent["recipe_snapshot"]["nodes"] = [node for node in parent["recipe_snapshot"]["nodes"] if node["component"] != "PINNConstraint"]
+        parent["acceptance_criteria"] = copy.deepcopy(SMOKE_ACCEPTANCE_CRITERIA[:2])
+        parent["idempotency_key"] += "-candidate-parent"
+        parent["name"] = "Synthetic fixed-POD GNN candidate parent (no PINN)"
+        refs = {}
+        for offset, role in enumerate(("new_training", "retention_data", "adaptation_data"), 1):
+            cond, field = synth_cond_field(samples, n_rings=2, n_sectors=4, noise=noise, seed=seed + offset,
+                                           deviation=True)
+            path = output_dir / (role + ".npz")
+            np.savez_compressed(path, conditions=np.ascontiguousarray(cond.numpy(), dtype=np.float32),
+                                fields=np.ascontiguousarray(field.numpy(), dtype=np.float32))
+            refs[role] = ArtifactRef.from_local_file(role, path, kind="dataset", format="npz", metadata={
+                "contract_id": "annulus-field-pairs-v1", "dataset_version": "synthetic-field-v1-" + role,
+                "condition_variables": network["parameters"]["condition_variables"],
+                "field_variables": network["parameters"]["field_variables"],
+                "topology": {"n_rings": 2, "n_sectors": 4, "n_vars": 1},
+                "synthetic": True, "source_independence_verified": False,
+            }).to_dict()
+            paths[role] = path
+        candidate = {"artifact": refs.pop("new_training"), "assessment": refs,
+                     "reason": "模拟新增场工况，只验证冻结 POD 候选链路，不作为精度或发布依据",
+                     "epochs": 2, "batch_size": 4, "lr": .0001, "seed": 42}
+        for key, filename, payload in (("candidate_parent_request", "candidate_parent.local.json", parent),
+                                        ("candidate_request", "candidate_request.local.json", candidate)):
+            path = output_dir / filename
+            path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            paths[key] = path
+    return paths
 
 
 def main() -> None:
@@ -197,8 +231,9 @@ def main() -> None:
     parser.add_argument("--samples", type=int, default=12)
     parser.add_argument("--seed", type=int, default=23)
     parser.add_argument("--noise", type=float, default=0.01)
+    parser.add_argument("--include-candidate", action="store_true", help="also create a separate no-PINN parent and fixed assessment datasets")
     args = parser.parse_args()
-    paths = generate(args.output_dir.resolve(), args.samples, args.seed, args.noise)
+    paths = generate(args.output_dir.resolve(), args.samples, args.seed, args.noise, include_candidate=args.include_candidate)
     for name, path in paths.items():
         print(f"{name}={path.resolve()}")
 

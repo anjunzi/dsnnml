@@ -819,7 +819,7 @@ def create_app(
     def create_incremental_candidate(
         job_id: str, body: IncrementalCandidateSubmit
     ) -> ProductionOrderRef:
-        """从成功的独立 CNN、无 PINN LSTM 或 Transformer 创建候选；不修改父 Run、不执行发布。"""
+        """从支持的成功父模型创建候选，含无 PINN 固定 POD/GNN 组合；不修改父 Run、不执行发布。"""
         from dsnnml.service.candidate_parent import (
             CandidateParentError,
             candidate_recipe,
@@ -837,11 +837,17 @@ def create_app(
             ) from exc
         recipe = candidate_recipe(order, job_id, hashes, body.model_dump())
         node = recipe["nodes"][0]
+        bindings = {node["node_id"] + ".training_data": body.artifact}
+        if any(item["component"] == "GNNTopologyModel" for item in recipe["nodes"]):
+            from dsnnml.domain.gnn_incremental import field_candidate_bindings
+            from dsnnml.domain.model_graph import ModelGraph
+
+            bindings = field_candidate_bindings(ModelGraph.from_dict(recipe), body.artifact)
         return submit_production_order(
             ProductionOrderSubmit(
                 name="Incremental candidate of " + job_id,
                 recipe_snapshot=recipe,
-                data_bindings={node["node_id"] + ".training_data": body.artifact},
+                data_bindings=bindings,
                 device=body.device or parent.get("device", "cpu"),
                 requested_delivery_format="onnx",
                 idempotency_key=body.idempotency_key,

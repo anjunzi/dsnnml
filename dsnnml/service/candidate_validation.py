@@ -123,6 +123,10 @@ def _validate(request, workspace):
         report["observed_hashes"].update(hashes)
         body = IncrementalCandidateSubmit(**request["body"]).model_dump()
         recipe = candidate_recipe(order, parent["job_id"], hashes, body)
+        if any(node["component"] == "GNNTopologyModel" for node in recipe["nodes"]):
+            from dsnnml.service.gnn_candidate_validation import validate_gnn_candidate
+
+            return validate_gnn_candidate(parent, order_path, recipe, body, report)
         if recipe["nodes"][0]["component"] == "LSTMBlackbox":
             from dsnnml.service.lstm_candidate_validation import validate_lstm_candidate
 

@@ -398,8 +398,8 @@ class RetryValidation(BaseModel):
 class CandidateAssessmentFileValidation(BaseModel):
     artifact_id: str = Field(..., description="已检查的评估数据制品 ID，不包含服务端文件路径")
     checksum: str = Field(..., description="已通过读前/读后验证的声明 SHA-256；不证明来源独立")
-    test_samples: int = Field(..., ge=1, description="test 切分观测数；CNN 为网格样本，LSTM 为窗口步，Transformer 为整窗；只检查结构")
-    sample_unit: Literal["sample", "window_step", "window"] = Field("sample", description="计数单位；LSTM 的窗口步不是去重后的原始时间点，Transformer 按整窗计数")
+    test_samples: int = Field(..., ge=1, description="test/holdout 观测数；CNN 为网格样本，LSTM 为窗口步，Transformer 为整窗，GNN 为完整场样本；只检查结构")
+    sample_unit: Literal["sample", "window_step", "window", "field_sample"] = Field("sample", description="计数单位；LSTM 窗口步不是去重原始时间点，GNN 完整场样本数不是图节点数")
     test_windows: Optional[int] = Field(None, ge=1, description="LSTM/Transformer 独立测试窗口数；CNN 不适用")
 
 
@@ -616,7 +616,7 @@ class CandidateAssessmentSubmit(BaseModel):
     model_config = {"extra": "forbid"}
     retention_data: Dict[str, Any] = Field(
         ...,
-        description="旧场景固定 test 评估引用；CNN: grid-supervised-v1 NPZ，LSTM: timeseries-supervised-v1 Parquet，Transformer: window-anomaly-v1 NPZ；必须有 SHA-256、metadata.dataset_version 和变量顺序（Transformer 为 sensor_variables，其余为 input_variables/output_variables）",
+        description="旧场景固定 test/holdout 评估引用；CNN: grid-supervised-v1 NPZ，LSTM: timeseries-supervised-v1 Parquet，Transformer: window-anomaly-v1 NPZ，GNN: annulus-field-pairs-v1 NPZ；必须有 SHA-256、metadata.dataset_version 和对应变量顺序，GNN 另需 topology",
     )
     adaptation_data: Dict[str, Any] = Field(
         ...,
@@ -628,7 +628,7 @@ class IncrementalCandidateSubmit(BaseModel):
     model_config = {"extra": "forbid"}
     artifact: Dict[str, Any] = Field(
         ...,
-        description="新增训练 ArtifactRef；CNN 为 grid-supervised-v1 NPZ，LSTM 为 timeseries-supervised-v1 Parquet，Transformer 为 window-anomaly-v1 NPZ；时序候选必须有 SHA-256、版本和变量元数据，Transformer 正常训练窗口必须不同；来源隔离由数据方负责",
+        description="新增训练 ArtifactRef；CNN: grid-supervised-v1 NPZ，LSTM: timeseries-supervised-v1 Parquet，Transformer: window-anomaly-v1 NPZ，固定 POD/GNN: annulus-field-pairs-v1 NPZ；后三者必须固定 SHA-256、版本和变量元数据，GNN 另需 topology；实际训练数据须不同，来源隔离由数据方负责",
     )
     assessment: Optional[CandidateAssessmentSubmit] = Field(
         None, description="可选训练后父子对比；省略不评估旧场景退化；数据来源独立性由平台审核"
@@ -640,7 +640,7 @@ class IncrementalCandidateSubmit(BaseModel):
         2, strict=True, ge=1, le=256, description="候选的新训练总轮次，不是父任务追加轮次"
     )
     batch_size: int = Field(16, strict=True, ge=1, le=1024, description="候选训练批量大小")
-    lr: float = Field(0.0001, gt=0, le=1, description="新优化器学习率；CNN/Transformer 使用 Adam，LSTM 使用 AdamW")
+    lr: float = Field(0.0001, gt=0, le=1, description="新优化器学习率；CNN/Transformer/GNN 使用 Adam，LSTM 使用 AdamW")
     seed: int = Field(42, strict=True, ge=0, lt=2**32, description="候选训练随机种子")
     device: Optional[str] = Field(None, description="省略沿用父任务设备；cuda 不可用时不自动降级")
     idempotency_key: Optional[str] = Field(
@@ -726,7 +726,7 @@ class RetrainRequest(ProductionOrderSubmit):
     model_config = {"extra": "forbid", "json_schema_extra": _retrain_request_schema}
 
     name: Optional[str] = Field(None, description="新生产单名称；省略时生成重训名称，显式 null 不接受")
-    recipe_snapshot: Optional[Dict[str, Any]] = Field(None, description="完整替换配方；省略复制原配方并移除继承的 CNN/LSTM/Transformer incremental；显式配方不自动删除设置")
+    recipe_snapshot: Optional[Dict[str, Any]] = Field(None, description="完整替换配方；省略复制原配方并移除 CNN/LSTM/Transformer/GNN incremental，GNN 另移除候选专用 batch_size/seed；显式配方不自动删除设置")
     data_bindings: Optional[Dict[str, Any]] = Field(None, description="完整替换数据绑定；省略复制原绑定，不做字典深层合并")
     acceptance_criteria: Optional[List[AcceptanceCriterionSubmit]] = Field(None, description="完整替换验收数组；省略继承，[] 清空，null 不接受")
     delivery_options: Optional[DeliveryOptions] = Field(None, description="完整替换交付选项；省略继承，提供对象时应用其自身默认值")

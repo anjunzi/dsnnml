@@ -756,7 +756,9 @@ class JobManager:
                 for node in recipe["nodes"]
                 if isinstance(node, dict)
                 and isinstance(node.get("component"), str)
-                and node["component"] in {"TransformerAnomalyDetector", "CNNFieldEncoder"}
+                and (node["component"] in {"TransformerAnomalyDetector", "CNNFieldEncoder"}
+                     or (node["component"] == "GNNTopologyModel"
+                         and isinstance(node.get("parameters"), dict) and "incremental" in node["parameters"]))
                 and isinstance(node.get("node_id"), str)
                 and node["node_id"]
             }

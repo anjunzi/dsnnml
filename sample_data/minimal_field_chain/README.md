@@ -20,8 +20,8 @@
 
 ## 训练参数与冒烟验收
 
-训练参数位于 `production_order.local.json` 的节点 `parameters` 和顶层 `overrides`：POD
-能量阈值为 0.99，GNN 使用 8 维隐藏层、1 层网络、20 个 epoch、学习率 0.005 和固定切分种子
+训练参数位于 `production_order.local.json` 的节点 `parameters`，不存在顶层 `overrides`：POD
+能量阈值为 0.99，GNN 使用 8 维隐藏层、1 层网络、2 个 epoch、学习率 0.005 和固定切分种子
 42；PINN 权重为 0.1。
 
 同一生产单的 `acceptance_criteria` 定义以下冒烟门槛：`r2 >= -1e6`、相对 L2 不超过
@@ -60,7 +60,24 @@ CUDA 环境可执行：
   --jobs-dir outputs\minimal-field-chain-jobs
 ```
 
-## 对接已有服务
+## 无 PINN 固定 POD/GNN 候选样例
+
+保留本目录默认 PINN 示例不变；可另生成一份无 PINN 父订单，以及新增训练、旧场景评估、新场景评估的三份固定 NPZ。
+三个种子不同，只验证模拟链路，不代表真实来源独立或工程精度。普通订单和候选父订单必须区分，不能对 PINN 父模型调用候选接口。
+
+```powershell
+& .\.venv38\Scripts\python.exe scripts\generate_minimal_field_dataset.py --include-candidate --output-dir .artifact-work\gnn-candidate-demo
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_field_dataset.py `
+  --request .artifact-work\gnn-candidate-demo\candidate_parent.local.json `
+  --candidate-request .artifact-work\gnn-candidate-demo\candidate_request.local.json `
+  --transport http --device cpu
+```
+
+`--transport http` 启动本次验证专用的 loopback 服务，通过真实 TCP 执行父训练→候选预检→候选训练→配对评估→模型卡/完整场 ONNX，
+结束时关闭本次自建服务；不连接或终止已有业务服务。CUDA 可改 `--device cuda:0`，不可用时拒绝，不自动降级。
+省略 transport 保持进程内 HTTP 测试客户端；两者都使用真实训练节点。详细边界见[GNN 候选规则](../../design/GNN候选模型开发分解.md)。
+
+## 提交普通 PINN 示例到已有服务
 
 启动服务后，外部后端可直接提交 `production_order.local.json`：
 

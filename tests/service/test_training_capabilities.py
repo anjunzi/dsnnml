@@ -55,8 +55,9 @@ def test_graph_specific_declarations_for_all_shipped_orders(tmp_path, path):
         is_cnn = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "CNNFieldEncoder"
         is_lstm = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "LSTMBlackbox"
         is_anomaly = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "TransformerAnomalyDetector"
-        assert operations["fine_tune"]["status"] == ("conditional" if is_cnn or is_lstm or is_anomaly else "unsupported")
-        if not (is_cnn or is_lstm or is_anomaly):
+        is_field = len(graph["nodes"]) == 3 and {node["component"] for node in graph["nodes"]} == {"PODReducer", "GNNTopologyModel", "PODDecoder"}
+        assert operations["fine_tune"]["status"] == ("conditional" if is_cnn or is_lstm or is_anomaly or is_field else "unsupported")
+        if not (is_cnn or is_lstm or is_anomaly or is_field):
             assert operations["fine_tune"]["endpoint"] is None
         if is_anomaly:
             frozen = operations["fine_tune"]["frozen_fields"]

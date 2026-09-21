@@ -312,6 +312,27 @@
       "source": "dsnnml/service/gnn_execution.py",
       "rows": [
         {
+          "parameter": "incremental", "path": "recipe_snapshot.nodes[目标节点].parameters.incremental",
+          "name_zh": "候选父模型引用", "type": "dict", "range": "仅无 PINN 固定 POD/GNN 候选；由候选 API 生成",
+          "default_value": "目录未声明", "recommended_value": "调用 candidates API 自动生成，不手填",
+          "description_zh": "固定成功父模型及摘要，冻结父 POD、拓扑和变量；可选固定旧/新场景评估，不自动发布。",
+          "required": "候选专用", "display": "隐藏或只读", "control": "只读对象"
+        },
+        {
+          "parameter": "batch_size", "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
+          "name_zh": "候选批大小", "type": "int", "range": "候选 1–1024；普通 GNN 禁止提交",
+          "default_value": "目录未声明", "recommended_value": "16；候选 API 默认，按显存调整",
+          "description_zh": "候选训练、验证和完整场评估的分批大小；不会改变普通 GNN 的全批训练。",
+          "required": "候选 API 可省略", "display": "仅候选表单可编辑", "control": "整数输入"
+        },
+        {
+          "parameter": "seed", "path": "recipe_snapshot.nodes[目标节点].parameters.seed",
+          "name_zh": "候选随机种子", "type": "int", "range": "候选 0–2**32-1；普通 GNN 禁止提交",
+          "default_value": "目录未声明", "recommended_value": "42；候选 API 默认",
+          "description_zh": "控制候选训练随机性，不改父配方的 split_seed；不保证跨设备逐位一致。",
+          "required": "候选 API 可省略", "display": "仅候选表单可编辑", "control": "整数输入"
+        },
+        {
           "parameter": "condition_variables",
           "path": "recipe_snapshot.nodes[目标节点].parameters.condition_variables",
           "name_zh": "工况变量",

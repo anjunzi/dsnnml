@@ -37,6 +37,8 @@ def _base_spec(
     context: NodeAdapterContext,
     runtime_metadata: dict[str, Any],
 ) -> NodeExecutionSpec:
+    if "gnn_candidate" in context.state:
+        runtime_metadata = {**runtime_metadata, "gnn_candidate": context.state["gnn_candidate"]}
     return NodeExecutionSpec(
         runtime_metadata=runtime_metadata,
         dependency_artifacts=dict(context.state.get("dependency_artifacts") or {}),

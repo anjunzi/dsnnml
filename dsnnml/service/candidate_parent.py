@@ -46,19 +46,39 @@ def inspect_candidate_parent(
             raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父模型不在规定的服务内位置。", 409)
         order = json.loads(_read_file(order_path, 8 * 1024 * 1024, missing_code="CANDIDATE_PARENT_UNSUPPORTED"))
         nodes = order["recipe_snapshot"]["nodes"]
-        if (
+        is_field = isinstance(nodes, list) and any(isinstance(node, dict) and node.get("component") == "GNNTopologyModel" for node in nodes)
+        expected_size = None
+        if is_field:
+            if len(nodes) != 3 or {node.get("component") for node in nodes if isinstance(node, dict)} != {"PODReducer", "GNNTopologyModel", "PODDecoder"}:
+                raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "GNN 候选仅支持无 PINN 的固定三节点场代理组合。", 422)
+            from dsnnml.domain.gnn_incremental import field_candidate_nodes
+            from dsnnml.domain.model_graph import ModelGraph
+            from dsnnml.service.parent_snapshot import _gnn_snapshot_location
+
+            try:
+                field_candidate_nodes(ModelGraph.from_dict(order["recipe_snapshot"]))
+            except ValueError as exc:
+                raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "GNN 候选仅支持无 PINN、非 HPO 的固定 POD→GNN→PODDecoder 组合。", 422) from exc
+            checkpoint, expected_size = _gnn_snapshot_location(order_path.parent)
+        elif (
             not isinstance(nodes, list) or len(nodes) != 1
             or nodes[0]["component"] not in {"CNNFieldEncoder", "LSTMBlackbox", "TransformerAnomalyDetector"}
             or not isinstance(nodes[0].get("parameters"), dict)
             or "hpo" in nodes[0]["parameters"]
         ):
             raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "仅支持独立非 HPO 的 CNN、无 PINN LSTM 或 Transformer 父模型。", 422)
-        checkpoint = order_path.parent / {"CNNFieldEncoder": "cnn/cnn_field.pt", "LSTMBlackbox": "lstm/lstm_blackbox.pt",
-                                          "TransformerAnomalyDetector": "anomaly/transformer_anomaly.pt"}[nodes[0]["component"]]
+        else:
+            checkpoint = order_path.parent / {"CNNFieldEncoder": "cnn/cnn_field.pt", "LSTMBlackbox": "lstm/lstm_blackbox.pt",
+                                              "TransformerAnomalyDetector": "anomaly/transformer_anomaly.pt"}[nodes[0]["component"]]
         hashes = {}
         for key, path in (("checkpoint_sha256", checkpoint), ("model_sha256", model_path)):
             raw = _read_file(path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
             hashes[key] = hashlib.sha256(raw).hexdigest()
+            if key == "checkpoint_sha256" and expected_size is not None and len(raw) != expected_size:
+                raise ValueError("GNN native snapshot size mismatch")
+        if is_field:
+            if _gnn_snapshot_location(order_path.parent, hashes) != (checkpoint, expected_size):
+                raise ValueError("GNN native snapshot manifest changed")
         return order, hashes
     except CandidateParentError:
         raise
@@ -86,7 +106,7 @@ def candidate_parent_report(parent, order_path, model_path):
 def candidate_recipe(order, job_id, hashes, body):
     """One recipe construction rule for candidate submission and validation."""
     recipe = copy.deepcopy(order["recipe_snapshot"])
-    node = recipe["nodes"][0]
+    node = next((node for node in recipe["nodes"] if node["component"] == "GNNTopologyModel"), recipe["nodes"][0])
     node["parameters"].update(
         **{key: body[key] for key in ("epochs", "batch_size", "lr", "seed")},
         incremental={"parent_job_id": job_id, **hashes, "reason": body["reason"]},
