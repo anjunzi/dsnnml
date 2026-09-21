@@ -65,7 +65,8 @@ def verify(directory, *, device="cpu"):
         fit = train_temporal_coefficients(data, restored_projection, device=device, **network_training)
         report["projection_sha256"] = projection_digest
         model_path = directory / "final-model.pt"
-        digest = save_temporal_field(fit, model_path, node_id="temporal-network", execution_fingerprint=fingerprint)
+        digest = save_temporal_field(fit, model_path, node_id="temporal-network", execution_fingerprint=fingerprint,
+                                    data=data)
         restored = load_temporal_field_model(model_path, sha256=digest, node_id="temporal-network",
                                              execution_fingerprint=fingerprint)
         report["metrics"] = evaluate_temporal_field(restored, data, batch_size=3)

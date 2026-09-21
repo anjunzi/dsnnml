@@ -144,7 +144,8 @@ def execute_temporal_node(context):
             raise ValueError("temporal upstream basis identity mismatch")
         fit = train_temporal_coefficients(data, projection, **parameters, device=context.runtime.device, check=check)
         path = directory / "model.pt"
-        save_temporal_field(fit, path, node_id=context.node_id, execution_fingerprint=context.execution_fingerprint)
+        save_temporal_field(fit, path, node_id=context.node_id, execution_fingerprint=context.execution_fingerprint,
+                            data=data)
         ref = _reference(context, path, data, fit.basis_identity, port="predicted_coefficients")
         _cancel(context, "temporal_network_complete")
         return NodeExecutionResult(metrics={"best_epoch": fit.best_epoch}, artifacts={"checkpoint": str(path)},

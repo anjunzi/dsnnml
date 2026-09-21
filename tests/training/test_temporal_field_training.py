@@ -197,7 +197,7 @@ def test_final_artifact_roundtrip_binds_execution_and_preserves_rng(tmp_path):
     before = torch.get_rng_state().clone()
     path = tmp_path / "temporal-final.pt"
     fingerprint = "a" * 64
-    digest = save_temporal_field(fit, path, node_id="lstm", execution_fingerprint=fingerprint)
+    digest = save_temporal_field(fit, path, node_id="lstm", execution_fingerprint=fingerprint, data=data)
     restored = load_temporal_field_model(path, sha256=digest, node_id="lstm", execution_fingerprint=fingerprint)
     assert torch.equal(before, torch.get_rng_state())
     assert restored.history == fit.history
@@ -214,6 +214,25 @@ def test_final_artifact_roundtrip_binds_execution_and_preserves_rng(tmp_path):
     assert not list(tmp_path.glob("*.tmp"))
 
 
+@pytest.mark.parametrize("changed_source", [False, True])
+def test_final_artifact_requires_actual_data_without_overwriting(tmp_path, changed_source):
+    data = dataset(tmp_path)
+    fit = fit_temporal_field(data, n_modes=2, hidden_dims=[4], epochs=1)
+    path = tmp_path / "final.pt"
+    save_temporal_field(fit, path, node_id="lstm", execution_fingerprint="a" * 64, data=data)
+    before = path.read_bytes()
+    if changed_source:
+        fields = data.snapshots.copy()
+        fields[-1] += 1
+        data = replace(data, snapshots=fields)
+    else:
+        data = None
+    with pytest.raises(ValueError):
+        save_temporal_field(fit, path, node_id="lstm", execution_fingerprint="a" * 64, data=data)
+    assert path.read_bytes() == before
+    assert not list(tmp_path.glob("*.tmp"))
+
+
 @pytest.mark.parametrize("mutation", ["oversized", "rank", "state", "nonfinite", "best", "schema", "basis", "scale"])
 def test_artifact_refuses_invalid_payload(tmp_path, mutation):
     import hashlib
@@ -221,7 +240,7 @@ def test_artifact_refuses_invalid_payload(tmp_path, mutation):
     data = dataset(tmp_path)
     fit = fit_temporal_field(data, n_modes=2, hidden_dims=[4], epochs=1)
     path = tmp_path / "temporal-final.pt"
-    save_temporal_field(fit, path, node_id="lstm", execution_fingerprint="a" * 64)
+    save_temporal_field(fit, path, node_id="lstm", execution_fingerprint="a" * 64, data=data)
     payload = torch.load(path, map_location="cpu", weights_only=True)
     if mutation == "oversized":
         payload["hidden_dims"] = [10**9]

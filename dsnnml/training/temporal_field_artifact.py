@@ -30,7 +30,7 @@ from dsnnml.training.temporal_field_training import (
 
 MAX_ARTIFACT_BYTES = 128 * 1024 * 1024
 MAX_MODEL_ELEMENTS = 8_000_000
-_SCHEMA = "same-grid-temporal-final-v1"
+_SCHEMA = "same-grid-temporal-final-v2"
 _JOINT_SCHEMA = "joint-temporal-final-v1"
 _PROJECTION_SCHEMA = "same-grid-temporal-projection-v1"
 
@@ -42,7 +42,7 @@ def _identity(node_id, fingerprint):
         raise ValueError("execution_fingerprint must be a SHA-256 digest")
 
 
-def save_temporal_field(fit, path, *, node_id, execution_fingerprint):
+def save_temporal_field(fit, path, *, node_id, execution_fingerprint, data=None):
     """Atomically replace the requested internal artifact and return its digest."""
     _identity(node_id, execution_fingerprint)
     model = fit.model
@@ -62,6 +62,16 @@ def save_temporal_field(fit, path, *, node_id, execution_fingerprint):
     }
     if hasattr(model, "decoder_hidden"):
         payload.update(schema=_JOINT_SCHEMA, decoder_hidden=model.decoder_hidden)
+    else:
+        from dsnnml.training.temporal_candidate_identity import temporal_training_evidence
+
+        evidence = temporal_training_evidence(data)
+        if (fit.source_identity != evidence["source_identity"]
+                or tuple(data.field_variables) != fit.field_variables or tuple(data.point_ids) != fit.point_ids
+                or data.plans["train"].sequence_length != model.sequence_length
+                or not math.isclose(float(data.times[1] - data.times[0]), fit.time_step, rel_tol=1e-6)):
+            raise ValueError("temporal training evidence does not match fitted model source")
+        payload["training_evidence"] = evidence
     # Validate the same structure that a separate worker will consume before
     # publishing anything. Model construction preserves the caller's RNG state.
     _restore(payload, node_id=node_id, execution_fingerprint=execution_fingerprint)
@@ -250,5 +260,10 @@ def _restore(payload, *, node_id, execution_fingerprint):
     source_identity = payload.get("source_identity", "")
     if not isinstance(source_identity, str) or (source_identity and not re.fullmatch("[0-9a-f]{64}", source_identity)):
         raise ValueError("invalid temporal artifact source identity")
+    if payload["schema"] == _SCHEMA:
+        from dsnnml.training.temporal_candidate_identity import validate_temporal_training_evidence
+
+        validate_temporal_training_evidence(payload.get("training_evidence"),
+                                             source_identity=source_identity, sequence_length=sequence)
     return TemporalFieldFit(model.eval(), history, best_epoch, payload["basis_identity"], report,
                             variables, points, float(payload["time_step"]), source_identity)

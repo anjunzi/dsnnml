@@ -7,6 +7,7 @@ interval compatibility is a separate, mandatory parent check.
 
 import hashlib
 import json
+import re
 
 import numpy as np
 
@@ -15,6 +16,57 @@ from dsnnml.training.temporal_windows import TemporalWindowPlan
 
 MAX_CANDIDATE_WINDOWS = 100_000
 _KIND = "same-grid-observed-windows-v1"
+
+
+def temporal_training_evidence(data, *, check=lambda: None):
+    """Describe actual observed-window training data, never historical guesses."""
+    from dsnnml.training.temporal_field_training import temporal_source_identity
+
+    fingerprint = temporal_candidate_fingerprint(data, check=check)
+    return {"schema": "same-grid-observed-training-v1", "dataset_fingerprint": fingerprint,
+            "source_identity": temporal_source_identity(data),
+            "window_plans": {name: {"start": plan.start, "stop": plan.stop,
+                                   "sequence_length": plan.sequence_length, "stride": plan.stride}
+                             for name, plan in data.plans.items()},
+            "normalization_policy": "training_rows_pod_coefficients_population_std",
+            "evaluation_mode": "observed_history_one_step"}
+
+
+def validate_temporal_training_evidence(evidence, *, source_identity, sequence_length):
+    """Validate evidence structure/binding; a pinned producer establishes origin."""
+    keys = {"schema", "dataset_fingerprint", "source_identity", "window_plans",
+            "normalization_policy", "evaluation_mode"}
+    if (not isinstance(evidence, dict) or set(evidence) != keys
+            or evidence["schema"] != "same-grid-observed-training-v1"
+            or evidence["source_identity"] != source_identity
+            or not isinstance(source_identity, str) or not re.fullmatch("[0-9a-f]{64}", source_identity)
+            or evidence["normalization_policy"] != "training_rows_pod_coefficients_population_std"
+            or evidence["evaluation_mode"] != "observed_history_one_step"):
+        raise ValueError("invalid temporal training evidence")
+    fingerprint = evidence["dataset_fingerprint"]
+    if (not isinstance(fingerprint, dict)
+            or set(fingerprint) != {"kind", "sha256", "training_sha256", "split_sha256"}
+            or fingerprint["kind"] != _KIND
+            or any(not isinstance(fingerprint[key], str) or not re.fullmatch("[0-9a-f]{64}", fingerprint[key])
+                   for key in ("sha256", "training_sha256", "split_sha256"))):
+        raise ValueError("invalid temporal training fingerprint")
+    plans = evidence["window_plans"]
+    if not isinstance(plans, dict) or set(plans) != {"train", "validation", "test"}:
+        raise ValueError("invalid temporal evidence partitions")
+    previous, stride, rows = 0, None, []
+    for name in ("train", "validation", "test"):
+        row = plans[name]
+        if not isinstance(row, dict) or set(row) != {"start", "stop", "sequence_length", "stride"}:
+            raise ValueError("invalid temporal evidence window plan")
+        plan = TemporalWindowPlan(**row)
+        if (plan.start != previous or plan.sequence_length != sequence_length
+                or len(plan) > MAX_CANDIDATE_WINDOWS or (stride is not None and plan.stride != stride)):
+            raise ValueError("temporal evidence window rules disagree")
+        previous, stride = plan.stop, plan.stride
+        rows.append([name, plan.start, plan.stop, plan.sequence_length, plan.stride])
+    header = json.dumps([_KIND, "partitions", rows], sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    if hashlib.sha256(header + b"\0").hexdigest() != fingerprint["split_sha256"]:
+        raise ValueError("temporal evidence split digest mismatch")
 
 
 def temporal_candidate_fingerprint(data, *, check=lambda: None):

@@ -348,7 +348,7 @@ class DefaultJobRunner:
             execution_parameters["__fmu_package_contract__"] = environment_identity()
             runtime_metadata = {**dict(runtime_metadata or {}), "requested_delivery_format": "fmu"}
         if profile.shape.value == "same_grid_temporal_v1":
-            execution_parameters["__temporal_artifact_contract__"] = "1.0"
+            execution_parameters["__temporal_artifact_contract__"] = "2.0"
         if profile.graph_native_explicit_field and component in {
             "PODReducer",
             "GNNTopologyModel",
