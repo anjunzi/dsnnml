@@ -38,7 +38,7 @@ def _candidate(context):
             or not isinstance(value.get("candidate_id"), str)
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", value["candidate_id"])):
         raise ValueError("GNN candidate node requires owned candidate identity and recipe")
-    nodes = field_candidate_nodes(ModelGraph.from_dict(value["recipe"]), allow_physics=True)
+    nodes = field_candidate_nodes(ModelGraph.from_dict(value["recipe"]))
     node = next((node for node in nodes if node.component == context.component), None)
     if node is None or node.node_id != context.node_id or node.parameters != context.parameters:
         raise ValueError("GNN candidate runtime recipe does not match node")
@@ -110,7 +110,7 @@ def execute_candidate_gnn(context):
             raise ValueError("candidate POD stage checksum mismatch")
         upstream = decode_snapshot_bytes(raw)
         graph = ModelGraph.from_dict(value["recipe"])
-        pod_node, _, _ = field_candidate_nodes(graph, allow_physics=True)
+        pod_node, _, _ = field_candidate_nodes(graph)
         physics = field_candidate_physics(graph)
         expected_parent = {**parameters["incremental"], "pod_policy": "frozen_parent_basis_and_mean"}
         if (not isinstance(upstream, dict) or upstream.get("schema_version") != "1.0" or upstream.get("component") != "PODReducer"
@@ -225,7 +225,7 @@ def execute_candidate_decoder(context):
             raise ValueError("candidate GNN stage checksum mismatch")
         checkpoint = decode_snapshot_bytes(raw)
         graph = ModelGraph.from_dict(value["recipe"])
-        _, network, _ = field_candidate_nodes(graph, allow_physics=True)
+        _, network, _ = field_candidate_nodes(graph)
         physics = field_candidate_physics(graph)
         lineage = gnn_candidate_lineage(parameters["incremental"], parent, identity)
         if (not isinstance(checkpoint, dict) or checkpoint.get("schema_version") != "2.0"

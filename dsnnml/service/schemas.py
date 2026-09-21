@@ -628,7 +628,7 @@ class IncrementalCandidateSubmit(BaseModel):
     model_config = {"extra": "forbid"}
     artifact: Dict[str, Any] = Field(
         ...,
-        description="新增训练 ArtifactRef；CNN: grid-supervised-v1 NPZ，LSTM: timeseries-supervised-v1 Parquet，Transformer: window-anomaly-v1 NPZ，固定 POD/GNN: annulus-field-pairs-v1 NPZ；后三者必须固定 SHA-256、版本和变量元数据，GNN 另需 topology；实际训练数据须不同，来源隔离由数据方负责",
+        description="新增训练 ArtifactRef；CNN: grid-supervised-v1 NPZ，LSTM: timeseries-supervised-v1 Parquet，Transformer: window-anomaly-v1 NPZ，固定 POD/GNN: annulus-field-pairs-v1 NPZ；后三者必须固定 SHA-256、版本和变量元数据，GNN 另需 topology；可选场 PINN 的方程/权重冻结且父快照须有规则证明；实际训练数据须不同，来源隔离由数据方负责",
     )
     assessment: Optional[CandidateAssessmentSubmit] = Field(
         None, description="可选训练后父子对比；省略不评估旧场景退化；数据来源独立性由平台审核"

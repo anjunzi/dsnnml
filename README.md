@@ -1,6 +1,6 @@
 # DSNNML 模型生产算法服务
 
-当前源码：无 PINN 固定 POD→GNN→PODDecoder 已支持受控候选微调，继承权重、冻结父 POD，
+当前源码：固定 POD→GNN→PODDecoder 已支持受控候选微调，可附一个冻结规则的场 PINN 节点；继承权重、冻结父 POD，
 提供全场配对评估与候选自身 epoch 重试；不自动发布、不开放任意组合。API、参数和团队分工见
 [GNN 候选接入规则](design/GNN候选模型开发分解.md)，验证进度见[交付基线](design/项目当前状态与交付基线.md)。
 

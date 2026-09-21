@@ -60,10 +60,11 @@ CUDA 环境可执行：
   --jobs-dir outputs\minimal-field-chain-jobs
 ```
 
-## 无 PINN 固定 POD/GNN 候选样例
+## 固定 POD/GNN 候选样例（可选冻结场 PINN）
 
 保留本目录默认 PINN 示例不变；可另生成一份无 PINN 父订单，以及新增训练、旧场景评估、新场景评估的三份固定 NPZ。
-三个种子不同，只验证模拟链路，不代表真实来源独立或工程精度。普通订单和候选父订单必须区分，不能对 PINN 父模型调用候选接口。
+三个种子不同，只验证模拟链路，不代表真实来源独立或工程精度。无 PINN 使用 candidate_parent.local.json；
+固定场 PINN 使用新生成的 production_order.local.json 作为父训练，必须由当前服务保存规则证明，不能拿缺少证明的历史父模型直接微调。
 
 ```powershell
 & .\.venv38\Scripts\python.exe scripts\generate_minimal_field_dataset.py --include-candidate --output-dir .artifact-work\gnn-candidate-demo
@@ -76,6 +77,18 @@ CUDA 环境可执行：
 `--transport http` 启动本次验证专用的 loopback 服务，通过真实 TCP 执行父训练→候选预检→候选训练→配对评估→模型卡/完整场 ONNX，
 结束时关闭本次自建服务；不连接或终止已有业务服务。CUDA 可改 `--device cuda:0`，不可用时拒绝，不自动降级。
 省略 transport 保持进程内 HTTP 测试客户端；两者都使用真实训练节点。详细边界见[GNN 候选规则](../../design/GNN候选模型开发分解.md)。
+
+验证带 PINN 的同一链路，仅替换父请求文件（候选请求不允许修改方程或权重）：
+
+```powershell
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_field_dataset.py `
+  --request .artifact-work\gnn-candidate-demo\production_order.local.json `
+  --candidate-request .artifact-work\gnn-candidate-demo\candidate_request.local.json `
+  --transport http --device cpu
+```
+
+脚本额外核对父/子模型卡和血缘的 physics_contract 一致、固定配对评估包含物理残差；
+物理残差只作诊断，不用作选优或证明完整 PDE/工程精度。CUDA 可改为 `--device cuda:0`。
 
 ## 提交普通 PINN 示例到已有服务
 

@@ -6,12 +6,12 @@
 独立 Transformer 也已接通候选：新 Adam、冻结父归一化和校准分位数，正常校准窗口重新确定阈值；见[候选规则](../../design/Transformer候选模型开发分解.md)。
 LSTM+PINN、attention、同网格及其它固定组合候选仍未开放。
 
-无 PINN 固定 POD→GNN→PODDecoder 已接 candidates/validate、candidates、配对全场评估及自身 epoch 重试；
+固定 POD→GNN→PODDecoder（可附单个冻结规则场 PINN）已接 candidates/validate、candidates、配对全场评估及自身 epoch 重试；
 冻结父 POD/拓扑/变量/切分，新 Adam 与调度器，候选按批训练和评估。普通 GNN 不接受候选专用 batch_size/seed。
 通过 stages 查看 native_snapshot（含恢复后的路径），具体范围与前后端分工见[GNN 开发分解](../../design/GNN候选模型开发分解.md)。
 普通显式 GNN 场代理的有效 PINN 约束使用固定权重、单变量、至多 2048 节点；未知/重复物理项和未实现的权重策略明确拒绝。
 原生快照和模型卡保存 physics_contract，描述实际面积净偏差/图拉普拉斯正则，而非完整动量 PDE 证明。
-内部 PINN 候选训练/恢复/诊断已实现，但受控四节点 API 尚未开放，前端不能仅凭该字段开放微调。
+四节点 PINN 候选要求父快照保存有效规则证明，前端须先检查具体图能力及候选联检，不能仅凭组件名称或单个字段开放微调。
 
 `POST /jobs/{job_id}/retrain` 已接通复制配置、新单 fresh 和 configuration_source；
 不要求来源模型文件，也不继承来源权重，见[重训接口说明](../../design/重新训练接口接入说明.md)。

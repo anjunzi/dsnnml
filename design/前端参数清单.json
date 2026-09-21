@@ -313,9 +313,9 @@
       "rows": [
         {
           "parameter": "incremental", "path": "recipe_snapshot.nodes[目标节点].parameters.incremental",
-          "name_zh": "候选父模型引用", "type": "dict", "range": "仅无 PINN 固定 POD/GNN 候选；由候选 API 生成",
+          "name_zh": "候选父模型引用", "type": "dict", "range": "固定 POD/GNN 候选，可选冻结场 PINN；由候选 API 生成",
           "default_value": "目录未声明", "recommended_value": "调用 candidates API 自动生成，不手填",
-          "description_zh": "固定成功父模型及摘要，冻结父 POD、拓扑和变量；可选固定旧/新场景评估，不自动发布。",
+          "description_zh": "固定成功父模型及摘要，冻结父 POD、拓扑、变量及可选物理规则/权重；PINN 父快照须有规则证明。可选固定旧/新场景评估，不自动发布。",
           "required": "候选专用", "display": "隐藏或只读", "control": "只读对象"
         },
         {

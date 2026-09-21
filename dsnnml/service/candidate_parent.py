@@ -49,8 +49,11 @@ def inspect_candidate_parent(
         is_field = isinstance(nodes, list) and any(isinstance(node, dict) and node.get("component") == "GNNTopologyModel" for node in nodes)
         expected_size = None
         if is_field:
-            if len(nodes) != 3 or {node.get("component") for node in nodes if isinstance(node, dict)} != {"PODReducer", "GNNTopologyModel", "PODDecoder"}:
-                raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "GNN 候选仅支持无 PINN 的固定三节点场代理组合。", 422)
+            components = {node.get("component") for node in nodes if isinstance(node, dict)}
+            required = {"PODReducer", "GNNTopologyModel", "PODDecoder"}
+            if not ((len(nodes) == 3 and components == required)
+                    or (len(nodes) == 4 and components == required | {"PINNConstraint"})):
+                raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "GNN 候选仅支持固定 POD/GNN/解码器，可附一个固定规则 PINN 节点。", 422)
             from dsnnml.domain.gnn_incremental import field_candidate_nodes
             from dsnnml.domain.model_graph import ModelGraph
             from dsnnml.service.parent_snapshot import _gnn_snapshot_location
@@ -58,7 +61,7 @@ def inspect_candidate_parent(
             try:
                 field_candidate_nodes(ModelGraph.from_dict(order["recipe_snapshot"]))
             except ValueError as exc:
-                raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "GNN 候选仅支持无 PINN、非 HPO 的固定 POD→GNN→PODDecoder 组合。", 422) from exc
+                raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "GNN 候选须为非 HPO 固定场代理；可选 PINN 仅支持冻结的正权重单变量场规则。", 422) from exc
             checkpoint, expected_size = _gnn_snapshot_location(order_path.parent)
         elif (
             not isinstance(nodes, list) or len(nodes) != 1
@@ -96,7 +99,9 @@ def candidate_parent_report(parent, order_path, model_path):
         "observed_hashes": {}, "issues": [],
     }
     try:
-        _order, hashes = inspect_candidate_parent(parent, order_path, model_path)
+        order, hashes = inspect_candidate_parent(parent, order_path, model_path)
+        if any(node.get("component") == "PINNConstraint" for node in order["recipe_snapshot"]["nodes"]):
+            result["pending_checks"].append("frozen_parent_physics_contract")
         result.update(eligible=True, observed_hashes=hashes)
     except CandidateParentError as exc:
         result["issues"] = [{"code": exc.code, "description_zh": exc.message_zh}]

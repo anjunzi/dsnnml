@@ -46,7 +46,7 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
     if profile is None or anomaly:
         frozen_fields.extend(["threshold_quantile", "calibration_policy"])
     if profile is None or field:
-        frozen_fields.extend(["parent_recipe", "pod_basis_and_mean", "annulus_topology", "split_parameters"])
+        frozen_fields.extend(["parent_recipe", "pod_basis_and_mean", "annulus_topology", "split_parameters", "physics_rules_and_weight"])
     modes = [
         {
             "operation": "new_training",
@@ -101,9 +101,9 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
             "initialization": "parent_weights_new_optimizer",
             "reason_code": "GRAPH_FINE_TUNE_UNSUPPORTED" if supported_parent is False else "PARENT_ELIGIBILITY_REQUIRED",
             "reason_zh": (
-                "支持独立非 HPO 的 CNN、无 PINN LSTM、Transformer 及无 PINN 固定 POD/GNN 组合；此图不在范围内。"
+                "支持独立非 HPO 的 CNN、无 PINN LSTM、Transformer 及固定 POD/GNN 组合（可选冻结场 PINN）；此图不在范围内。"
                 if supported_parent is False else
-                "支持独立非 HPO 的成功 CNN、无 PINN LSTM、Transformer 及无 PINN 固定 POD/GNN 父模型；尚未检查具体父任务和制品。"
+                "支持独立非 HPO 的成功 CNN、无 PINN LSTM、Transformer 及固定 POD/GNN 父模型（可选冻结场 PINN）；尚未检查具体父任务和制品。"
             ),
             "editable_fields": [] if supported_parent is False else ["artifact", "epochs", "batch_size", "lr", "seed", "device", "reason", "assessment", "idempotency_key"],
             "frozen_fields": [] if supported_parent is False else frozen_fields,
@@ -114,7 +114,8 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
                 "旧/新场景配对评估不参与训练选优，候选不自动发布",
                 "Transformer 冻结父归一化和校准分位数，只用候选正常校准窗口重新拟合阈值；test 不参与校准",
                 "GNN 冻结父 POD 基底/均值、环形拓扑、变量和切分规则；实际训练数组必须变化，新 Adam 与调度器不继承父进度",
-            ] if supported_parent is not False else ["PINN、其它固定组合和 SAC 微调尚未开放"],
+                "GNN 可选单个固定 PINN 节点：冻结方程与正权重，父快照必须保存当前离散规则证明；不支持任意方程、动态权重或多变量物理场",
+            ] if supported_parent is not False else ["LSTM+PINN、任意 PINN 图、其它固定组合和 SAC 微调尚未开放"],
         },
     ]
     for mode in modes:

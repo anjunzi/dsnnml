@@ -819,7 +819,7 @@ def create_app(
     def create_incremental_candidate(
         job_id: str, body: IncrementalCandidateSubmit
     ) -> ProductionOrderRef:
-        """从支持的成功父模型创建候选，含无 PINN 固定 POD/GNN 组合；不修改父 Run、不执行发布。"""
+        """从支持的成功父模型创建候选，含固定 POD/GNN 及可选冻结场 PINN；不修改父 Run、不执行发布。"""
         from dsnnml.service.candidate_parent import (
             CandidateParentError,
             candidate_recipe,

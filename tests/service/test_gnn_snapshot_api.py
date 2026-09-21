@@ -124,7 +124,7 @@ def test_real_graph_exports_portable_snapshot_without_opening_candidates(tmp_pat
             assert comparison["comparison"]["pressure"]["rmse_increase"] == 0
             assert comparison["sample_count"] == 3 and comparison["metric_row_count"] == 36
         prerequisite = client.get(f"/jobs/{job}/candidate-parent-validation").json()
-        assert prerequisite["eligible"] is (not pinn)
+        assert prerequisite["eligible"] is True
 
 
 @pytest.mark.parametrize("pinn,fingerprint_change", [(False, None), (False, "sha256"), (False, "training_sha256"),

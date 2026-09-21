@@ -123,6 +123,12 @@ def verify(
             "onnx_bytes": len(model_response.content),
             "scope": "synthetic smoke only; not engineering accuracy or release approval",
         }
+        parent_physics = info["summary"].get("physics_contract")
+        if info["summary"].get("pinn_enabled") and (
+                not parent_physics or card.get("physics", {}).get("physics_contract") != parent_physics):
+            raise RuntimeError("ordinary PINN parent did not publish consistent physics evidence")
+        if parent_physics is not None:
+            result["physics_contract"] = parent_physics
         if candidate_request is not None:
             value = json.loads(candidate_request.read_text(encoding="utf-8"))
             value["device"] = device
@@ -154,11 +160,20 @@ def verify(
             card = card_response.json()
             if card["training"]["incremental"] != lineage:
                 raise RuntimeError("candidate model card lineage mismatch")
+            if parent_physics is not None and (
+                    lineage.get("physics_contract") != parent_physics
+                    or card.get("physics", {}).get("physics_contract") != parent_physics
+                    or candidate["summary"].get("physics_contract") != parent_physics):
+                raise RuntimeError("candidate changed or lost frozen physics evidence")
             assessment = candidate["summary"].get("candidate_assessment")
             if value.get("assessment") is not None:
                 if (not assessment or assessment["observation_unit"] != "field_sample" or assessment["production_approved"]
                         or card["evaluation"].get("candidate_assessment") != assessment):
                     raise RuntimeError("candidate assessment missing or inconsistent")
+                if parent_physics is not None and (
+                        assessment.get("physics_contract") != parent_physics
+                        or any("physics_diagnostics" not in details for details in assessment["datasets"].values())):
+                    raise RuntimeError("candidate paired physics diagnostics missing")
             unchanged = client.get(f"/jobs/{job}/model")
             unchanged.raise_for_status()
             if hashlib.sha256(unchanged.content).digest() != hashlib.sha256(model_response.content).digest():

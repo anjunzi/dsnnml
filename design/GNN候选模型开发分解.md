@@ -1,6 +1,6 @@
 # GNN 场代理候选：开发分解
 
-更新：2026-09-21。状态：**无 PINN 固定 POD/GNN 候选 API 已接通，交付回归继续验证**。范围为 TM-05 与必要的固定配方接线，不扩展任意 DAG。
+更新：2026-09-22。状态：**固定 POD/GNN 及可选冻结场 PINN 候选 API 已接通，专项交付回归继续验证**。范围为 TM-05 与必要的固定配方接线，不扩展任意 DAG。
 
 ## API 与团队接入速查
 
@@ -24,7 +24,9 @@
 
 父结构、POD、变量、拓扑、切分及早停设置均冻结。候选规模额外限定 hidden_dim≤2048、n_layers≤32、n_heads≤256、patience≤256，
 并保留数据/快照/激活估算预算；这些限制不是生产精度或硬内存承诺。普通 GNN 不接受候选专用 batch_size/seed。
-不支持 PINN（包括禁用但仍留在图中的节点）、HPO、任意换层/换 POD、任意外部 ONNX 训练或候选 FMU。
+可附单个 PINNConstraint：单变量场，固定正 lambda_pde，mass_conservation / momentum_conservation（或其既有别称 momentum_smoothness）；
+方程和权重不可修改，父快照必须有匹配的 physics_contract。未知/重复方程、禁用/零权重或空约束节点、动态权重策略、HPO、
+任意换层/换 POD、任意外部 ONNX 训练和候选 FMU 不支持。规则只描述既有正则残差，不证明数据确实是物理偏差场。
 
 结果：`summary.incremental` 与 `card.training.incremental` 保存固定父身份和 frozen_parent_basis_and_mean；
 `summary.candidate_assessment` 与 `card.evaluation.candidate_assessment` 保存配对报告。未请求评估不会生成报告，
@@ -42,7 +44,7 @@
 ## 2. 首版开发决策
 
 沿用现有场代理配方，冻结父 POD 的场均值、基底、模态数及图拓扑，仅训练 GNN 参数。
-原生推理快照已记录带/不带 PINN 的训练来源；候选首版先推进无 PINN 路径，PINN 路径补齐方程、权重、离散约定一致性测试后再单独开放。
+原生推理快照记录带/不带 PINN 的训练来源；PINN 候选还须核对实际方程、权重、离散算子和损失版本证明，缺少时拒绝而不推断历史兼容。
 这是现有模型的受控继承，不增加一种独立 GNN 数据契约，也不自动开放其它组合。
 
 | 项目 | 固定规则 | 原因/限制 |
@@ -88,7 +90,7 @@ summary/card.extra 暴露 dataset_fingerprint 与 native_snapshot_schema；这�
 内部父读取限制：阶段目录最多 64 个条目、所有 JSON 合计不超过 8 MiB；原生快照文件、声明展开及 ONNX 各不超过 128 MiB。
 核验任务成功状态、阶段 schema/运行身份/文件名、唯一 GNN 阶段、当前 Run 内路径、清单大小及双方固定 SHA-256；
 没有清单时不回退到松散默认文件。拒绝软链接/junction 与跨任务路径，解码使用 CPU `weights_only=True`。
-这不是操作系统沙箱或硬 RSS 上限，公开预检使用有时限的进程隔离。物理约束候选仍未开放。
+这不是操作系统沙箱或硬 RSS 上限，公开预检使用有时限的进程隔离；PINN 候选额外检查 frozen_parent_physics_contract。
 
 ### 候选数据读取约定
 
@@ -142,8 +144,8 @@ RNG 保护用于顺序或进程隔离调用，不等于同进程多线程 Torch 
 | TM-05.5 API/生命周期 | 精确识别已支持配方，接统一 candidates/validate 和 candidates；自身 retry、fresh retrain、冻结字段说明 | 预检无副作用；错误图/数据/父状态拒绝；取消/幂等/收尾失败恢复；前端不按组件名称推断资格 |
 | TM-05.6 PINN/交付 | 按既有方程和参数进行专门校验与测试，补最小模拟数据、CPU/CUDA、真实 HTTP、Python 3.8 和目标部署环境验证 | 每个环境独立记录证据；安装包/真实精度/生产容量不由单元测试替代 |
 
-TM-05.1–5 的无 PINN 生产接线已实现；模拟数据生成器/真实 HTTP 验证入口见[场代理样例](../sample_data/minimal_field_chain/README.md)。
-TM-05.6 的 PINN、安装包和目标环境专项交付继续推进；实际运行证据以[交付基线](项目当前状态与交付基线.md)为准。
+TM-05.1–5 与 TM-05.6 的固定场 PINN 生产接线已实现；模拟数据生成器/真实 HTTP 验证入口见[场代理样例](../sample_data/minimal_field_chain/README.md)。
+TM-05.6 的 PINN 专项 HTTP、安装包和目标环境交付继续推进；实际运行证据以[交付基线](项目当前状态与交付基线.md)为准。
 与 TM-06 的重叠仅是这一条固定场代理配方，不代表其它组合完成。
 
 ## 5. 外部团队工作分配
@@ -154,7 +156,7 @@ TM-05.6 的 PINN、安装包和目标环境专项交付继续推进；实际运�
 
 无需再次确认既有四类训练入口。真实数据正常性/独立性、业务误差阈值和上线批准仍由业务方决定。
 
-## 6. 下一开发批次：PINN 候选（规划，尚未开放）
+## 6. PINN 候选实现与专项交付
 
 第一步内部实现已加入 `dsnnml/training/fixed_field_physics.py`：小接口封装严格规则、CPU 规范算子摘要和可微残差，
 复用既有残差公式，不前向模型、不拟合 POD、不修改权重/RNG。拒绝禁用、空/未知/语义重复方程、非 fixed 策略、非正有限权重及多变量场。
@@ -172,7 +174,8 @@ momentum_smoothness 仅作为已有名称别称显式记录，不允许和 momen
 恢复时证明缺失/不同的普通断点重新训练并记录 checkpoint_state_invalid，不标为成功续训；不补造历史证据。
 内部受控读取已核对冻结四节点配方及显式物理证据，三阶段处理器已接训练、1.1 自身恢复、原生保存、分批解码/模型卡和可选配对诊断。
 CPU/CUDA SAGE/GAT 内部阶段、连续交付重试、拒绝伪造阶段规则均已覆盖；完整父读取回归 80 项、阶段及父检查 49 项通过。
-当前公共图准入仍禁止 PINN 候选；内部 opt-in 不改变能力目录或公开入口，下一步完成 API 门禁、能力文案和进程/HTTP 生命周期验证后再统一开放。
+公共图准入、候选前提/联检、能力目录已统一开放这一固定四节点形状，内部临时 opt-in 已移除；其它 PINN 图仍拒绝。
+父前提接口只检查文件/配方，pending_checks 明确列出 frozen_parent_physics_contract；必须继续候选联检，不能把 readable 当作物理兼容。
 
 代码核对表明现有场约束仅支持单变量场：面积加权净偏差平方，以及环形邻接的图拉普拉斯平滑残差。
 后者在现有字段中名为 momentum_conservation，不应向用户解释为已求解完整动量 PDE。

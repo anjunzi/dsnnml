@@ -55,7 +55,9 @@ def test_graph_specific_declarations_for_all_shipped_orders(tmp_path, path):
         is_cnn = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "CNNFieldEncoder"
         is_lstm = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "LSTMBlackbox"
         is_anomaly = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "TransformerAnomalyDetector"
-        is_field = len(graph["nodes"]) == 3 and {node["component"] for node in graph["nodes"]} == {"PODReducer", "GNNTopologyModel", "PODDecoder"}
+        components = {node["component"] for node in graph["nodes"]}
+        is_field = (len(graph["nodes"]) in (3, 4) and components in (
+            {"PODReducer", "GNNTopologyModel", "PODDecoder"}, {"PODReducer", "GNNTopologyModel", "PODDecoder", "PINNConstraint"}))
         assert operations["fine_tune"]["status"] == ("conditional" if is_cnn or is_lstm or is_anomaly or is_field else "unsupported")
         if not (is_cnn or is_lstm or is_anomaly or is_field):
             assert operations["fine_tune"]["endpoint"] is None
@@ -63,6 +65,8 @@ def test_graph_specific_declarations_for_all_shipped_orders(tmp_path, path):
             frozen = operations["fine_tune"]["frozen_fields"]
             assert {"window", "threshold_quantile", "calibration_policy"} <= set(frozen)
             assert "grid_shape" not in frozen
+        if is_field:
+            assert "physics_rules_and_weight" in operations["fine_tune"]["frozen_fields"]
         unsupported = result["execution_shape"] in {"same_grid_temporal_v1", "joint_temporal_v1", "sac_simulation_v1"}
         assert operations["retrain"]["status"] == ("unsupported" if unsupported else "conditional")
         assert client.get("/jobs").json()["jobs"] == []

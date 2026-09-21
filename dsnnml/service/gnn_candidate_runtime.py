@@ -27,7 +27,7 @@ def resolved_candidate_parameters(graph):
         _string_list,
     )
 
-    _, network, _ = field_candidate_nodes(graph, allow_physics=True)
+    _, network, _ = field_candidate_nodes(graph)
     supplied = network.parameters
     parameters = dict(supplied)
     for key in ("condition_variables", "field_variables"):
@@ -78,7 +78,7 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
     order = json.loads(_read_file(parent / "order.json", 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING"))
     if not isinstance(order, dict) or not isinstance(order.get("recipe_snapshot"), dict):
         raise ValueError("GNN parent lacks a valid saved recipe")
-    validate_frozen_field_recipe(ModelGraph.from_dict(order["recipe_snapshot"]), graph, allow_physics=True)
+    validate_frozen_field_recipe(ModelGraph.from_dict(order["recipe_snapshot"]), graph)
     check("gnn_candidate_parent_snapshot")
     payload = read_pinned_snapshot(parent, spec, "GNNTopologyModel")
     if not isinstance(payload, dict) or not isinstance(payload.get("config"), dict):
@@ -86,7 +86,7 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
     modes = payload["config"].get("pod_modes")
     if type(modes) is not int or modes < 1:
         raise ValueError("GNN parent POD modes are invalid")
-    pod, _, _ = field_candidate_nodes(graph, allow_physics=True)
+    pod, _, _ = field_candidate_nodes(graph)
     requested_modes = pod.parameters.get("n_modes")
     if requested_modes is not None and (type(requested_modes) is not int or requested_modes != modes):
         raise ValueError("GNN parent POD modes do not match its saved recipe")
@@ -117,7 +117,7 @@ def prepare_candidate_field_state(context, profile):
     from dsnnml.training.config import PINNTrainConfig
     from dsnnml.training.constraint_registry import build_field_constraints
 
-    pod, network, _ = field_candidate_nodes(profile.graph, allow_physics=True)
+    pod, network, _ = field_candidate_nodes(profile.graph)
     physics = field_candidate_physics(profile.graph)
     order = context.extra.get("production_order") or {}
     candidate_id = order.get("order_id")

@@ -49,19 +49,21 @@ def parent_job(client, root, **kwargs):
     return job
 
 
-@pytest.mark.parametrize("device,aggregator", [("cpu", "sage"), ("cuda:0", "gat")])
-def test_real_process_candidate_preflight_delivery_and_fresh_retrain(tmp_path, device, aggregator):
+@pytest.mark.parametrize("device,aggregator,pinn", [("cpu", "sage", False), ("cuda:0", "gat", False),
+                                                    ("cpu", "sage", True), ("cuda:0", "gat", True)])
+def test_real_process_candidate_preflight_delivery_and_fresh_retrain(tmp_path, device, aggregator, pinn):
     if device != "cpu" and not torch.cuda.is_available():
         pytest.skip("CUDA unavailable")
     jobs = tmp_path / "jobs"
     with TestClient(create_app(jobs_dir=jobs)) as client:
-        parent = parent_job(client, tmp_path, device=device, aggregator=aggregator)
+        parent = parent_job(client, tmp_path, device=device, aggregator=aggregator, pinn=pinn)
         before = hashes(jobs / parent)
         value = body(tmp_path, assessment=True)
         value["idempotency_key"] = "fixed-field-candidate"
         preview = client.post(f"/jobs/{parent}/candidates/validate", json=value)
         assert preview.status_code == 200 and preview.json()["eligible"], preview.text
         assert preview.json()["assessment_files"]["retention_data"]["sample_unit"] == "field_sample"
+        assert ("frozen_parent_physics_contract" in preview.json()["checked"]) is pinn
         assert len(client.get("/jobs").json()["jobs"]) == 1
         response = client.post(f"/jobs/{parent}/candidates", json=value)
         assert response.status_code == 202, response.text
@@ -79,6 +81,12 @@ def test_real_process_candidate_preflight_delivery_and_fresh_retrain(tmp_path, d
         onnx.checker.check_model(onnx.load_from_string(client.get(f"/jobs/{child}/model").content))
         old = torch.load(jobs / parent / "gnn/gnn_field.pt", map_location="cpu", weights_only=True)
         new = torch.load(jobs / child / "gnn/gnn_field.pt", map_location="cpu", weights_only=True)
+        if pinn:
+            assert old["physics_contract"] == new["physics_contract"] == lineage["physics_contract"]
+            assert card["physics"]["physics_contract"] == old["physics_contract"]
+            assessment = result["summary"]["candidate_assessment"]
+            assert assessment["physics_contract"] == old["physics_contract"] and assessment["schema_version"] == "1.1"
+            assert all("physics_diagnostics" in details for details in assessment["datasets"].values())
         assert all(torch.equal(value, new["pod"]["state_dict"][key]) for key, value in old["pod"]["state_dict"].items())
         assert not list((jobs / child / "checkpoints/in_progress").glob("*-resume.json"))
         assert hashes(jobs / parent) == before
@@ -92,10 +100,11 @@ def test_real_process_candidate_preflight_delivery_and_fresh_retrain(tmp_path, d
                 "network.incremental", "network.batch_size", "network.seed"]
 
 
-def test_own_epoch_retry_and_other_candidate_isolation(tmp_path, monkeypatch):
+@pytest.mark.parametrize("pinn", [False, True])
+def test_own_epoch_retry_and_other_candidate_isolation(tmp_path, monkeypatch, pinn):
     jobs = tmp_path / "jobs"
     with TestClient(create_app(jobs_dir=jobs, runner=inline_runner())) as client:
-        parent = parent_job(client, tmp_path)
+        parent = parent_job(client, tmp_path, pinn=pinn)
         before = hashes(jobs / parent)
         monkeypatch.setattr(PODReducer, "fit", lambda *a, **kw: pytest.fail("candidate refitted POD"))
         value = body(tmp_path)
@@ -129,7 +138,7 @@ def test_own_epoch_retry_and_other_candidate_isolation(tmp_path, monkeypatch):
         assert hashes(jobs / parent) == before
 
 
-def test_preview_rejects_same_training_and_parent_with_physics(tmp_path):
+def test_preview_rejects_same_training_and_parent_with_disabled_physics(tmp_path):
     with TestClient(create_app(jobs_dir=tmp_path / "jobs", runner=inline_runner())) as client:
         parent = parent_job(client, tmp_path)
         value = body(tmp_path)
@@ -139,17 +148,23 @@ def test_preview_rejects_same_training_and_parent_with_physics(tmp_path):
         # Separate source path to avoid mutating an existing parent's data.
         other = tmp_path / "physics"
         other.mkdir()
-        physics = parent_job(client, other, pinn=True)
+        disabled = request(other, pinn=True)
+        next(node for node in disabled["recipe_snapshot"]["nodes"] if node["component"] == "PINNConstraint")["parameters"]["lambda_pde"] = 0
+        submitted = client.post("/production-orders", json=disabled)
+        assert submitted.status_code == 202, submitted.text
+        physics = submitted.json()["job_id"]
+        assert _wait_terminal(client, physics)["status"] == "succeeded"
         response = client.post(f"/jobs/{physics}/candidates", json=body(other))
         assert response.status_code == 422 and response.json()["error"]["code"] == "CANDIDATE_PARENT_UNSUPPORTED"
 
 
-def test_assessment_failure_retry_of_retry_reuses_owned_stages(tmp_path, monkeypatch):
+@pytest.mark.parametrize("pinn", [False, True])
+def test_assessment_failure_retry_of_retry_reuses_owned_stages(tmp_path, monkeypatch, pinn):
     from dsnnml.service import gnn_candidate_assessment
 
     jobs = tmp_path / "jobs"
     with TestClient(create_app(jobs_dir=jobs, runner=inline_runner())) as client:
-        parent = parent_job(client, tmp_path)
+        parent = parent_job(client, tmp_path, pinn=pinn)
         value = body(tmp_path, assessment=True)
         original = gnn_candidate_assessment.compare_gnn_models
         def failed(*a, **kw):

@@ -65,9 +65,7 @@ def test_internal_preparation_and_weight_installation_require_explicit_frozen_ph
         assert torch.equal(pod["state_dict"]["basis"], payload["pod"]["state_dict"]["basis"])
     assert torch.equal(rng, torch.get_rng_state())
     assert before == {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
-    # Public graph admission has not been opened by the internal opt-in.
-    with pytest.raises(ValueError):
-        field_candidate_nodes(ModelGraph.from_dict(recipe))
+    assert len(field_candidate_nodes(ModelGraph.from_dict(recipe))) == 3  # Three executable stages; PINN is attached.
 
 
 @pytest.mark.parametrize("problem", ["missing_evidence", "operator", "weight", "equations", "recipe_weight", "recipe_rules",

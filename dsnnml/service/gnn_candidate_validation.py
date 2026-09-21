@@ -15,7 +15,7 @@ def validate_gnn_candidate(parent, order_path, recipe, body, report):
     )
     from dsnnml.training.gnn_candidate import validate_candidate_batch_budget
 
-    code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选须为无 PINN、非 HPO 的固定 POD/GNN 组合，且训练预算符合限制。"
+    code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选须为非 HPO 固定 POD/GNN 组合，可选冻结 PINN 规则，训练预算须符合限制。"
     try:
         graph = ModelGraph.from_dict(recipe)
         profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
@@ -37,12 +37,14 @@ def validate_gnn_candidate(parent, order_path, recipe, body, report):
         validate_candidate_batch_budget(parameters["n_rings"] * parameters["n_sectors"], parameters["hidden_dim"],
                                          parameters["n_layers"], parameters["batch_size"], counts)
         report["checked"].append("batch_activation_estimate")
-        code, message = "CANDIDATE_SNAPSHOT_INVALID", "父 GNN 配方、权重、冻结 POD 或实际新增训练数据身份不符合继承规则。"
+        code, message = "CANDIDATE_SNAPSHOT_INVALID", "父 GNN 配方、权重、冻结 POD、物理规则证据或实际新增训练数据身份不符合继承规则。"
         # Only a logical sibling name: no Run directory or order is created.
         preview = order_path.parent.parent / ("preview-" + uuid.uuid4().hex)
         with open_prepared_gnn_candidate(preview, recipe, body["artifact"]):
             pass
         report["checked"].extend(["snapshot_tensor_state", "frozen_parent_recipe", "frozen_parent_pod", "new_dataset_identity"])
+        if any(node.component == "PINNConstraint" for node in graph.nodes):
+            report["checked"].append("frozen_parent_physics_contract")
         if body["assessment"] is not None:
             for role in ("retention_data", "adaptation_data"):
                 code, message = "CANDIDATE_" + role.upper() + "_INVALID", "固定评估 NPZ 的摘要、版本、拓扑、变量和完整场 holdout 不符合合同。"
