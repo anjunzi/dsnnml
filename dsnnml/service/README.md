@@ -208,6 +208,9 @@ CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/�
 训练操作另读 `GET /capabilities/training-modes`，图校验通过后返回图级
 `training_capabilities`。该声明不等于具体父模型微调资格，不改变本节组件目录。
 四入口、初始化限制与前后端处理见[训练模式能力接口说明](../../design/训练模式能力接口说明.md)。
+选定父任务后可读取 `GET /jobs/{job_id}/candidate-parent-validation`，检查状态、配方、
+服务内制品边界和本次摘要；eligible=true 只表示满足提交前提，未验证权重和新数据。
+不要将其用于轮询或作为提交授权，候选提交及训练仍重新校验。
 
 `GET /capabilities/components` 返回组件“类型能力”，不是某张配方中已经实例化的节点。主要字段：
 

@@ -345,6 +345,22 @@ class DatasetValidationResult(BaseModel):
     )
 
 
+class CandidateParentIssue(BaseModel):
+    code: str = Field(..., description="父模型提交前提不满足的稳定原因码")
+    description_zh: str = Field(..., description="中文原因，不包含服务端文件路径")
+
+
+class CandidateParentValidation(BaseModel):
+    schema_version: str = Field(..., description="预检报告版本")
+    job_id: str = Field(..., description="已检查的父任务")
+    check_scope: Literal["submission_prerequisites"] = Field(..., description="仅检查候选提交前提，不加载权重张量")
+    eligible: bool = Field(..., description="是否满足本次提交前提；不保证训练成功或新数据兼容")
+    parent_eligibility: Literal["not_fully_evaluated"] = Field(..., description="完整父模型资格仍须执行待检查项")
+    pending_checks: List[str] = Field(..., description="训练阶段必须继续执行的检查")
+    observed_hashes: Dict[str, str] = Field(..., description="本次观察的 SHA-256；不是历史完整性证明或可复用授权令牌")
+    issues: List[CandidateParentIssue] = Field(..., description="不满足项；不启动任务、不修改父制品")
+
+
 class TrainingOperationCapability(BaseModel):
     operation: Literal["new_training", "retrain", "retry", "fine_tune"] = Field(..., description="用户操作；不同于图的 staged/joint 训练编排")
     name_zh: str = Field(..., description="中文入口名")

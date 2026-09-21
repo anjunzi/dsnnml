@@ -126,6 +126,11 @@ def test_candidate_api_assesses_without_changing_parent_or_model_selection(tmp_p
         parent = response.json()["job_id"]
         assert _wait(client, parent)["status"] == "succeeded"
         parent_bytes = client.get(f"/jobs/{parent}/model").content
+        parent_check = client.get(f"/jobs/{parent}/candidate-parent-validation")
+        assert parent_check.status_code == 200
+        assert parent_check.json()["eligible"] is True
+        assert parent_check.json()["parent_eligibility"] == "not_fully_evaluated"
+        assert parent_check.json()["observed_hashes"]["model_sha256"] == hashlib.sha256(parent_bytes).hexdigest()
         request = {"artifact": new, "reason": "synthetic", "epochs": 1,
                    "assessment": {"retention_data": ref(data), "adaptation_data": ref(tmp_path / "candidate.npz")}}
         invalid = copy.deepcopy(request)

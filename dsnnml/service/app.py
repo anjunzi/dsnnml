@@ -46,6 +46,7 @@ from dsnnml.service.runner import JobRunner
 from dsnnml.service.schemas import (
     AcceptanceMetricCatalog,
     ApiErrorResponse,
+    CandidateParentValidation,
     ComponentCatalog,
     ComputeDeviceCatalog,
     DatasetContractCatalog,
@@ -732,6 +733,19 @@ def create_app(
             filename=filename,
         )
 
+    @app.get(
+        "/jobs/{job_id}/candidate-parent-validation",
+        response_model=CandidateParentValidation,
+        responses=_error_responses(404),
+    )
+    def validate_candidate_parent(job_id: str) -> CandidateParentValidation:
+        from dsnnml.service.candidate_parent import candidate_parent_report
+
+        parent = _info(job_id)
+        return CandidateParentValidation(**candidate_parent_report(
+            parent, manager.order_path(job_id), manager.model_path(job_id),
+        ))
+
     @app.post(
         "/jobs/{job_id}/candidates",
         response_model=ProductionOrderRef,
@@ -743,55 +757,20 @@ def create_app(
     ) -> ProductionOrderRef:
         """从已成功普通 CNN 模型创建独立增量候选；不修改父 Run、不执行发布。"""
         import copy
-        import hashlib
+
+        from dsnnml.service.candidate_parent import CandidateParentError, inspect_candidate_parent
 
         parent = _info(job_id)
-        if parent["status"] != JobStatus.SUCCEEDED:
-            raise ApiHTTPException(
-                409, "PARENT_NOT_SUCCEEDED", "Candidate parent must be succeeded", field="job_id"
+        try:
+            order, hashes = inspect_candidate_parent(
+                parent, manager.order_path(job_id), manager.model_path(job_id),
             )
-        order_path = manager.order_path(job_id)
-        if not order_path.is_file():
+        except CandidateParentError as exc:
             raise ApiHTTPException(
-                422,
-                "CANDIDATE_PARENT_UNSUPPORTED",
-                "Parent must have a production order",
-                field="job_id",
-            )
-        order = json.loads(order_path.read_text(encoding="utf-8"))
+                exc.http_status, exc.code, exc.message_zh, field="job_id",
+            ) from exc
         recipe = copy.deepcopy(order["recipe_snapshot"])
-        if len(recipe["nodes"]) != 1 or recipe["nodes"][0]["component"] != "CNNFieldEncoder":
-            raise ApiHTTPException(
-                422,
-                "CANDIDATE_PARENT_UNSUPPORTED",
-                "Initial candidate API supports standalone CNN only",
-                field="job_id",
-            )
         node = recipe["nodes"][0]
-        if "hpo" in node["parameters"]:
-            raise ApiHTTPException(
-                422,
-                "CANDIDATE_PARENT_UNSUPPORTED",
-                "HPO parents require an explicit selected-model recipe; not supported yet",
-                field="job_id",
-            )
-        checkpoint = order_path.parent / "cnn/cnn_field.pt"
-        model = manager.model_path(job_id)
-        if not checkpoint.is_file() or not model.is_file():
-            raise ApiHTTPException(
-                409,
-                "PARENT_ARTIFACT_MISSING",
-                "Parent CNN snapshot and ONNX are required",
-                field="job_id",
-            )
-        for path in (checkpoint, model):
-            if path.resolve() != path.absolute() or path.stat().st_size > 128 * 1024 * 1024:
-                raise ApiHTTPException(
-                    409,
-                    "PARENT_ARTIFACT_INVALID",
-                    "Parent artifacts must be bounded service-owned files",
-                    field="job_id",
-                )
         node["parameters"].update(
             epochs=body.epochs,
             batch_size=body.batch_size,
@@ -799,8 +778,7 @@ def create_app(
             seed=body.seed,
             incremental={
                 "parent_job_id": job_id,
-                "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
-                "model_sha256": hashlib.sha256(model.read_bytes()).hexdigest(),
+                **hashes,
                 "reason": body.reason,
             },
         )

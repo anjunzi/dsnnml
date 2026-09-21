@@ -1,0 +1,81 @@
+"""Bounded read-only submission prerequisites, shared by preview and admission."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+@dataclass
+class CandidateParentError(ValueError):
+    code: str
+    message_zh: str
+    http_status: int
+
+
+def _read_file(path: Path, limit: int, *, missing_code: str) -> bytes:
+    # Reject symlinks/junction ancestors; the job directory belongs to this service.
+    if path.resolve() != path.absolute():
+        raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父制品路径不属于服务内原始目录。", 409)
+    if not path.is_file():
+        raise CandidateParentError(missing_code, "缺少父任务配方、原生 CNN 快照或 ONNX。",
+                                   422 if missing_code == "CANDIDATE_PARENT_UNSUPPORTED" else 409)
+    if path.stat().st_size > limit:
+        raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父制品超过允许读取的大小上限。", 409)
+    with path.open("rb") as stream:
+        data = stream.read(limit + 1)
+    if not data or len(data) > limit:
+        raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父制品为空或读取时超过大小上限。", 409)
+    return data
+
+
+def inspect_candidate_parent(
+    parent: dict[str, Any], order_path: Path, model_path: Path,
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Return a parsed order and observed hashes, not a weight/data eligibility proof."""
+    if parent.get("status") != "succeeded":
+        raise CandidateParentError("PARENT_NOT_SUCCEEDED", "父任务必须成功完成。", 409)
+    try:
+        if order_path.absolute().parent.name != parent.get("job_id"):
+            raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父任务与制品目录身份不一致。", 409)
+        if model_path.absolute() != order_path.absolute().parent / "onnx/blackbox_step.onnx":
+            raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父模型不在规定的服务内位置。", 409)
+        order = json.loads(_read_file(order_path, 8 * 1024 * 1024, missing_code="CANDIDATE_PARENT_UNSUPPORTED"))
+        nodes = order["recipe_snapshot"]["nodes"]
+        if (
+            not isinstance(nodes, list) or len(nodes) != 1
+            or nodes[0]["component"] != "CNNFieldEncoder"
+            or not isinstance(nodes[0].get("parameters"), dict)
+            or "hpo" in nodes[0]["parameters"]
+        ):
+            raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "仅支持独立且非 HPO 的 CNN 父模型。", 422)
+        checkpoint = order_path.parent / "cnn/cnn_field.pt"
+        hashes = {}
+        for key, path in (("checkpoint_sha256", checkpoint), ("model_sha256", model_path)):
+            raw = _read_file(path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
+            hashes[key] = hashlib.sha256(raw).hexdigest()
+        return order, hashes
+    except CandidateParentError:
+        raise
+    except (KeyError, TypeError, ValueError, OSError, RecursionError) as exc:
+        # Do not include file paths, raw snapshot text, or OS messages in API output.
+        raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父任务配方或制品不可安全读取。", 409) from exc
+
+
+def candidate_parent_report(parent, order_path, model_path):
+    result = {
+        "schema_version": "1.0", "job_id": parent["job_id"],
+        "check_scope": "submission_prerequisites", "eligible": False,
+        "parent_eligibility": "not_fully_evaluated",
+        "pending_checks": ["snapshot_tensor_state", "normalization", "new_dataset_compatibility", "training_preflight"],
+        "observed_hashes": {}, "issues": [],
+    }
+    try:
+        _order, hashes = inspect_candidate_parent(parent, order_path, model_path)
+        result.update(eligible=True, observed_hashes=hashes)
+    except CandidateParentError as exc:
+        result["issues"] = [{"code": exc.code, "description_zh": exc.message_zh}]
+    return result
