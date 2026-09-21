@@ -29,6 +29,7 @@ class TemporalCandidateFit:
     history: list
     best_epoch: int
     dataset_fingerprint: dict
+    parent_identity: str
     normalization_policy: str = "frozen_parent_pod_coefficient_normalization"
     resumed_from_epoch: int = 0
 
@@ -148,4 +149,4 @@ def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr
             check("temporal_candidate_epoch_complete")
         model.load_state_dict(best_state)
         model.cpu().eval()
-    return TemporalCandidateFit(model, history, best_epoch, identity, resumed_from_epoch=completed)
+    return TemporalCandidateFit(model, history, best_epoch, identity, context["parent_identity"], resumed_from_epoch=completed)

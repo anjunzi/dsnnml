@@ -57,7 +57,9 @@ def validate_temporal_snapshot(payload, *, node_id, execution_fingerprint, check
     if fit.model.pod.config.n_modes >= fit.pod_report["n_snapshots"]:
         raise ValueError("temporal POD rank exceeds centered training observations")
     train = payload["training_evidence"]["window_plans"]["train"]
-    if fit.pod_report["n_snapshots"] != train["stop"] - train["start"]:
+    origin = payload["training_evidence"].get("frozen_parent")
+    count = origin["pod_fit_samples"] if origin else train["stop"] - train["start"]
+    if fit.pod_report["n_snapshots"] != count:
         raise ValueError("temporal POD report disagrees with original training partition")
     check()
     return fit

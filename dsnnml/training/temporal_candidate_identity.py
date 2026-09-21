@@ -32,17 +32,46 @@ def temporal_training_evidence(data, *, check=lambda: None):
             "evaluation_mode": "observed_history_one_step"}
 
 
+def temporal_inherited_evidence(parent, parent_evidence, data, *, check=lambda: None):
+    """Keep immediate-parent and root projection/scaling provenance separate."""
+    from dsnnml.training.temporal_candidate_resume import parent_identity
+
+    validate_temporal_training_evidence(parent_evidence, source_identity=parent.source_identity,
+                                         sequence_length=parent.model.sequence_length)
+    evidence = temporal_training_evidence(data, check=check)
+    origin = parent_evidence.get("frozen_parent")
+    evidence["normalization_policy"] = "frozen_parent_pod_coefficient_normalization"
+    evidence["frozen_parent"] = {
+        "parent_identity": parent_identity(parent, parent_evidence),
+        "pod_source_identity": origin["pod_source_identity"] if origin else parent.source_identity,
+        "normalization_source_identity": origin["normalization_source_identity"] if origin else parent.source_identity,
+        "pod_fit_samples": origin["pod_fit_samples"] if origin else parent.pod_report["n_snapshots"],
+    }
+    return evidence
+
+
 def validate_temporal_training_evidence(evidence, *, source_identity, sequence_length):
     """Validate evidence structure/binding; a pinned producer establishes origin."""
     keys = {"schema", "dataset_fingerprint", "source_identity", "window_plans",
             "normalization_policy", "evaluation_mode"}
+    inherited = isinstance(evidence, dict) and evidence.get("normalization_policy") == "frozen_parent_pod_coefficient_normalization"
+    if inherited:
+        keys.add("frozen_parent")
     if (not isinstance(evidence, dict) or set(evidence) != keys
             or evidence["schema"] != "same-grid-observed-training-v1"
             or evidence["source_identity"] != source_identity
             or not isinstance(source_identity, str) or not re.fullmatch("[0-9a-f]{64}", source_identity)
-            or evidence["normalization_policy"] != "training_rows_pod_coefficients_population_std"
+            or (not inherited and evidence["normalization_policy"] != "training_rows_pod_coefficients_population_std")
             or evidence["evaluation_mode"] != "observed_history_one_step"):
         raise ValueError("invalid temporal training evidence")
+    if inherited:
+        origin = evidence["frozen_parent"]
+        if (not isinstance(origin, dict) or set(origin) != {"parent_identity", "pod_source_identity",
+                                                           "normalization_source_identity", "pod_fit_samples"}
+                or type(origin["pod_fit_samples"]) is not int or origin["pod_fit_samples"] < 2
+                or any(not isinstance(origin[key], str) or not re.fullmatch("[0-9a-f]{64}", origin[key])
+                       for key in ("parent_identity", "pod_source_identity", "normalization_source_identity"))):
+            raise ValueError("invalid temporal frozen-parent evidence")
     fingerprint = evidence["dataset_fingerprint"]
     if (not isinstance(fingerprint, dict)
             or set(fingerprint) != {"kind", "sha256", "training_sha256", "split_sha256"}
