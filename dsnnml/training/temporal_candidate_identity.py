@@ -1,0 +1,92 @@
+"""Internal observed-window identities; no candidate admission or model fitting.
+
+The owner must separately pin file bytes and validate the frozen parent recipe.
+Training identity excludes timestamps: they are not network inputs. Sampling
+interval compatibility is a separate, mandatory parent check.
+"""
+
+import hashlib
+import json
+
+import numpy as np
+
+from dsnnml.training.temporal_field_data import MAX_TEMPORAL_BYTES, TemporalFieldDataset, _names
+from dsnnml.training.temporal_windows import TemporalWindowPlan
+
+MAX_CANDIDATE_WINDOWS = 100_000
+_KIND = "same-grid-observed-windows-v1"
+
+
+def temporal_candidate_fingerprint(data, *, check=lambda: None):
+    """Hash full canonical data, actual used training fields, and split semantics.
+
+    Hash the union of used observations plus the ordered window plan rather than
+    expanding overlapping windows. Unused gaps/tails cannot make training 'new'.
+    Work is bounded by source bytes/window count, not a training/RSS guarantee.
+    Input arrays, RNG, files and models are never modified.
+    """
+    if not isinstance(data, TemporalFieldDataset):
+        raise ValueError("temporal candidate identity requires validated field data")
+    variables, points = _names(data.field_variables, "field_variables"), _names(data.point_ids, "point_ids")
+    times, fields = data.times, data.snapshots
+    if (not isinstance(times, np.ndarray) or times.dtype != np.float64 or times.ndim != 1 or len(times) < 6
+            or not isinstance(fields, np.ndarray) or fields.dtype != np.float32
+            or fields.shape != (len(times), len(points), len(variables))
+            or times.nbytes + fields.nbytes > MAX_TEMPORAL_BYTES):
+        raise ValueError("temporal candidate canonical arrays exceed shape/type/byte contract")
+    check()
+    steps = np.diff(times)
+    if (not np.isfinite(times).all() or not np.isfinite(steps).all() or not (steps > 0).all()
+            or not np.allclose(steps, steps[0], rtol=1e-6, atol=0)):
+        raise ValueError("temporal candidate identity requires regular finite time")
+    plans = data.plans
+    if not isinstance(plans, dict) or set(plans) != {"train", "validation", "test"}:
+        raise ValueError("temporal candidate requires three exact partitions")
+    previous, plan_rows = 0, []
+    for name in ("train", "validation", "test"):
+        plan = plans[name]
+        if type(plan) is not TemporalWindowPlan:
+            raise ValueError("temporal candidate requires validated window plans")
+        # Frozen dataclass instances normally enforce these invariants; recheck
+        # them before any range/count is derived from an internal caller's data.
+        plan.__post_init__()
+        if plan.start != previous or plan.stop > len(times):
+            raise ValueError("temporal candidate partitions must be disjoint and complete")
+        if len(plan) > MAX_CANDIDATE_WINDOWS:
+            raise ValueError("temporal candidate window budget exceeded")
+        plan_rows.append([name, plan.start, plan.stop, plan.sequence_length, plan.stride])
+        previous = plan.stop
+    if previous != len(times) or len({(p.sequence_length, p.stride) for p in plans.values()}) != 1:
+        raise ValueError("temporal candidate partitions/window rules disagree")
+    axes = {"field_variables": list(variables), "point_ids": list(points)}
+
+    def begin(scope, metadata):
+        header = json.dumps([_KIND, scope, metadata], sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        return hashlib.sha256(header + b"\0")
+
+    def append(digest, values, start, stop, dtype):
+        width = int(np.prod(values.shape[1:])) if values.ndim > 1 else 1
+        rows = max(1, 262144 // width)
+        for offset in range(start, stop, rows):
+            check()
+            block = values[offset:min(offset + rows, stop)]
+            if not np.isfinite(block).all():
+                raise ValueError("temporal candidate identity requires finite observations")
+            digest.update(block.astype(dtype, copy=False).tobytes(order="C"))
+
+    full = begin("full", {**axes, "times_shape": list(times.shape), "fields_shape": list(fields.shape)})
+    append(full, times, 0, len(times), "<f8")
+    append(full, fields, 0, len(fields), "<f4")
+    train = plans["train"]
+    training = begin("training", {**axes, "window_count": len(train), "sequence_length": train.sequence_length,
+                                  "stride": train.stride})
+    width = train.sequence_length + 1  # History plus its next-row target.
+    if train.stride <= width:
+        append(training, fields, train.start, train.start + (len(train) - 1) * train.stride + width, "<f4")
+    else:
+        for index in range(len(train)):
+            start = train.start + index * train.stride
+            append(training, fields, start, start + width, "<f4")
+    check()
+    return {"kind": _KIND, "sha256": full.hexdigest(), "training_sha256": training.hexdigest(),
+            "split_sha256": begin("partitions", plan_rows).hexdigest()}
