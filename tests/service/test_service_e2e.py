@@ -945,3 +945,15 @@ def test_unified_field_production_order_uses_graph_shape(
         native = Path(lineage_by_component["GNNTopologyModel"]["artifacts"]["native_snapshot"])
         native.resolve().relative_to(lineage_dir.resolve())
         assert native.read_bytes() == (job_dir / "gnn/gnn_field.pt").read_bytes()
+        # A service-owned imported native artifact need not be at the canonical path.
+        import hashlib
+
+        from dsnnml.service.parent_snapshot import read_pinned_snapshot
+
+        (lineage_dir / "status.json").write_text(json.dumps({"job_id": "lineage-rerun", "status": "succeeded"}))
+        payload = read_pinned_snapshot(lineage_dir, {
+            "parent_job_id": "lineage-rerun", "reason": "imported stage read regression",
+            "checkpoint_sha256": hashlib.sha256(native.read_bytes()).hexdigest(),
+            "model_sha256": hashlib.sha256(lineage_context.model_path.read_bytes()).hexdigest(),
+        }, "GNNTopologyModel")
+        assert payload["component"] == "GNNTopologyModel"

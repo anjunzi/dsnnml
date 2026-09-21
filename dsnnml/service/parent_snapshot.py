@@ -3,13 +3,72 @@
 import hashlib
 import io
 import json
+import os
 import zipfile
+from pathlib import Path
 
 from dsnnml.domain.incremental import validate_incremental
 
 _SNAPSHOTS = {"CNNFieldEncoder": "cnn/cnn_field.pt", "LSTMBlackbox": "lstm/lstm_blackbox.pt",
               "TransformerAnomalyDetector": "anomaly/transformer_anomaly.pt"}
 MAX_SNAPSHOT_BYTES = 128 * 1024 * 1024
+MAX_STAGE_MANIFEST_BYTES = 8 * 1024 * 1024
+MAX_STAGE_ENTRIES = 64
+
+
+def _gnn_snapshot_location(parent, spec):
+    """Resolve one owned completed GNN stage, including copied retry artifacts.
+
+    No canonical-path fallback: a loose file is not evidence of a completed stage.
+    Stage JSON reads have a shared byte budget, not a separate budget per file.
+    """
+    from dsnnml.service.candidate_parent import _read_file
+
+    root = parent / "stages"
+    if root.resolve() != root.absolute() or not root.is_dir():
+        raise ValueError("invalid parent stage directory")
+    remaining, candidates = MAX_STAGE_MANIFEST_BYTES, []
+    with os.scandir(root) as entries:
+        for count, entry in enumerate(entries, 1):
+            if count > MAX_STAGE_ENTRIES:
+                raise ValueError("parent stage entry budget exceeded")
+            if not entry.name.endswith(".json"):
+                continue
+            raw = _read_file(Path(entry.path), remaining, missing_code="PARENT_ARTIFACT_MISSING")
+            remaining -= len(raw)
+            manifest = json.loads(raw)
+            if not isinstance(manifest, dict):
+                raise ValueError("invalid parent stage manifest")
+            if manifest.get("component") == "GNNTopologyModel":
+                candidates.append((entry.name, manifest))
+    if len(candidates) != 1:
+        raise ValueError("parent requires exactly one GNN stage")
+    filename, manifest = candidates[0]
+    stage, node = manifest.get("stage_id"), manifest.get("node_id")
+    runtime = manifest.get("execution_runtime")
+    if (manifest.get("schema_version") != "1.3" or manifest.get("status") != "succeeded"
+            or not isinstance(stage, str) or not stage or not isinstance(node, str) or not node
+            or not isinstance(runtime, dict) or runtime.get("run_id") != parent.name
+            or filename != hashlib.sha256(f"{stage}\0{node}".encode()).hexdigest()[:20] + ".json"):
+        raise ValueError("parent GNN stage identity or completion mismatch")
+    artifacts, integrity = manifest.get("artifacts"), manifest.get("artifact_integrity")
+    if not isinstance(artifacts, dict) or not isinstance(integrity, dict):
+        raise ValueError("missing parent GNN artifact integrity")
+    raw_path, record = artifacts.get("native_snapshot"), integrity.get("native_snapshot")
+    if (not isinstance(raw_path, str) or not raw_path or not isinstance(record, dict)
+            or record.get("sha256") != spec["checkpoint_sha256"]
+            or type(record.get("size_bytes")) is not int or not 0 < record["size_bytes"] <= MAX_SNAPSHOT_BYTES):
+        raise ValueError("invalid parent GNN native artifact record")
+    path = Path(raw_path)
+    if not path.is_absolute():
+        path = parent / path
+    # Preserve the lexical path for _read_file's symlink/junction rejection.
+    if ".." in path.parts or path.absolute() != path.resolve():
+        raise ValueError("invalid parent GNN native artifact path")
+    path.absolute().relative_to(parent.absolute())
+    if record.get("path") != str(path.absolute()):
+        raise ValueError("parent GNN artifact paths disagree")
+    return path, record["size_bytes"]
 
 
 def read_pinned_snapshot(parent, spec, component):
@@ -23,7 +82,7 @@ def read_pinned_snapshot(parent, spec, component):
     from dsnnml.service.candidate_parent import _read_file
 
     validate_incremental(spec, component=component)
-    if component not in _SNAPSHOTS:
+    if component not in _SNAPSHOTS and component != "GNNTopologyModel":
         raise ValueError("unsupported native parent snapshot component")
     if parent.name != spec["parent_job_id"]:
         raise ValueError("incremental parent directory identity mismatch")
@@ -36,8 +95,14 @@ def read_pinned_snapshot(parent, spec, component):
     if hashlib.sha256(model_bytes).hexdigest() != spec["model_sha256"]:
         raise ValueError("incremental parent model checksum mismatch")
     del model_bytes
-    raw = _read_file(parent / _SNAPSHOTS[component], MAX_SNAPSHOT_BYTES,
+    if component == "GNNTopologyModel":
+        path, expected_size = _gnn_snapshot_location(parent, spec)
+    else:
+        path, expected_size = parent / _SNAPSHOTS[component], None
+    raw = _read_file(path, MAX_SNAPSHOT_BYTES,
                      missing_code="PARENT_ARTIFACT_MISSING")
+    if expected_size is not None and len(raw) != expected_size:
+        raise ValueError("incremental parent checkpoint size mismatch")
     if hashlib.sha256(raw).hexdigest() != spec["checkpoint_sha256"]:
         raise ValueError("incremental parent checkpoint checksum mismatch")
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:

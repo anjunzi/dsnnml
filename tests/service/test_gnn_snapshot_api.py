@@ -90,6 +90,14 @@ def test_real_graph_exports_portable_snapshot_without_opening_candidates(tmp_pat
         model.load_state_dict(payload["state_dict"])
         response = client.get(f"/jobs/{job}/model")
         response.raise_for_status()
+        from dsnnml.service.parent_snapshot import read_pinned_snapshot
+
+        pinned = read_pinned_snapshot(jobs / job, {
+            "parent_job_id": job, "reason": "internal snapshot read regression",
+            "checkpoint_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "model_sha256": hashlib.sha256(response.content).hexdigest(),
+        }, "GNNTopologyModel")
+        assert pinned["dataset_fingerprint"] == identity
         session = ort.InferenceSession(response.content, providers=["CPUExecutionProvider"])
         with torch.no_grad():
             reference = model.reconstruct(torch.from_numpy(conditions)).numpy()
