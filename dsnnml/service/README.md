@@ -208,6 +208,8 @@ CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/�
 训练操作另读 `GET /capabilities/training-modes`，图校验通过后返回图级
 `training_capabilities`。该声明不等于具体父模型微调资格，不改变本节组件目录。
 四入口、初始化限制与前后端处理见[训练模式能力接口说明](../../design/训练模式能力接口说明.md)。
+`GET /capabilities/training-parameters` 将入口声明、同源请求 JSON Schema 与组件参数目录聚合，
+便于前端建表单；各份 `$defs` 独立解析，默认值不是数据推荐值，不代替具体图与运行预检。
 候选完整请求可提交到 `POST /jobs/{job_id}/candidates/validate` 做限时子进程文件/配置预检，
 包括父权重/归一化和新增训练数据；不创建任务、不训练。通过不等于运行/精度/发布资格，
 读取 eligible、checked、pending_checks 和中文 issues，详见上述接口说明。

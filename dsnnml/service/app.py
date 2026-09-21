@@ -67,6 +67,7 @@ from dsnnml.service.schemas import (
     ProductionOrderRef,
     ProductionOrderSubmit,
     TrainingCapabilities,
+    TrainingParameterCatalog,
 )
 
 _TERMINAL = {
@@ -287,6 +288,13 @@ def create_app(
         from dsnnml.domain.training_capabilities import training_capabilities
 
         return TrainingCapabilities(**training_capabilities())
+
+    @app.get("/capabilities/training-parameters", response_model=TrainingParameterCatalog)
+    def list_training_parameters() -> TrainingParameterCatalog:
+        """聚合训练入口、同源请求 Schema 和组件参数目录；只读，不授予运行资格。"""
+        from dsnnml.service.training_parameters import training_parameter_catalog
+
+        return training_parameter_catalog()
 
     @app.post("/model-graphs/validate", response_model=ModelGraphValidationResult)
     def validate_model_graph(

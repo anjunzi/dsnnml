@@ -509,6 +509,17 @@ class ComponentCatalog(BaseModel):
     )
 
 
+class TrainingParameterCatalog(BaseModel):
+    schema_version: Literal["1.0"] = Field(..., description="训练参数聚合目录版本，不是模型或组件目录版本")
+    validation_scope: Literal["declarative_only"] = Field(..., description="仅声明式表单约束；未执行图、文件、跨字段或运行资格校验")
+    training_capabilities: TrainingCapabilities = Field(..., description="同源服务级训练入口声明，不代表具体模型图或父模型已通过检查")
+    request_schemas: Dict[str, Optional[Dict[str, Any]]] = Field(
+        ..., description="按 operation 索引的独立请求 JSON Schema，含本地 $defs；未实现入口为 null。每份 Schema 须单独解析，不能合并 $defs"
+    )
+    component_catalog: ComponentCatalog = Field(..., description="与组件目录接口同源；含参数定义、中文解释、默认值及节点使用合同，不表示任意组合可训练")
+    validation_notes_zh: List[str] = Field(..., description="前端建表单与校验时必须保留的语义边界")
+
+
 class AcceptanceCriterionSubmit(BaseModel):
     model_config = {"extra": "forbid"}
     criterion_id: str = Field(
