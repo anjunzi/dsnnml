@@ -1227,6 +1227,16 @@ class JobManager:
             info, record["order"] if record else {}, self._job_dir(job_id),
         )
 
+    def require_order_snapshot(self, job_id: str) -> dict[str, Any]:
+        """Authoritative immutable source; no fallback to local historical JSON."""
+        info = self.get(job_id)
+        if info is None:
+            raise KeyError(job_id)
+        record = self._orders.get(info.get("order_id", ""))
+        if record is None:
+            raise FileNotFoundError("source production order snapshot is unavailable")
+        return record["order"]
+
     def get_stages(self, job_id: str) -> Optional[list[dict[str, Any]]]:
         if self.get(job_id) is None:
             return None

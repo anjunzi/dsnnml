@@ -1,5 +1,8 @@
 # DSNNML HTTP 训练控制面
 
+`POST /jobs/{job_id}/retrain` 已接通复制配置、新单 fresh 和 configuration_source；
+不要求来源模型文件，也不继承来源权重，见[重训接口说明](../../design/重新训练接口接入说明.md)。
+
 `POST /production-orders` 新增 initialization_policy；支持路径显式 fresh 按新单隔离旧恢复状态，
 同单 retry 仍可恢复。默认策略保持不变，见[从头初始化说明](../../design/从头初始化策略接入说明.md)。
 

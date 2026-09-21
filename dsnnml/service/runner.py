@@ -299,6 +299,8 @@ class DefaultJobRunner:
             summary=summary,
         )
         contract["delivery_capability"] = delivery_status
+        if order.get("configuration_source") is not None:
+            contract["configuration_source"] = order["configuration_source"]
         summary["delivery_capability"] = delivery_status
         summary.update(contract)
         if ctx.card_path.exists():

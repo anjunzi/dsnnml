@@ -8,13 +8,17 @@ import json
 from dsnnml.domain.execution import ExecutionShape
 
 
+def retraining_supported(profile=None):
+    return profile is None or profile.shape not in {
+        ExecutionShape.TEMPORAL_FIELD, ExecutionShape.JOINT_TEMPORAL, ExecutionShape.SAC_SIMULATION,
+    }
+
+
 def initialization_policies(profile=None):
     policies = ["runtime_policy"]
-    if profile is None or (
-        profile.shape not in {ExecutionShape.TEMPORAL_FIELD, ExecutionShape.JOINT_TEMPORAL,
-                              ExecutionShape.SAC_SIMULATION}
-        and not any("incremental" in node.parameters for node in profile.graph.nodes)
-    ):
+    if retraining_supported(profile) and (profile is None or not any(
+        "incremental" in node.parameters for node in profile.graph.nodes
+    )):
         policies.append("fresh")
     return policies
 

@@ -8,12 +8,14 @@ from dsnnml.service.schemas import (
     IncrementalCandidateSubmit,
     JobRetryRequest,
     ProductionOrderSubmit,
+    RetrainRequest,
 )
 from dsnnml.service.training_parameters import training_parameter_catalog
 
 
 @pytest.mark.parametrize("operation,model", [
     ("new_training", ProductionOrderSubmit), ("retry", JobRetryRequest), ("fine_tune", IncrementalCandidateSubmit),
+    ("retrain", RetrainRequest),
 ])
 def test_request_schema_is_authoritative_and_refs_are_self_contained(operation, model):
     catalog = training_parameter_catalog()
@@ -47,7 +49,7 @@ def test_defaults_and_bounds_are_not_recommended_or_extended():
     assert "新增" in properties["artifact"]["description"]
     assert "channels" not in properties
     assert "artifact" not in catalog.request_schemas["retry"]["properties"]
-    assert catalog.request_schemas["retrain"] is None
+    assert catalog.request_schemas["retrain"]["properties"]["initialization_policy"]["const"] == "fresh"
     assert "recommended" not in json.dumps(catalog.request_schemas)
 
 

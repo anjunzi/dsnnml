@@ -67,6 +67,7 @@ from dsnnml.service.schemas import (
     ProductionOrderList,
     ProductionOrderRef,
     ProductionOrderSubmit,
+    RetrainRequest,
     RetryValidation,
     TrainingCapabilities,
     TrainingParameterCatalog,
@@ -363,6 +364,9 @@ def create_app(
         responses=_error_responses(400, 409, 422),
     )
     def submit_production_order(body: ProductionOrderSubmit) -> ProductionOrderRef:
+        return _submit_production_order(body)
+
+    def _submit_production_order(body: ProductionOrderSubmit, configuration_source=None) -> ProductionOrderRef:
         from dsnnml.domain.delivery import (
             DeliveryCapabilityError,
             delivery_capability_for_profile,
@@ -421,6 +425,8 @@ def create_app(
             order_snapshot["requested_delivery_format"] = requested_delivery_format
             order_snapshot["delivery_options"] = body.delivery_options.model_dump()
             order_snapshot["initialization_policy"] = body.initialization_policy
+            if configuration_source is not None:
+                order_snapshot["configuration_source"] = configuration_source
             info, persisted_order_id, replayed = manager.submit_production_order(
                 order=order_snapshot,
                 device=device,
@@ -490,6 +496,22 @@ def create_app(
             idempotent_replay=replayed,
             delivery_capability=delivery_capability.to_dict(),
         )
+
+    @app.post("/jobs/{job_id}/retrain", response_model=ProductionOrderRef, status_code=202,
+              responses=_error_responses(400, 404, 409, 422))
+    def retrain_job(job_id: str, body: RetrainRequest) -> ProductionOrderRef:
+        """复制来源配置创建独立 fresh 生产单，不继承来源权重、训练进度或发布状态。"""
+        from dsnnml.service.retraining import build_retraining_request
+
+        source = _info(job_id)
+        try:
+            order = manager.require_order_snapshot(job_id)
+            request, provenance = build_retraining_request(source, order, body)
+        except FileNotFoundError as exc:
+            raise ApiHTTPException(400, "RETRAIN_SNAPSHOT_UNAVAILABLE", "来源生产单快照缺失，无法复制配置。", field="job_id") from exc
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ApiHTTPException(422, "RETRAIN_CONFIGURATION_INVALID", "来源配置或替换字段无法构成有效的新生产单。", field="recipe_snapshot") from exc
+        return _submit_production_order(request, provenance)
 
     @app.get("/production-orders", response_model=ProductionOrderList)
     def list_production_orders() -> ProductionOrderList:

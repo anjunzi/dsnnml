@@ -56,3 +56,13 @@ def test_candidate_inherits_weights_and_preserves_parent(tmp_path, parent_policy
         assert card["normalization"] == parent_card["normalization"]
         assert client.get(f"/jobs/{parent}/card").json() == parent_card
         assert client.get(f"/jobs/{child}/model").status_code == 200
+        retrain = client.post(f"/jobs/{child}/retrain", json={"idempotency_key": "candidate-retrain"})
+        assert retrain.status_code == 202, retrain.text
+        retrained = retrain.json()["job_id"]
+        retrained_status = _wait(client, retrained)
+        assert retrained_status["status"] == "succeeded", retrained_status.get("error")
+        assert retrained_status["summary"]["resumed_from_epoch"] == 0
+        provenance = retrained_status["summary"]["configuration_source"]
+        assert provenance["job_id"] == child and provenance["removed_parent_settings"]
+        assert client.get(f"/jobs/{child}/card").json() == card
+        assert client.get(f"/jobs/{parent}/card").json() == parent_card

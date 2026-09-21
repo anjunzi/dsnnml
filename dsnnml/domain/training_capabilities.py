@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from dsnnml.domain.execution import ExecutionShape, GraphExecutionProfile
-from dsnnml.domain.initialization import initialization_policies
+from dsnnml.domain.initialization import initialization_policies, retraining_supported
 from dsnnml.domain.recovery_capabilities import recovery_capabilities
 
 
@@ -38,15 +38,15 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
         {
             "operation": "retrain",
             "name_zh": "重新训练",
-            "description_zh": "目标语义为复制配置、全新初始化，不继承父权重或恢复状态。",
-            "status": "planned",
-            "endpoint": None,
+            "description_zh": "复制服务保存的配置建立独立 fresh 生产单，记录配置来源，不继承来源权重或训练进度。",
+            "status": "conditional" if retraining_supported(profile) else "unsupported",
+            "endpoint": "POST /jobs/{job_id}/retrain" if retraining_supported(profile) else None,
             "initialization": "fresh",
-            "reason_code": "FRESH_RETRAIN_NOT_IMPLEMENTED",
-            "reason_zh": "支持路径的新单 fresh 隔离已实现；复制配置的独立重训入口和配置来源追踪仍待实现。",
-            "editable_fields": [],
+            "reason_code": "SOURCE_CONFIGURATION_REQUIRED" if retraining_supported(profile) else "GRAPH_RETRAIN_UNSUPPORTED",
+            "reason_zh": "须有原数据库订单；新配置重新经过生产准入，不要求来源模型制品。" if retraining_supported(profile) else "该执行路径尚未开放 fresh 重训。",
+            "editable_fields": ["name", "recipe_snapshot", "data_bindings", "device", "acceptance_criteria", "delivery_options", "requested_delivery_format", "created_by", "order_id", "idempotency_key", "initialization_policy"] if retraining_supported(profile) else [],
             "frozen_fields": [],
-            "requirements_zh": ["TM-02 实现后再开放独立入口", "降维等非神经网络按重新拟合理解"],
+            "requirements_zh": ["省略配置字段时复制原配置；显式对象完整替换，不做深层合并", "初始化固定 fresh；复制时移除继承的 CNN incremental，显式传入的配方不自动改写", "配置来源不是权重父模型；不覆盖来源、不继承验收结果或发布状态", "降维等非神经网络按重新拟合理解"] if retraining_supported(profile) else ["同网格时序场、JointTemporalField、SAC 的 fresh 资格待验证"],
         },
         {
             "operation": "retry",

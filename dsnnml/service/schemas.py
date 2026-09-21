@@ -706,6 +706,39 @@ class ProductionOrderSubmit(BaseModel):
     )
 
 
+_RETRAIN_INHERITED_FIELDS = ("name", "recipe_snapshot", "data_bindings", "acceptance_criteria", "delivery_options", "device")
+
+
+def _retrain_request_schema(schema):
+    # None is an internal omission sentinel, not a valid submitted value.
+    for name in _RETRAIN_INHERITED_FIELDS:
+        field = schema["properties"][name]
+        alternatives = [item for item in field.pop("anyOf") if item.get("type") != "null"]
+        field.update(alternatives[0] if len(alternatives) == 1 else {"anyOf": alternatives})
+        field.pop("default", None)
+
+
+class RetrainRequest(ProductionOrderSubmit):
+    """Omitted configuration fields inherit; supplied objects replace in full."""
+
+    model_config = {"extra": "forbid", "json_schema_extra": _retrain_request_schema}
+
+    name: Optional[str] = Field(None, description="新生产单名称；省略时生成重训名称，显式 null 不接受")
+    recipe_snapshot: Optional[Dict[str, Any]] = Field(None, description="完整替换配方；省略复制原配方并移除继承的 CNN incremental；显式配方不自动删除设置")
+    data_bindings: Optional[Dict[str, Any]] = Field(None, description="完整替换数据绑定；省略复制原绑定，不做字典深层合并")
+    acceptance_criteria: Optional[List[AcceptanceCriterionSubmit]] = Field(None, description="完整替换验收数组；省略继承，[] 清空，null 不接受")
+    delivery_options: Optional[DeliveryOptions] = Field(None, description="完整替换交付选项；省略继承，提供对象时应用其自身默认值")
+    device: Optional[str] = Field(None, description="新训练设备；省略沿用配置来源任务设备，仍须当前设备准入")
+    initialization_policy: Literal["fresh"] = Field("fresh", description="重训固定 fresh，不继承来源任务权重或恢复状态；本新单自己的失败重试仍可恢复")
+
+    @field_validator(*_RETRAIN_INHERITED_FIELDS)
+    @classmethod
+    def reject_explicit_null(cls, value):
+        if value is None:
+            raise ValueError("省略表示继承；此字段不接受显式 null。")
+        return value
+
+
 class ProductionOrderRef(BaseModel):
     order_id: str = Field(..., description="生产单 ID")
     job_id: str = Field(..., description="生产单创建或复用的算法运行 ID")

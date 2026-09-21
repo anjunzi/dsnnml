@@ -12,6 +12,7 @@ from dsnnml.service.schemas import (
     IncrementalCandidateSubmit,
     JobRetryRequest,
     ProductionOrderSubmit,
+    RetrainRequest,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,11 +29,11 @@ def test_service_catalog_matches_real_request_fields_and_is_not_eligibility():
     operations = modes(payload)
     assert set(operations) == {"new_training", "retrain", "retry", "fine_tune"}
     assert operations["new_training"]["initialization"] == "runtime_policy"
-    assert operations["retrain"]["status"] == "planned"
-    assert operations["retrain"]["endpoint"] is None
+    assert operations["retrain"]["status"] == "conditional"
+    assert operations["retrain"]["endpoint"] == "POST /jobs/{job_id}/retrain"
     for operation, model in (
         ("new_training", ProductionOrderSubmit), ("retry", JobRetryRequest),
-        ("fine_tune", IncrementalCandidateSubmit),
+        ("fine_tune", IncrementalCandidateSubmit), ("retrain", RetrainRequest),
     ):
         assert set(operations[operation]["editable_fields"]) == set(model.model_fields)
         assert operations[operation]["status"] == "conditional"
@@ -55,7 +56,8 @@ def test_graph_specific_declarations_for_all_shipped_orders(tmp_path, path):
         assert operations["fine_tune"]["status"] == ("conditional" if is_cnn else "unsupported")
         if not is_cnn:
             assert operations["fine_tune"]["endpoint"] is None
-        assert operations["retrain"]["status"] == "planned"
+        unsupported = result["execution_shape"] in {"same_grid_temporal_v1", "joint_temporal_v1", "sac_simulation_v1"}
+        assert operations["retrain"]["status"] == ("unsupported" if unsupported else "conditional")
         assert client.get("/jobs").json()["jobs"] == []
 
 
