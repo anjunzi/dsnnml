@@ -842,7 +842,7 @@ class JobManager:
                 raise ValueError("model card must be a JSON object")
             card = loaded
         acceptance = evaluate_acceptance(
-            production_order.get("acceptance_criteria"),
+            production_order.get("acceptance_criteria", []),
             summary,
             card,
             variable_units=variable_units_from_bindings(production_order.get("data_bindings")),

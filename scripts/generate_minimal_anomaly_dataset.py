@@ -117,7 +117,7 @@ def generate(output_dir: Path, seed: int = 42) -> dict[str, Path]:
     request = {
         "name": "Minimal Transformer anomaly smoke test", "recipe_snapshot": recipe,
         "data_bindings": {f"{detector['node_id']}.training_data": artifact},
-        "acceptance_criteria": {}, "created_by": "dsnnml-sample-generator", "device": "cpu",
+        "acceptance_criteria": [], "created_by": "dsnnml-sample-generator", "device": "cpu",
         "requested_delivery_format": "onnx",
         "idempotency_key": "minimal-transformer-anomaly-" + checksum.split(":")[1][:16],
     }

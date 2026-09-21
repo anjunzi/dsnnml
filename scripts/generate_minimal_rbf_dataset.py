@@ -118,7 +118,7 @@ def generate(output_dir: Path, fit_samples: int = 6) -> dict[str, Path]:
         "name": "Minimal standalone RBFLifter smoke test",
         "recipe_snapshot": recipe,
         "data_bindings": {"lifter.interpolation_data": artifact},
-        "acceptance_criteria": {"relative_l2": 0.25},
+        "acceptance_criteria": [{"criterion_id": "relative_l2", "metric": "relative_l2", "operator": "lte", "threshold": 0.25, "scope": "end_to_end", "unit": "1", "required": True}],
         "created_by": "dsnnml-sample-generator",
         "device": "cpu",
         "requested_delivery_format": "onnx",

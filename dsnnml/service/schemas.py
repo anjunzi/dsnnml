@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, Optional
 
 # 注意：pydantic 运行时求值注解——Python 3.8 兼容必须用 typing.Dict/List（builtin 泛型 3.9+）
 from pydantic import BaseModel, Field, field_validator
@@ -473,6 +473,7 @@ class ComponentCatalog(BaseModel):
 
 
 class AcceptanceCriterionSubmit(BaseModel):
+    model_config = {"extra": "forbid"}
     criterion_id: str = Field(
         ...,
         min_length=1,
@@ -482,7 +483,7 @@ class AcceptanceCriterionSubmit(BaseModel):
     )
     metric: str = Field(..., description="来自验收指标能力目录的稳定指标名")
     operator: Literal["gte", "lte"] = Field(..., description="显式比较方向，必须与指标目录一致")
-    threshold: float = Field(..., description="有限数值阈值；NaN/Infinity 会被拒绝")
+    threshold: float = Field(..., strict=True, allow_inf_nan=False, description="有限数值阈值；拒绝布尔值、字符串及 NaN/Infinity")
     scope: str = Field(
         ...,
         description="end_to_end 或 output.<variable>；至少一个端到端规则必须为必选",
@@ -492,7 +493,7 @@ class AcceptanceCriterionSubmit(BaseModel):
         min_length=1,
         description="显式单位；物理量单位须匹配 ArtifactRef.metadata.variable_units",
     )
-    required: bool = Field(True, description="必选规则失败会阻止发布；可选规则失败仅形成告警")
+    required: bool = Field(True, strict=True, description="必选规则失败会阻止发布；可选规则失败仅形成告警")
 
 
 class CandidateAssessmentSubmit(BaseModel):
@@ -555,13 +556,11 @@ class ProductionOrderSubmit(BaseModel):
         default_factory=dict,
         description=("数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。"),
     )
-    acceptance_criteria: Union[  # noqa: UP007 - Pydantic evaluates this on Python 3.8
-        Dict[str, float], List[AcceptanceCriterionSubmit]
-    ] = Field(
-        default_factory=dict,
+    acceptance_criteria: List[AcceptanceCriterionSubmit] = Field(
+        default_factory=list,
         description=(
-            "验收规则快照：兼容 v1 指标到阈值对象；新接入使用 v2 规则数组，"
-            "显式声明 criterion_id、方向、作用域、单位和是否必选"
+            "验收规则快照：仅接受 v2 规则数组；省略或 [] 表示未申请验收且不可发布。"
+            "非空时至少一条必选 end_to_end 规则；不接受旧对象或 null"
         ),
     )
     created_by: str = Field("", description="外部平台提交人标识；用于审计，不用于算法计算")

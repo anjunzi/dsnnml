@@ -132,12 +132,44 @@
       }
     }
   },
-  "acceptance_criteria": {
-    "r2_min": -1000000,
-    "relative_l2_max": 1000000,
-    "mass_residual_max": 0.001,
-    "momentum_residual_max": 1
-  },
+  "acceptance_criteria": [
+    {
+      "criterion_id": "r2_min",
+      "metric": "r2",
+      "operator": "gte",
+      "threshold": -1000000,
+      "scope": "end_to_end",
+      "unit": "1",
+      "required": true
+    },
+    {
+      "criterion_id": "relative_l2_max",
+      "metric": "relative_l2",
+      "operator": "lte",
+      "threshold": 1000000,
+      "scope": "end_to_end",
+      "unit": "1",
+      "required": true
+    },
+    {
+      "criterion_id": "mass_residual_max",
+      "metric": "mass_residual",
+      "operator": "lte",
+      "threshold": 0.001,
+      "scope": "end_to_end",
+      "unit": "1",
+      "required": true
+    },
+    {
+      "criterion_id": "momentum_residual_max",
+      "metric": "momentum_residual",
+      "operator": "lte",
+      "threshold": 1,
+      "scope": "end_to_end",
+      "unit": "1",
+      "required": true
+    }
+  ],
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "onnx",

@@ -130,7 +130,7 @@ GET  /jobs/{job_id}/bundle
 
 - 数据对象存在性、版本和权限校验；
 - `data_bindings` 是否满足图的命名输入端口；
-- `acceptance_criteria` 项目/场景模板、单位和阈值审批；算法服务负责 v1/v2 指标、方向、作用域、单位和有限阈值校验；
+- `acceptance_criteria` 项目/场景模板、单位和阈值审批；算法服务负责 v2 指标、方向、作用域、单位和有限阈值校验；
 - 生产单、配方快照、数据版本、创建人和来源配方持久化。
 
 ## 4. 端点契约
@@ -256,7 +256,7 @@ v1.2 兼容新增 `parameter_schema.properties.<参数名>.description_zh`，提
 - `output_variable_squared`：规则相同，但验收单位为变量单位的平方，例如 `K^2`；
 - v2 至少包含一个 `required=true` 的 `end_to_end` 规则；可选规则失败只形成告警。
 
-目录声明支持 `v1/v2`。v1 对象只为存量客户端保留；新客户端不得自行推断指标方向、单位或
+目录仅声明支持 `v2` 规则数组。旧对象已删除；客户端不得自行推断指标方向、单位或
 作用域，也不得把目录数组二次序列化为字符串。
 
 Transformer 异常检测的 `roc_auc/f1/precision/recall` 固定为 `gte`，
@@ -691,7 +691,7 @@ CNN 执行契约从 2.0 升至 3.0，旧阶段/epoch 状态不复用，升级后
     "pod.snapshots": {"artifact_id": "dataset-version-id", "uri": "file:///data/field.npz", "format": "npz"},
     "network.conditions": {"artifact_id": "dataset-version-id", "uri": "file:///data/field.npz", "format": "npz"}
   },
-  "acceptance_criteria": {"r2_min": 0.95, "mass_residual_max": 0.02},
+  "acceptance_criteria": [{"criterion_id": "overall-r2", "metric": "r2", "operator": "gte", "threshold": 0.95, "scope": "end_to_end", "unit": "1", "required": true}, {"criterion_id": "mass-check", "metric": "mass_residual", "operator": "lte", "threshold": 0.02, "scope": "end_to_end", "unit": "1", "required": true}],
   "requested_delivery_format": "onnx",
   "created_by": "user-id",
   "idempotency_key": "web-submit-20260726-001",
@@ -715,10 +715,11 @@ CNN 执行契约从 2.0 升至 3.0，旧阶段/epoch 状态不复用，升级后
 }
 ```
 
-v1 `acceptance_criteria` 使用指标到阈值的对象。它只为存量客户端保留，算法服务按目录推断
-方向，并接受方向一致的 `_min/_max` 后缀。
+`acceptance_criteria` 仅接受 v2 数组；拒绝旧对象（包括 `{}`）和 null。
+省略或 `[]` 表示未申请验收，非空数组至少包含一条必选端到端规则。
+`threshold` 为有限数值（不接受字符串/布尔值），`required` 为严格布尔值，未知规则字段拒绝。
 
-新接入使用 v2 数组：
+请求示例：
 
 ```json
 {
@@ -760,7 +761,7 @@ v1 `acceptance_criteria` 使用指标到阈值的对象。它只为存量客户�
 `acceptance_status` 和完整 `acceptance`，同一快照写入 `card.json.acceptance`。v2 结果还返回
 `optional_warning_count/optional_warning_criteria`，逐项携带可获得的 `sample_count` 和
 `dataset_version`。只有必选项决定 `passed/failed/error`；验收失败不改变 Job 的
-`succeeded`，但 `publishable=false`，平台不得发布。v1 空对象返回 `not_requested`。
+`succeeded`，但 `publishable=false`，平台不得发布。省略规则或空数组返回 `not_requested`，同样不可发布。
 
 不再接受字符串引用、`id` 别名或未限定节点的绑定键。ArtifactRef 只接受 `artifact_id`、
 `uri`、`kind`、`format`、`checksum`、`version`、`metadata`；扩展信息放入 `metadata`。

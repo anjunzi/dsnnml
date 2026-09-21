@@ -70,7 +70,7 @@
       }
     }
   },
-  "acceptance_criteria": {},
+  "acceptance_criteria": [],
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "onnx",

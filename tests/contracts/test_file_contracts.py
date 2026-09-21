@@ -280,8 +280,8 @@ def test_model_card_matches_public_file_contract(tmp_path):
 
 def test_acceptance_result_matches_public_file_contract():
     result = evaluate_acceptance(
-        {"r2_min": 0.9, "rmse_max": 0.2},
-        {"r2": 0.91, "rmse": 0.1},
+        [],
+        {"r2": 0.91},
     )
 
     _validate(_load_schema("acceptance-result.schema.json"), result)

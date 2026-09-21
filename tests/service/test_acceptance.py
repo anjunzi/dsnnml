@@ -11,8 +11,14 @@ from dsnnml.service.acceptance import (
 )
 
 
+def rule(metric="r2", threshold=0.9, operator="gte", **changes):
+    return {"criterion_id": metric, "metric": metric, "operator": operator,
+            "threshold": threshold, "scope": "end_to_end", "unit": "1",
+            "required": True, **changes}
+
+
 def test_empty_criteria_are_not_requested_and_not_publishable():
-    result = evaluate_acceptance({}, {"r2": 0.99})
+    result = evaluate_acceptance([], {"r2": 0.99})
 
     assert result["status"] == "not_requested"
     assert result["publishable"] is False
@@ -45,7 +51,7 @@ def test_anomaly_metrics_are_dimensionless_end_to_end_only(metric, operator):
 
 def test_known_criteria_pass_with_explicit_results():
     result = evaluate_acceptance(
-        {"r2_min": 0.9, "relative_l2_max": 0.2},
+        [rule(criterion_id="r2_min"), rule("relative_l2", 0.2, "lte")],
         {"r2": 0.91, "relative_l2": 0.19},
     )
 
@@ -63,11 +69,13 @@ def test_known_criteria_pass_with_explicit_results():
         "required": True,
         "passed": True,
         "reason": None,
+        "sample_count": None,
+        "dataset_version": None,
     }
 
 
 def test_threshold_failure_uses_stable_error_code():
-    result = evaluate_acceptance({"r2": 0.95}, {"r2": 0.91})
+    result = evaluate_acceptance([rule(threshold=0.95)], {"r2": 0.91})
 
     assert result["status"] == "failed"
     assert result["publishable"] is False
@@ -77,19 +85,19 @@ def test_threshold_failure_uses_stable_error_code():
 
 
 def test_missing_or_nonfinite_metric_is_an_evaluation_error():
-    missing = evaluate_acceptance({"rmse": 0.1}, {})
-    invalid = evaluate_acceptance({"r2": 0.9}, {"r2": math.nan})
+    missing = evaluate_acceptance([rule("relative_l2", 0.1, "lte")], {})
+    invalid = evaluate_acceptance([rule()], {"r2": math.nan})
 
     assert missing["status"] == "error"
     assert missing["criteria"][0]["reason"] == "metric_unavailable"
-    assert missing["error"]["details"]["missing_metrics"] == ["rmse"]
+    assert missing["error"]["details"]["missing_metrics"] == ["relative_l2"]
     assert invalid["status"] == "error"
     assert invalid["criteria"][0]["reason"] == "metric_not_finite"
 
 
 def test_metric_can_be_resolved_from_model_card():
     result = evaluate_acceptance(
-        {"holdout_field_r2": 0.8, "mass_residual_max": 0.02},
+        [rule("holdout_field_r2", 0.8), rule("mass_residual", 0.02, "lte")],
         {},
         {
             "extra": {"holdout_field_r2": 0.85},
@@ -157,7 +165,7 @@ def test_v2_scoped_physical_metric_and_optional_warning_are_explicit():
 @pytest.mark.parametrize(
     "criteria, units, message",
     [
-        ([], {}, "required end_to_end"),
+        ([rule(required=False)], {}, "required end_to_end"),
         (
             [
                 {
@@ -222,7 +230,7 @@ def test_v2_invalid_scope_or_unit_fails_closed(criteria, units, message):
 def test_metric_catalog_and_binding_units_are_versioned_and_conflict_safe():
     catalog = acceptance_metric_catalog()
     metrics = {item["metric"]: item for item in catalog["metrics"]}
-    assert catalog["criteria_versions"] == ["v1", "v2"]
+    assert catalog["criteria_versions"] == ["v2"]
     assert metrics["r2"]["fixed_unit"] == "1"
     assert metrics["rmse"]["unit_policy"] == "output_variable"
     assert metrics["rmse"]["supported_scopes"] == ["output.*"]
@@ -251,13 +259,18 @@ def test_metric_catalog_and_binding_units_are_versioned_and_conflict_safe():
 @pytest.mark.parametrize(
     "criteria, message",
     [
-        ({"unknown": 1.0}, "unsupported acceptance metric"),
-        ({"r2": float("inf")}, "must be finite"),
-        ({"r2": True}, "must be numeric"),
-        ({"r2_max": 0.9}, "conflicts with its defined direction"),
-        ({"r2": 0.9, "r2_min": 0.8}, "specified more than once"),
+        ([rule("unknown", 1.0)], "unsupported acceptance metric"),
+        ([rule(threshold=float("inf"))], "must be finite"),
+        ([rule(threshold=True)], "must be numeric"),
+        ([rule(operator="lte")], "conflicts with metric direction"),
+        ([rule(), rule(criterion_id="other")], "specified more than once"),
     ],
 )
 def test_invalid_criteria_fail_closed(criteria, message):
     with pytest.raises(AcceptanceCriteriaError, match=message):
         normalize_acceptance_criteria(criteria)
+
+@pytest.mark.parametrize("raw", [{}, {"r2": 0.9}, None, "", [rule(extra=True)]])
+def test_removed_contracts_and_unknown_fields_are_rejected(raw):
+    with pytest.raises(AcceptanceCriteriaError):
+        normalize_acceptance_criteria(raw)

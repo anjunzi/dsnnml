@@ -363,9 +363,7 @@ def create_app(
         )
 
         order_id = body.order_id or f"po-{uuid.uuid4().hex[:12]}"
-        raw_acceptance = body.acceptance_criteria
-        if isinstance(raw_acceptance, list):
-            raw_acceptance = [item.model_dump(mode="json") for item in raw_acceptance]
+        raw_acceptance = [item.model_dump(mode="json") for item in body.acceptance_criteria]
         try:
             graph = ModelGraph.from_dict(body.recipe_snapshot)
             plan = ExecutionPlanner.build(graph)

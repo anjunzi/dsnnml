@@ -4,8 +4,8 @@
 > [项目当前状态与交付基线](项目当前状态与交付基线.md)。
 
 > 用途：作为产品、前端、平台后端和算法服务之间的共同契约。  
-> 状态：错误响应 v1、OpenAPI 响应模型和验收标准 v2 已落地，现有
-> `Dict[str, float]` 请求继续作为 v1 兼容。
+> 状态：错误响应 v1、OpenAPI 响应模型和验收标准 v2 已落地。
+> 验收仅接受 v2 规则数组；旧 `Dict[str, float]` 请求已删除，不做历史转换。
 
 ## 1. 基本原则
 
@@ -90,7 +90,7 @@
 | `PRODUCTION_ORDER_INVALID` | 422 | 已实现 | 定位生产向导对应步骤 |
 | `DATA_BINDING_INVALID` | 422 | 待细分 | 定位数据端口 |
 | `STAGE_EXECUTION_FAILED` | 运行事件 | 待实现 | 定位阶段和节点，展示重试入口 |
-| `ACCEPTANCE_FAILED` | 运行结果 | 已实现 v1/v2 | 展示未通过/缺失指标，禁止发布；不改变成功 Run 终态 |
+| `ACCEPTANCE_FAILED` | 运行结果 | 已实现 v2 | 展示未通过/缺失指标，禁止发布；不改变成功 Run 终态 |
 | `PERMISSION_DENIED` | 403 | 待后端鉴权 | 隐藏无权限动作并说明所需角色 |
 | `RESOURCE_EXHAUSTED` | 429/503 | 待调度器 | 展示排队/配额，按建议时间重试 |
 
@@ -161,47 +161,14 @@ CNN 0.1.5 起按兼容的完整 epoch 续训，实际命中由
 - 未找到“尚未生成的产物”时应设置 `retryable=true`；不存在的订单或任务不可原样重试。
 - OpenAPI、契约测试和本文档中的错误码清单必须同步。
 
-## 6. 验收标准 v1（当前兼容格式）
+## 6. 统一验收合同
 
-当前生产单接受：
+仅接受 v2 规则数组，不提供 v1 对象、_min/_max 指标别名或历史验收结果迁移。
+省略或 `[]` 表示未申请验收：返回 `not_requested`、`publishable=false`。
+`{}`、null、未知字段、字符串/布尔阈值、非布尔 required 均在提交阶段拒绝。
+结果固定为 schema_version=2.0、criteria_version=v2，不根据请求切换输出版本。
 
-```json
-{
-  "acceptance_criteria": {
-    "r2": 0.98,
-    "rmse": 0.05
-  }
-}
-```
-
-该格式无法自描述比较方向、作用域和单位，只能作为存量兼容输入保存。新建模板和新前后端接入
-必须直接提交 v2；未知指标不能静默猜测比较方向。
-
-首批兼容映射：
-
-| 指标 | 默认比较 | 默认单位 |
-|---|---|---|
-| `r2`、`holdout_field_r2` | `gte` | `1` |
-| `roc_auc`、`f1`、`precision`、`recall` | `gte` | `1` |
-| `false_positive_rate` | `lte` | `1` |
-| `rmse`、`mae`、`mse`、`relative_l2` | `lte` | 由数据字段 Schema 决定 |
-| `max_abs_error` | `lte` | 由数据字段 Schema 决定 |
-
-异常检测五项指标仅支持 `end_to_end` 作用域，按测试窗口统计。`anomaly_score` 不是概率，
-校准阈值不作为精度指标。其余指标如需物理单位且不能从数据字段 Schema 唯一确定，v2 提交预检必须失败。
-
-### 6.1 当前 v1 执行边界
-
-算法服务已经实现 v1 指标目录、有限阈值校验、`_min/_max` 方向一致性检查和逐项结果。未知指标、
-方向冲突或同一指标重复声明在提交阶段以 `PRODUCTION_ORDER_INVALID` 拒绝；运行完成后从摘要和
-模型卡的确定路径取值，输出 `not_requested/passed/failed/error`、`publishable`、实际值、阈值、
-方向、单位占位和失败原因。必选项未通过、缺失或非有限时使用稳定代码 `ACCEPTANCE_FAILED`，
-但 Run 仍保持 `succeeded`，供用户读取模型卡和诊断；外部平台必须阻止资产发布。
-
-v1 的 `metric_native` 只表示阈值与模型卡原生指标使用同一单位，不等同于完成单位治理；因此
-不能把 v1 作为新项目自动发布的严格单位依据。
-
-## 7. 验收标准 v2（当前推荐契约）
+## 7. 验收标准 v2（唯一契约）
 
 ```json
 {
@@ -265,7 +232,7 @@ L2 等固定无量纲指标使用 `1`，延迟指标使用 `us`。新客户端�
 - 所有 `required=true` 指标通过：`acceptance_status=passed`；
 - 任一必选指标未通过：`acceptance_status=failed`，运行可以成功，但禁止发布；
 - 指标缺失、单位不一致或评估异常：`acceptance_status=error`，禁止发布；
-- 没有端到端必选指标：预检失败，不允许提交生产。
+- 非空规则数组没有端到端必选指标：预检失败，不允许提交生产。
 
 可选指标缺失、异常或未达阈值只进入
 `optional_warning_count/optional_warning_criteria`，不改变由必选指标决定的整体状态。v2 逐项结果

@@ -117,7 +117,7 @@ def _request(
         "name": f"Minimal {component} smoke test",
         "recipe_snapshot": recipe,
         "data_bindings": {f"reducer.{input_port}": artifact},
-        "acceptance_criteria": {},
+        "acceptance_criteria": [],
         "created_by": "dsnnml-sample-generator",
         "device": "cpu",
         "requested_delivery_format": "bundle",

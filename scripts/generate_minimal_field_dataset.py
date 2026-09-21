@@ -27,12 +27,12 @@ from dsnnml.training.distortion_data import synth_cond_field
 
 DEFAULT_OUTPUT_DIR = ROOT / "sample_data" / "minimal_field_chain"
 RECIPE_PATH = ROOT / "configs" / "recipes" / "field_surrogate_staged.yaml"
-SMOKE_ACCEPTANCE_CRITERIA = {
-    "r2_min": -1000000.0,
-    "relative_l2_max": 1000000.0,
-    "mass_residual_max": 0.001,
-    "momentum_residual_max": 1.0,
-}
+SMOKE_ACCEPTANCE_CRITERIA = [
+    {"criterion_id": "r2_min", "metric": "r2", "operator": "gte", "threshold": -1000000.0, "scope": "end_to_end", "unit": "1", "required": True},
+    {"criterion_id": "relative_l2_max", "metric": "relative_l2", "operator": "lte", "threshold": 1000000.0, "scope": "end_to_end", "unit": "1", "required": True},
+    {"criterion_id": "mass_residual_max", "metric": "mass_residual", "operator": "lte", "threshold": 0.001, "scope": "end_to_end", "unit": "1", "required": True},
+    {"criterion_id": "momentum_residual_max", "metric": "momentum_residual", "operator": "lte", "threshold": 1.0, "scope": "end_to_end", "unit": "1", "required": True},
+]
 
 
 def _sha256(path: Path) -> str:

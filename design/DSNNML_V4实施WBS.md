@@ -65,7 +65,7 @@ SAC 环境和任意 DAG/joint 尚未关闭，因此整体工作包保持 PARTIAL
 | P0-01 | 一单一模型与内外组合边界 | 产品 | — | 产品定义 | 所有材料不再出现两条生产线/主辅作为新术语 | DONE |
 | P0-02 | 领域对象和状态机 | 产品+后端 | P0-01 | ER/状态定义 | Order、Run、AssetVersion 不混用 | DONE |
 | P0-03 | 首批能力矩阵 | 产品+算法 | P0-01 | production/library/planned 清单 | 前端可按 API 状态展示 | DONE |
-| P0-04 | 错误码与验收标准规范 | 后端+产品 | P0-02 | 稳定错误对象、首批错误码、验收 v1/v2 规则；算法服务已落地版本化指标目录、v2 单位/作用域预检、必选/可选逐项判定和 `ACCEPTANCE_FAILED` | 前端不解析自由文本；新接入读取 `/capabilities/acceptance-metrics` 并提交 v2；Run 成功与验收状态分离；`publishable=false` 禁止发布 | DONE |
+| P0-04 | 错误码与验收标准规范 | 后端+产品 | P0-02 | 稳定错误对象、首批错误码、验收 v2 规则；算法服务已落地版本化指标目录、v2 单位/作用域预检、必选/可选逐项判定和 `ACCEPTANCE_FAILED` | 前端不解析自由文本；新接入读取 `/capabilities/acceptance-metrics` 并提交 v2；Run 成功与验收状态分离；`publishable=false` 禁止发布 | DONE |
 | P0-05 | 解决 Python 3.8/3.10 基线冲突 | 架构+交付 | — | Python 3.8 元数据、依赖锁、双环境约束 | Windows CPython 3.8.10 兼容回归、Linux CPython 3.8.20 容器验证与 Ruff 通过；具体数量以当次测试报告为准 | DONE |
 | P0-06 | Linux CPU 离线依赖与镜像供应链 | 算法+交付运维 | P0-05 | 43 项运行锁、47-wheel 清单/Schema、标准库 bootstrap、只读复核、`Dockerfile.offline` | 清单审批摘要失败关闭；BuildKit 命名上下文不进入镜像层；`--pull=false --network=none` 构建、非 root/只读容器、`pip check`、CPU Torch 和 15 个 API 路径冒烟通过 | DONE |
 

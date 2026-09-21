@@ -166,7 +166,7 @@ def generate(output_dir: Path, samples: int, seed: int) -> dict[str, Path]:
         "name": "Minimal fixed FieldSurrogate smoke test",
         "recipe_snapshot": recipe,
         "data_bindings": {"surrogate.training_data": artifact},
-        "acceptance_criteria": {},
+        "acceptance_criteria": [],
         "created_by": "dsnnml-sample-generator",
         "device": "cpu",
         "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},

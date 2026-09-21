@@ -217,7 +217,7 @@ def test_pod_lstm_rbf_field_surrogate_production_order(
                 "version": "v1",
             }
         },
-        "acceptance_criteria": {},
+        "acceptance_criteria": [],
         "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
     }
     app = create_app(jobs_dir=tmp_path / "jobs", max_workers=1)
@@ -772,7 +772,7 @@ def test_unified_field_production_order_uses_graph_shape(
                 "version": "v1",
             },
         },
-        "acceptance_criteria": {"r2": 0.9},
+        "acceptance_criteria": [{"criterion_id": "r2", "metric": "r2", "operator": "gte", "threshold": 0.9, "scope": "end_to_end", "unit": "1", "required": True}],
         "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
     }
     app = create_app(jobs_dir=tmp_path / "jobs", max_workers=1)

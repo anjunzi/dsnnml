@@ -311,7 +311,7 @@ class ProductionOrder:
     name: str
     recipe_snapshot: ModelGraph
     data_bindings: dict[str, Any]
-    acceptance_criteria: Any = field(default_factory=dict)
+    acceptance_criteria: list[dict[str, Any]] = field(default_factory=list)
     created_by: str = ""
     schema_version: str = "1.0"
 

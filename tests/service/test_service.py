@@ -362,7 +362,7 @@ class TestModelGraphContract:
     @staticmethod
     def _production_order_payload(cfg_file, **changes):
         return (
-            _production_request(acceptance_criteria={"r2": 0.98}, **changes)
+            _production_request(acceptance_criteria=[{"criterion_id": "r2", "metric": "r2", "operator": "gte", "threshold": 0.98, "scope": "end_to_end", "unit": "1", "required": True}], **changes)
             if "acceptance_criteria" not in changes
             else _production_request(**changes)
         )
@@ -374,7 +374,7 @@ class TestModelGraphContract:
     ):
         payload = self._production_order_payload(
             cfg_file,
-            acceptance_criteria={"mystery_score": 1.0},
+            acceptance_criteria=[{"criterion_id": "mystery_score", "metric": "mystery_score", "operator": "gte", "threshold": 1.0, "scope": "end_to_end", "unit": "1", "required": True}],
         )
 
         response = client.post("/production-orders", json=payload)
@@ -399,7 +399,7 @@ class TestModelGraphContract:
     ):
         payload = self._production_order_payload(
             cfg_file,
-            acceptance_criteria={"r2_min": threshold},
+            acceptance_criteria=[{"criterion_id": "r2_min", "metric": "r2", "operator": "gte", "threshold": threshold, "scope": "end_to_end", "unit": "1", "required": True}],
         )
         submitted = client.post("/production-orders", json=payload)
         assert submitted.status_code == 202, submitted.text
@@ -469,7 +469,7 @@ class TestModelGraphContract:
         payload = response.json()
         metrics = {item["metric"]: item for item in payload["metrics"]}
         assert payload["schema_version"] == "1.0"
-        assert payload["criteria_versions"] == ["v1", "v2"]
+        assert payload["criteria_versions"] == ["v2"]
         assert metrics["r2"]["fixed_unit"] == "1"
         assert metrics["rmse"]["unit_policy"] == "output_variable"
         assert metrics["rmse"]["supported_scopes"] == ["output.*"]
@@ -707,7 +707,7 @@ class TestModelGraphContract:
         second = self._production_order_payload(
             cfg_file,
             idempotency_key="frontend-submit-conflict",
-            acceptance_criteria={"r2": 0.99},
+            acceptance_criteria=[{"criterion_id": "r2", "metric": "r2", "operator": "gte", "threshold": 0.99, "scope": "end_to_end", "unit": "1", "required": True}],
         )
         assert client.post("/production-orders", json=first).status_code == 202
         conflict = client.post("/production-orders", json=second)

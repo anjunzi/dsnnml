@@ -115,8 +115,8 @@
         "criteria"
       ],
       "properties": {
-        "schema_version": {"enum": ["1.0", "2.0"]},
-        "criteria_version": {"enum": ["v1", "v2"]},
+        "schema_version": {"const": "2.0"},
+        "criteria_version": {"const": "v2"},
         "status": {
           "enum": ["not_requested", "passed", "failed", "error"]
         },

@@ -75,7 +75,7 @@ def test_standalone_rbf_runs_through_production_api(tmp_path):
             }
         },
         "requested_delivery_format": "onnx",
-        "acceptance_criteria": {"relative_l2": 0.25},
+        "acceptance_criteria": [{"criterion_id": "relative_l2", "metric": "relative_l2", "operator": "lte", "threshold": 0.25, "scope": "end_to_end", "unit": "1", "required": True}],
         "device": "cpu",
     }
     app = create_app(jobs_dir=tmp_path / "jobs", max_workers=1)

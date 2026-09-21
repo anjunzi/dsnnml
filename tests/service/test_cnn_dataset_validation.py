@@ -253,7 +253,7 @@ def test_cnn_sample_generator_is_repeatable_and_has_no_precision_acceptance_clai
     report = json.loads(first["validation"].read_text(encoding="utf-8"))
     assert manifest["split_samples"] == {"train": 24, "validation": 8, "test": 8}
     assert request["recipe_snapshot"]["graph_id"] == "cnn-grid-regression-v1"
-    assert request["acceptance_criteria"] == {}
+    assert request["acceptance_criteria"] == []
     assert request["requested_delivery_format"] == "onnx"
     assert not request.get("overrides")
     metadata = request["data_bindings"]["cnn.training_data"]["metadata"]

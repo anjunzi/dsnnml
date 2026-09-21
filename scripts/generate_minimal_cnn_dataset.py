@@ -132,7 +132,7 @@ def generate(output_dir: Path, seed: int = 42, *, grid_size: int = 8, batch_size
     }
     request = {
         "name": "Minimal CNN grid regression smoke test", "recipe_snapshot": recipe,
-        "data_bindings": {"cnn.training_data": artifact}, "acceptance_criteria": {},
+        "data_bindings": {"cnn.training_data": artifact}, "acceptance_criteria": [],
         "created_by": "dsnnml-sample-generator", "device": "cpu",
         "requested_delivery_format": "onnx",
         "idempotency_key": "minimal-cnn-field-" + checksum.split(":")[1][:16],

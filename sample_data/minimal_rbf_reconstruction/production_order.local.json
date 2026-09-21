@@ -18,7 +18,7 @@
         ],
         "parameters": {
           "c": null,
-          "ridge": 1e-06,
+          "ridge": 0.000001,
           "field_variables": []
         }
       }
@@ -44,9 +44,17 @@
       }
     }
   },
-  "acceptance_criteria": {
-    "relative_l2": 0.25
-  },
+  "acceptance_criteria": [
+    {
+      "criterion_id": "relative_l2",
+      "metric": "relative_l2",
+      "operator": "lte",
+      "threshold": 0.25,
+      "scope": "end_to_end",
+      "unit": "1",
+      "required": true
+    }
+  ],
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "onnx",

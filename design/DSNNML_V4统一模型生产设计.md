@@ -362,10 +362,10 @@ Swagger，不另建手写字段表；description 是讲解文本，不能替代 
 6. Python 3.8 已确认为生产基线；未来停止支持必须作为独立架构决策，不得随依赖升级隐式发生。
 
 验收模板归属已经确定：算法负责人维护数学定义，产品负责人维护用户口径，双方共同版本化；
-项目可直接收紧阈值，放宽阈值必须审批并审计。错误码、验收 v1/v2 结构和前后端处理规则见
+项目可直接收紧阈值，放宽阈值必须审批并审计。错误码、验收 v2 结构和前后端处理规则见
 `design/DSNNML_V4错误码与验收标准规范.md`。
 
-算法服务当前已实现 v1/v2 验收执行器和 `GET /capabilities/acceptance-metrics`：提交时校验已知
+算法服务当前已实现 v2 验收执行器和 `GET /capabilities/acceptance-metrics`：提交时校验已知
 指标、固定方向、有限阈值、作用域和单位；物理量单位与 ArtifactRef
 `metadata.variable_units` 交叉验证。运行成功后在 Job 与模型卡中写入逐项实际值、
 `acceptance_status` 和 `publishable`；必选项失败使用 `ACCEPTANCE_FAILED`，可选项只告警，均不

@@ -323,7 +323,7 @@ epoch/batch 恢复、joint 等未完成能力不因新配方接通而标记完�
 新生产单应使用 v2 `acceptance_criteria` 数组，显式提交 `criterion_id/metric/operator/threshold/`
 `scope/unit/required`。至少一个 `required=true` 的 `end_to_end` 指标作为发布门禁；可选指标失败只
 形成告警。物理量指标必须使用 `output.<variable>` 作用域，单位与输入 ArtifactRef 的
-`metadata.variable_units` 一致。v1 指标到阈值对象继续兼容，但不应用于新的前后端设计。
+`metadata.variable_units` 一致。仅接受 v2 规则数组；旧指标到阈值对象已删除。省略或 `[]` 表示未申请验收且不可发布。
 异常检测使用 `roc_auc/f1/precision/recall`（`gte`）和 `false_positive_rate`（`lte`），均为
 `scope=end_to_end, unit=1`。这些是独立测试窗口指标，不用回归 R² 代替。
 
@@ -472,7 +472,7 @@ python -m pytest -q
 python -m ruff check dsnnml tests
 ```
 
-当前生产单 v1 验收标准会在运行成功后逐项判定，并把 `acceptance_status`、`publishable`、
+当前生产单 v2 验收标准会在运行成功后逐项判定，并把 `acceptance_status`、`publishable`、
 实际值和 `ACCEPTANCE_FAILED` 写入任务状态与模型卡；运行成功不等于验收通过。空标准保持
 `not_requested`，未知指标在提交阶段拒绝。
 
@@ -501,7 +501,7 @@ python -m ruff check dsnnml tests
 ### 算法服务自身演进
 
 1. 通用分阶段 DAG 调度内核、每节点适配器、执行器选择策略、本地执行后端注册表、显式 POD→GNN→Decoder 迁移，以及 remote R0-R4.3 均已完成；R4.4 已完成独立 mTLS/H11 控制面入口、证书/CA/CRL 预检、SPIFFE SAN 身份、双指纹轮换授权、受限 Prometheus 指标、带 dry-run/证据新鲜度/显式 apply 的安全失联恢复协调器、首版告警规则、Ubuntu 物理机 Docker Worker 标签保护隔离工具、11 项只读部署预检、严格目标证据记录生成器、13 类记录自动组装/结论推导/摘要计算工具、写入前完整校验的一体化封存入口，以及绑定预检/D1–D6/目标隔离证据和双人复核的统一生产门禁报告；门禁现校验记录环境、代码版本、场景、kind、时间窗、结论及附件哈希，并通过 64 Worker、32 活跃租约、1,000 初始排队、20 次/秒持续 5 分钟的单调度器容量门禁。本机 WSL2 + Docker 11 项非生产预验证已于 2026-08-11 重新通过，生产门禁会在最终封存前拒绝 WSL 报告；下一步是在目标 Ubuntu/Docker 物理服务器实际运行原生 Linux 预检、隔离、D5 证书轮换/撤销和 D6 告警送达/恢复演练，再由统一门禁验收；R5 灰度前仍不注册 remote；
-2. v1/v2 验收标准执行器、版本化指标/单位/作用域目录、逐项结果契约和合成数据冒烟门禁已完成；下一步由外部平台接入 v2 模板版本、阈值审批与审计，并用真实数据填充变量单位元数据；
+2. v2 验收标准执行器、版本化指标/单位/作用域目录、逐项结果契约和合成数据冒烟门禁已完成；下一步由外部平台接入 v2 模板版本、阈值审批与审计，并用真实数据填充变量单位元数据；
 3. 全局检查点索引已覆盖 POD/DMD/Krylov/BT/GNN 已完成阶段和 LSTM/GNN/FieldSurrogate/Transformer/CNN
    训练中 epoch：服务启动时从历史清单重建，运行中增量登记，直接重试来源优先；只有节点
    身份、执行指纹、目录边界、大小和 SHA-256 全部一致才恢复。epoch 保留清理默认关闭，可在

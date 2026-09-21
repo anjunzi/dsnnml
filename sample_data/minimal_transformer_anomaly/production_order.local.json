@@ -28,7 +28,7 @@
           "n_heads": 2,
           "n_layers": 1,
           "ffn_dim": 16,
-          "dropout": 0.0,
+          "dropout": 0,
           "epochs": 2,
           "batch_size": 8,
           "lr": 0.001,
@@ -59,7 +59,7 @@
       }
     }
   },
-  "acceptance_criteria": {},
+  "acceptance_criteria": [],
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "onnx",

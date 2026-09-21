@@ -1,8 +1,7 @@
 """Versioned acceptance criteria, metric catalog, and result evaluation.
 
-The module owns the complete acceptance-rule seam. Legacy v1 mappings remain
-supported, while v2 uses explicit IDs, operators, scopes, units, and
-required/optional semantics. Callers must not infer those rules themselves.
+The module owns the complete acceptance-rule seam. Only explicit v2 rule arrays
+are supported. Callers must not infer IDs, directions, scopes, or units.
 """
 
 from __future__ import annotations
@@ -116,7 +115,7 @@ _NATIVE_UNITS = {"metric_native", "metric_native_squared"}
 
 
 def supported_acceptance_metrics() -> tuple[str, ...]:
-    """Return the stable metric names accepted by both contract versions."""
+    """Return the stable metric names accepted by the current contract."""
 
     return tuple(sorted(_METRICS))
 
@@ -145,7 +144,7 @@ def acceptance_metric_catalog() -> dict[str, Any]:
         )
     return {
         "schema_version": "1.0",
-        "criteria_versions": ["v1", "v2"],
+        "criteria_versions": ["v2"],
         "scope_patterns": ["end_to_end", "output.<variable>"],
         "metrics": metrics,
     }
@@ -191,65 +190,17 @@ def variable_units_from_bindings(
 
 
 def normalize_acceptance_criteria(
-    raw: Mapping[str, Any] | Sequence[Mapping[str, Any]] | None,
+    raw: Sequence[Mapping[str, Any]],
     *,
     variable_units: Mapping[str, str] | None = None,
 ) -> tuple[NormalizedCriterion, ...]:
-    """Validate v1/v2 criteria and make every comparison choice explicit."""
+    """Validate the sole rule-array contract; an empty array requests no acceptance."""
 
-    if raw is None:
+    if not isinstance(raw, list):
+        raise AcceptanceCriteriaError("acceptance_criteria must be a v2 array")
+    if not raw:
         return ()
-    if isinstance(raw, Mapping):
-        return _normalize_v1(raw)
-    if isinstance(raw, (str, bytes)) or not isinstance(raw, Sequence):
-        raise AcceptanceCriteriaError(
-            "acceptance_criteria must be a v1 object or v2 array"
-        )
     return _normalize_v2(raw, variable_units=variable_units or {})
-
-
-def _normalize_v1(raw: Mapping[str, Any]) -> tuple[NormalizedCriterion, ...]:
-    normalized = []
-    seen_metrics = set()
-    for criterion_id, raw_threshold in raw.items():
-        if not isinstance(criterion_id, str) or not criterion_id.strip():
-            raise AcceptanceCriteriaError(
-                "acceptance_criteria metric names must be non-empty strings"
-            )
-        metric_name = criterion_id.strip()
-        explicit_operator = None
-        if metric_name.endswith("_min"):
-            metric_name = metric_name[:-4]
-            explicit_operator = "gte"
-        elif metric_name.endswith("_max"):
-            metric_name = metric_name[:-4]
-            explicit_operator = "lte"
-
-        definition = _definition(metric_name, criterion_id)
-        if explicit_operator is not None and explicit_operator != definition.operator:
-            raise AcceptanceCriteriaError(
-                f"acceptance metric {criterion_id} conflicts with its defined direction"
-            )
-        if metric_name in seen_metrics:
-            raise AcceptanceCriteriaError(
-                f"acceptance metric is specified more than once: {metric_name}"
-            )
-        threshold = _finite_threshold(raw_threshold, criterion_id)
-        normalized.append(
-            NormalizedCriterion(
-                criterion_id=criterion_id,
-                metric=metric_name,
-                operator=definition.operator,
-                threshold=threshold,
-                unit=definition.unit,
-                scope="end_to_end",
-                required=True,
-                paths=definition.paths,
-                criteria_version="v1",
-            )
-        )
-        seen_metrics.add(metric_name)
-    return tuple(normalized)
 
 
 def _normalize_v2(
@@ -257,16 +208,15 @@ def _normalize_v2(
     *,
     variable_units: Mapping[str, str],
 ) -> tuple[NormalizedCriterion, ...]:
-    if not raw:
-        raise AcceptanceCriteriaError(
-            "v2 acceptance_criteria must include a required end_to_end criterion"
-        )
     normalized = []
     seen_ids = set()
     seen_targets = set()
     for index, item in enumerate(raw):
         if not isinstance(item, Mapping):
             raise AcceptanceCriteriaError(f"v2 criterion at index {index} must be an object")
+        unknown = set(item) - {"criterion_id", "metric", "operator", "threshold", "scope", "unit", "required"}
+        if unknown:
+            raise AcceptanceCriteriaError(f"unknown criterion fields at index {index}: {sorted(unknown)}")
         criterion_id = _required_text(item, "criterion_id", index)
         metric = _required_text(item, "metric", index)
         operator = _required_text(item, "operator", index)
@@ -327,7 +277,7 @@ def _normalize_v2(
 
 
 def evaluate_acceptance(
-    raw: Mapping[str, Any] | Sequence[Mapping[str, Any]] | None,
+    raw: Sequence[Mapping[str, Any]],
     summary: Mapping[str, Any],
     card: Mapping[str, Any] | None = None,
     *,
@@ -336,8 +286,8 @@ def evaluate_acceptance(
     """Evaluate required rules without changing the successful run status."""
 
     criteria = normalize_acceptance_criteria(raw, variable_units=variable_units)
-    criteria_version = "v2" if _is_v2(raw) else "v1"
-    schema_version = "2.0" if criteria_version == "v2" else "1.0"
+    criteria_version = "v2"
+    schema_version = "2.0"
     if not criteria:
         return {
             "schema_version": schema_version,
@@ -347,6 +297,8 @@ def evaluate_acceptance(
             "required_count": 0,
             "passed_count": 0,
             "criteria": [],
+            "optional_warning_count": 0,
+            "optional_warning_criteria": [],
             "error": None,
         }
 
@@ -401,9 +353,8 @@ def evaluate_acceptance(
             "passed": passed,
             "reason": reason,
         }
-        if criteria_version == "v2":
-            item["sample_count"] = _resolve_sample_count(sources)
-            item["dataset_version"] = _resolve_dataset_version(sources)
+        item["sample_count"] = _resolve_sample_count(sources)
+        item["dataset_version"] = _resolve_dataset_version(sources)
         results.append(item)
 
     if missing or invalid:
@@ -449,9 +400,8 @@ def evaluate_acceptance(
         "criteria": results,
         "error": error,
     }
-    if criteria_version == "v2":
-        result["optional_warning_count"] = len(optional_warnings)
-        result["optional_warning_criteria"] = optional_warnings
+    result["optional_warning_count"] = len(optional_warnings)
+    result["optional_warning_criteria"] = optional_warnings
     return result
 
 
@@ -564,10 +514,6 @@ def _metric_name_for_paths(definition: MetricDefinition) -> str:
         if len(path) >= 2 and path[0] == "summary":
             return path[-1]
     raise RuntimeError("metric definition has no summary path")
-
-
-def _is_v2(raw: Any) -> bool:
-    return isinstance(raw, Sequence) and not isinstance(raw, (str, bytes, Mapping))
 
 
 def _resolve_metric(

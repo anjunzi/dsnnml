@@ -181,13 +181,13 @@ C-order 展平，W 最快；输入归一化和目标反归一化均内嵌。模�
 
 ## 验收结果
 
-`acceptance-result.schema.json` 同时定义生产单 v1 兼容规则和 v2 显式规则的逐项判定结果。
-`criteria_version=v1` 使用 `schema_version=1.0`；v2 使用 `schema_version=2.0`，逐项增加可空的
+`acceptance-result.schema.json` 仅定义 v2 显式规则的逐项判定结果。
+结果固定为 `criteria_version=v2`、`schema_version=2.0`，逐项携带可空的
 `sample_count/dataset_version`，顶层增加可选指标告警清单。成功运行的
 `GET /jobs/{id}` 同时返回顶层 `acceptance_status`、`acceptance` 和摘要中的同一结果，
 `card.json.acceptance` 保存可复算快照。运行成功与验收通过相互独立：`failed/error` 不改变
-Job 的 `succeeded` 终态，但 `publishable=false`，外部平台不得登记或发布该模型；空标准返回
-`not_requested`，同样不能作为自动发布依据。v2 至少要求一个必选端到端指标；物理量规则的
+Job 的 `succeeded` 终态，但 `publishable=false`，外部平台不得登记或发布该模型；省略规则或 `[]` 返回
+`not_requested`，同样不能作为自动发布依据。非空 v2 数组至少要求一个必选端到端指标；物理量规则的
 单位在订单提交时与 ArtifactRef `metadata.variable_units` 校验，可选项失败只告警。
 检测指标 `roc_auc/f1/precision/recall` 的比较方向为 `gte`，`false_positive_rate` 为 `lte`，
 全部只支持 `scope=end_to_end, unit=1`。分数不表示概率，`threshold_quantile=0.99` 也不承诺
