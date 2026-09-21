@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from dsnnml.domain.execution import ExecutionShape, GraphExecutionProfile
+from dsnnml.domain.recovery_capabilities import recovery_capabilities
 
 
 def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[str, Any]:
@@ -89,5 +90,6 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
         "schema_version": "1.0",
         "scope": "graph" if profile is not None else "service",
         "parent_eligibility": "not_evaluated",
+        "recovery": recovery_capabilities(profile),
         "modes": modes,
     }

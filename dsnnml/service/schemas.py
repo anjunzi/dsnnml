@@ -386,11 +386,29 @@ class TrainingOperationCapability(BaseModel):
     requirements_zh: List[str] = Field(..., description="使用条件与尚未校验的限制")
 
 
+class NodeRecoveryCapability(BaseModel):
+    node_id: str = Field(..., description="图内节点 ID")
+    component: str = Field(..., description="组件名，能力必须结合具体图执行路径解释")
+    internal_progress_status: Literal["conditional", "unsupported", "not_evaluated", "not_applicable"] = Field(..., description="内部进度恢复声明；不是当前任务可恢复性")
+    granularities: List[Literal["completed_epoch", "completed_batch", "completed_candidate", "candidate_epoch", "candidate_batch"]] = Field(..., description="本路径可能恢复的进度单位；空列表不授予任何粒度")
+    description_zh: str = Field(..., description="适用条件或限制的中文解释")
+
+
+class RecoveryCapabilities(BaseModel):
+    scope: Literal["service", "graph"] = Field(..., description="服务级不列节点，图级按节点说明")
+    checkpoint_eligibility: Literal["not_evaluated"] = Field(..., description="未读取并验证具体任务检查点，不代表可续训")
+    nodes: List[NodeRecoveryCapability] = Field(..., description="已校验生产图的逐节点声明")
+    stage_reuse: Literal["runtime_verification_required"] = Field(..., description="已完成阶段复用须单独验证，不能与 epoch/batch 续训混同")
+    possible_outcomes: List[Literal["checkpoint_resume", "completed_stage_reuse", "reexecution", "recovery_rejected"]] = Field(..., description="重试可能结果，不保证某一项发生")
+    requirements_zh: List[str] = Field(..., description="前后端必须保留的恢复边界说明")
+
+
 class TrainingCapabilities(BaseModel):
     schema_version: str = Field(..., description="训练操作声明版本")
     scope: Literal["service", "graph"] = Field(..., description="全局规则或已通过生产形状检查的具体图")
     parent_eligibility: Literal["not_evaluated"] = Field(..., description="本声明未检查父任务、原生快照及数据资格，不代表可直接微调")
     modes: List[TrainingOperationCapability] = Field(..., description="四种训练操作能力")
+    recovery: RecoveryCapabilities = Field(..., description="恢复粒度声明，不改变重试接口或授予任务恢复资格")
 
 
 class ModelGraphValidationResult(BaseModel):
