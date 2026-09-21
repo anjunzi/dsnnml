@@ -20,7 +20,6 @@
 
 ```json
 {
-  "detail": "旧客户端继续读取的文本或列表",
   "error": {
     "code": "REQUEST_VALIDATION_FAILED",
     "message": "请求包含已移除的 overrides 字段",
@@ -44,7 +43,6 @@
 
 | 字段 | 稳定性 | 说明 |
 |---|---|---|
-| `detail` | 兼容字段 | 保留现有字符串或列表；新前端不得解析 |
 | `error.code` | 稳定 | 大写下划线标识；同一语义不得改名 |
 | `error.message` | 不稳定 | 面向用户的当前语言文本，可优化或国际化 |
 | `error.location.field` | 稳定 | 请求字段路径，如 `recipe_snapshot.nodes.0` |
@@ -55,9 +53,11 @@
 | `error.retryable` | 稳定语义 | 原请求不修改是否值得重试 |
 | `error.details` | 扩展字段 | 机器可读上下文；前端使用前应判空 |
 
-模型图校验仍返回 HTTP 200，因为“图不合法”是校验业务结果。原 `errors` 文本列表继续保留，
-同时增加 `error_items`；生产就绪检查对应 `readiness_errors` 和
-`readiness_error_items`。
+模型图校验仍返回 HTTP 200，因为“图不合法”是校验业务结果。结构错误只返回 `error_items`，
+生产就绪问题只返回 `readiness_error_items`；删除重复的 `errors/readiness_errors` 文本列表。
+已处理的 HTTP 错误只返回 `error`，不再返回顶层 `detail`。请求校验的字段问题位于
+`error.details.errors`，每项含 field/message/type；不返回原始 input/ctx。框架 404/405 与
+请求 422 同样适用，405 的 Allow 头保留。未捕获的服务端异常仍属于服务器故障，不能假定其响应符合此业务合同。
 
 ## 3. 首批错误码
 

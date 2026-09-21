@@ -173,10 +173,11 @@ GET  /jobs/{job_id}/bundle
 取消请求在验收过程中也有效：一旦接受取消，就不会被随后的成功结果覆盖。前端保持
 `canceling` 展示，直到收到权威终态；只有 succeeded Run 允许下载和登记交付物。
 
-所有 HTTP 错误保留旧 `detail`，并增加稳定的 `error` 对象：
+已处理的 HTTP 错误只返回稳定的 `error` 对象，不再返回旧 `detail`：
 `code/message/location/suggestion/retryable/details`。前端只能按 `error.code` 分支，
-字段、节点和阶段定位必须读取 `error.location`。模型图校验保留 `errors` 文本数组，同时增加
-`error_items`；400/404/409/422 响应通过 `ApiErrorResponse` 写入 OpenAPI。完整错误码与验收规则见
+字段、节点和阶段定位必须读取 `error.location`。模型图校验只返回 `error_items` 和
+`readiness_error_items`，删除重复文本数组；400/404/405/409/422 响应通过 `ApiErrorResponse`
+写入 OpenAPI，框架默认的请求校验错误也使用这一模型。完整错误码与验收规则见
 `design/DSNNML_V4错误码与验收标准规范.md`。
 
 耦合接口固定使用 CPU float64，无状态且不创建 Job/生产单；调用方不轮询。HTTP 200 后仍必须
@@ -351,11 +352,11 @@ Content-Type: application/json
 | 字段 | 含义 |
 |---|---|
 | `valid` | 节点、端口、边、环和输出节点在结构上是否合法 |
-| `errors` | 可定位的结构错误 |
+| `error_items` | 可定位的结构化错误对象 |
 | `execution_plan` | 拓扑阶段和节点顺序 |
 | `production_ready` | 当前 Runner 是否已支持该完整形状 |
 | `execution_shape` | `blackbox`、`field_surrogate`、`reduction`、`reconstruction`、`anomaly_detection`、`legacy_composite` |
-| `readiness_errors` | 未接生产组件或不支持拓扑的原因 |
+| `readiness_error_items` | 未接生产组件或不支持拓扑的结构化原因 |
 
 保存草稿时允许 `valid=true, production_ready=false`；提交生产时必须两者都为 true。
 

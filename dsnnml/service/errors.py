@@ -1,7 +1,6 @@
 """Stable HTTP error contract shared by the API and frontend.
 
-The legacy ``detail`` field is intentionally preserved while clients migrate.
-New clients must branch on ``error.code`` and use ``error.location`` for UI
+Clients must branch on ``error.code`` and use ``error.location`` for UI
 highlighting instead of parsing human-readable messages.
 """
 
@@ -46,7 +45,7 @@ def error_payload(
 
 
 class ApiHTTPException(HTTPException):
-    """HTTP exception carrying both legacy detail and the stable error object."""
+    """HTTP exception carrying the stable error object."""
 
     def __init__(
         self,
@@ -54,7 +53,6 @@ class ApiHTTPException(HTTPException):
         code: str,
         message: str,
         *,
-        legacy_detail: Any = None,
         field: Optional[str] = None,
         node_id: Optional[str] = None,
         stage_id: Optional[str] = None,
@@ -66,7 +64,7 @@ class ApiHTTPException(HTTPException):
     ) -> None:
         super().__init__(
             status_code=status_code,
-            detail=message if legacy_detail is None else legacy_detail,
+            detail=message,
             headers=headers,
         )
         self.error = error_payload(

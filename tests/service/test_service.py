@@ -527,7 +527,7 @@ class TestModelGraphContract:
         assert body["valid"] is True
         assert len(body["execution_plan"]["stages"]) == 2
         assert body["production_ready"] is False
-        assert body["readiness_errors"]
+        assert body["readiness_error_items"]
 
     def test_validate_complete_blackbox_does_not_require_legacy_config(
         self,
@@ -595,7 +595,7 @@ class TestModelGraphContract:
         r = client.post("/model-graphs/validate", json={"graph": graph})
         assert r.status_code == 200
         assert r.json()["valid"] is False
-        assert any("output_node" in error for error in r.json()["errors"])
+        assert any("output_node" in error["message"] for error in r.json()["error_items"])
         assert r.json()["error_items"][0]["code"] == "GRAPH_INVALID"
         assert r.json()["error_items"][0]["location"]["field"] == "graph"
 
@@ -712,7 +712,7 @@ class TestModelGraphContract:
         assert client.post("/production-orders", json=first).status_code == 202
         conflict = client.post("/production-orders", json=second)
         assert conflict.status_code == 409
-        assert "idempotency_key" in conflict.json()["detail"]
+        assert "idempotency_key" in conflict.json()["error"]["message"]
         assert conflict.json()["error"]["code"] == "ORDER_CONFLICT"
 
     def test_graph_native_order_idempotency_without_config(
@@ -781,7 +781,7 @@ class TestModelGraphContract:
         assert replay.status_code == 202
         assert replay.json()["idempotent_replay"] is True
         assert conflict.status_code == 409
-        assert "immutable" in conflict.json()["detail"]
+        assert "immutable" in conflict.json()["error"]["message"]
 
     def test_order_id_rejects_path_traversal(self, client, cfg_file):
         payload = self._production_order_payload(

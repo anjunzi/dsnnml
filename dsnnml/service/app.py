@@ -75,7 +75,8 @@ _TERMINAL = {
 
 def _error_responses(*status_codes: int) -> Dict[int, Dict[str, Any]]:
     descriptions = {
-        400: "请求参数或兼容配置不可用",
+        405: "请求方法不支持",
+        400: "请求参数或数据制品不可用",
         404: "资源不存在或产物尚未生成",
         409: "资源状态、幂等键或标识冲突",
         422: "请求字段、模型图或生产形状校验失败",
@@ -128,6 +129,7 @@ def create_app(
         title="DSNNML 训练控制面",
         version=__version__,
         lifespan=lifespan,
+        responses=_error_responses(404, 405, 422),
     )
     app.state.manager = manager
     app.include_router(coupling_router)
@@ -145,7 +147,7 @@ def create_app(
             )
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": exc.detail, "error": error},
+            content={"error": error},
             headers=getattr(exc, "headers", None),
         )
 
@@ -174,10 +176,6 @@ def create_app(
             content={
                 # Do not echo arbitrary request data (NaN, huge arrays, secrets) or
                 # non-JSON exception objects from Pydantic's input/ctx fields.
-                "detail": [
-                    {key: item[key] for key in ("loc", "msg", "type") if key in item}
-                    for item in exc.errors()
-                ],
                 "error": error_payload(
                     "REQUEST_VALIDATION_FAILED",
                     "请求参数校验失败",
@@ -303,7 +301,6 @@ def create_app(
             errors = getattr(exc, "issues", None) or [str(exc)]
             return ModelGraphValidationResult(
                 valid=False,
-                errors=errors,
                 error_items=[
                     error_payload(
                         "GRAPH_INVALID",
@@ -321,7 +318,6 @@ def create_app(
                 valid=True,
                 execution_plan=plan.to_dict(),
                 production_ready=False,
-                readiness_errors=[str(exc)],
                 readiness_error_items=[
                     error_payload(
                         "GRAPH_NOT_PRODUCTION_READY",
@@ -461,7 +457,6 @@ def create_app(
                 422,
                 "PRODUCTION_ORDER_INVALID",
                 "生产单校验失败",
-                legacy_detail=errors,
                 field="recipe_snapshot",
                 suggestion="请根据错误列表修正模型图、数据绑定或订单字段。",
                 details={"errors": [str(item) for item in errors]},

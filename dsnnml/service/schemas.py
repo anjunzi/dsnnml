@@ -236,9 +236,8 @@ class ApiError(BaseModel):
 
 
 class ApiErrorResponse(BaseModel):
-    """HTTP error envelope; ``detail`` remains for legacy clients."""
+    """The sole handled HTTP error envelope."""
 
-    detail: Any = Field(..., description="兼容 FastAPI 客户端的旧错误字段")
     error: ApiError = Field(..., description="供后端和前端稳定消费的结构化错误对象")
 
 
@@ -348,9 +347,6 @@ class DatasetValidationResult(BaseModel):
 
 class ModelGraphValidationResult(BaseModel):
     valid: bool = Field(..., description="图结构和字段契约是否有效")
-    errors: List[str] = Field(
-        default_factory=list, description="兼容文本错误列表；新客户端应优先读取 error_items"
-    )
     error_items: List[ApiError] = Field(
         default_factory=list, description="图结构错误的稳定错误对象列表"
     )
@@ -361,10 +357,6 @@ class ModelGraphValidationResult(BaseModel):
         False, description="当前算法服务是否可按该图正式生产；与 valid 分开判断"
     )
     execution_shape: str = Field("", description="算法服务识别出的生产执行形状；未知或无效时为空")
-    readiness_errors: List[str] = Field(
-        default_factory=list,
-        description="兼容文本生产就绪问题；新客户端应优先读取 readiness_error_items",
-    )
     readiness_error_items: List[ApiError] = Field(
         default_factory=list, description="阻止正式生产的稳定错误对象列表"
     )
