@@ -5,6 +5,7 @@ freezes the recipe and pins data versions. This kernel never refits POD/scales,
 mutates the parent, publishes artifacts or claims engineering acceptance.
 """
 
+import re
 from copy import deepcopy
 from dataclasses import dataclass
 
@@ -16,6 +17,7 @@ from dsnnml.training.temporal_candidate_identity import (
     temporal_candidate_fingerprint,
     validate_temporal_training_evidence,
 )
+from dsnnml.training.temporal_candidate_resume import cpu_copy, parent_identity, validate_resume
 from dsnnml.training.temporal_field_training import _validate_training, basis_identity
 
 MAX_ACTIVATION_ELEMENTS = 64 * 1024 * 1024
@@ -28,23 +30,31 @@ class TemporalCandidateFit:
     best_epoch: int
     dataset_fingerprint: dict
     normalization_policy: str = "frozen_parent_pod_coefficient_normalization"
+    resumed_from_epoch: int = 0
 
 
 def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr=0.001,
-                           seed=42, device="cpu", check=lambda point: None):
+                           seed=42, device="cpu", check=lambda point: None, candidate_id=None,
+                           resume=None, on_epoch=None):
     """New Adam on inherited network; normalized coefficient validation selects.
 
     Uses lazy history indices and sample-weighted tail batches. No parent Adam,
     scheduler or unfinished progress is inherited. A failed call leaves no files
     or parent mutations. fork_rng isolates sequential/process callers, not Torch
-    threads. Complete-epoch recovery is intentionally not implemented here yet.
+    threads. Recovery/callback require a stable candidate ID. The caller pins
+    ownership/digest of its own saved epoch and persists callback snapshots.
     """
     if type(parent.model) is not TemporalFieldPredictor:
         raise ValueError("candidate requires the fixed same-grid temporal model")
     config = parent.model.network.config
     selected = _validate_training(config.hidden_dims, epochs, batch_size, lr, seed, config.dropout, device)
+    if selected.type == "cuda" and selected.index is None:
+        selected = torch.device("cuda", torch.cuda.current_device())
     if epochs > 256 or batch_size > 1024 or lr > 1:
         raise ValueError("temporal candidate training budget exceeded")
+    if ((candidate_id is not None or resume is not None or on_epoch is not None)
+            and (not isinstance(candidate_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", candidate_id))):
+        raise ValueError("temporal candidate recovery requires a stable candidate ID")
     validate_temporal_training_evidence(evidence, source_identity=parent.source_identity,
                                          sequence_length=parent.model.sequence_length)
     identity = temporal_candidate_fingerprint(data, check=lambda: check("temporal_candidate_identity"))
@@ -68,6 +78,9 @@ def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr
                                             + 4 * sum(config.hidden_dims))
     if actual_batch * width > MAX_ACTIVATION_ELEMENTS:
         raise ValueError("temporal candidate activation estimate budget exceeded")
+    context = {"candidate_id": candidate_id, "parent_identity": parent_identity(parent, evidence),
+               "dataset_fingerprint": identity, "device": str(selected),
+               "budget": {"epochs": epochs, "batch_size": batch_size, "lr": lr, "seed": seed}}
     check("temporal_candidate_before_copy")
     model = deepcopy(parent.model).cpu()
     with torch.no_grad():
@@ -84,9 +97,20 @@ def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr
         optimizer = torch.optim.Adam(model.network.parameters(), lr=lr)
         generator = torch.Generator().manual_seed(seed)
         loss_scale = model.network.output_std
-        history, best_state, best_loss, best_epoch = [], None, float("inf"), 0
+        history, best_state, best_loss, best_epoch, completed = [], None, float("inf"), 0, 0
+        if resume is not None:
+            validate_resume(resume, model, optimizer, context, len(data.plans["train"]), selected, check=check)
+            model.load_state_dict(resume["model_state_dict"], strict=True)
+            optimizer.load_state_dict(cpu_copy(resume["optimizer_state_dict"]))
+            generator.set_state(resume["sampler_state"])
+            torch.set_rng_state(resume["torch_rng_state"])
+            if devices:
+                torch.cuda.set_rng_state(resume["cuda_rng_state"], devices[0])
+            history, best_state = cpu_copy(resume["history"]), cpu_copy(resume["best_state_dict"])
+            best_epoch, completed = resume["best_epoch"], resume["completed_epoch"]
+            best_loss = history[best_epoch - 1]["val_loss"]
         check("temporal_candidate_initialized")
-        for epoch in range(1, epochs + 1):
+        for epoch in range(completed + 1, epochs + 1):
             totals = {}
             for split in ("train", "validation"):
                 plan, training = data.plans[split], split == "train"
@@ -114,7 +138,14 @@ def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr
             if totals["validation"] < best_loss:
                 best_epoch, best_loss = epoch, totals["validation"]
                 best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+            if on_epoch is not None:
+                on_epoch(cpu_copy({"schema": "temporal-candidate-epoch-v1", "context": context,
+                                  "completed_epoch": epoch, "history": history, "best_epoch": best_epoch,
+                                  "model_state_dict": model.state_dict(), "best_state_dict": best_state,
+                                  "optimizer_state_dict": optimizer.state_dict(), "torch_rng_state": torch.get_rng_state(),
+                                  "sampler_state": generator.get_state(),
+                                  "cuda_rng_state": torch.cuda.get_rng_state(devices[0]) if devices else None}))
             check("temporal_candidate_epoch_complete")
         model.load_state_dict(best_state)
         model.cpu().eval()
-    return TemporalCandidateFit(model, history, best_epoch, identity)
+    return TemporalCandidateFit(model, history, best_epoch, identity, resumed_from_epoch=completed)
