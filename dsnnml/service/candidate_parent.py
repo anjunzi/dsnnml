@@ -48,12 +48,12 @@ def inspect_candidate_parent(
         nodes = order["recipe_snapshot"]["nodes"]
         if (
             not isinstance(nodes, list) or len(nodes) != 1
-            or nodes[0]["component"] != "CNNFieldEncoder"
+            or nodes[0]["component"] not in {"CNNFieldEncoder", "LSTMBlackbox"}
             or not isinstance(nodes[0].get("parameters"), dict)
             or "hpo" in nodes[0]["parameters"]
         ):
-            raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "仅支持独立且非 HPO 的 CNN 父模型。", 422)
-        checkpoint = order_path.parent / "cnn/cnn_field.pt"
+            raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "仅支持独立非 HPO 的 CNN 或无 PINN 的 LSTM 父模型。", 422)
+        checkpoint = order_path.parent / ("cnn/cnn_field.pt" if nodes[0]["component"] == "CNNFieldEncoder" else "lstm/lstm_blackbox.pt")
         hashes = {}
         for key, path in (("checkpoint_sha256", checkpoint), ("model_sha256", model_path)):
             raw = _read_file(path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")

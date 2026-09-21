@@ -819,7 +819,7 @@ def create_app(
     def create_incremental_candidate(
         job_id: str, body: IncrementalCandidateSubmit
     ) -> ProductionOrderRef:
-        """从已成功普通 CNN 模型创建独立增量候选；不修改父 Run、不执行发布。"""
+        """从成功的独立 CNN 或无 PINN LSTM 创建候选；不修改父 Run、不执行发布。"""
         from dsnnml.service.candidate_parent import (
             CandidateParentError,
             candidate_recipe,

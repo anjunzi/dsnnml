@@ -1,5 +1,10 @@
 # DSNNML HTTP 训练控制面
 
+独立无 PINN 的 LSTM 已接通候选预检、父权重微调、固定窗口配对评估与候选自身 epoch 重试。
+继续使用现有 candidates 接口，新建 AdamW、冻结父归一化、不自动发布；
+数据、参数和计数解释见 [LSTM 候选接入说明](../../design/LSTM候选模型接入说明.md)。
+LSTM+PINN、attention、同网格/固定组合、Transformer/GNN 候选仍未开放。
+
 `POST /jobs/{job_id}/retrain` 已接通复制配置、新单 fresh 和 configuration_source；
 不要求来源模型文件，也不继承来源权重，见[重训接口说明](../../design/重新训练接口接入说明.md)。
 
@@ -27,7 +32,7 @@
 [CNN 候选模型对比评估接入指南](../../design/CNN候选模型对比评估接入指南.md)。
 
 当前工作区新增：固定 `JointTemporalField` 联合训练、`SACAgent` 模拟训练，复用生产单接口；
-`POST /jobs/{id}/candidates` 创建独立 CNN 增量候选，`GET /jobs/{id}/fmu` 下载显式请求的真实 FMU。
+`POST /jobs/{id}/candidates` 创建已声明路径的独立 CNN/LSTM 增量候选，`GET /jobs/{id}/fmu` 下载显式请求的真实 FMU。
 这些是受限首版，不自动发布模型；实现范围、运行依赖和前后端分工见
 [四条主线接入说明](../../design/算法演进四条主线接入说明.md)。历史基线中“尚无 FMU/SAC 接线”不适用于上述新路径。
 
@@ -595,6 +600,11 @@ SHA-256；`dsnnml-remote-evidence-manifest` 再按演练计划校验 13 类记�
 - 数据按时间先切为训练/验证/测试段，再分别造窗；输入输出列名来自模型图，不再固定为某一
   科目或固定三输出；
 - 图必须完整，不完整的参数或端口直接拒绝，不再通过 YAML 补齐。
+
+黑匣成功节点额外保存 `lstm/lstm_blackbox.pt` 原生推理快照，固定实际结构、预处理、
+最佳权重、归一化和加载后的窗口身份。执行契约已隔离不含原生快照的旧阶段缓存，
+首次运行可能重新计算，但不迁移或删除旧制品。候选新数据/评估只接受摘要固定的单个 Parquet，
+不能把普通训练的目录支持推断为候选也支持目录。
 
 ### 5.1 图原生显式 GNN 场代理
 

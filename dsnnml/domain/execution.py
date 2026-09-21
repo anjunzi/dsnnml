@@ -303,6 +303,21 @@ class GraphExecutionProfile:
         profile = cls(shape=shape, graph=graph, plan=plan)
         if shape is ExecutionShape.BLACKBOX and not profile.graph_native_blackbox:
             raise ProductionReadinessError("LSTM requires a complete graph-native recipe")
+        for node in graph.nodes:
+            if "incremental" not in node.parameters or node.component == "CNNFieldEncoder":
+                continue
+            if (node.component != "LSTMBlackbox" or shape is not ExecutionShape.BLACKBOX
+                    or len(graph.nodes) != 1 or graph.training_mode is not TrainingMode.STAGED
+                    or node.kind is not ComponentKind.NEURAL_NETWORK or not node.trainable
+                    or "hpo" in node.parameters
+                    or node.output_ports != ("predictions",)):
+                raise ProductionReadinessError("incremental requires an independent supported CNN or non-PINN LSTM")
+            from dsnnml.domain.incremental import validate_incremental
+
+            try:
+                validate_incremental(node.parameters["incremental"], node.parameters, "LSTMBlackbox")
+            except ValueError as exc:
+                raise ProductionReadinessError(str(exc)) from exc
         if (
             shape is ExecutionShape.FIELD_SURROGATE
             and profile.node_id("FieldSurrogate") is None

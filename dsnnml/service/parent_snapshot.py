@@ -21,7 +21,7 @@ def read_pinned_snapshot(parent, spec, component):
 
     from dsnnml.service.candidate_parent import _read_file
 
-    validate_incremental(spec)
+    validate_incremental(spec, component=component)
     if component not in _SNAPSHOTS:
         raise ValueError("unsupported native parent snapshot component")
     if parent.name != spec["parent_job_id"]:

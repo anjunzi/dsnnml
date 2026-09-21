@@ -25,6 +25,19 @@
       "source": "dsnnml/service/blackbox_execution.py",
       "rows": [
         {
+          "parameter": "incremental",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.incremental",
+          "name_zh": "父模型继承设置",
+          "type": "dict",
+          "range": "由候选 API 生成的固定父身份、SHA-256、原因及可选 assessment；仅独立无 PINN LSTM",
+          "default_value": "目录未声明",
+          "recommended_value": "调用 POST /jobs/{id}/candidates，不手工填写",
+          "description_zh": "固定结构、变量、窗口预处理与父归一化，使用新 AdamW；新数据窗口摘要须不同；候选不自动发布。",
+          "required": "候选入口生成；普通新训练不设置",
+          "display": "来源信息/只读",
+          "control": "父模型摘要卡"
+        },
+        {
           "parameter": "input_variables",
           "path": "recipe_snapshot.nodes[目标节点].parameters.input_variables",
           "name_zh": "输入变量",

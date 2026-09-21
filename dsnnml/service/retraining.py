@@ -16,7 +16,7 @@ def build_retraining_request(source, order, body):
     if "recipe_snapshot" not in supplied:
         for node in inherited["recipe_snapshot"]["nodes"]:
             parameters = node.get("parameters", {})
-            if node["component"] == "CNNFieldEncoder" and "incremental" in parameters:
+            if node["component"] in {"CNNFieldEncoder", "LSTMBlackbox"} and "incremental" in parameters:
                 del parameters["incremental"]
                 removed.append(node["node_id"] + ".incremental")
     inherited.update(name="重新训练：" + str(order["name"]), device=source.get("device", "cpu"), created_by="")

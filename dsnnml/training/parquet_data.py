@@ -94,6 +94,10 @@ def _read_one(
 
     x = torch.tensor(df[in_vars].to_numpy(), dtype=torch.float32)
     y = torch.tensor(df[out_vars].to_numpy(), dtype=torch.float32)
+    # Validate all selected rows, including tails omitted by windowing. Checking
+    # after conversion also rejects otherwise finite values that overflow float32.
+    if not torch.isfinite(x).all().item() or not torch.isfinite(y).all().item():
+        raise ValueError(f"{path.name}: selected input/output values must be finite float32")
     return x, y
 
 

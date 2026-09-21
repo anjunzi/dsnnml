@@ -3,7 +3,12 @@
 from dsnnml.domain.artifacts import ArtifactRef
 
 
-def validate_assessment(spec, parameters=None):
+def validate_assessment(spec, parameters=None, component="CNNFieldEncoder"):
+    contracts = {"CNNFieldEncoder": ({"npz", "application/x-npz"}, "grid-supervised-v1"),
+                 "LSTMBlackbox": ({"parquet", "application/parquet"}, "timeseries-supervised-v1")}
+    if component not in contracts:
+        raise ValueError("unsupported candidate assessment component")
+    formats, contract = contracts[component]
     if not isinstance(spec, dict) or set(spec) != {"retention_data", "adaptation_data"}:
         raise ValueError("assessment requires exactly retention_data and adaptation_data")
     for role, value in spec.items():
@@ -13,10 +18,10 @@ def validate_assessment(spec, parameters=None):
             raise ValueError(role + " requires metadata object")
         ref = ArtifactRef.from_value(value)
         ref.validate()
-        if ref.kind != "dataset" or ref.format not in {"npz", "application/x-npz"} or not ref.checksum.startswith("sha256:"):
-            raise ValueError(role + " requires a SHA-256 pinned NPZ dataset")
-        if ref.metadata.get("contract_id") != "grid-supervised-v1":
-            raise ValueError(role + " requires grid-supervised-v1")
+        if ref.kind != "dataset" or ref.format not in formats or not ref.checksum.startswith("sha256:"):
+            raise ValueError(role + " requires a SHA-256 pinned " + contract + " dataset")
+        if ref.metadata.get("contract_id") != contract:
+            raise ValueError(role + " requires " + contract)
         version = ref.metadata.get("dataset_version")
         if not isinstance(version, str) or not version.strip():
             raise ValueError(role + " requires metadata.dataset_version")

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -62,6 +64,71 @@ def _cancel_probe(context):
     while True:
         context.cancellation_token.raise_if_requested("node_worker_probe_loop")
         time.sleep(0.01)
+
+
+def _large_response_probe(context):
+    (context.runtime.local_workspace() / "response-computed").write_text("done", encoding="utf-8")
+    return NodeExecutionResult(outputs={"summary": {"report": "中" * context.parameters["value"]}})
+
+
+@pytest.mark.parametrize("size", [256, 128 * 1024])
+def test_process_executor_returns_large_response_without_pipe_backpressure(tmp_path, size):
+    request = _request(tmp_path, component="LargeResponseProbe")
+    request.envelope.parameters["value"] = size
+    registry = NodeRunnerRegistry()
+    registry.register(FunctionNodeRunner("LargeResponseProbe", _large_response_probe))
+    try:
+        result = NodeProcessExecutor(timeout_seconds=8).execute(registry, request)
+    finally:
+        assert (tmp_path / "response-computed").exists(), "worker did not reach response construction"
+    assert result.outputs["summary"]["report"] == "中" * size
+
+
+def _invalid_response_entry(registry, request_json, cancel_event, start_event,
+                            response_path, expected_parent_pid, require_containment):
+    start_event.wait()
+    request = NodeExecutionRequest.from_json(request_json)
+    mode = request.envelope.parameters["value"]
+    (request.runtime.local_workspace() / "response-directory").write_text(
+        str(Path(response_path).parent), encoding="utf-8"
+    )
+    if mode == "partial":
+        Path(response_path).write_bytes(b'{"status":')
+    elif mode == "oversize":
+        Path(response_path).write_bytes(b" " * (16 * 1024 * 1024 + 1))
+    elif mode == "abnormal":
+        Path(response_path).write_text(json.dumps({
+            "schema_version": "1.0", "request_id": request.request_id,
+            "status": "succeeded", "result": NodeExecutionResult().to_transport_dict(),
+        }), encoding="utf-8")
+        os._exit(7)
+
+
+@pytest.mark.parametrize("mode,message", [
+    ("partial", "invalid JSON"),
+    ("oversize", "exceeds 16 MiB"),
+    ("abnormal", "exited abnormally"),
+    ("missing", "without a response"),
+])
+def test_process_executor_rejects_invalid_response_and_cleans_file(tmp_path, monkeypatch, mode, message):
+    import dsnnml.service.node_worker as worker
+
+    monkeypatch.setattr(worker, "_node_worker_entry", _invalid_response_entry)
+    request = _request(tmp_path)
+    request.envelope.parameters["value"] = mode
+    with pytest.raises(NodeExecutionError, match=message):
+        NodeProcessExecutor(timeout_seconds=10).execute(NodeRunnerRegistry(), request)
+    response_directory = Path((tmp_path / "response-directory").read_text(encoding="utf-8"))
+    assert not response_directory.exists()
+
+
+def test_process_executor_rejects_oversize_result_without_truncating(tmp_path):
+    request = _request(tmp_path, component="LargeResponseProbe")
+    request.envelope.parameters["value"] = 6 * 1024 * 1024
+    registry = NodeRunnerRegistry()
+    registry.register(FunctionNodeRunner("LargeResponseProbe", _large_response_probe))
+    with pytest.raises(NodeExecutionError, match="store large data as artifacts"):
+        NodeProcessExecutor(timeout_seconds=15).execute(registry, request)
 
 
 def _uncooperative_process_tree_probe(context):
@@ -229,7 +296,9 @@ def test_process_executor_runs_production_reducer_without_local_payload(tmp_path
 
     assert result.outputs["summary"]["component"] == "PODReducer"
     assert (tmp_path / "bundle" / "reduction_bundle.zip").is_file()
-    assert (tmp_path / "card.json").is_file()
+    # Raw node output is immutable; the outer production runner makes the public card.
+    assert Path(result.artifacts["card"]) == tmp_path / "reduction/card.json"
+    assert Path(result.artifacts["card"]).is_file()
     manifest = observer.list()[0]
     assert manifest["execution_runtime"] == {
         "run_id": "reduction-run",

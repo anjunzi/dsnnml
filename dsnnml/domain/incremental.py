@@ -1,9 +1,9 @@
-"""Immutable parent identity for controlled CNN candidate training."""
+"""Immutable parent identity for controlled native candidate training."""
 
 import re
 
 
-def validate_incremental(spec, parameters=None):
+def validate_incremental(spec, parameters=None, component="CNNFieldEncoder"):
     required = {"parent_job_id", "checkpoint_sha256", "model_sha256", "reason"}
     if not isinstance(spec, dict) or not required <= set(spec) or set(spec) - required - {"assessment"}:
         raise ValueError("incremental requires parent_job_id, checkpoint_sha256, model_sha256 and reason")
@@ -17,4 +17,4 @@ def validate_incremental(spec, parameters=None):
     if "assessment" in spec:
         from dsnnml.domain.candidate_assessment import validate_assessment
 
-        validate_assessment(spec["assessment"], parameters)
+        validate_assessment(spec["assessment"], parameters, component)

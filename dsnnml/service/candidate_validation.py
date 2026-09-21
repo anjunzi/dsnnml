@@ -123,6 +123,10 @@ def _validate(request, workspace):
         report["observed_hashes"].update(hashes)
         body = IncrementalCandidateSubmit(**request["body"]).model_dump()
         recipe = candidate_recipe(order, parent["job_id"], hashes, body)
+        if recipe["nodes"][0]["component"] == "LSTMBlackbox":
+            from dsnnml.service.lstm_candidate_validation import validate_lstm_candidate
+
+            return validate_lstm_candidate(parent, order_path, recipe, hashes, body, report, workspace)
         graph = ModelGraph.from_dict(recipe)
         profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
         parameters = _parameters(SimpleNamespace(parameters=recipe["nodes"][0]["parameters"]))

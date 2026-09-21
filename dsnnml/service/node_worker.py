@@ -6,8 +6,9 @@ import json
 import logging
 import multiprocessing
 import os
-import queue
+import tempfile
 import time
+from pathlib import Path
 from typing import Any
 
 from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
@@ -36,6 +37,16 @@ class NodeWorkerTimeoutError(NodeWorkerError):
     """The node worker exceeded its configured wall-clock timeout."""
 
 
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+
+
+def _write_response(path: str, request_id: str, status: str, **values: Any) -> None:
+    raw = _worker_response(request_id, status, **values).encode("utf-8")
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise NodeWorkerError("node worker response exceeds 16 MiB; store large data as artifacts")
+    Path(path).write_bytes(raw)
+
+
 def _worker_response(request_id: str, status: str, **values: Any) -> str:
     return json.dumps(
         {
@@ -56,7 +67,7 @@ def _node_worker_entry(
     request_json: str,
     cancel_event: Any,
     start_event: Any,
-    result_queue: Any,
+    response_path: str,
     expected_parent_pid: int,
     require_parent_death_containment: bool,
 ) -> None:
@@ -73,30 +84,11 @@ def _node_worker_entry(
             request,
             cancellation_token=CancellationToken(event=cancel_event),
         )
-        result_queue.put(
-            _worker_response(
-                request_id,
-                "succeeded",
-                result=result.to_transport_dict(),
-            )
-        )
+        _write_response(response_path, request_id, "succeeded", result=result.to_transport_dict())
     except CancellationRequested as exc:
-        result_queue.put(
-            _worker_response(
-                request_id,
-                "canceled",
-                reason=exc.reason,
-                safe_point=exc.safe_point,
-            )
-        )
+        _write_response(response_path, request_id, "canceled", reason=exc.reason, safe_point=exc.safe_point)
     except BaseException as exc:  # noqa: BLE001 - child must report all exits
-        result_queue.put(
-            _worker_response(
-                request_id,
-                "failed",
-                error=f"{type(exc).__name__}: {exc}",
-            )
-        )
+        _write_response(response_path, request_id, "failed", error=f"{type(exc).__name__}: {exc}")
 
 
 class NodeProcessExecutor:
@@ -161,7 +153,7 @@ class NodeProcessExecutor:
         request.validate()
         context = self._context(request, cancellation_token)
         process = None
-        result_queue = None
+        response_directory = None
         start_event = None
         observer_started = False
         windows_job_handle: int | None = None
@@ -183,7 +175,10 @@ class NodeProcessExecutor:
 
             cancel_event = self._mp_context.Event()
             start_event = self._mp_context.Event()
-            result_queue = self._mp_context.Queue(maxsize=1)
+            # A private bounded file has no feeder thread or pipe backpressure.
+            # Read only after child exit: partial writes are never accepted as success.
+            response_directory = tempfile.TemporaryDirectory(prefix="dsnnml-node-response-")
+            response_path = Path(response_directory.name) / "response.json"
             process = self._mp_context.Process(
                 target=_node_worker_entry,
                 args=(
@@ -191,7 +186,7 @@ class NodeProcessExecutor:
                     request.to_json(),
                     cancel_event,
                     start_event,
-                    result_queue,
+                    str(response_path),
                     os.getpid(),
                     self.require_parent_death_containment,
                 ),
@@ -260,8 +255,15 @@ class NodeProcessExecutor:
                 process.join(timeout=0.05)
             process.join(timeout=1.0)
             try:
-                raw_response = result_queue.get(timeout=1.0)
-            except queue.Empty as exc:
+                if not response_path.is_file():
+                    raise FileNotFoundError("node response missing")
+                if response_path.stat().st_size > MAX_RESPONSE_BYTES:
+                    raise NodeWorkerError("node worker response exceeds 16 MiB")
+                with response_path.open("rb") as stream:
+                    raw_response = stream.read(MAX_RESPONSE_BYTES + 1)
+                if len(raw_response) > MAX_RESPONSE_BYTES:
+                    raise NodeWorkerError("node worker response exceeds 16 MiB")
+            except FileNotFoundError as exc:
                 if supervise_hpo and process.exitcode not in (None, 0):
                     try:
                         from dsnnml.service.cnn_search_supervision import record_abnormal_exit
@@ -275,9 +277,11 @@ class NodeProcessExecutor:
                 raise NodeWorkerError(
                     f"node worker exited without a response (exitcode={process.exitcode})"
                 ) from exc
+            if process.exitcode != 0:
+                raise NodeWorkerError(f"node worker exited abnormally (exitcode={process.exitcode})")
             try:
                 response = json.loads(raw_response)
-            except (TypeError, json.JSONDecodeError) as exc:
+            except (TypeError, ValueError) as exc:
                 raise NodeWorkerError("node worker returned invalid JSON") from exc
             if (
                 not isinstance(response, dict)
@@ -325,6 +329,8 @@ class NodeProcessExecutor:
                 )
             if windows_job_handle is not None:
                 close_windows_job(windows_job_handle)
-            if result_queue is not None:
-                result_queue.close()
-                result_queue.join_thread()
+            if response_directory is not None:
+                try:
+                    response_directory.cleanup()
+                except OSError:
+                    logging.getLogger(__name__).warning("Could not remove temporary node response directory")

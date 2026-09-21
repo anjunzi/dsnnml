@@ -53,8 +53,9 @@ def test_graph_specific_declarations_for_all_shipped_orders(tmp_path, path):
         assert capability["parent_eligibility"] == "not_evaluated"
         operations = modes(capability)
         is_cnn = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "CNNFieldEncoder"
-        assert operations["fine_tune"]["status"] == ("conditional" if is_cnn else "unsupported")
-        if not is_cnn:
+        is_lstm = len(graph["nodes"]) == 1 and graph["nodes"][0]["component"] == "LSTMBlackbox"
+        assert operations["fine_tune"]["status"] == ("conditional" if is_cnn or is_lstm else "unsupported")
+        if not (is_cnn or is_lstm):
             assert operations["fine_tune"]["endpoint"] is None
         unsupported = result["execution_shape"] in {"same_grid_temporal_v1", "joint_temporal_v1", "sac_simulation_v1"}
         assert operations["retrain"]["status"] == ("unsupported" if unsupported else "conditional")

@@ -103,6 +103,18 @@ class TestVariableMapping:
 
 
 class TestMultiFileAndEdgeCases:
+    @pytest.mark.parametrize("row", [17, 26])
+    @pytest.mark.parametrize("column", ["N1", "F"])
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), 1e100])
+    def test_rejects_nonfinite_selected_values_even_outside_windows(self, tmp_path, row, column, value):
+        f = _write_parquet(tmp_path / "invalid.parquet", T=27)
+        frame = pd.read_parquet(f)
+        frame[column] = frame[column].astype("float64")
+        frame.loc[row, column] = value
+        frame.to_parquet(f)
+        with pytest.raises(ValueError, match="finite float32"):
+            make_parquet_dataset(ParquetDataConfig(source_path=str(f), seq_len=4, stride=4))
+
     def test_multiple_files_pooled(self, tmp_path):
         _write_parquet(tmp_path / "a.parquet", T=300)
         _write_parquet(tmp_path / "b.parquet", T=300)

@@ -70,3 +70,23 @@ $result
 
 使用返回的 `job_id` 轮询 `GET /jobs/{job_id}`；进入 `succeeded`、`failed` 或 `canceled`
 终态后停止轮询。
+
+## 可选：父模型 → LSTM 微调候选 → 固定窗口评估
+
+不覆盖本目录的原始样例，可生成到独立目录：
+
+```powershell
+& .\.venv38\Scripts\python.exe scripts\generate_minimal_lstm_dataset.py `
+  --output-dir outputs\lstm-candidate-demo --include-candidate
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py `
+  --request outputs\lstm-candidate-demo\production_order.local.json `
+  --candidate-request outputs\lstm-candidate-demo\candidate_request.local.json
+```
+
+CUDA 验证在第二条命令追加 `--device cuda:0`。生成器额外输出三份分别固定摘要的 27 行合成轨迹：
+candidate_training.parquet、retention_data.parquet、adaptation_data.parquet，以及候选请求。
+新工况仅作小幅合成标签变化，不代表物理真实性或精度收益；不同生成种子不证明真实业务来源独立。
+
+验证器先训练父模型，再调用候选预检/提交接口，检查新 AdamW、逐窗口评估、ONNX 有效性和父 ONNX 未变。
+每份评估只用一个 test 窗口、4 个窗口步观测，规模用于跑通链路而非统计结论。
+支持范围和团队职责见 [LSTM 候选接入说明](../../design/LSTM候选模型接入说明.md)。

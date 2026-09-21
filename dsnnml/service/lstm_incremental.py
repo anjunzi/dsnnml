@@ -1,4 +1,4 @@
-"""Internal LSTM parent preparation; public candidate admission is not enabled yet."""
+"""Validated parent-state preparation for independent LSTM candidate training."""
 
 import re
 
@@ -30,9 +30,7 @@ def load_lstm_parent(workspace, spec, model, preprocessing, dataset_fingerprint)
     """
     from dsnnml.domain.incremental import validate_incremental
 
-    validate_incremental(spec)
-    if "assessment" in spec:
-        raise ValueError("LSTM candidate assessment is not enabled yet")
+    validate_incremental(spec, component="LSTMBlackbox")
     root = workspace.absolute()
     parent = root.parent / spec["parent_job_id"]
     if root.resolve() != root or parent.resolve() != parent or parent == root or parent.parent != root.parent:

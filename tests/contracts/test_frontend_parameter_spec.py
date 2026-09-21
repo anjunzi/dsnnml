@@ -37,7 +37,9 @@ def test_frontend_parameter_inventory_matches_catalog():
 
 def test_frontend_document_explains_modes_and_recommendations():
     text = (ROOT / "design/前端参数配置规范.md").read_text(encoding="utf-8")
-    for phrase in ("参数推荐值", "109", "metadata.temporal_data", "search_space.channels",
+    count = sum(len(item.parameter_types) for item in component_catalog())
+    assert f"全部 {count} 个目录顶层参数" in text
+    for phrase in ("参数推荐值", "metadata.temporal_data", "search_space.channels",
                    "assessment.retention_data", "criterion_id", "weight_strategy",
                    "不自动代填", "2^64", "16..4096", "不修改任何训练默认"):
         assert phrase in text

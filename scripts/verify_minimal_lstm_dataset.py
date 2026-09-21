@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import tempfile
@@ -34,6 +35,9 @@ def _wait_terminal(client: TestClient, job_id: str, timeout: float) -> dict[str,
         if info["status"] in {"succeeded", "failed", "canceled"}:
             return info
         time.sleep(0.2)
+    # This verifier owns the job: cancel on timeout so TestClient shutdown does
+    # not wait forever on an uncooperative node with no configured run deadline.
+    client.post(f"/jobs/{job_id}/cancel", json={"reason": "minimal LSTM verifier timed out"})
     raise TimeoutError(f"job {job_id} did not finish within {timeout} seconds")
 
 
@@ -42,6 +46,7 @@ def verify(
     jobs_dir: Path,
     timeout: float,
     device: str = "cpu",
+    candidate_request: Path | None = None,
 ) -> dict[str, Any]:
     request = json.loads(request_path.read_text(encoding="utf-8"))
     request["device"] = device
@@ -96,7 +101,7 @@ def verify(
         model = onnx.load_from_string(model_response.content)
         onnx.checker.check_model(model)
 
-        return {
+        result = {
             "order_id": reference["order_id"],
             "job_id": reference["job_id"],
             "status": info["status"],
@@ -114,6 +119,40 @@ def verify(
             ],
             "onnx_bytes": len(model_response.content),
         }
+        if candidate_request is not None:
+            body = json.loads(candidate_request.read_text(encoding="utf-8"))
+            body["idempotency_key"] = body["idempotency_key"] + "-" + device.replace(":", "-")
+            parent_id = reference["job_id"]
+            preview = client.post(f"/jobs/{parent_id}/candidates/validate", json=body)
+            preview.raise_for_status()
+            if not preview.json()["eligible"]:
+                raise RuntimeError(f"candidate preview failed: {preview.json()}")
+            submitted = client.post(f"/jobs/{parent_id}/candidates", json=body)
+            submitted.raise_for_status()
+            child_id = submitted.json()["job_id"]
+            child = _wait_terminal(client, child_id, timeout)
+            if child["status"] != "succeeded":
+                raise RuntimeError(f"candidate failed: {child.get('error')}")
+            lineage = child["summary"]["incremental"]
+            assessment = child["summary"]["candidate_assessment"]
+            if lineage["parent_job_id"] != parent_id or lineage["optimizer"] != "new_AdamW" or lineage["auto_publish"]:
+                raise RuntimeError("candidate initialization or approval contract is invalid")
+            if assessment["state_reset"] != "each_window" or assessment["production_approved"]:
+                raise RuntimeError("candidate assessment contract is invalid")
+            child_model = client.get(f"/jobs/{child_id}/model")
+            child_model.raise_for_status()
+            onnx.checker.check_model(onnx.load_from_string(child_model.content))
+            parent_after = client.get(f"/jobs/{parent_id}/model")
+            parent_after.raise_for_status()
+            if hashlib.sha256(parent_after.content).digest() != hashlib.sha256(model_response.content).digest():
+                raise RuntimeError("candidate changed parent ONNX")
+            result["candidate"] = {"job_id": child_id, "status": child["status"], "device": child["device"],
+                                   "optimizer": lineage["optimizer"], "assessment_scope": assessment["scope"],
+                                   "state_reset": assessment["state_reset"], "parent_unchanged": True,
+                                   "datasets": {key: {"window_count": value["window_count"], "sample_count": value["sample_count"]}
+                                                for key, value in assessment["datasets"].items()},
+                                   "auto_publish": False}
+        return result
 
 
 def main() -> None:
@@ -121,6 +160,7 @@ def main() -> None:
     parser.add_argument("--request", type=Path, default=DEFAULT_REQUEST)
     parser.add_argument("--jobs-dir", type=Path)
     parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument("--candidate-request", type=Path, help="Optional generated LSTM candidate request; verifies the parent-to-candidate API chain.")
     parser.add_argument(
         "--device",
         default="cpu",
@@ -130,11 +170,11 @@ def main() -> None:
 
     if args.jobs_dir is not None:
         result = verify(
-            args.request.resolve(), args.jobs_dir.resolve(), args.timeout, args.device
+            args.request.resolve(), args.jobs_dir.resolve(), args.timeout, args.device, args.candidate_request
         )
     else:
         with tempfile.TemporaryDirectory(prefix="dsnnml-minimal-lstm-") as directory:
-            result = verify(args.request.resolve(), Path(directory), args.timeout, args.device)
+            result = verify(args.request.resolve(), Path(directory), args.timeout, args.device, args.candidate_request)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

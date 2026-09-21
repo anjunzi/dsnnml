@@ -50,7 +50,7 @@ def _column_manifest(frame: pd.DataFrame, name: str, role: str) -> dict[str, Any
     }
 
 
-def generate(output_dir: Path, rows: int, seed: int, segments: int) -> dict[str, Path]:
+def generate(output_dir: Path, rows: int, seed: int, segments: int, *, include_candidate: bool = False) -> dict[str, Path]:
     if rows < 27:
         raise ValueError(
             "rows must be at least 27 so seq_len=4 produces train, validation "
@@ -155,6 +155,10 @@ def generate(output_dir: Path, rows: int, seed: int, segments: int) -> dict[str,
         "checksum": "sha256:" + checksum,
         "version": "v1",
         "metadata": {
+            "contract_id": "timeseries-supervised-v1",
+            "dataset_version": "minimal-lstm-blackbox-v1",
+            "input_variables": list(INPUT_VARIABLES),
+            "output_variables": list(OUTPUT_VARIABLES),
             "rows": rows,
             "input_columns": len(INPUT_VARIABLES),
             "output_columns": len(OUTPUT_VARIABLES),
@@ -176,11 +180,44 @@ def generate(output_dir: Path, rows: int, seed: int, segments: int) -> dict[str,
         json.dumps(request, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    return {
+    paths = {
         "dataset": dataset_path,
         "manifest": manifest_path,
         "request": request_path,
     }
+    if include_candidate:
+        paths.update(_generate_candidate(output_dir, rows, seed, segments))
+    return paths
+
+
+def _generate_candidate(output_dir, rows, seed, segments):
+    """Separate deterministic smoke trajectories; not proof of real data independence."""
+    artifacts, paths = {}, {}
+    for offset, role in enumerate(("candidate_training", "retention_data", "adaptation_data"), start=1):
+        path = output_dir / (role + ".parquet")
+        synth_trajectory_parquet(path, rows, n_segments=segments, seed=(seed + offset) % (2**32))
+        if role != "retention_data":
+            frame = pd.read_parquet(path)
+            frame["F"] *= 1.01
+            frame["SFC"] *= .98
+            frame["T4"] += 5
+            frame.to_parquet(path, index=False)
+        paths[role] = path
+        artifacts[role] = {
+            "artifact_id": "minimal-lstm-" + role, "uri": path.resolve().as_uri(),
+            "kind": "dataset", "format": "parquet", "checksum": "sha256:" + _sha256(path),
+            "metadata": {"contract_id": "timeseries-supervised-v1", "dataset_version": "synthetic-" + role + "-v1",
+                         "input_variables": list(INPUT_VARIABLES), "output_variables": list(OUTPUT_VARIABLES),
+                         "synthetic": True, "source_independence_verified": False},
+        }
+    request = {"artifact": artifacts["candidate_training"], "reason": "合成新工况微调冒烟，不作为精度或发布批准",
+               "epochs": 2, "batch_size": 4, "lr": .0001, "seed": 42,
+               "assessment": {key: artifacts[key] for key in ("retention_data", "adaptation_data")},
+               "idempotency_key": "minimal-lstm-candidate-" + _sha256(paths["candidate_training"])[:16]}
+    request_path = output_dir / "candidate_request.local.json"
+    request_path.write_text(json.dumps(request, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    paths["candidate_request"] = request_path
+    return paths
 
 
 def main() -> None:
@@ -189,8 +226,9 @@ def main() -> None:
     parser.add_argument("--rows", type=int, default=27)
     parser.add_argument("--seed", type=int, default=31)
     parser.add_argument("--segments", type=int, default=6)
+    parser.add_argument("--include-candidate", action="store_true", help="Also generate new-training and two fixed evaluation trajectories plus a candidate request.")
     args = parser.parse_args()
-    paths = generate(args.output_dir.resolve(), args.rows, args.seed, args.segments)
+    paths = generate(args.output_dir.resolve(), args.rows, args.seed, args.segments, include_candidate=args.include_candidate)
     for name, path in paths.items():
         print(f"{name}={path.resolve()}")
 

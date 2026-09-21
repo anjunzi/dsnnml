@@ -31,6 +31,8 @@ def recovery_capabilities(profile=None):
             elif node.component in EPOCH_COMPONENTS:
                 status, granularities = "conditional", ["completed_epoch"]
                 reason = "已接通完整 epoch 训练状态恢复；不支持任意 batch 中点续训，仍须校验恢复制品。"
+                if node.component == "LSTMBlackbox" and "incremental" in node.parameters:
+                    reason = "独立 LSTM 候选仅恢复本单重试直接来源的有效 epoch；核对父身份与窗口数据，不读取其它订单的进度，不承诺 batch 或完整随机轨迹复现。"
             nodes.append({"node_id": node.node_id, "component": node.component,
                           "internal_progress_status": status, "granularities": granularities,
                           "description_zh": reason})

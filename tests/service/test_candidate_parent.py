@@ -60,7 +60,7 @@ def test_invalid_parent_is_consistent_between_preview_and_admission(tmp_path, mo
         if mutation == "hpo":
             node["parameters"]["hpo"] = {}
         else:
-            node["component"] = "LSTMBlackbox"
+            node["component"] = "GNNTopologyModel"
         order.write_text(json.dumps(payload), encoding="utf-8")
     elif mutation == "bad_json":
         order.write_text("{private-path-invalid", encoding="utf-8")

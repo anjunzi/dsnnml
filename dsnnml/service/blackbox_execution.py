@@ -231,6 +231,13 @@ def build_graph_native_blackbox_config(
         "dropout": dropout,
         "seed": seed,
     }
+    if "incremental" in parameters:
+        from dsnnml.domain.incremental import validate_incremental
+
+        validate_incremental(parameters["incremental"], parameters, "LSTMBlackbox")
+        if len(profile.graph.nodes) != 1 or epochs > 256 or batch_size > 1024 or lr > 1:
+            raise ValueError("LSTM incremental requires a standalone model, epochs<=256, batch_size<=1024 and lr<=1")
+        model_parameters["incremental"] = parameters["incremental"]
     return TrainingConfig(
         subject_id=profile.graph.graph_id,
         subject_name=profile.graph.name,
@@ -302,6 +309,20 @@ def build_graph_native_blackbox_config(
     )
 
 
+def blackbox_preprocessing(cfg, parquet_config, constraint_bundle):
+    return {
+        "seq_len": parquet_config.seq_len, "stride": parquet_config.stride,
+        "variable_mapping": dict(parquet_config.variable_mapping),
+        "train_ratio": parquet_config.train_ratio, "val_ratio": parquet_config.val_ratio,
+        "test_ratio": parquet_config.test_ratio,
+        "step_ms": cfg.data_pipeline.windower.step_ms,
+        "input_units": [value.unit for value in cfg.model.primary.input_spec.variables],
+        "output_units": [value.unit for value in cfg.model.primary.output_spec.variables],
+        "pinn_enabled": constraint_bundle.enabled, "pinn_equations": constraint_bundle.equations,
+        "pinn_lambda": constraint_bundle.weight,
+    }
+
+
 def execute_graph_native_blackbox(context):
     """Train and deliver a graph-native LSTM from a JSON config snapshot."""
     if (
@@ -367,21 +388,27 @@ def execute_graph_native_blackbox(context):
     cfg.export.onnx.output_path = str(runtime.workspace_path(model_relative_path))
 
     parquet_config = build_parquet_config(cfg)
-    train_loader, validation_loader, test_loader = make_parquet_loaders(parquet_config)
     from dsnnml.service.lstm_snapshot import save_lstm_snapshot, window_dataset_fingerprint
 
     def snapshot_check():
         if context.cancellation_token is not None:
             context.cancellation_token.raise_if_requested("lstm_native_snapshot")
 
-    dataset_fingerprint = window_dataset_fingerprint(
-        (train_loader, validation_loader, test_loader), snapshot_check,
-    )
+    incremental = cfg.model.primary.config.get("incremental")
+    if incremental is not None:
+        from dsnnml.service.lstm_candidate_data import open_lstm_candidate_data
+
+        with open_lstm_candidate_data(artifact.to_dict(), parquet_config, check=lambda point: snapshot_check()) as (_, loaders, dataset_fingerprint):
+            train_loader, validation_loader, test_loader = loaders
+    else:
+        train_loader, validation_loader, test_loader = make_parquet_loaders(parquet_config)
+        dataset_fingerprint = window_dataset_fingerprint(
+            (train_loader, validation_loader, test_loader), snapshot_check,
+        )
     seed = cfg.model.primary.config.get("seed", 0)
     torch.manual_seed(seed)
     statistics = build_model(cfg).compute_normalization_stats(train_loader)
     model = build_model(cfg, statistics).to(runtime.device)
-    output_mean, output_std = model.output_mean, model.output_std
     input_variables = [variable.name for variable in cfg.model.primary.input_spec.variables]
     output_variables = [variable.name for variable in cfg.model.primary.output_spec.variables]
     constraint_bundle = build_blackbox_constraints(
@@ -389,6 +416,13 @@ def execute_graph_native_blackbox(context):
         input_variables=input_variables,
         output_variables=output_variables,
     )
+    preprocessing = blackbox_preprocessing(cfg, parquet_config, constraint_bundle)
+    lineage = None
+    if incremental is not None:
+        from dsnnml.service.lstm_incremental import load_lstm_parent
+
+        lineage = load_lstm_parent(runtime.local_workspace(), incremental, model, preprocessing, dataset_fingerprint)
+    output_mean, output_std = model.output_mean, model.output_std
 
     def normalized_loss(current_model, inputs_value, targets_value):
         predictions = current_model(inputs_value.to(runtime.device))
@@ -412,7 +446,8 @@ def execute_graph_native_blackbox(context):
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id,
-        checkpoint_index=CheckpointIndex(runtime.local_workspace().parent),
+        # Candidates may resume their explicit retry source, never another order's progress.
+        checkpoint_index=CheckpointIndex(runtime.local_workspace().parent) if incremental is None else None,
     )
     resume_source_run_id = str(metadata.get("resume_source_run_id") or "")
     resume_source = None
@@ -500,17 +535,23 @@ def execute_graph_native_blackbox(context):
 
     if token is not None:
         token.raise_if_requested("blackbox_before_card")
-    preprocessing = {
-        "seq_len": parquet_config.seq_len, "stride": parquet_config.stride,
-        "variable_mapping": dict(parquet_config.variable_mapping),
-        "train_ratio": parquet_config.train_ratio, "val_ratio": parquet_config.val_ratio,
-        "test_ratio": parquet_config.test_ratio,
-        "step_ms": cfg.data_pipeline.windower.step_ms,
-        "input_units": [value.unit for value in cfg.model.primary.input_spec.variables],
-        "output_units": [value.unit for value in cfg.model.primary.output_spec.variables],
-        "pinn_enabled": constraint_bundle.enabled, "pinn_equations": constraint_bundle.equations,
-        "pinn_lambda": constraint_bundle.weight,
-    }
+    assessment = None
+    if incremental is not None and "assessment" in incremental:
+        import hashlib
+
+        from dsnnml.service.candidate_parent import _read_file
+        from dsnnml.service.lstm_candidate_assessment import compare_lstm_models
+        from dsnnml.service.lstm_snapshot import model_configuration
+
+        parent_path = runtime.sibling_workspace(incremental["parent_job_id"]) / "onnx/blackbox_step.onnx"
+        parent_bytes = _read_file(parent_path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
+        if hashlib.sha256(parent_bytes).hexdigest() != incremental["model_sha256"]:
+            raise ValueError("LSTM assessment parent model checksum mismatch")
+        assessment = compare_lstm_models(
+            parent_bytes, _read_file(Path(onnx_path), 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING"),
+            incremental["assessment"], model_configuration(model), parquet_config, check=lambda point: snapshot_check(),
+        )
+        lineage["retention_regression_evaluated"] = True
     native_snapshot = save_lstm_snapshot(
         runtime.workspace_path("lstm/lstm_blackbox.pt"), model, preprocessing, dataset_fingerprint,
         check=snapshot_check,
@@ -558,6 +599,10 @@ def execute_graph_native_blackbox(context):
             "resume_source_job_id": training_result.resume_source_job_id,
         },
     )
+    if lineage is not None:
+        card.training["incremental"] = lineage
+    if assessment is not None:
+        card.evaluation["candidate_assessment"] = assessment
     generator.save(card, runtime.workspace_path("card.json"))
     summary = {
         "track": "primary_blackbox",
@@ -577,6 +622,10 @@ def execute_graph_native_blackbox(context):
         "resume_status": training_result.resume_status,
         "resume_source_job_id": training_result.resume_source_job_id,
     }
+    if lineage is not None:
+        summary["incremental"] = lineage
+    if assessment is not None:
+        summary["candidate_assessment"] = assessment
     return NodeExecutionResult(
         metrics=stage_results[0]["metrics"],
         artifacts={

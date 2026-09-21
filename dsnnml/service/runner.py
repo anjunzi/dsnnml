@@ -356,7 +356,9 @@ class DefaultJobRunner:
         }:
             execution_parameters["__graph_artifact_contract__"] = "3.0"
         if profile.graph_native_blackbox and component == "LSTMBlackbox":
-            execution_parameters["__graph_process_contract__"] = "1.0"
+            # Native inference snapshots and loaded-window identity are required;
+            # completed pre-snapshot stages must not bypass their generation.
+            execution_parameters["__graph_process_contract__"] = "2.0"
         if component == "TransformerAnomalyDetector":
             # 0.1.3 adds streamed normalization and epoch state. Old completed
             # stages must not bypass this contract after a same-Run restart.

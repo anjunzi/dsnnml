@@ -23,7 +23,7 @@ def _request(root, seed=0):
     pd.DataFrame({"speed": speed, "fuel": fuel, "thrust": .3 * speed + 2 * fuel}).to_parquet(path)
     return {"name": "LSTM native snapshot", "recipe_snapshot": {
         "graph_id": "lstm-native-snapshot", "name": "LSTM", "nodes": [{
-            "node_id": "network", "component": "LSTMBlackbox", "kind": "neural_network",
+            "node_id": "network", "component": "LSTMBlackbox", "kind": "neural_network", "trainable": True,
             "input_ports": ["training_data"], "output_ports": ["predictions"], "parameters": {
                 "input_variables": ["speed", "fuel"], "output_variables": ["thrust"],
                 "hidden_dims": [8, 4], "seq_len": 8, "stride": 2, "dropout": 0.0,
@@ -41,6 +41,46 @@ def _submit(client, request):
     result = _wait(client, job)
     assert result["status"] == "succeeded", result.get("error")
     return job, result
+
+
+def test_completed_pre_snapshot_stage_cannot_bypass_current_snapshot_contract(tmp_path):
+    from dataclasses import replace
+
+    from dsnnml.service.node_runner import (
+        NodeExecutionContext,
+        NodeExecutionEnvelope,
+        NodeExecutionResult,
+    )
+    from dsnnml.service.stage_manifest import StageManifestStore, stage_fingerprint
+    from tests.service.test_anomaly_cache_version import _job_context
+
+    request = _request(tmp_path)
+    workspace = tmp_path / "run"
+    runner = DefaultJobRunner(node_runners=build_production_node_runner_registry("LSTMBlackbox"))
+    first = _job_context(workspace, request)
+    runner(first)
+    store = StageManifestStore(workspace / "stages")
+    manifest = store.list()[0]
+    envelope = NodeExecutionEnvelope.from_dict(manifest["execution_envelope"])
+    old_fingerprint = stage_fingerprint(
+        first.extra["execution_profile"], "LSTMBlackbox", node_id=envelope.node_id,
+        inputs=envelope.inputs, execution_parameters={"__graph_process_contract__": "1.0"},
+        config_digest=first.extra["config_digest"],
+    )
+    envelope = replace(envelope, execution_fingerprint=old_fingerprint)
+    old_context = NodeExecutionContext(component=envelope.component, node_id=envelope.node_id,
+                                        stage_id=envelope.stage_id, inputs=envelope.inputs,
+                                        execution_fingerprint=old_fingerprint, envelope=envelope)
+    old_result = NodeExecutionResult.from_transport_dict(manifest)
+    old_result.artifacts.pop("native_snapshot", None)
+    store.started(old_context)
+    store.succeeded(old_context, old_result)
+    assert store.restore(old_context) is not None
+    runner(_job_context(workspace, request))
+    current = store.list()[0]
+    assert current["execution_fingerprint"] != old_fingerprint
+    assert "native_snapshot" in current["artifact_integrity"]
+    assert current["cache_validation"]["status"] == "miss"
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])
@@ -82,9 +122,9 @@ def test_native_snapshot_matches_best_weights_and_exported_stateful_onnx(tmp_pat
                 actual, _ = engine.step(session.session_id, np.asarray(row, dtype=np.float32))
                 np.testing.assert_allclose(actual, expected.numpy().reshape(-1), rtol=1e-4, atol=1e-4)
         engine.close_session(session.session_id)
-        # Persistence of inference tensors alone must not advertise fine-tuning.
+        # File prerequisites are not complete candidate eligibility.
         report = client.get(f"/jobs/{job}/candidate-parent-validation").json()
-        assert not report["eligible"]
+        assert report["eligible"] and report["parent_eligibility"] == "not_fully_evaluated"
 
 
 def test_seed_controls_new_training_and_omission_preserves_zero_default(tmp_path):
