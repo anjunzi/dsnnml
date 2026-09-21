@@ -1,0 +1,168 @@
+"""Read-only candidate file checks in a timed, single-concurrency child process.
+
+Process separation is not an OS security sandbox or a hard RSS quota. Only
+service-owned snapshots and externally materialized local datasets are accepted.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+TIMEOUT_SECONDS = 45
+MAX_REQUEST_BYTES = 8 * 1024 * 1024
+MAX_DATASET_BYTES = 256 * 1024 * 1024
+_SLOT = threading.BoundedSemaphore(1)
+
+
+def _report(job_id):
+    return {"schema_version": "1.0", "job_id": job_id, "eligible": False,
+            "check_scope": "candidate_files_and_configuration", "checked": [],
+            "pending_checks": ["device_capacity", "onnx_execution", "assessment_data_execution",
+                               "training_and_quality", "data_provenance_and_release_approval"],
+            "observed_hashes": {}, "issues": []}
+
+
+def _issue(report, code, description):
+    report["eligible"] = False
+    report["issues"] = [{"code": code, "description_zh": description}]
+    return report
+
+
+def candidate_validation_report(parent, order_path, model_path, body):
+    """No job admission, dataset downloads, model execution or parent mutations."""
+    report = _report(parent["job_id"])
+    if not _SLOT.acquire(blocking=False):
+        return _issue(report, "CANDIDATE_VALIDATION_BUSY", "已有候选预检在执行，请稍后重试。")
+    try:
+        identity = {key: parent[key] for key in ("job_id", "status")}
+        request = json.dumps({"parent": identity, "order_path": str(order_path.absolute()),
+                              "model_path": str(model_path.absolute()), "body": body}).encode("utf-8")
+        if len(request) > MAX_REQUEST_BYTES:
+            return _issue(report, "CANDIDATE_VALIDATION_TOO_LARGE", "预检请求超过 8 MiB 上限。")
+        with tempfile.TemporaryDirectory(prefix="dsnnml-candidate-validation-") as directory:
+            output = Path(directory) / "report.json"
+            completed = subprocess.run(
+                [sys.executable, "-m", "dsnnml.service.candidate_validation", str(output)],
+                input=request, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=TIMEOUT_SECONDS, check=False,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                env={**os.environ, "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"},
+            )
+            if completed.returncode != 0 or not output.is_file():
+                return _issue(report, "CANDIDATE_VALIDATION_FAILED", "预检进程未正常完成，未判定通过。")
+            with output.open("rb") as stream:
+                raw = stream.read(64 * 1024 + 1)
+            if len(raw) > 64 * 1024:
+                raise ValueError("oversized validation report")
+            from dsnnml.service.schemas import CandidateValidation
+
+            result = CandidateValidation(**json.loads(raw))
+            if result.job_id != parent["job_id"] or (result.eligible and result.issues):
+                raise ValueError("inconsistent validation report")
+            return result.model_dump()
+    except subprocess.TimeoutExpired:
+        # subprocess.run kills and joins the direct child before raising.
+        return _issue(report, "CANDIDATE_VALIDATION_TIMEOUT", f"预检超过 {TIMEOUT_SECONDS:g} 秒，已终止；请检查文件规模或服务负载。")
+    except (OSError, TypeError, ValueError):
+        return _issue(report, "CANDIDATE_VALIDATION_FAILED", "无法完成预检或清理临时文件，未判定通过。")
+    finally:
+        _SLOT.release()
+
+
+def _digest(path):
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            size += len(block)
+            if size > MAX_DATASET_BYTES:
+                raise ValueError("dataset file exceeds preview limit")
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _validate(request, workspace):
+    from dsnnml.domain.artifacts import ArtifactRef
+    from dsnnml.domain.execution import GraphExecutionProfile
+    from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
+    from dsnnml.service.candidate_parent import (
+        CandidateParentError,
+        candidate_recipe,
+        inspect_candidate_parent,
+    )
+    from dsnnml.service.cnn_execution import _parameters
+    from dsnnml.service.cnn_incremental import read_parent_snapshot, validate_parent_snapshot
+    from dsnnml.service.schemas import IncrementalCandidateSubmit
+    from dsnnml.training.cnn_data import CnnDatasetError, open_cnn_dataset
+
+    parent = request["parent"]
+    report = _report(parent["job_id"])
+    code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选参数或模型图不满足当前 CNN 训练规则。"
+    try:
+        order_path, model_path = Path(request["order_path"]), Path(request["model_path"])
+        order, hashes = inspect_candidate_parent(parent, order_path, model_path)
+        report["checked"].append("submission_prerequisites")
+        report["observed_hashes"].update(hashes)
+        body = IncrementalCandidateSubmit(**request["body"]).model_dump()
+        recipe = candidate_recipe(order, parent["job_id"], hashes, body)
+        graph = ModelGraph.from_dict(recipe)
+        GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+        parameters = _parameters(SimpleNamespace(parameters=recipe["nodes"][0]["parameters"]))
+        report["checked"].append("candidate_configuration")
+        code, message = "CANDIDATE_DATASET_INVALID", "新增数据须为可读取的本地 NPZ，合同、大小和摘要必须有效。"
+        artifact = ArtifactRef.from_value(body["artifact"])
+        if artifact.format.lower() not in ("", "npz", "application/x-npz"):
+            raise ValueError("unsupported format")
+        if artifact.metadata.get("contract_id", "grid-supervised-v1") != "grid-supervised-v1":
+            raise ValueError("unsupported contract")
+        path = artifact.local_path(verify_checksum=False)
+        if path is None or not path.is_file() or path.suffix.lower() != ".npz":
+            raise ValueError("local NPZ required")
+        digest = _digest(path)
+        if artifact.checksum and artifact.checksum.split(":")[-1].lower() != digest:
+            raise ValueError("dataset checksum mismatch")
+        report["observed_hashes"]["dataset_sha256"] = digest
+        with open_cnn_dataset(path, parameters, workspace=workspace) as data:
+            data.training_statistics()  # Training computes these even when inheriting parent statistics.
+        if _digest(path) != digest:
+            raise ValueError("dataset changed during validation")
+        report["checked"].append("new_dataset_structure")
+        code, message = "CANDIDATE_SNAPSHOT_INVALID", "父快照无法安全加载，或权重、归一化、结构、新数据身份不符合继承规则。"
+        payload = read_parent_snapshot(order_path.parent, parameters["incremental"])
+        import torch
+
+        from dsnnml.models.cnn_field import CNNFieldConfig, CNNFieldEncoder
+
+        # Shape-only model avoids allocating candidate weights or using a GPU.
+        with torch.device("meta"):
+            model = CNNFieldEncoder(CNNFieldConfig(
+                in_channels=len(parameters["input_variables"]), n_outputs=len(parameters["output_variables"]),
+                channels=parameters["channels"], kernel_size=parameters["kernel_size"],
+            ))
+        validate_parent_snapshot(payload, parameters, model.state_dict(), digest)
+        report["checked"].extend(["snapshot_tensor_state", "normalization", "new_dataset_identity"])
+        report["eligible"] = True
+        return report
+    except CandidateParentError as exc:
+        return _issue(report, exc.code, exc.message_zh)
+    except CnnDatasetError as exc:
+        return _issue(report, exc.code, "新增数据不满足 CNN 网格、切分或有限数值合同，请使用数据集校验接口定位。")
+    except Exception:
+        # Do not return pickle/OS errors, file contents or service paths.
+        return _issue(report, code, message)
+
+
+if __name__ == "__main__":
+    raw = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
+    if len(raw) > MAX_REQUEST_BYTES:
+        sys.exit(2)
+    target = Path(sys.argv[1])
+    target.write_text(json.dumps(_validate(json.loads(raw), target.parent), ensure_ascii=False), encoding="utf-8")

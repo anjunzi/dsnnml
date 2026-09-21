@@ -1,0 +1,231 @@
+import copy
+import hashlib
+import json
+import subprocess
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import torch
+from fastapi.testclient import TestClient
+
+from dsnnml.models.cnn_field import CNNFieldConfig, CNNFieldEncoder
+from dsnnml.service.app import create_app
+from dsnnml.service.candidate_validation import _validate, candidate_validation_report
+from dsnnml.service.schemas import IncrementalCandidateSubmit
+from tests.service.test_cnn_api import _dataset, _request
+
+
+@pytest.fixture
+def candidate(tmp_path):
+    path = tmp_path / "new.npz"
+    _dataset(path)
+    order = _request(path)
+    root = tmp_path / "parent"
+    (root / "cnn").mkdir(parents=True)
+    (root / "onnx").mkdir()
+    parent = {"job_id": "parent", "status": "succeeded", "device": "cpu"}
+    (root / "status.json").write_text(json.dumps(parent), encoding="utf-8")
+    (root / "order.json").write_text(json.dumps(order), encoding="utf-8")
+    model_path = root / "onnx/blackbox_step.onnx"
+    model_path.write_bytes(b"not executed by file preflight")
+    parameters = order["recipe_snapshot"]["nodes"][0]["parameters"]
+    model = CNNFieldEncoder(CNNFieldConfig(in_channels=2, channels=parameters["channels"], n_outputs=2))
+    payload = {"schema_version": "1.0", "kind": "inference_snapshot", "component": "CNNFieldEncoder",
+               "dataset_sha256": "a" * 64, "parameters": parameters, "state_dict": model.state_dict(),
+               "input_mean": torch.zeros(2), "input_scale": torch.ones(2),
+               "output_mean": torch.zeros(2), "output_scale": torch.ones(2)}
+    torch.save(payload, root / "cnn/cnn_field.pt")
+    artifact = next(iter(order["data_bindings"].values()))
+    body = IncrementalCandidateSubmit(artifact=artifact, reason="预检测试").model_dump()
+    return {"parent": parent, "order_path": str(root / "order.json"), "model_path": str(model_path),
+            "body": body}, payload, path
+
+
+def test_subprocess_preview_is_read_only(candidate, tmp_path):
+    request, _, path = candidate
+    from pathlib import Path
+
+    files = [path, *[p for p in Path(request["order_path"]).parent.rglob("*") if p.is_file()]]
+    before = {p: p.read_bytes() for p in files}
+    rng = torch.get_rng_state().clone()
+    result = candidate_validation_report(request["parent"], Path(request["order_path"]),
+                                         Path(request["model_path"]), request["body"])
+    assert result["eligible"], result
+    assert result["observed_hashes"]["dataset_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert "normalization" in result["checked"]
+    assert "onnx_execution" in result["pending_checks"]
+    assert "data_provenance_and_release_approval" in result["pending_checks"]
+    assert torch.equal(rng, torch.get_rng_state())
+    assert all(p.read_bytes() == value for p, value in before.items())
+    assert not list(tmp_path.glob("cnn-data-*"))
+
+
+@pytest.mark.parametrize("defect,code", [
+    ("same_dataset", "CANDIDATE_SNAPSHOT_INVALID"), ("scale", "CANDIDATE_SNAPSHOT_INVALID"),
+    ("snapshot", "CANDIDATE_SNAPSHOT_INVALID"), ("dtype", "CANDIDATE_SNAPSHOT_INVALID"),
+    ("checksum", "CANDIDATE_DATASET_INVALID"), ("remote", "CANDIDATE_DATASET_INVALID"),
+    ("format", "CANDIDATE_DATASET_INVALID"), ("contract", "CANDIDATE_DATASET_INVALID"),
+    ("nan", "DATASET_NON_FINITE_VALUE"), ("failed", "PARENT_NOT_SUCCEEDED"),
+    ("parameters", "CANDIDATE_CONFIGURATION_INVALID"),
+])
+def test_invalid_candidates_fail_closed(candidate, tmp_path, defect, code):
+    from pathlib import Path
+
+    request, payload, path = candidate
+    checkpoint = Path(request["order_path"]).parent / "cnn/cnn_field.pt"
+    if defect == "same_dataset":
+        payload["dataset_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        torch.save(payload, checkpoint)
+    elif defect in ("scale", "dtype"):
+        if defect == "scale":
+            payload["output_scale"].zero_()
+        else:
+            key = next(iter(payload["state_dict"]))
+            payload["state_dict"][key] = payload["state_dict"][key].double()
+        torch.save(payload, checkpoint)
+    elif defect == "snapshot":
+        checkpoint.write_bytes(b"not a torch archive")
+    elif defect == "checksum":
+        request["body"]["artifact"]["checksum"] = "b" * 64
+    elif defect == "remote":
+        request["body"]["artifact"]["uri"] = "https://example.invalid/data.npz"
+    elif defect == "format":
+        request["body"]["artifact"]["format"] = "csv"
+    elif defect == "contract":
+        request["body"]["artifact"].setdefault("metadata", {})["contract_id"] = "wrong"
+    elif defect == "nan":
+        with np.load(path) as archive:
+            arrays = {key: archive[key] for key in archive.files}
+        arrays["train_grids"].flat[0] = np.nan
+        np.savez(path, **arrays)
+        request["body"]["artifact"].pop("checksum", None)
+    elif defect == "failed":
+        request["parent"]["status"] = "failed"
+    else:
+        request["body"]["reason"] = " "
+    before = copy.deepcopy(request)
+    result = _validate(request, tmp_path / "scratch")
+    assert not result["eligible"]
+    assert result["issues"][0]["code"] == code, result
+    assert str(tmp_path) not in json.dumps(result)
+    assert request == before
+    assert not list((tmp_path / "scratch").glob("cnn-data-*"))
+
+
+@pytest.mark.parametrize("failure,code", [
+    ("busy", "CANDIDATE_VALIDATION_BUSY"), ("timeout", "CANDIDATE_VALIDATION_TIMEOUT"),
+    ("crash", "CANDIDATE_VALIDATION_FAILED"), ("large", "CANDIDATE_VALIDATION_TOO_LARGE"),
+])
+def test_supervisor_failure_and_slot_release(candidate, monkeypatch, failure, code):
+    from pathlib import Path
+
+    from dsnnml.service import candidate_validation as module
+
+    request, _, _ = candidate
+    if failure == "busy":
+        module._SLOT.acquire()
+    elif failure == "large":
+        monkeypatch.setattr(module, "MAX_REQUEST_BYTES", 1)
+    elif failure == "timeout":
+        def expired(*args, **kwargs):
+            raise subprocess.TimeoutExpired("preview", 45)
+        monkeypatch.setattr(module.subprocess, "run", expired)
+    else:
+        monkeypatch.setattr(module.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=1))
+    try:
+        result = candidate_validation_report(request["parent"], Path(request["order_path"]),
+                                             Path(request["model_path"]), request["body"])
+        assert not result["eligible"] and result["issues"][0]["code"] == code
+    finally:
+        if failure == "busy":
+            module._SLOT.release()
+    assert module._SLOT.acquire(blocking=False)
+    module._SLOT.release()
+
+
+def test_api_request_contract_and_no_job_creation(tmp_path):
+    with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
+        assert client.post("/jobs/missing/candidates/validate", json={"artifact": {}, "reason": "test"}).status_code == 404
+        assert client.post("/jobs/missing/candidates/validate", json={"artifact": {}, "reason": "test", "epochs": True}).status_code == 422
+        assert client.get("/jobs").json()["jobs"] == []
+        schema = client.get("/openapi.json").json()
+        request = schema["paths"]["/jobs/{job_id}/candidates/validate"]["post"]["requestBody"]
+        assert request["content"]["application/json"]["schema"]["$ref"].endswith("/IncrementalCandidateSubmit")
+
+
+def test_actual_timeout_joins_child_and_removes_scratch(candidate, monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from dsnnml.service import candidate_validation as module
+
+    request, _, _ = candidate
+    processes = []
+    real_popen = subprocess.Popen
+
+    def record_process(*args, **kwargs):
+        process = real_popen(*args, **kwargs)
+        processes.append(process)
+        return process
+
+    monkeypatch.setattr(module.subprocess, "Popen", record_process)
+    monkeypatch.setattr(module, "TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(module.tempfile, "tempdir", str(tmp_path))
+    result = candidate_validation_report(request["parent"], Path(request["order_path"]),
+                                         Path(request["model_path"]), request["body"])
+    assert not result["eligible"]
+    assert result["issues"][0]["code"] == "CANDIDATE_VALIDATION_TIMEOUT"
+    assert processes and all(process.poll() is not None for process in processes)
+    assert not list(tmp_path.glob("dsnnml-candidate-validation-*"))
+
+
+def test_changed_dataset_during_validation_is_rejected(candidate, tmp_path, monkeypatch):
+    from dsnnml.service import candidate_validation as module
+
+    request, _, _ = candidate
+    original = module._digest
+    calls = []
+
+    def changed(path):
+        calls.append(path)
+        return original(path) if len(calls) == 1 else "b" * 64
+
+    monkeypatch.setattr(module, "_digest", changed)
+    result = _validate(request, tmp_path / "scratch")
+    assert not result["eligible"]
+    assert result["issues"][0]["code"] == "CANDIDATE_DATASET_INVALID"
+
+
+@pytest.mark.parametrize("response", ["not-json", "{}", "[]"])
+def test_malformed_child_report_fails_closed(candidate, monkeypatch, response):
+    from pathlib import Path
+
+    from dsnnml.service import candidate_validation as module
+
+    request, _, _ = candidate
+
+    def fake_run(command, **kwargs):
+        Path(command[-1]).write_text(response, encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    result = candidate_validation_report(request["parent"], Path(request["order_path"]),
+                                         Path(request["model_path"]), request["body"])
+    assert not result["eligible"]
+    assert result["issues"][0]["code"] == "CANDIDATE_VALIDATION_FAILED"
+
+
+def test_parent_changed_after_hashing_is_rejected(candidate, tmp_path, monkeypatch):
+    from dsnnml.service import cnn_incremental
+
+    request, _, _ = candidate
+    original = cnn_incremental.read_parent_snapshot
+
+    def changed(parent, spec):
+        (parent / "cnn/cnn_field.pt").write_bytes(b"changed after prerequisites")
+        return original(parent, spec)
+
+    monkeypatch.setattr(cnn_incremental, "read_parent_snapshot", changed)
+    result = _validate(request, tmp_path / "scratch")
+    assert not result["eligible"]
+    assert result["issues"][0]["code"] == "CANDIDATE_SNAPSHOT_INVALID"

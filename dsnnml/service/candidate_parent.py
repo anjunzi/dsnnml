@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from dataclasses import dataclass
@@ -79,3 +80,16 @@ def candidate_parent_report(parent, order_path, model_path):
     except CandidateParentError as exc:
         result["issues"] = [{"code": exc.code, "description_zh": exc.message_zh}]
     return result
+
+
+def candidate_recipe(order, job_id, hashes, body):
+    """One recipe construction rule for candidate submission and validation."""
+    recipe = copy.deepcopy(order["recipe_snapshot"])
+    node = recipe["nodes"][0]
+    node["parameters"].update(
+        **{key: body[key] for key in ("epochs", "batch_size", "lr", "seed")},
+        incremental={"parent_job_id": job_id, **hashes, "reason": body["reason"]},
+    )
+    if body.get("assessment") is not None:
+        node["parameters"]["incremental"]["assessment"] = body["assessment"]
+    return recipe

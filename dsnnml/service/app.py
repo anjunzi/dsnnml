@@ -47,6 +47,7 @@ from dsnnml.service.schemas import (
     AcceptanceMetricCatalog,
     ApiErrorResponse,
     CandidateParentValidation,
+    CandidateValidation,
     ComponentCatalog,
     ComputeDeviceCatalog,
     DatasetContractCatalog,
@@ -747,6 +748,20 @@ def create_app(
         ))
 
     @app.post(
+        "/jobs/{job_id}/candidates/validate",
+        response_model=CandidateValidation,
+        responses=_error_responses(404, 422),
+    )
+    def validate_incremental_candidate(job_id: str, body: IncrementalCandidateSubmit) -> CandidateValidation:
+        """限时子进程预检候选配置、父权重和新数据；不创建任务、不训练。"""
+        from dsnnml.service.candidate_validation import candidate_validation_report
+
+        parent = _info(job_id)
+        return CandidateValidation(**candidate_validation_report(
+            parent, manager.order_path(job_id), manager.model_path(job_id), body.model_dump(),
+        ))
+
+    @app.post(
         "/jobs/{job_id}/candidates",
         response_model=ProductionOrderRef,
         status_code=202,
@@ -756,9 +771,11 @@ def create_app(
         job_id: str, body: IncrementalCandidateSubmit
     ) -> ProductionOrderRef:
         """从已成功普通 CNN 模型创建独立增量候选；不修改父 Run、不执行发布。"""
-        import copy
-
-        from dsnnml.service.candidate_parent import CandidateParentError, inspect_candidate_parent
+        from dsnnml.service.candidate_parent import (
+            CandidateParentError,
+            candidate_recipe,
+            inspect_candidate_parent,
+        )
 
         parent = _info(job_id)
         try:
@@ -769,21 +786,8 @@ def create_app(
             raise ApiHTTPException(
                 exc.http_status, exc.code, exc.message_zh, field="job_id",
             ) from exc
-        recipe = copy.deepcopy(order["recipe_snapshot"])
+        recipe = candidate_recipe(order, job_id, hashes, body.model_dump())
         node = recipe["nodes"][0]
-        node["parameters"].update(
-            epochs=body.epochs,
-            batch_size=body.batch_size,
-            lr=body.lr,
-            seed=body.seed,
-            incremental={
-                "parent_job_id": job_id,
-                **hashes,
-                "reason": body.reason,
-            },
-        )
-        if body.assessment is not None:
-            node["parameters"]["incremental"]["assessment"] = body.assessment.model_dump()
         return submit_production_order(
             ProductionOrderSubmit(
                 name="Incremental candidate of " + job_id,

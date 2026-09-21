@@ -34,6 +34,13 @@ def test_candidate_inherits_weights_and_preserves_parent(tmp_path):
         checkpoint = jobs / parent / "cnn/cnn_field.pt"
         before = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
         parent_card = client.get(f"/jobs/{parent}/card").json()
+        count_before = len(client.get("/jobs").json()["jobs"])
+        preview = client.post(f"/jobs/{parent}/candidates/validate", json={
+            "artifact": artifact.to_dict(), "reason": "synthetic drift", "epochs": 2, "batch_size": 4,
+        })
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["eligible"] is True, preview.text
+        assert len(client.get("/jobs").json()["jobs"]) == count_before
         response = client.post(f"/jobs/{parent}/candidates", json={"artifact": artifact.to_dict(), "reason": "synthetic drift", "epochs": 2, "batch_size": 4})
         assert response.status_code == 202, response.text
         child = response.json()["job_id"]

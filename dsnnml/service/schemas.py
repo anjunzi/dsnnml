@@ -361,6 +361,17 @@ class CandidateParentValidation(BaseModel):
     issues: List[CandidateParentIssue] = Field(..., description="不满足项；不启动任务、不修改父制品")
 
 
+class CandidateValidation(BaseModel):
+    schema_version: Literal["1.0"] = Field(..., description="候选文件与配置预检报告版本")
+    job_id: str = Field(..., description="父任务 ID，不创建候选任务")
+    check_scope: Literal["candidate_files_and_configuration"] = Field(..., description="检查配置、父快照权重/归一化及新增训练数据，不运行训练或 ONNX")
+    eligible: bool = Field(..., description="本次文件与配置检查是否通过；不代表完整运行资格、精度达标或发布批准")
+    checked: List[str] = Field(..., description="本次已通过的检查阶段；失败时可能仅完成部分检查")
+    pending_checks: List[str] = Field(..., description="仍须检查的设备容量、实际运行、评估数据、来源独立性及发布审批")
+    observed_hashes: Dict[str, str] = Field(..., description="本次读取的父制品与新数据 SHA-256；不是授权令牌，提交/训练会重新校验")
+    issues: List[CandidateParentIssue] = Field(..., description="未通过原因；含稳定错误码和中文说明，不含内部路径")
+
+
 class TrainingOperationCapability(BaseModel):
     operation: Literal["new_training", "retrain", "retry", "fine_tune"] = Field(..., description="用户操作；不同于图的 staged/joint 训练编排")
     name_zh: str = Field(..., description="中文入口名")
