@@ -17,7 +17,8 @@ def test_candidate_rejects_boolean_training_numbers(tmp_path, field):
         assert client.get("/jobs").json()["jobs"] == []
 
 
-def test_candidate_inherits_weights_and_preserves_parent(tmp_path):
+@pytest.mark.parametrize("parent_policy", ["runtime_policy", "fresh"])
+def test_candidate_inherits_weights_and_preserves_parent(tmp_path, parent_policy):
     parent_data = tmp_path / "parent.npz"
     _dataset(parent_data)
     with np.load(parent_data) as archive:
@@ -27,7 +28,7 @@ def test_candidate_inherits_weights_and_preserves_parent(tmp_path):
     artifact = ArtifactRef.from_local_file("new-data", tmp_path / "new.npz", kind="dataset", format="npz")
     jobs = tmp_path / "jobs"
     with TestClient(create_app(jobs_dir=jobs)) as client:
-        response = client.post("/production-orders", json=_request(parent_data))
+        response = client.post("/production-orders", json={**_request(parent_data), "initialization_policy": parent_policy})
         assert response.status_code == 202, response.text
         parent = response.json()["job_id"]
         assert _wait(client, parent)["status"] == "succeeded"

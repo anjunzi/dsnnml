@@ -1,8 +1,23 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-09-20",
+  "updated_at": "2026-09-21",
   "purpose": "前端配置文档快照，不是可直接提交的生产单，也不是新 API Schema",
   "recommendation_policy": "沿用已实现默认值作为首次验证起点；数据字段由数据决定；工程阈值须批准；不承诺最优",
+  "production_order_parameters": [
+    {
+      "parameter": "initialization_policy",
+      "path": "initialization_policy",
+      "name_zh": "初始化策略",
+      "type": "string",
+      "range": "runtime_policy / fresh；按图级 new_training.initialization_policies 过滤",
+      "default_value": "runtime_policy",
+      "recommended_value": "要求独立从头建立模型时显式 fresh；沿用运行恢复策略时 runtime_policy",
+      "description_zh": "fresh 隔离其他生产单的权重和完成阶段，同单失败重试仍可恢复；不支持路径及微调配方拒绝 fresh。",
+      "required": "可省略，沿用默认策略",
+      "display": "新生产单/高级设置",
+      "control": "按图级能力过滤的单选框"
+    }
+  ],
   "components": [
     {
       "component": "LSTMBlackbox",

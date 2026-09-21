@@ -1,5 +1,8 @@
 # DSNNML HTTP 训练控制面
 
+`POST /production-orders` 新增 initialization_policy；支持路径显式 fresh 按新单隔离旧恢复状态，
+同单 retry 仍可恢复。默认策略保持不变，见[从头初始化说明](../../design/从头初始化策略接入说明.md)。
+
 新增 `GET /jobs/{job_id}/checkpoint-validation`：对失败任务的直接节点恢复文件进行只读检查，
 与实际恢复共享身份/大小/摘要校验，不加载张量或修改索引，不保证续训。
 预算、状态及 HPO/来源链范围排除见[接入说明](../../design/失败任务检查点预检接入说明.md)。

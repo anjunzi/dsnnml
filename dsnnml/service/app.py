@@ -420,6 +420,7 @@ def create_app(
             order_snapshot = order.to_dict()
             order_snapshot["requested_delivery_format"] = requested_delivery_format
             order_snapshot["delivery_options"] = body.delivery_options.model_dump()
+            order_snapshot["initialization_policy"] = body.initialization_policy
             info, persisted_order_id, replayed = manager.submit_production_order(
                 order=order_snapshot,
                 device=device,

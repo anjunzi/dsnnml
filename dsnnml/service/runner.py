@@ -232,8 +232,11 @@ class DefaultJobRunner:
                 "use training_mode=staged"
             )
         profile = GraphExecutionProfile.compile(graph, plan)
-        ctx.extra["config_digest"] = self._graph_digest(graph)
         order = ctx.extra.get("production_order") or {}
+        from dsnnml.domain.initialization import execution_config_digest, validate_initialization
+
+        ctx.extra["config_digest"] = execution_config_digest(profile, order)
+        initialization_policy = validate_initialization(profile, order)
         artifact_bindings = ArtifactBindingSet.from_raw(
             graph,
             dict(order.get("data_bindings") or {}),
@@ -284,6 +287,8 @@ class DefaultJobRunner:
             "execution_shape": profile.shape.value,
             "model_graph": graph.to_dict(),
             "execution_plan": plan.to_dict(),
+            "initialization_policy": initialization_policy,
+            "initialization_scope": "production_order" if initialization_policy == "fresh" else "runtime_policy",
         }
         delivery_capability = delivery_capability_for_profile(profile)
         delivery_status = evaluate_run_delivery(
@@ -309,19 +314,6 @@ class DefaultJobRunner:
     def _check_cancellation(ctx: JobContext, safe_point: str) -> None:
         if ctx.cancellation_token is not None:
             ctx.cancellation_token.raise_if_requested(safe_point)
-
-    @staticmethod
-    def _graph_digest(graph) -> str:
-        import hashlib
-        import json
-
-        canonical = json.dumps(
-            graph.to_dict(),
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode("utf-8")
-        return hashlib.sha256(canonical).hexdigest()
 
     def _execute_registered_node(
         self,
@@ -672,33 +664,32 @@ class DefaultJobRunner:
             component,
             ctx,
         )
-        if result.cache_hit:
-            expected = {
-                "bundle": ctx.job_dir / "bundle" / "reduction_bundle.zip",
-                "card": ctx.card_path,
-            }
-            for name, destination in expected.items():
-                source = Path(result.artifacts[name])
-                if source.resolve() != destination.resolve():
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(source, destination)
-                    result.artifacts[name] = str(destination)
-            card = json.loads(ctx.card_path.read_text(encoding="utf-8"))
-            artifacts = card.setdefault("artifacts", {})
-            artifacts["reduction_bundle"] = str(expected["bundle"])
-            for name in ("checkpoint", "report"):
-                if name in result.artifacts:
-                    artifacts[name] = str(result.artifacts[name])
-            if "matrices" in result.artifacts:
-                artifacts["rom_matrices"] = str(result.artifacts["matrices"])
-            ctx.card_path.write_text(
-                json.dumps(card, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-            summary = dict(result.outputs["summary"])
-            summary["bundle"] = str(expected["bundle"])
-            return summary
-        return dict(result.outputs["summary"])
+        # Finalization may add contract/acceptance fields to the public card.
+        # Never modify the immutable card covered by the stage digest.
+        expected = {
+            "bundle": ctx.job_dir / "bundle" / "reduction_bundle.zip",
+            "card": ctx.card_path,
+        }
+        for name, destination in expected.items():
+            source = Path(result.artifacts[name])
+            if source.resolve() != destination.resolve():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, destination)
+        card = json.loads(ctx.card_path.read_text(encoding="utf-8"))
+        card.update(job_id=ctx.job_id, subject_id=ctx.job_id)
+        artifacts = card.setdefault("artifacts", {})
+        artifacts["reduction_bundle"] = str(expected["bundle"])
+        for name in ("checkpoint", "report"):
+            if name in result.artifacts:
+                artifacts[name] = str(result.artifacts[name])
+        if "matrices" in result.artifacts:
+            artifacts["rom_matrices"] = str(result.artifacts["matrices"])
+        ctx.card_path.write_text(
+            json.dumps(card, ensure_ascii=False, indent=2), encoding="utf-8",
+        )
+        summary = dict(result.outputs["summary"])
+        summary["bundle"] = str(expected["bundle"])
+        return summary
 
     def _run_stateless_onnx_node(self, ctx: JobContext, component: str) -> dict[str, Any]:
         """Execute and restore the delivery of a standalone stateless ONNX node."""

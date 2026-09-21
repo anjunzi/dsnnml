@@ -98,7 +98,7 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
         raise ValueError("standalone ROM requires node runtime resources")
     workspace = context.runtime.local_workspace()
     job_id = context.runtime.run_id
-    card_path = workspace / "card.json"
+    card_path = workspace / "reduction" / "card.json"
     full, matrices, source_path = _load_lti(context)
     order = parameters.get("order")
     if isinstance(order, bool) or not isinstance(order, int):

@@ -477,10 +477,12 @@ class JobManager:
         if not production_order:
             raise ValueError("a complete production order is required")
         from dsnnml.domain.execution import GraphExecutionProfile
+        from dsnnml.domain.initialization import validate_initialization
         from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
 
         graph = ModelGraph.from_dict(production_order["recipe_snapshot"])
-        GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+        profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+        validate_initialization(profile, production_order)
 
     def _prepare_retry(
         self,

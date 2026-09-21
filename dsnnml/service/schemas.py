@@ -426,6 +426,7 @@ class TrainingOperationCapability(BaseModel):
     status: Literal["conditional", "planned", "unsupported"] = Field(..., description="conditional 仍须预检；planned/unsupported 不可开放")
     endpoint: Optional[str] = Field(None, description="现有提交入口；null 表示不可提交")
     initialization: str = Field(..., description="初始化或恢复机制；规划入口不代表已实现")
+    initialization_policies: List[str] = Field(default_factory=list, description="本入口当前可选初始化策略；服务级为候选集合，提交前须查询具体图；非新建入口为空")
     reason_code: str = Field(..., description="稳定限制原因码")
     reason_zh: str = Field(..., description="限制或待校验原因")
     editable_fields: List[str] = Field(..., description="本入口可提交的字段；类型与范围读取对应 OpenAPI 请求模型")
@@ -657,6 +658,9 @@ class DeliveryOptions(BaseModel):
 
 class ProductionOrderSubmit(BaseModel):
     model_config = {"extra": "forbid"}
+    initialization_policy: Literal["runtime_policy", "fresh"] = Field(
+        "runtime_policy", description="初始化策略：runtime_policy 保持路径自身的已校验恢复策略；fresh 按新生产单隔离旧权重/阶段，同单失败重试仍可恢复。部分路径及微调暂不支持 fresh。"
+    )
     delivery_options: DeliveryOptions = Field(
         default_factory=DeliveryOptions, description="交付选项，不含训练参数"
     )

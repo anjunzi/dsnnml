@@ -113,7 +113,7 @@ def execute_reduction(
         raise ValueError("standalone reduction requires node runtime resources")
     workspace = context.runtime.local_workspace()
     job_id = context.runtime.run_id
-    card_path = workspace / "card.json"
+    card_path = workspace / "reduction" / "card.json"
     snapshots, columns, source_path = _load_snapshots(context, parameters)
     n_samples = int(snapshots.shape[0])
     n_train = min(n_samples - 1, max(2, int(math.floor(n_samples * 0.8))))

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from dsnnml.domain.execution import ExecutionShape, GraphExecutionProfile
+from dsnnml.domain.initialization import initialization_policies
 from dsnnml.domain.recovery_capabilities import recovery_capabilities
 
 
@@ -23,13 +24,14 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
         {
             "operation": "new_training",
             "name_zh": "新建训练",
-            "description_zh": "提交完整配方和数据建立新生产单；不等于保证强制从头初始化。",
+            "description_zh": "提交完整配方和数据建立新生产单；支持路径可显式选择 fresh，默认保留运行恢复策略。",
             "status": "conditional",
             "endpoint": "POST /production-orders",
             "initialization": "runtime_policy",
+            "initialization_policies": initialization_policies(profile),
             "reason_code": "PRODUCTION_PREFLIGHT_REQUIRED",
             "reason_zh": "须通过图、数据、设备、交付及参数校验；部分路径可复用已校验检查点。",
-            "editable_fields": ["name", "recipe_snapshot", "data_bindings", "device", "acceptance_criteria", "delivery_options", "requested_delivery_format", "created_by", "order_id", "idempotency_key"],
+            "editable_fields": ["name", "recipe_snapshot", "data_bindings", "device", "acceptance_criteria", "delivery_options", "requested_delivery_format", "created_by", "order_id", "idempotency_key", "initialization_policy"],
             "frozen_fields": [],
             "requirements_zh": ["提交后配置冻结；修改方案需新生产单", "实际恢复方式以运行结果为准"],
         },
@@ -41,7 +43,7 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
             "endpoint": None,
             "initialization": "fresh",
             "reason_code": "FRESH_RETRAIN_NOT_IMPLEMENTED",
-            "reason_zh": "统一配置来源追踪和强制绕过旧检查点尚未实现；不能用新生产单冒充已保证从头重训。",
+            "reason_zh": "支持路径的新单 fresh 隔离已实现；复制配置的独立重训入口和配置来源追踪仍待实现。",
             "editable_fields": [],
             "frozen_fields": [],
             "requirements_zh": ["TM-02 实现后再开放独立入口", "降维等非神经网络按重新拟合理解"],
@@ -86,6 +88,8 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
             ] if cnn is not False else ["LSTM、GNN、Transformer、固定组合和 SAC 微调尚未开放"],
         },
     ]
+    for mode in modes:
+        mode.setdefault("initialization_policies", [])
     return {
         "schema_version": "1.0",
         "scope": "graph" if profile is not None else "service",
