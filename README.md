@@ -1,5 +1,7 @@
 # DSNNML 模型生产算法服务
 
+P1首批进展（2026-11-12）：CNN时序组合与普通FieldSurrogate的主服务退出／严格恢复，Windows、Linux各20项最小CPU/HTTP验收通过，覆盖thread/process及完整epoch／完成训练后的窗口。保留来源、只续剩余轮次；未修改算法、API或依赖。样例已补恢复调用说明。详见[计划及剩余范围](design/算法服务演进计划.md)和[回执](design/P1组合恢复验收记录.json)；P1整体未完成，不生成Docker交付包，WIN01待审、FMU暂缓。
+
 交付 P0-1（2026-11-12）已完成本机限定验收：正式[离线交付流水线](deployment/docker/OFFLINE_DELIVERY.md)贯通准备、校验、断网构建、回执绑定、导出与导入；不依赖已清理的旧 DSNNML 标签。新候选源码提交337959b，六组镜像专项54通过／0跳过，导入后gRPC两镜像各7项复验通过；合同检查Windows59通过／42项Linux专属跳过、Linux101通过。历史联合包约3.31GB，包含21个既有样例模型及来源说明；本轮已按授权删除两份Docker归档及重复副本，保留最新P0-1 CPU/GPU镜像、来源资料和失败记录。身份与回执见[本批台账](deployment/docker/offline-delivery-p01-20261112.json)，P0-1不更改全版本冻结资格，当时未改算法、HTTP接口、依赖锁或恢复规则。交付 P0-2 的[限定方案](design/容器生命周期与恢复方案讨论.md)已完成本机限定验收：CPU/CUDA各2条实际停机恢复链路通过，含三代仅交付及拒绝路径；不代表目标环境或全部模型资格。P1完成且用户再次确认前，不构建或导出Docker交付包。目标Ubuntu／完整矩阵仍待验，WIN01待审、FMU暂缓；本节P0编号指交付收敛，不是历史评估指标P0。
 
 存储清理更新（2026-11-12第二批）：删除两份Docker归档及重复上下文／验收工具副本，逻辑文件量约6.75GB；保留最新P0-1 CPU/GPU镜像、源码、Python3.8环境、样例和恢复证据。当前没有可直接交付的联合镜像tar；P1完成并再次确认后才重新生成。详见[清理台账](deployment/docker/workspace-cleanup-p02-20261112.json)及[Docker交付说明](deployment/docker/README.md)，历史“包保留”不代表当前可用性。

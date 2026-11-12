@@ -1,0 +1,47 @@
+"""Opt-in filesystem fault for fixture-owned service subprocesses only.
+
+Not imported by application code. The test adds this directory only to its
+child environment, so spawned production workers use the same bounded gate.
+"""
+
+import json
+import os
+from pathlib import Path
+import time
+
+
+def _install():
+    root_value = os.environ.get("DSNNML_TEST_EXIT_GATE_ROOT")
+    jobs_value = os.environ.get("DSNNML_TEST_EXIT_GATE_JOBS")
+    epoch_value = os.environ.get("DSNNML_TEST_EXIT_GATE_EPOCH")
+    if not root_value or not jobs_value or not epoch_value:
+        return
+    root, jobs, epoch = Path(root_value).resolve(), Path(jobs_value).resolve(), int(epoch_value)
+    original = os.replace
+
+    def replace(source, destination, *args, **kwargs):
+        result = original(source, destination, *args, **kwargs)
+        path = Path(destination).resolve()
+        run = None
+        if path.parent.name == "cnn_temporal_training":
+            run = path.parent.parent
+        elif path.parent.name == "in_progress" and path.parent.parent.name == "checkpoints":
+            run = path.parent.parent.parent
+        if run is not None and run.parent == jobs and path.name.endswith("-resume.json"):
+            manifest = json.loads(path.read_text("utf-8"))
+            if manifest["completed_epoch"] == epoch and not manifest.get("completed_batches", 0):
+                with (root / "node.pending").open("x") as stream:
+                    json.dump(dict(pid=os.getpid(), parent=os.getppid(), run_id=run.name), stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                original(root / "node.pending", root / "node.json")
+                deadline = time.monotonic() + 25
+                while not (root / "release-node").exists() and time.monotonic() < deadline:
+                    time.sleep(.05)
+                raise OSError("owned combination gate released; never train past service exit")
+        return result
+
+    os.replace = replace
+
+
+_install()

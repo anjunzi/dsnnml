@@ -128,6 +128,11 @@ Invoke-RestMethod -Uri "$base/jobs/$($run.job_id)"
 完整状态、错误、取消、重训与恢复区别见 [API总规范](../design/API接入总规范.md)。
 前端负责选择与展示，不能自行宣布数据可信、模型合格或策略允许控制真实设备。
 
+失败恢复操作样例已补充在 [CNN时序组合](minimal_cnn_temporal/README.md#组合训练失败后的恢复联调)
+与 [FieldSurrogate](minimal_field_surrogate/README.md#失败后的恢复联调)。两者均先预检再调用
+既有 `retry`，保留来源、数据和检查点；不分发可复制的停止凭据，不把历史模型包当作
+目标环境可恢复的 Run。这些说明不改变基础订单数量，也不代表其余组件的全部操作已覆盖。
+
 ## 4. 验证与生成的副作用
 
 | 操作 | 是否训练/启动执行 |

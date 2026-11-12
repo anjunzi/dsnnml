@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "batch": "P1-A1",
+  "date": "2026-11-12",
+  "status": "passed_local_scoped",
+  "source_commit": "39d6e571285e7cd913939b9e021a838d0c7faaf2",
+  "algorithm_changes": false,
+  "api_changes": false,
+  "dependency_changes": false,
+  "new_docker_delivery": false,
+  "python": "3.8.10",
+  "device": "cpu",
+  "http_transport": "FastAPI TestClient; real default service runner and spawned workers, no external TCP deployment",
+  "requirements": [
+    {
+      "id": "P1-A1-CNN-EXIT",
+      "cases_per_platform": 16,
+      "scope": "CNN temporal: built-in/custom Conv2d and custom Conv1d/Conv3d source, built-in LSTM, thread/process, completed epoch 1/2 of 2"
+    },
+    {
+      "id": "P1-A1-FIELD-EXIT",
+      "cases_per_platform": 4,
+      "scope": "Ordinary fixed FieldSurrogate POD+LSTM+RBF, thread/process, completed epoch 1/2 of 2; not Field candidate training"
+    }
+  ],
+  "observed": [
+    "actual checkpoint committed before owned test service exits with code 74",
+    "owned node and process-mode owner stop within existing bounded checks",
+    "retry validation confirms ordinary_recorded_processes_stopped",
+    "normal HTTP retry creates a new successful Run with original source identity",
+    "resumed_from_epoch matches source; remaining epoch events are [2] or []",
+    "idempotent retry returns same new job_id; model download succeeds",
+    "CNN temporal published artifact validation returns files_verified",
+    "source checkpoints, temporal feature/runtime/delivery files and CNN source files unchanged"
+  ],
+  "tests": [
+    {"path": "tests/service/test_combination_service_exit.py", "sha256": "bc894e6c91661a164e22fecdb4b3112a026be6c1a860f77d2e0b57278aa2eee0"},
+    {"path": "tests/service/test_combination_nd_service_exit.py", "sha256": "857ee76a8a1945961f82f1a72db48bab62d151f26abf3adb68537ba71b5010ce"},
+    {"path": "tests/service/combination_exit_site/sitecustomize.py", "sha256": "acec83d352a11ddb76a5e161d55612c0f86133c99ad698e5a64203e209b49ac2"}
+  ],
+  "results": [
+    {"platform": "win32", "passed": 20, "failed": 0, "skipped": 0, "junit": ".artifact-work/p1-combination-final-win.xml", "sha256": "d6c5748fd3c91c3c3da0363e76619123a7ca45b61f0d4ed72ab77c0b19d2a79a"},
+    {"platform": "linux_wsl", "passed": 20, "failed": 0, "skipped": 0, "junit": ".artifact-work/p1-combination-final-linux.xml", "sha256": "123bb092cb984489af2d14eba8ff07088d7b72fcefa0b1953b7194db56b2d7cd"}
+  ],
+  "documentation_checks": {
+    "inventory_files": 214,
+    "local_link_or_json_errors": 0,
+    "results": [
+      {"platform": "win32", "passed": 44, "failed": 0, "skipped": 0, "junit": ".artifact-work/p1-combination-docs-win.xml", "sha256": "742fde4600791fe85dc8a5774a16fd7bc819b263c0df47862032a2fa72210c5b"},
+      {"platform": "linux_wsl", "passed": 44, "failed": 0, "skipped": 0, "junit": ".artifact-work/p1-combination-docs-linux.xml", "sha256": "6dd0c2a32aa392bf2799a6b30750b64758d77debf30650d3ebbd709acf21e11b"}
+    ],
+    "not_algorithm_case_count": true
+  },
+  "modified_files": [
+    "README.md",
+    "组件开发台账.md",
+    "design/CNN-LSTM网格时序数据与接入说明.md",
+    "design/FieldSurrogate候选预检接入说明.md",
+    "design/Git交付核对记录.md",
+    "design/P1组合恢复验收记录.json",
+    "design/容器生命周期与恢复方案讨论.md",
+    "design/文档清单与维护规则.md",
+    "design/未完成开发与待确认清单.md",
+    "design/算法服务演进计划.md",
+    "design/项目当前状态与交付基线.md",
+    "sample_data/README.md",
+    "sample_data/minimal_cnn_temporal/README.md",
+    "sample_data/minimal_field_surrogate/README.md",
+    "tests/service/test_combination_service_exit.py",
+    "tests/service/test_combination_nd_service_exit.py",
+    "tests/service/combination_exit_site/sitecustomize.py"
+  ],
+  "historical_evidence": [
+    {
+      "receipt": ".artifact-work/next05d1-recovery-linux-76315077/verification.json",
+      "candidate": "next05d1-candidate-92fc9896db374e4c86ccf658d344837e",
+      "scope": "14 existing CNN temporal saved-definition recovery/authority cases; historical result, not counted in this batch",
+      "unchanged_current_files": [
+        {"path": "dsnnml/service/cnn_temporal_execution.py", "sha256": "ba352229526974c1d9c97f4b1ca8b4ce034ec6f5338d633ba576700f8cc0d7b2"},
+        {"path": "dsnnml/service/cnn_temporal_job.py", "sha256": "ec111d01f315a3e06205cd1a9438dc5ec8ac2b293f04a32a855f58fef7974696"},
+        {"path": "dsnnml/training/cnn_temporal_training.py", "sha256": "a01434c4eec97c8c80000776d78d6f3540f38bfe4291509409886ccef5ca0e4f"}
+      ],
+      "changed_since_historical_candidate": ["dsnnml/service/job_manager.py", "dsnnml/service/ordinary_process_authority.py"]
+    },
+    {
+      "receipt": ".artifact-work/next05d-combinations-linux-12f137d2/verification.json",
+      "candidate": "next04-candidate-96e6063d3e384cc19bbe6f8ef0c74de6",
+      "scope": "26 FieldSurrogate invalid-model/AdamW cases passed within a historically failed suite (38 passed, 1 failed); do not relabel whole suite passed",
+      "unchanged_current_files": [
+        {"path": "dsnnml/service/field_surrogate_execution.py", "sha256": "769c01c7f695d3b0938e726cfc34b6d7feabdbef4301ebaac1caefe77fc7b2aa"},
+        {"path": "dsnnml/service/runner.py", "sha256": "95516b8a7849e3259e1bd2f4c89e774b78932745d3213302ea284b5ee8f85390"},
+        {"path": "dsnnml/training/resume_checkpoint.py", "sha256": "325cdd6201dce381fdac0a1c4326b9bb3ed9be5f025ed2b57071ad029b66a894"}
+      ]
+    }
+  ],
+  "fixture_trials_retained": [
+    {"junit": ".artifact-work/p1-combination-tracer-win.xml", "result": "failed: test subprocess module name; corrected harness only"},
+    {"junit": ".artifact-work/p1-combination-tracer2-win.xml", "result": "correct denial for custom runner lacking launch authority; switched harness to unmodified DefaultJobRunner, never relaxed authority"},
+    {"junit": ".artifact-work/p1-combination-tracer3-win.xml", "result": "1 passed; overlaps final matrix, not added"},
+    {"junit": ".artifact-work/p1-field-tracer-win.xml", "result": "1 passed; overlaps final matrix, not added"}
+  ],
+  "not_verified_by_this_batch": [
+    "CNN temporal saved LSTM definitions or partial-batch service exit",
+    "FieldSurrogate candidate/fine-tune service exit and repeated multi-generation exit",
+    "every instruction of export/publication, arbitrary crash, disk/power failure",
+    "GPU, Docker stop/start, container recreation, host reboot, migration or target Ubuntu qualification",
+    "all NEXT-05D2 requirements or complete P1/release qualification"
+  ],
+  "next": [
+    "P1-A2: map exact remaining saved-definition/batch/Field-candidate windows to existing evidence, add only gaps",
+    "P1-B: continue architecture, inherited-weight and maintainer-operation sample workflows",
+    "P1-C: reconcile remaining precise requirements with current API/documentation baseline",
+    "Docker packaging only after P1 completion and explicit renewed user confirmation; WIN01 pending, FMU deferred"
+  ]
+}

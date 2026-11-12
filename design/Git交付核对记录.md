@@ -1,5 +1,11 @@
 # Git 交付核对记录（2026-11-12）
 
+## P1首批组合恢复增量
+
+起点`39d6e571285e7cd913939b9e021a838d0c7faaf2`，继续使用`codex/offline-image-acceptance-20261112`。只增加默认执行链的主服务退出验收、测试专用文件系统等待点和资料；`dsnnml`源码、依赖锁、HTTP Schema、现有镜像均未改变。Windows／Linux各20项CPU/HTTP通过，回执见[P1记录](P1组合恢复验收记录.json)。早期测试工具失败及来源产物留在本机，不上传运行目录、权重或数据库。
+
+本轮GitHub API重新确认`anjunzi/dsnnml`为private、未归档且有push权限；提交只包含审核后的本批测试／文档，不合并main、不强推。具体提交和推送完成状态以Git及本轮回复为准，不将尚未执行的推送写成完成。P1整体未结束，不生成Docker交付包。
+
 ## 交付P0-2及清理增量
 
 本轮基线为19f66bd56782066005b68234921161fde0e1fd8f，继续使用独立分支`codex/offline-image-acceptance-20261112`。提交范围限维护者宿主监督工具、普通Run内部绑定与恢复准入、限定测试、敏感文件排除及文档；未改训练数学、依赖锁或公共HTTP字段，未生成新Docker交付包。GitHub API本轮重新确认仓库private、未归档且有push权限；不合并main、不强推。
