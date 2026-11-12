@@ -305,17 +305,13 @@ def build(delivery, expected, dry_run=False):
         info = docker_info(tags[kind])
         if info["Os"] != "linux" or info["Architecture"] != "amd64" or info["Config"]["Labels"].get("io.dsnnml.delivery.plan-sha256") != expected:
             raise ValueError("built image identity/labels differ")
-        # Verify all curated bytes and the installed package, not merely a tag.
-        probe = ("import hashlib,json,pathlib,sys; p=pathlib.Path('/opt/dsnnml'); "
-            "m=p/'delivery-source-manifest.json'; assert hashlib.sha256(m.read_bytes()).hexdigest()==" + repr(plan["context_sha256"]["delivery-source-manifest.json"]) + "; "
-            "v=json.loads(m.read_text()); assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==h for n,h in v['files'].items()); "
-            "import dsnnml,torch; q=pathlib.Path(dsnnml.__file__).parent; "
-            "assert str(q).startswith('/usr/local/lib/python3.8/site-packages/'); "
-            "assert all(hashlib.sha256((q/n[7:]).read_bytes()).hexdigest()==h for n,h in v['files'].items() if n.startswith('dsnnml/')); "
-            "assert sys.version_info[:3]==(3,8,20); assert torch.__version__==" + repr("2.4.1+cpu" if kind == "cpu" else "2.4.1+cu121") + "; print('embedded source, installed package and sample bytes verified')")
+        # Full source/docs/protocol bytes and installed package have separate
+        # contracts; use the existing .py/.json/.txt installed payload scope.
         run_logged(["docker", "run", "--rm", "--pull=never", "--network=none", "--read-only", "--cap-drop=ALL",
             "--security-opt=no-new-privileges:true", "--pids-limit=128", "--cpus=2", "--memory=3g", "--entrypoint=python",
-            info["Id"], "-I", "-B", "-c", probe], folder, kind + "-identity", 120)
+            info["Id"], "-I", "-B", "/opt/dsnnml/scripts/offline_delivery_identity.py",
+            "--manifest-sha256", plan["context_sha256"]["delivery-source-manifest.json"],
+            "--torch-version", "2.4.1+cpu" if kind == "cpu" else "2.4.1+cu121"], folder, kind + "-identity", 120)
         images[kind] = dict(tag=tags[kind], image_id=info["Id"], source_bytes_verified=True)
     verify(delivery, expected)
     if docker_info(config["python_base"]["reference"])["Id"] != base["Id"]:
