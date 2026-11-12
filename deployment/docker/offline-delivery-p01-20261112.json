@@ -1,0 +1,268 @@
+{
+  "schema_version": "1.0",
+  "stage": "delivery-p0-1",
+  "date": "2026-11-12",
+  "status": "local_acceptance_complete",
+  "final_documentation_checks": {
+    "scope": "Final external documentation before this result registration; no training/export/dispatch",
+    "windows": {"passed": 69, "failed": 0, "skipped": 0, "receipt": ".artifact-work/safe01-docs-win32-65295bb1/verification.json", "junit_sha256": "a01a141d08c68368e7c83c88d12024cbe974e6c9a063045a54297d9927b9462e"},
+    "linux": {"passed": 69, "failed": 0, "skipped": 0, "receipt": ".artifact-work/safe01-docs-linux-737d131f/verification.json", "junit_sha256": "d4489483a063f86af4ed3341fd33d5c1e77df843e2ee88505c4937df4bc1122b"}
+  },
+  "source_commit": "337959b579f06f785d0a2a4b4890569da67c96a6",
+  "source_archive_sha256": "b5e519117c2b1583163c6a50fbeb664b93eea7b611217a421e26cff4dbea5d5a",
+  "source_file_count": 2344,
+  "embedded_files_verified": 2489,
+  "installed_package_files_verified": 673,
+  "plan": {
+    "path": ".artifact-work/p01-delivery-20261112-b/plan.json",
+    "sha256": "9979cbf6c6d07f6767e6dd79d546909f8b5d359b9b0014360690f9a4be932fc0"
+  },
+  "package": {
+    "directory": ".artifact-work/p01-offline-package-20261112",
+    "archive": "images.tar",
+    "bytes": 3306385920,
+    "archive_sha256": "6ba32fa593281eed83dbf79b69d452c51e66ad8635f4dfdab4d5b64fcc79ad39",
+    "manifest_sha256": "95e619db60ec202c64145b8f8e3fa12a4cc11c439990ee6d62006cdb6dbcfa0d",
+    "verified_blobs": 21,
+    "referenced_blobs": 21
+  },
+  "images": {
+    "cpu": {
+      "tag": "dsnnml-local:delivery-9979cbf6c6d07f67-cpu",
+      "image_id": "sha256:4c607d7e0d12ff51e0da1e574b21ab375e2b447cbb65dd280ddfc508fedf0c2f",
+      "source_bytes_verified": true
+    },
+    "gpu": {
+      "tag": "dsnnml-local:delivery-9979cbf6c6d07f67-gpu",
+      "image_id": "sha256:a12e3916042464aa10d459d4b8e218b8e4fa8ae870b477101a39a9c1900a602e",
+      "source_bytes_verified": true
+    }
+  },
+  "python": "3.8.20",
+  "cpu_distributions": 59,
+  "cuda_augmentation_wheels": 14,
+  "gpu_distributions": 72,
+  "hardware": "NVIDIA GeForce RTX 3060 Laptop GPU",
+  "samples": {
+    "models": 21,
+    "archive_sha256": "d6ff111e27f7b04751c7177cd597d9745f14a955527cd1117219ff4ff51a3cf3",
+    "generated_by_this_build": false,
+    "run_identity_reusable": false
+  },
+  "contract_tests": {
+    "windows": {
+      "passed": 59,
+      "skipped": 42,
+      "failed": 0,
+      "junit": ".artifact-work/p01-contracts-final-win.xml",
+      "junit_sha256": "bd652bb48e53c19431c75ec9cb0bbfb5cfcfac8c030f24838462846271b61904"
+    },
+    "linux": {
+      "passed": 101,
+      "skipped": 0,
+      "failed": 0,
+      "junit": ".artifact-work/p01-contracts-final-linux.xml",
+      "junit_sha256": "52da2c41a0ab0960a340e52dd1749fb71f2186354058db985dce9f8d09a42274"
+    },
+    "skip_reason": "42 POSIX profile orchestration cases are Linux-only; all passed in WSL."
+  },
+  "runtime_evidence": {
+    "p01-qa-cpu-grpc": {
+      "path": ".artifact-work\\p01-qa-cpu-grpc\\verification.json",
+      "sha256": "c91d1fd36a6cb05218082024aa8c239726eac54228ce858babb04c68b6c05766",
+      "result": {
+        "passed": true,
+        "suite": "grpc",
+        "image_id": "sha256:4c607d7e0d12ff51e0da1e574b21ab375e2b447cbb65dd280ddfc508fedf0c2f",
+        "counts": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      }
+    },
+    "p01-qa-cpu-stop": {
+      "path": ".artifact-work\\p01-qa-cpu-stop\\verification.json",
+      "sha256": "59fcc097778fe6743a0dae88e962cb340f9f5e4499f3b1bdc532dbb895d55ddd",
+      "result": {
+        "passed": true,
+        "suite": "cpu-stop",
+        "image_id": "sha256:4c607d7e0d12ff51e0da1e574b21ab375e2b447cbb65dd280ddfc508fedf0c2f",
+        "counts": {
+          "tests": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      }
+    },
+    "p01-qa-cpu-linux-fence": {
+      "path": ".artifact-work\\p01-qa-cpu-linux-fence\\verification.json",
+      "sha256": "068955d85b6dd97719ac9982b002dd9742c2e5f98795fb242fefb95dd19b3701",
+      "result": {
+        "passed": true,
+        "suite": "linux-fence",
+        "image_id": "sha256:4c607d7e0d12ff51e0da1e574b21ab375e2b447cbb65dd280ddfc508fedf0c2f",
+        "counts": {
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      }
+    },
+    "p01-qa-gpu-grpc": {
+      "path": ".artifact-work\\p01-qa-gpu-grpc\\verification.json",
+      "sha256": "9a9dca474bc4dfa07972d814722d63203da287482314fa0de84ec778f3ae85e6",
+      "result": {
+        "passed": true,
+        "suite": "grpc",
+        "image_id": "sha256:a12e3916042464aa10d459d4b8e218b8e4fa8ae870b477101a39a9c1900a602e",
+        "counts": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      }
+    },
+    "p01-qa-gpu-stop": {
+      "path": ".artifact-work\\p01-qa-gpu-stop\\verification.json",
+      "sha256": "986ae040cf6ffdf93a1431655f9f53787ceff7cec5b75091a2c67f09dced43dc",
+      "result": {
+        "passed": true,
+        "suite": "gpu-stop",
+        "image_id": "sha256:a12e3916042464aa10d459d4b8e218b8e4fa8ae870b477101a39a9c1900a602e",
+        "counts": {
+          "tests": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      }
+    },
+    "p01-qa-gpu-recovery": {
+      "path": ".artifact-work\\p01-qa-gpu-recovery\\verification.json",
+      "sha256": "8e055cbee88c891bf0e7e051272ea11d1f15f1d9f38aab1cc68a7d235bf766f5",
+      "result": {
+        "passed": true,
+        "suite": "gpu",
+        "image_id": "sha256:a12e3916042464aa10d459d4b8e218b8e4fa8ae870b477101a39a9c1900a602e",
+        "counts": {
+          "tests": 12,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      }
+    },
+    "p01-post-import-cpu-grpc": {
+      "path": ".artifact-work\\p01-post-import-cpu-grpc\\verification.json",
+      "sha256": "c91d1fd36a6cb05218082024aa8c239726eac54228ce858babb04c68b6c05766",
+      "result": {
+        "passed": true,
+        "suite": "grpc",
+        "image_id": "sha256:4c607d7e0d12ff51e0da1e574b21ab375e2b447cbb65dd280ddfc508fedf0c2f",
+        "counts": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      }
+    },
+    "p01-post-import-gpu-grpc": {
+      "path": ".artifact-work\\p01-post-import-gpu-grpc\\verification.json",
+      "sha256": "9a9dca474bc4dfa07972d814722d63203da287482314fa0de84ec778f3ae85e6",
+      "result": {
+        "passed": true,
+        "suite": "grpc",
+        "image_id": "sha256:a12e3916042464aa10d459d4b8e218b8e4fa8ae870b477101a39a9c1900a602e",
+        "counts": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      }
+    },
+    "import": {
+      "path": ".artifact-work\\p01-import-20261112\\result.json",
+      "sha256": "61d24291a182983272f1fb8dc4b05f22b46dd8f4424f8c4cd5320b51df2e3cb9",
+      "result": {
+        "imported": true,
+        "images": {
+          "cpu": {
+            "tag": "dsnnml-local:delivery-9979cbf6c6d07f67-cpu",
+            "image_id": "sha256:4c607d7e0d12ff51e0da1e574b21ab375e2b447cbb65dd280ddfc508fedf0c2f",
+            "source_bytes_verified": true
+          },
+          "gpu": {
+            "tag": "dsnnml-local:delivery-9979cbf6c6d07f67-gpu",
+            "image_id": "sha256:a12e3916042464aa10d459d4b8e218b8e4fa8ae870b477101a39a9c1900a602e",
+            "source_bytes_verified": true
+          }
+        },
+        "manifest_sha256": "95e619db60ec202c64145b8f8e3fa12a4cc11c439990ee6d62006cdb6dbcfa0d",
+        "services_started": false,
+        "target_environment_accepted": false,
+        "production_approved": false
+      }
+    }
+  },
+  "failures_retained": [
+    {
+      "directory": ".artifact-work/p01-delivery-20261112-a",
+      "source_commit": "b33d2f7be8cc0a5eab7b9dda662673e5320635f8",
+      "stage": "cpu-identity",
+      "reason": "Initial new gate incorrectly required source-only proto/README in installed package. Corrected to existing .py/.json/.txt package contract; full source still checked.",
+      "qualified": false
+    }
+  ],
+  "boundaries": {
+    "algorithm_changed": false,
+    "http_changed": false,
+    "dependency_locks_changed": false,
+    "full_version_acceptance": false,
+    "production_approved": false,
+    "target_environment_accepted": false,
+    "fresh_docker_daemon_tested": false,
+    "old_images_preserved": true,
+    "old_package_preserved": true,
+    "fmu_deferred": true,
+    "win01_review_pending": true,
+    "p02_discussion_only": true
+  },
+  "notes": [
+    "Six pre-export suites: 54 passed, zero skipped. Post-import gRPC: 7 per image, repeated checks, not 14 additional distinct scenarios.",
+    "Source snapshot and image bytes are fixed to source_commit. Final documentation/this external ledger are maintained after freeze.",
+    "Pipeline uses retained fixed Python base and complete wheelhouses, not deleted historical DSNNML tags.",
+    "Image/Python/runtime dependencies are included. Host Docker, NVIDIA driver and GPU container integration remain host prerequisites.",
+    "No historical Run retrained, no production deployment, no volume/image deletion."
+  ]
+}
