@@ -179,6 +179,7 @@ def create_app(
     tpe_seeded_retry_enabled=False,
     tpe_multi_submission_enabled=False,
     tpe_multi_retry_enabled=False,
+    maintainer_session=None,
 ) -> FastAPI:
     """构造服务实例。runner 可注入（测试用快速 fake），jobs_dir 缺省用临时目录。"""
     import tempfile
@@ -209,6 +210,7 @@ def create_app(
         checkpoint_retention_days=checkpoint_retention_days,
         checkpoint_retention_per_identity=checkpoint_retention_per_identity,
         cnn_control_config=cnn_control_config,
+        maintainer_session=maintainer_session,
     )
 
     @asynccontextmanager

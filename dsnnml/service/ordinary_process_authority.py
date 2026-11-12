@@ -45,9 +45,12 @@ def applies(order):
 
 
 def _binding(run, order):
-    return _fingerprint({"order": order, "run": {key: run.get(key) for key in (
+    fields = {key: run.get(key) for key in (
         "job_id", "order_id", "source_job_id", "root_job_id", "attempt", "device",
-        "execution_mode", "delivery_options")}})
+        "execution_mode", "delivery_options")}
+    if "maintainer_launch" in run:
+        fields["maintainer_launch"] = run["maintainer_launch"]
+    return _fingerprint({"order": order, "run": fields})
 
 
 def _status(identity):
@@ -65,6 +68,8 @@ def begin(repository, run_id, order, mode):
     if mode not in {"thread", "process"}:
         raise ValueError("ordinary launch mode invalid")
     owner = capture_pod_process(os.getpid())
+    session = getattr(repository, "maintainer_session", None)
+    launch = session.require_active(order) if session else None
     with repository._connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         record = repository._run_with_order(connection, run_id)
@@ -72,6 +77,8 @@ def begin(repository, run_id, order, mode):
                 or FIELD in record["run"] or REQUIRED in record["run"]
                 or record["run"].get("execution_mode") != mode):
             raise ValueError("ordinary invocation changed or already started")
+        if launch is not None:
+            record["run"]["maintainer_launch"] = launch
         value = dict(contract=_device_contract(record["run"].get("device")), scope=SCOPE, nonce=uuid.uuid4().hex, binding=_binding(record["run"], order),
                      mode=mode, owner=owner, processes={}, returned=False)
         repository._upsert_run(connection, {**record["run"], FIELD: value, REQUIRED: True})
@@ -166,7 +173,8 @@ def returned(token):
         value["returned"] = True  # Invocation return is not child stop evidence.
 
 
-def _check(record):
+def _check(record, stop_observer=None):
+    status = stop_observer or _status
     run, order = record["run"], record["order"]
     value = run.get(FIELD)
     if (run.get("status") != "failed" or run.get(REQUIRED) is not True
@@ -176,7 +184,7 @@ def _check(record):
             or value["mode"] not in {"thread", "process"} or value["mode"] != run.get("execution_mode")
             or type(value["returned"]) is not bool):
         raise ValueError("ordinary authority missing or changed")
-    if _status(value["owner"]) != "stopped" and not value["returned"]:
+    if status(value["owner"]) != "stopped" and not value["returned"]:
         raise ValueError("ordinary invocation owner still active")
     processes = value["processes"]
     if (type(processes) is not dict or not processes or len(processes) > 65
@@ -193,7 +201,7 @@ def _check(record):
             expected.add("exitcode")
             if type(entry.get("exitcode")) is not int:
                 raise ValueError("ordinary stored exit invalid")
-        if set(entry) != expected or entry["role"] != role or _status(entry["process"]) != "stopped":
+        if set(entry) != expected or entry["role"] != role or status(entry["process"]) != "stopped":
             raise ValueError("ordinary recorded process still live or unknown")
         if entry["process"]["identity"]["scope"] != value["owner"]["identity"]["scope"]:
             raise ValueError("ordinary process scope changed")
@@ -224,7 +232,11 @@ def prepare_recovery(repository, source_id, order):
             record = repository.get_run_with_order(source_id)
             if record is None or record["order"] != order or not applies(order):
                 raise ValueError("ordinary source order missing or changed")
-            _check(record)
+            session = getattr(repository, "maintainer_session", None)
+            if "maintainer_launch" in record["run"] and session is None:
+                raise ValueError("maintainer-enrolled source requires live host authorization")
+            observer = session.stop_observer(record) if session else None
+            _check(record, observer)
             records.append(record)
             source_id = record["run"].get("source_job_id")
         root = records[-1]["run"]["job_id"]

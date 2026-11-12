@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "scope": "authorized_redundant_delivery_and_qa_copies_only",
+  "targets_removed": 12,
+  "files_removed": 15588,
+  "logical_bytes_removed": 6753040425,
+  "additional_unused_test_harness_bytes_removed": 45637070,
+  "total_removed_logical_bytes_including_this_turn_harness": 6798677495,
+  "reversible_from_recycle_bin": false,
+  "deleted_docker_archives": [
+    ".artifact-work/p01-offline-package-20261112/images.tar",
+    ".artifact-work/gpu-stop-delivery-20261112/dsnnml-cpu-gpu-py38-stop-v1-linux-amd64.tar"
+  ],
+  "retained": ["latest_p01_cpu_gpu_images", "source_zips", "sample_models", "dependency_inputs", "plans", "verification_receipts", "failure_evidence", "run_checkpoints"],
+  "local_inventory": ".artifact-work/cleanup-p02-20261112/before.json",
+  "local_result": ".artifact-work/cleanup-p02-20261112/result.json",
+  "docker_objects_deleted_by_this_batch": [],
+  "volumes_touched": false,
+  "docker_package_generation": "blocked_until_p1_complete_and_user_confirmation",
+  "note": "Historical delivery manifests retain original hashes; deleted archive availability is superseded by this record. No original evidence was rewritten."
+}

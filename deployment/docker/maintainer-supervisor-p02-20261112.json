@@ -1,0 +1,194 @@
+{
+  "schema_version": "1.0",
+  "batch": "delivery-P0-2",
+  "date": "2026-11-12",
+  "status": "local_scoped_acceptance_passed",
+  "scope": "maintainer_enrolled_same_host_same_container_planned_checkpoint_stop_ordinary_training",
+  "source_baseline_commit": "19f66bd56782066005b68234921161fde0e1fd8f",
+  "image_source_overlay": true,
+  "new_image_or_archive_created": false,
+  "production_approved": false,
+  "images": {
+    "cpu": "sha256:4c607d7e0d12ff51e0da1e574b21ab375e2b447cbb65dd280ddfc508fedf0c2f",
+    "gpu": "sha256:a12e3916042464aa10d459d4b8e218b8e4fa8ae870b477101a39a9c1900a602e"
+  },
+  "requirements": [
+    {
+      "id": "P0-2-01",
+      "implemented": "maintainer-only CLI, fresh enrollment, private authority, pinned live challenge replies",
+      "tests": "test_maintainer_supervisor.py; test_maintainer_protocol.py"
+    },
+    {
+      "id": "P0-2-02",
+      "implemented": "same immutable host/container/store/launch; OS ownership and physical writable-mount exclusion",
+      "tests": "test_maintainer_docker.py direct and alias contention, old instance active, held owner lock"
+    },
+    {
+      "id": "P0-2-03",
+      "implemented": "existing HTTP retry and per-ancestor/dispatch revalidation; no credentials backfill",
+      "tests": "CPU/CUDA thread epoch recovery and process delivery recovery"
+    },
+    {
+      "id": "P0-2-04",
+      "implemented": "three generations of actual planned delivery interruption; no extra epochs; ancestor products unchanged",
+      "tests": "test_maintainer_docker.py process-delivery CPU/CUDA"
+    },
+    {
+      "id": "P0-2-05",
+      "implemented": "tampering, replay, wrong scope and revocation rejected before Run creation",
+      "tests": "protocol faults and actual CLI/HTTP"
+    },
+    {
+      "id": "P0-2-06",
+      "implemented": "host signing key and bootstrap files excluded from Git, Docker context and source delivery",
+      "tests": "27 delivery contract checks per platform; 23 overlap prior regression"
+    }
+  ],
+  "receipts": [
+    {
+      "path": ".artifact-work/p02-cpu-http-final.xml",
+      "sha256": "c3a4421345227d3b53af7382241173c1b128a85fb320cc1e3e6b5abe350c28b2",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 172.122
+    },
+    {
+      "path": ".artifact-work/p02-gpu-http-final.xml",
+      "sha256": "615b71ab435302557efcd4ef4cb595d0ff74a28bf829b4d0b8f9b346d6632c38",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 191.497
+    },
+    {
+      "path": ".artifact-work/p02-linux-regression-final.xml",
+      "sha256": "58f83c369b223c4e0f5d68feba6ab0dfde5f9c9f86743c683fcc1789f4f7c6c7",
+      "tests": 97,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 182.775
+    },
+    {
+      "path": ".artifact-work/p02-win-regression-final.xml",
+      "sha256": "1259f5429660e279d988af636d568c43a8723280b76f91373359d08ec3f93c26",
+      "tests": 97,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 8,
+      "seconds": 152.009
+    },
+    {
+      "path": ".artifact-work/p02-delivery-safety-linux-final.xml",
+      "sha256": "27ec9f77b2d3862f89206b26dd5a12d3d31516aa819e6b894559fc0414382734",
+      "tests": 27,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 4.345
+    },
+    {
+      "path": ".artifact-work/p02-delivery-safety-win-final.xml",
+      "sha256": "c8b4452b12b75b3127ce7499295ebb398684bed3bf860082a10de5496106712d",
+      "tests": 27,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 15.186
+    },
+    {
+      "path": ".artifact-work/p02-docs-final-2.xml",
+      "sha256": "54d83c277855c9b1dcbecf6df8e7d87b2e3251aace66f43ba6f88646dcfdacc1",
+      "tests": 32,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 9.512
+    }
+  ],
+  "runtime_and_test_workspace_file_sha256": [
+    {
+      "path": "dsnnml/service/app.py",
+      "sha256": "e89e0a1a7fe0ab149b6cfa6f964cb9534f6ed97e6341b59aaf247881e411fd50"
+    },
+    {
+      "path": "dsnnml/service/job_manager.py",
+      "sha256": "92a3147d569805b3ebce1fefb25589fa4b5b43a0a12263914002d26d3157df1a"
+    },
+    {
+      "path": "dsnnml/service/order_repository.py",
+      "sha256": "d0606b3f4a4cdde277374532edc2c3ae6d21b26d1b5bad701ef303dc18216004"
+    },
+    {
+      "path": "dsnnml/service/ordinary_process_authority.py",
+      "sha256": "bf7749a3160b8a16224059ceeb65aa3317611d2a21d82152c8f59772dc9d48d4"
+    },
+    {
+      "path": "dsnnml/service/maintainer_protocol.py",
+      "sha256": "b13955b0d6cb253638a90d21868313c1bed8d32060f5383e166edf5c8ba4d363"
+    },
+    {
+      "path": "dsnnml/service/maintainer_session.py",
+      "sha256": "61625e4d590073dbc9535cbd5776021e6efd9b7d7826e01ffc1b735914b29fd3"
+    },
+    {
+      "path": "scripts/maintainer_container.py",
+      "sha256": "df03c8d5f3a4981984b37b04cfe459d58f8dd4d054c01700e0b91f163f03f32e"
+    },
+    {
+      "path": "scripts/maintainer_serve.py",
+      "sha256": "f0fe33e9b145a95f367c226237e6662f41b5e0498d628e99cff17edf2a4a2b00"
+    },
+    {
+      "path": "scripts/maintainer_supervisor.py",
+      "sha256": "0bdab6f63679a84db813b071a13bee709ea617a2b1c24fb70b9da2f0f48fe572"
+    },
+    {
+      "path": "scripts/offline_delivery.py",
+      "sha256": "d2a1fee7a5bf80c169b0e43a7bd357bfbef33097ac61156332b5e156296df623"
+    },
+    {
+      "path": "tests/deployment/maintainer_fixture.py",
+      "sha256": "7a9b32871663213f8ecea9c63f620ead349c6f2e934937f524f9bcf0ea041ee6"
+    },
+    {
+      "path": "tests/deployment/test_maintainer_docker.py",
+      "sha256": "a78ebb19b6d072ba558c4cc09e5a0ff003fbe9c1ebf722e48e5fb619d4573472"
+    },
+    {
+      "path": "tests/deployment/test_maintainer_protocol.py",
+      "sha256": "66e08e7de51e6bcf73d5afd1763dadc69774ce2069bc699f60d467b84ef51936"
+    },
+    {
+      "path": "tests/deployment/test_maintainer_supervisor.py",
+      "sha256": "347b43e034c5460af2ea21dcf2db2da22a231fa882718132c8a222627a2c4c9e"
+    }
+  ],
+  "qualification_notes": [
+    "97 Linux regression passes; Windows 89 passes and 8 platform skips; 11 CUDA variants intentionally deselected in those host CPU runs.",
+    "Delivery contract supplement has 27 passes per platform, including 23 repeated cases; do not sum totals.",
+    "Real CPU and CUDA each execute two scenario tests containing multiple positive/negative assertions, not a complete component/GPU matrix.",
+    "Tests use retained image dependencies with read-only copies of current source, not a newly built image or target-Ubuntu release.",
+    "No training algorithm, dependency lock or public HTTP schema changed; managed stores gain an internal launch binding and require the maintainer entry point.",
+    "Final documentation check: 32 passed and 213 indexed documents have no broken local links. These 32 repeat the existing contract selection and are not additional unique requirements."
+  ],
+  "failure_evidence": [
+    "/tmp/dsnnml-p02-real02 (Docker CLI info timeout; no training)",
+    "/tmp/dsnnml-p02-real03 (process runner rejected non-picklable owner lock; fixed capability boundary)",
+    ".artifact-work/p02-alias-red.xml (confirmed alias-mount exclusion gap; fixed)",
+    ".artifact-work/p02-secret-red (new authority filenames initially not excluded; fixed)",
+    "Final Windows documentation check in the restricted execution context was stopped after stalling; not counted as passed. Re-run in the established regression context: p02-docs-final-2.xml, 32 passed."
+  ],
+  "unverified": [
+    "target Ubuntu/GPU configuration and production approval",
+    "arbitrary component/architecture/GPU matrix",
+    "container recreation, host reboot, cross-host migration, private-state rollback",
+    "dedicated search/control/import/POD cross-scope recovery",
+    "arbitrary host descendants and GPU driver hangs",
+    "WIN01 review; FMU remains deferred"
+  ],
+  "next": "Discuss P1-A exact remaining model windows, P1-B example workflows and P1-C current baseline/docs. Do not build/export Docker delivery until P1 complete and explicit user confirmation."
+}

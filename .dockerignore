@@ -21,6 +21,9 @@ tmp_h[0-9]*_*
 **/*.key
 **/*.p12
 **/*.pfx
+**/signing-key
+**/.maintainer-*
+**/supervisor.sock
 outputs
 jobs
 *.sqlite3

@@ -1,5 +1,7 @@
 # DSNNML API 接入总规范
 
+维护者计划停机后的恢复仍沿用 `POST /jobs/{job_id}/retry/validate` 和 `POST /jobs/{job_id}/retry`，不新增业务HTTP接口，也不接受前后端上传停止证明。限定范围、请求示例及 `RECOVERY_STOP_UNVERIFIED` 处理见[维护者宿主监督规范](../deployment/docker/MAINTAINER_SUPERVISOR.md)；受管任务目录须使用维护者入口，旧非受管目录策略不变。实际放行范围以当前验收台账为准，不由原型或旧镜像推导。
+
 DELIV-07当前增量（2026-11-12）：普通GPU训练已复用CPU持久启动/停止证明，默认服务恢复时核对来源及祖先；API字段不变。
 先POST `/jobs/{job_id}/retry/validate`（`{}`），检查eligible、issues和pending_checks；再显式POST `/jobs/{job_id}/retry`，202只表示受理。
 停止证明不足返回409 `RECOVERY_STOP_UNVERIFIED`，排队后仍重验，不补造旧GPU凭据、不自动改为fresh或从头训练。

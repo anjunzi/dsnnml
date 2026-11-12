@@ -75,6 +75,7 @@ def inventory(root):
 
 def sensitive(path):
     return (any(p in {"outputs", "jobs", "checkpoints", ".git", ".aws", ".codex", ".agents"}
+                or p in {"signing-key", "supervisor.sock"} or p.startswith(".maintainer-")
                 or (p.startswith(".env") and p != ".env.example") for p in path.parts)
             or path.suffix.lower() in {".pem", ".key", ".p12", ".pfx", ".db", ".sqlite", ".sqlite3", ".pt", ".pth", ".log"})
 

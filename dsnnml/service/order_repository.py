@@ -216,7 +216,7 @@ class ProductionOrderRepository:
                     "order or idempotency key was reserved concurrently"
                 ) from exc
             if initial_run is not None:
-                if any(field in initial_run for field in ("linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "onnx_launch_authority", "restart_stop_unverified")):
+                if any(field in initial_run for field in ("maintainer_launch", "linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "onnx_launch_authority", "restart_stop_unverified")):
                     raise ValueError("imported CNN launch journal belongs to the service owner")
                 existing_run = connection.execute(
                     "SELECT 1 FROM training_runs WHERE job_id = ?", (job_id,)
@@ -294,7 +294,7 @@ class ProductionOrderRepository:
         from dsnnml.service.pod_launch_authority import _component as pod_component
         from dsnnml.service.pod_retry_admission import registration_claim
 
-        if any(field in initial_run for field in ("linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "restart_stop_unverified", "onnx_launch_authority", "pod_retry_claim", "pod_launch_authority", "pod_dispatch_gate")):
+        if any(field in initial_run for field in ("maintainer_launch", "linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "restart_stop_unverified", "onnx_launch_authority", "pod_retry_claim", "pod_launch_authority", "pod_dispatch_gate")):
             raise ValueError("POD retry cannot carry previous launch state or caller-supplied claims")
         if (pod_component(order) is not None) != (pod_recovery is not None):
             raise ValueError("POD retry requires stopped-source observations")
@@ -467,7 +467,7 @@ class ProductionOrderRepository:
             # Only the owning budget transactions may introduce these fields. Ordinary
             # status writers can neither introduce nor erase/replace it.
             info = {key: value for key, value in info.items()
-                    if key not in ("linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "restart_stop_unverified", "onnx_launch_authority", "pod_launch_authority", "pod_retry_claim", "pod_dispatch_gate", "cnn_control_budget", "cnn_control_recovery", "cnn_control_dispatch_gate",
+                    if key not in ("maintainer_launch", "linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "restart_stop_unverified", "onnx_launch_authority", "pod_launch_authority", "pod_retry_claim", "pod_dispatch_gate", "cnn_control_budget", "cnn_control_recovery", "cnn_control_dispatch_gate",
                                    "tpe_recovery_reservation", "tpe_supervised_settlement", "tpe_delivery_reservation",
                                    "tpe_seed_recovery_reservation", "tpe_seed_supervised_settlement",
                                    "tpe_seed_delivery_reservation",
@@ -489,7 +489,7 @@ class ProductionOrderRepository:
                                    "tpe_export_settlement", "tpe_publication", "tpe_publication_settlement", "tpe_delivery_recovery",
                                    "tpe_recovery_export_settlement", "tpe_preparation_settlement", "tpe_preparation_success",
                                    "tpe_completion", "tpe_finalization", "tpe_retry_preparation_success", "tpe_retry_preparation_settlement")}
-            for field in ("linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "restart_stop_unverified", "onnx_launch_authority", "pod_launch_authority", "pod_retry_claim", "pod_dispatch_gate", "transformer_search_preview_budget", "transformer_search_recovery_reservation",
+            for field in ("maintainer_launch", "linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "restart_stop_unverified", "onnx_launch_authority", "pod_launch_authority", "pod_retry_claim", "pod_dispatch_gate", "transformer_search_preview_budget", "transformer_search_recovery_reservation",
                           "cnn_control_budget", "cnn_control_recovery", "cnn_control_dispatch_gate",
                           "tpe_recovery_reservation",
                           "tpe_supervised_settlement",

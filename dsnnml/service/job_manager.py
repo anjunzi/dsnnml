@@ -198,6 +198,7 @@ class JobManager:
         checkpoint_retention_days: int | None = None,
         checkpoint_retention_per_identity: int = 3,
         cnn_control_config=None,
+        maintainer_session=None,
     ):
         if cnn_control_config is not None:
             from dsnnml.service.cnn_control_config import CNNControlServiceConfig
@@ -224,8 +225,15 @@ class JobManager:
         ):
             raise ValueError("checkpoint_retention_per_identity must be greater than zero")
         self.jobs_dir = Path(jobs_dir)
+        from dsnnml.service.maintainer_session import require_session
+        require_session(self.jobs_dir, maintainer_session)
+        self._maintainer_session = maintainer_session
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self._runner: JobRunner = runner or DefaultJobRunner(cnn_control_config=cnn_control_config)
+        if maintainer_session is not None:
+            from dsnnml.service.ordinary_process_authority import supported_runner
+            if not supported_runner(self._runner):
+                raise ValueError("managed task store requires the supervised default runner")
         self._pool = ThreadPoolExecutor(max_workers=max_workers)
         self._execution_mode = execution_mode
         self._cancel_grace_seconds = float(cancel_grace_seconds)
@@ -243,6 +251,7 @@ class JobManager:
         self._futures: dict[str, Future[Any]] = {}
         self._cancel_tokens: dict[str, CancellationToken] = {}
         self._orders = ProductionOrderRepository(self.jobs_dir)
+        self._orders.maintainer_session = maintainer_session
         self._checkpoint_index = CheckpointIndex(self.jobs_dir)
         self._checkpoint_index.rebuild()
         self.checkpoint_retention_report = None
@@ -666,6 +675,8 @@ class JobManager:
         """
         from dsnnml.service.cnn_parallel_admission import validate_parallel_order
 
+        if self._maintainer_session:
+            self._maintainer_session.require_active(order)
         self._check_control_admission(order, device)
         if "training_control" in order and dict(delivery_options or {}) != order.get("delivery_options", {}):
             raise ValueError("CNN control delivery options differ from frozen order")
@@ -957,6 +968,11 @@ class JobManager:
         from dsnnml.service.anomaly_preview_process import PreviewOwnershipUnknown
 
         source = self._orders.get_run_with_order(source_job_id)
+        if self._maintainer_session:
+            try:
+                self._maintainer_session.require_active((source or {}).get("order"))
+            except (ValueError, OSError) as exc:
+                raise RecoveryStopUnverifiedError("维护者会话不可用；拒绝恢复。") from exc
         if "training_control" in ((source or {}).get("order") or {}):
             try:
                 return self._retry_controlled_cnn(source_job_id, idempotency_key=idempotency_key, reason=reason)
@@ -1469,6 +1485,8 @@ class JobManager:
 
         require_dispatch(self._orders, self.jobs_dir, context.job_id)
         order = context.extra.get("production_order") or {}
+        if self._maintainer_session:
+            self._maintainer_session.require_active(order)
         record = self._orders.get_run_with_order(context.job_id)
         source_id = record["run"].get("source_job_id") if record else None
         enrolled = ordinary.supported_runner(self._runner) and record is not None and ordinary.applies(order)
@@ -1543,7 +1561,12 @@ class JobManager:
         response_directory = tempfile.TemporaryDirectory(prefix="dsnnml-run-response-")
         response_path = Path(response_directory.name) / "response.json"
         request_id = uuid.uuid4().hex
-        child_context = replace(context, cancellation_token=None)
+        child_extra = dict(context.extra)
+        if self._maintainer_session is not None:
+            # Host session and exclusive OS lock belong only to PID 1. Ordinary
+            # workers receive their existing scoped launch token, not this capability.
+            child_extra.pop("order_repository", None)
+        child_context = replace(context, cancellation_token=None, extra=child_extra)
         nodes = (context.extra.get("model_graph") or {}).get("nodes", [])
         require_containment = (len(nodes) == 1
                                and nodes[0].get("component") in {"PODProjection", "PODIdentification"})

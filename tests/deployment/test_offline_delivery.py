@@ -260,9 +260,10 @@ def test_export_requires_actual_matching_runtime_receipts_before_saving(tmp_path
     assert not (tmp_path / "export").exists()
 
 
-def test_prepare_refuses_sensitive_file_inside_source_allowlist(tmp_path):
+@pytest.mark.parametrize("name", ["private.key", "signing-key", ".maintainer-store.json", ".maintainer-start.json", "supervisor.sock"])
+def test_prepare_refuses_sensitive_file_inside_source_allowlist(tmp_path, name):
     root, config = inputs(tmp_path)
-    (root / "dsnnml/private.key").write_text("not for delivery")
+    (root / "dsnnml" / name).write_text("not for delivery")
     result = prepare(root, config, tmp_path / "delivery")
     assert result.returncode == 1
     assert not (tmp_path / "delivery").exists()

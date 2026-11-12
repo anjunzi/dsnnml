@@ -26,6 +26,10 @@ dist/
 *.key
 *.p12
 *.pfx
+# Maintainer authority is host-local, never source/delivery content.
+**/signing-key
+**/.maintainer-*
+**/supervisor.sock
 
 # Runtime and temporary artifacts
 outputs/
