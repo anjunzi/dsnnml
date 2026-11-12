@@ -1,0 +1,100 @@
+{
+  "date": "2026-11-12",
+  "scope": "user-authorized historical redundancy cleanup",
+  "source_commit": "2f08630570f8b965876a5173035578146f35192f",
+  "files": {
+    "files_removed": 231,
+    "source_runtime_outputs_retained": true,
+    "directories_removed": 4,
+    "latest_archive_unchanged": true,
+    "free_before": 36014940160,
+    "logical_bytes_removed": 16635805252,
+    "free_after": 51070484480
+  },
+  "docker": {
+    "latest_archive_verified": true,
+    "latest_images": {
+      "dsnnml-local:gpu-py38-stop-v1-20261112": "sha256:ed1ebbab169653200590a55eea0945690b1f1b5a92cde17abc01db789f19992a",
+      "dsnnml-local:cpu-py38-stop-v1-20261112": "sha256:51be01cac4245cba9e78c2f47d13ee8308ea8d736b8d50628c88c1624bdd5aed"
+    },
+    "volumes_removed": false,
+    "removed_image_tags": [
+      "dsnnml-local:gpu-py38-cu121-20261112",
+      "dsnnml-local:cpu-py38-04d08fbb",
+      "dsnnml-local:cpu-py38-api133"
+    ],
+    "removed_container_ids": [
+      "c2d1194fb1afb290e538abe19db73f564d0961f5a50a6ee690e669c44380637f",
+      "4fcd5aa005371f2c6e26b7a04006a4e5e8131491501abdc9ad79dddd67a3af6f",
+      "89de31f89b3db4bfbf7e13aa1e473a2c363e5e984c73a99049ff498146773de3",
+      "d0a7298b4a09255e240dd1992e30606cf22a3fd231a78487888689a7ca6e681b",
+      "b749f5c945c39dec0ee96c0884a89bda46596d77cd6fb4b8066ad3a4680a1642",
+      "978bf4c2010e88a439718c46a08833b5211cf1ec518a8cb71479c7cf3a5d0e7a",
+      "fbc428fcdd7dad86feda79ecd5ed3269face857a002717ef1b522f9a9db54b93",
+      "6e3984228d2803a9ed8fbfb8da06f3b927058537aecf506e980a41126693db86",
+      "257eff4bdb26bfab375b79bca2ecaa15beec68799d3eb92a2993b55249595216",
+      "146e86eb507b7333e6d28f3e0c4875f02f524a1d3178091f983c1dd571635b50",
+      "a604ae62a9911eecd28e66125f16950c557cb0613e27fc8881688e356a74aef4",
+      "9f3ba5ecfab74fea3a9499990f0fc75e604de9e8e2cbfdeba7bd98abf794a519",
+      "aee48677fac239df5d0c665dedd0afb18664081ecf31644d3f861d7c30cb2b78",
+      "0a4259594e211364e5fa5664ea12a1609762417c436736e2d61382a15f70abf3",
+      "20606009d7462c8fe3cedf9ec60408119f7967d6ee5b061059745f97abd8838f",
+      "4160bddf98d9500f289d0221aedd11fd4adfa764c34aa18c639a2fd73c31409b",
+      "6e8455ecfb615030cccdcf4eaddd8b190dabff42653a0de4eba79c104ce26c3f",
+      "cd54bad778fd0af7cdaaa2161452bd837561f71b0c05997b8ed7d3d4210836f8",
+      "d16ccc1f9526f1c439670a8e44a26e6b42c4615d84b5f6a9b21b6124951bd973",
+      "33a5e659124178085415db878522b7e1ea95370ef37d7c9496050c8172b7e0fa",
+      "fc0ed49212e3f4ebbdd91e86b2a97b8f7f96421ba061f7d4b3d0797b64d0cb1d",
+      "3a55f34c099a1a4f307f41e1fff68f19c0e49debd5f0efc33244754f96ee56db"
+    ],
+    "removed_cache_ids": [
+      "3y5q6v5vbw9zrxxjkj1039g1x",
+      "bayuywswfpj2h3n2ub12cvbwe",
+      "cw44w1gylnvs6zu7ptlxlomay",
+      "vtq5lvpobatmq8cfwfs3kg524"
+    ],
+    "global_prune": false
+  },
+  "docker_private_cache_bytes_approx": 6364000000,
+  "latest_archive": ".artifact-work/gpu-stop-delivery-20261112/dsnnml-cpu-gpu-py38-stop-v1-linux-amd64.tar",
+  "latest_archive_sha256": "1ed928da3292cd309af3decd1db5297ff8ae4096a02afbcf195f0eaba986c3cc",
+  "kept": [
+    "latest CPU/GPU images and delivery materials",
+    "Python3.8 .venv38 and base03ap-clean-env",
+    "complete CPU/CUDA wheelhouse and original dependency files",
+    "tracked source, Git history and sample_data",
+    "outputs, checkpoints, Run/ancestor proof and partial artifacts",
+    "historical frozen source/wheel candidates, failure logs and receipts",
+    "WIN01 evidence; FMU deferred"
+  ],
+  "checks": {
+    "archive_hash_unchanged": true,
+    "latest_image_ids_unchanged": true,
+    "cpu_offline_import": "Python3.8.20 torch2.4.1+cpu",
+    "gpu_offline_import": "Python3.8.20 torch2.4.1+cu121 RTX3060 Laptop visible",
+    "host_python38_environments": "both 3.8.10",
+    "training": false,
+    "production_deployment": false
+  },
+  "receipts": [
+    {
+      "path": ".artifact-work/space-cleanup-20261112/files-result.json",
+      "sha256": "47dc2e7287b33bbfce18b640a4ee5308daad935d730717e15b8fd4cf2a5dd2cc"
+    },
+    {
+      "path": ".artifact-work/space-cleanup-20261112/docker-result.json",
+      "sha256": "71241c46dbfbd94054d0abf90e8001514bfae8dcb0d3ed72787b73c213b46e8a"
+    },
+    {
+      "path": ".artifact-work/space-cleanup-20261112/files-plan.json",
+      "sha256": "8ceb4673bd649a990dc447ca9ccd9275f791eb54ceddee4b71e6bdc57eebe1be"
+    }
+  ],
+  "recovery_notes": [
+    "No recycle bin. Duplicate wheels can be restored from retained equivalent paths after matching the per-file SHA256 plan.",
+    "Old image archives and partial downloads are deleted; exact export bytes are not retained. Old image rebuilding requires original sources/base identity.",
+    "Caches and Python3.12 environment are regenerable; previous package list retained.",
+    "Old manifests and closure records describe historical retention only. This cleanup supersedes storage availability, not acceptance results."
+  ],
+  "disk_note": "Docker cache is reclaimed internally; no shutdown/virtual-disk compaction, global prune or volume deletion. Do not add internal reclaimed space to measured C-drive free-space change."
+}
