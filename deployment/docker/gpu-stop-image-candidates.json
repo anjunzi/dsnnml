@@ -257,5 +257,67 @@
     "The Windows affected regression report has 27 passes and one Linux-only skip; its passed=false is intentionally retained. Linux-fence covers that condition separately.",
     "Image code differs from predecessor only in the two source_sha256 files, in both /opt/dsnnml and installed package. Embedded predecessor documentation remains historical; deliver this manifest and the updated external guide alongside the archive.",
     "Local evidence and archives are not committed; this manifest stores actual receipt content and hashes. Counts are per batch, not an additive unique full-release matrix."
+  ],
+  "source_commit": "e69ba8e97335c82a66e91a6483a46ee8c03e7842",
+  "private_branch": "codex/offline-image-acceptance-20261112",
+  "documentation_checks": [
+    {
+      "path": ".artifact-work/safe01-docs-win32-ae9e3d6d/verification.json",
+      "sha256": "a590745b27fc66bc2d9c9c7087c7151ea7878a5e503eeae39623f3007ea6f429",
+      "report": {
+        "scope": "SAFE-01 current worktree documentation; not frozen candidate",
+        "platform": "win32",
+        "exit_code": 0,
+        "passed": 69,
+        "failed": 0,
+        "skipped": 0,
+        "before_after_equal": true,
+        "context_sha256": "a94ce043367181636dcfff0599ce8437cec65721a0a370409b36aaf7477cb161",
+        "junit_sha256": "9a20f99102837db5b857760655dcc2519c1480a1471739361b6e35326ec869c5",
+        "origins_sha256": "01ee8db8777102db67ddba7aba61800a28379cc6bc15f4d4e254767f2951cd83",
+        "training": false,
+        "export": false,
+        "dispatch": false,
+        "frozen_matrix_case_count_added": 0,
+        "production_approval": false
+      }
+    },
+    {
+      "path": ".artifact-work/safe01-docs-linux-2bbc0851/verification.json",
+      "sha256": "fef5a9682b56126e31d6f3459ec2f11a1e3ea62fddb42179d66bb65b96b196c8",
+      "report": {
+        "scope": "SAFE-01 current worktree documentation; not frozen candidate",
+        "platform": "linux",
+        "exit_code": 0,
+        "passed": 69,
+        "failed": 0,
+        "skipped": 0,
+        "before_after_equal": true,
+        "context_sha256": "4352ebc2f3846a69d099f9e02e7c52eb1757f99ec5e3a04f3c0ce4ec7c1d0d6a",
+        "junit_sha256": "462a21b41042510315419243ae9948de25052417730c28fab1e8fc987c167823",
+        "origins_sha256": "9c2b86b1d91716900d8ec92b20ce972e5918fae04676c07069062447b462b179",
+        "training": false,
+        "export": false,
+        "dispatch": false,
+        "frozen_matrix_case_count_added": 0,
+        "production_approval": false
+      }
+    },
+    {
+      "path": ".artifact-work/safe01-docs-win32-f38555fb/interruption.json",
+      "sha256": "77e488e7599de340382a9dac3039ff44efc443409dcca9fa19ca2f35f7e2da8d",
+      "report": {
+        "passed": false,
+        "status": "operator_interrupted_after_no_progress",
+        "reason": "Restricted execution context stalled in read-only documentation API example; no assertion outcome or full qualification. Cause not established.",
+        "preserved_logs": true,
+        "stopped_owned_child_pid": 79340,
+        "checked_parent_pid": 82728,
+        "checked_creation_time_local": "2026-11-12 10:53:39",
+        "timeout_increased": false,
+        "training": false,
+        "next": "Same bounded documentation check with host permissions; keep this interrupted attempt distinct."
+      }
+    }
   ]
 }
