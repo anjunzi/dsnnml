@@ -26,3 +26,15 @@ jobs
 *.sqlite3
 *.xlsx
 *.zip
+.artifacts
+.t????????
+tmp_*
+build
+dist
+checkpoints
+*.sqlite
+*.db
+*.log
+# Intentional, approved delivery content in the curated build context.
+!design/*.xlsx
+!sample_delivery/**

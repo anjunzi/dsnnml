@@ -1,5 +1,7 @@
 # Ubuntu 物理机 + Docker 部署边界
 
+交付 P0-1（2026-11-12）：正式离线交付命令已接通，当前进行独立候选构建与验收；不依赖已删除的旧 DSNNML 标签，不覆盖现有 DELIV-07 镜像／离线包。准备、摘要校验、构建、验收回执绑定、导出与导入见[离线交付流水线](OFFLINE_DELIVERY.md)。本批不改算法 HTTP 接口或训练／恢复规则，实际镜像身份及结果将在完成后另登记，不沿用旧候选通过数。下一项交付 P0-2 仅[方案讨论](../../design/容器生命周期与恢复方案讨论.md)，新增宿主可信停止证明尚未批准、未实现；本节 P0 编号指交付收敛，不是历史评估指标 P0。
+
 当前 DELIV-07（2026-11-12）：已复用 CPU 机制接通普通 GPU 训练的持久启动、停止观察及恢复准入；停止证明不足拒绝，不补造旧凭据、不静默重训。Windows CPU/CUDA 监督22项通过；Linux新镜像监督CPU/CUDA各11项、GPU恢复12项、重启围栏6项通过。仅两处服务实现改变，依赖、训练算法及API字段不变；旧镜像/归档不会自动获得新能力。新候选身份与验收见 deployment/docker/gpu-stop-image-candidates.json；接口示例及限制见 design/GPU持久监督与恢复接入说明.md。同一可信OS/容器作用域内的服务退出已验，不代表跨容器/宿主、驱动挂起或未知目标Ubuntu资格。Python3.8保留，FMU暂缓，WIN01待审。
 
 历史 DELIV-04/06 离线交付增量（2026-11-12；以下仅描述旧候选）：CPU/GPU两个linux/amd64镜像已完成本机导出、重新导入及断网运行验收，Python3.8.20，FMU未安装。CPU通过2个真实HTTP订单及21模型重生成；GPU通过10个CUDA订单及3个CPU-only拒绝场景。镜像身份不变，新增gRPC两镜像各7项、GPU限定恢复12项、CPU监督/恢复6项全部通过，0跳过；算法代码未改。gRPC限容器回环TCP；GPU数值/HTTP恢复不等于GPU服务退出后的持久停止证明资格（该机制仍限CPU）。非全新Docker或目标Ubuntu认证，ONNX推理仍为CPU，Linux TPE不扩大。本批只读挂载测试工具，不将开发依赖安装进镜像；旧包和失败证据保留。镜像、验收边界与重跑入口见deployment/docker/README.md、offline-image-candidates.json及offline-image-runtime-acceptance.json。Git历史已按冻结候选与敏感/运行文件清单核对，提交推送进度以Git交付核对记录为准。
