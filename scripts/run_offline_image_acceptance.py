@@ -38,10 +38,27 @@ GPU = [
 CPU = [
     "tests/service/test_cnn_resume_api.py::test_retry_prefers_its_declared_source_over_newer_indexed_cnn_epoch[cpu]",
     "tests/service/test_anomaly_resume_api.py::test_retry_prefers_its_own_epoch_source_over_a_newer_global_candidate[cpu]",
-    "tests/service/test_ordinary_recovery_admission.py::test_durable_authority_faults_and_multigeneration_http",
-    "tests/service/test_ordinary_recovery_admission.py::test_old_unenrolled_failure_cannot_acquire_default_service_authority",
-    "tests/service/test_ordinary_service_exit_api.py",
+    "tests/service/test_ordinary_recovery_admission.py::test_durable_authority_faults_and_multigeneration_http[cpu]",
+    "tests/service/test_ordinary_recovery_admission.py::test_old_unenrolled_failure_cannot_acquire_default_service_authority[cpu]",
+    "tests/service/test_ordinary_service_exit_api.py::test_service_exit_stops_ordinary_node_and_restores_committed_progress[delivery-cpu-thread]",
+    "tests/service/test_ordinary_service_exit_api.py::test_service_exit_stops_ordinary_node_and_restores_committed_progress[delivery-cpu-process]",
 ]
+
+
+def stop_selections(device):
+    prefix = "tests/service/test_ordinary_recovery_admission.py::"
+    choices = [prefix + name + "[" + device + "]" for name in (
+        "test_durable_authority_faults_and_multigeneration_http",
+        "test_queued_authority_change_refuses_before_node_execution",
+        "test_old_unenrolled_failure_cannot_acquire_default_service_authority")]
+    choices += [prefix + "test_unresolved_launch_intent_never_qualifies_recovery["
+                + device + "-" + point + "-" + mode + "]"
+                for point in ("before-start", "before-bind") for mode in ("thread", "process")]
+    choices += ["tests/service/test_ordinary_service_exit_api.py::"
+                "test_service_exit_stops_ordinary_node_and_restores_committed_progress["
+                + window + "-" + device + "-" + mode + "]"
+                for window in ("delivery", "epoch") for mode in ("thread", "process")]
+    return choices
 
 
 def sha(path):
@@ -73,16 +90,18 @@ def inside(suite):
     assert os.environ["GRPC_ENABLE_FORK_SUPPORT"] == "0"
     before = manifest(Path("/opt/dsnnml/dsnnml"))
     torch.set_num_threads(1)
-    if suite == "gpu":
+    if suite in ("gpu", "gpu-stop"):
         assert torch.cuda.is_available() and torch.__version__ == "2.4.1+cu121"
         torch.cuda.set_device(0)
-    selected = {"grpc": GRPC, "gpu": GPU, "cpu": CPU}[suite]
+    selected = {"grpc": GRPC, "gpu": GPU, "cpu": CPU,
+                "gpu-stop": stop_selections("cuda:0"), "cpu-stop": stop_selections("cpu"),
+                "linux-fence": ["tests/service/test_restart_stop_fence_api.py"]}[suite]
     code = pytest.main(selected + ["-q", "-p", "no:cacheprovider", "--tb=short",
         "--basetemp=/evidence/work", "--junitxml=/evidence/junit.xml"])
     after = manifest(Path("/opt/dsnnml/dsnnml"))
     write(Path("/evidence/runtime.json"), dict(exit_code=code, python=sys.version,
         torch=torch.__version__, cuda=torch.version.cuda,
-        gpu=torch.cuda.get_device_name(0) if suite == "gpu" else None,
+        gpu=torch.cuda.get_device_name(0) if suite in ("gpu", "gpu-stop") else None,
         selected=selected, application_sha256=before, unchanged=before == after,
         application_origin=dsnnml.__file__, network="none", production_approved=False))
     return int(code) if before == after else 3
@@ -90,7 +109,7 @@ def inside(suite):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("grpc", "gpu", "cpu"), required=True)
+    parser.add_argument("--suite", choices=("grpc", "gpu", "cpu", "gpu-stop", "cpu-stop", "linux-fence"), required=True)
     parser.add_argument("--image", required=True)
     parser.add_argument("--pytest-site-packages", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -125,7 +144,7 @@ def main():
         "--mount", "type=bind,source=" + str(output) + ",target=/evidence",
         "--mount", "type=bind,source=" + str(harness) + ",target=/qa,readonly",
         "--mount", "type=bind,source=" + str(harness / "tests") + ",target=/opt/dsnnml/tests,readonly"]
-    if args.suite == "gpu":
+    if args.suite in ("gpu", "gpu-stop"):
         command += ["--gpus=all"]
     for key, value in {
         "PYTHONPATH": "/opt/dsnnml:/qa/vendor", "PYTHONDONTWRITEBYTECODE": "1",

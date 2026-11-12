@@ -881,7 +881,7 @@ class JobManager:
         from dsnnml.service.restart_stop_fence import require_unfenced
         from dsnnml.service import ordinary_process_authority as ordinary
         guard = require_unfenced(self._orders, source_job_id, order,
-            require_authority=ordinary.supported_runner(self._runner) and source.get("device") == "cpu")
+            require_authority=ordinary.supported_runner(self._runner))
         if guard is not None:
             if parallel_guards is not None:
                 parallel_guards.append(guard)
@@ -1471,7 +1471,7 @@ class JobManager:
         order = context.extra.get("production_order") or {}
         record = self._orders.get_run_with_order(context.job_id)
         source_id = record["run"].get("source_job_id") if record else None
-        enrolled = ordinary.supported_runner(self._runner) and record is not None and record["run"].get("device") == "cpu" and ordinary.applies(order)
+        enrolled = ordinary.supported_runner(self._runner) and record is not None and ordinary.applies(order)
         if source_id:
             from dsnnml.service.restart_stop_fence import require_unfenced
             require_unfenced(self._orders, source_id, order, require_authority=enrolled)

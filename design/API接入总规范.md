@@ -1,5 +1,11 @@
 # DSNNML API 接入总规范
 
+DELIV-07当前增量（2026-11-12）：普通GPU训练已复用CPU持久启动/停止证明，默认服务恢复时核对来源及祖先；API字段不变。
+先POST `/jobs/{job_id}/retry/validate`（`{}`），检查eligible、issues和pending_checks；再显式POST `/jobs/{job_id}/retry`，202只表示受理。
+停止证明不足返回409 `RECOVERY_STOP_UNVERIFIED`，排队后仍重验，不补造旧GPU凭据、不自动改为fresh或从头训练。
+详见[GPU持久监督与恢复接入说明](GPU持久监督与恢复接入说明.md)及[当前镜像交付](../deployment/docker/README.md)。
+已验同一可信OS/容器作用域内服务进程退出，不代表跨容器、宿主或系统重启后恢复；旧镜像不自动更新，Python3.8保留，FMU暂缓。
+
 SAFE-02B当前工作区增量：GET `/jobs/{job_id}/references`报告1.1，补引用方已提交状态、7个已知字段及有界间接链；POST `/jobs/{job_id}/cnn-temporal-cleanup/preview`补可空retention_plan，只分类保留、无执行授权。观察变化或权威记录缺失时不生成计划；即使scanned/files_verified仍blocked、cleanup_allowed=false、observations_atomic=false。前后端需接纳新scope与可空字段，不显示删除按钮。详见[引用接口](Run反向引用盘点接入说明.md)、[清理预演](CNN-LSTM只读清理预演说明.md)及[计划首节](算法服务演进计划.md)。完整并发围栏/隔离执行未实现，WIN01待审、FMU暂缓，旧归档不回写。
 
 当前候选核对（CLOSE239，2026-11-11）：合同原92项含复用2项，新增90项双平台通过。成功下载的二进制媒体类型与失败JSON分开；任务成功、数值验收、制品可下载和外部发布是四个判断。不得把失败Run的部分产物当成功模型公开。 算法与CLOSE192冻结wheel一致，未新增API；WIN01仍待审、FMU暂缓。下方历史通过数不迁移，当前证据与限制见[演进计划首节](算法服务演进计划.md)。

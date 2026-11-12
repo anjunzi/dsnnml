@@ -1,6 +1,8 @@
 # Ubuntu 物理机 + Docker 部署边界
 
-本轮离线交付增量（2026-11-12）：CPU/GPU两个linux/amd64镜像已完成本机导出、重新导入及断网运行验收，Python3.8.20，FMU未安装。CPU通过2个真实HTTP订单及21模型重生成；GPU通过10个CUDA订单及3个CPU-only拒绝场景。镜像身份不变，新增gRPC两镜像各7项、GPU限定恢复12项、CPU监督/恢复6项全部通过，0跳过；算法代码未改。gRPC限容器回环TCP；GPU数值/HTTP恢复不等于GPU服务退出后的持久停止证明资格（该机制仍限CPU）。非全新Docker或目标Ubuntu认证，ONNX推理仍为CPU，Linux TPE不扩大。本批只读挂载测试工具，不将开发依赖安装进镜像；旧包和失败证据保留。镜像、验收边界与重跑入口见deployment/docker/README.md、offline-image-candidates.json及offline-image-runtime-acceptance.json。Git历史已按冻结候选与敏感/运行文件清单核对，提交推送进度以Git交付核对记录为准。
+当前 DELIV-07（2026-11-12）：已复用 CPU 机制接通普通 GPU 训练的持久启动、停止观察及恢复准入；停止证明不足拒绝，不补造旧凭据、不静默重训。Windows CPU/CUDA 监督22项通过；Linux新镜像监督CPU/CUDA各11项、GPU恢复12项、重启围栏6项通过。仅两处服务实现改变，依赖、训练算法及API字段不变；旧镜像/归档不会自动获得新能力。新候选身份与验收见 deployment/docker/gpu-stop-image-candidates.json；接口示例及限制见 design/GPU持久监督与恢复接入说明.md。同一可信OS/容器作用域内的服务退出已验，不代表跨容器/宿主、驱动挂起或未知目标Ubuntu资格。Python3.8保留，FMU暂缓，WIN01待审。
+
+历史 DELIV-04/06 离线交付增量（2026-11-12；以下仅描述旧候选）：CPU/GPU两个linux/amd64镜像已完成本机导出、重新导入及断网运行验收，Python3.8.20，FMU未安装。CPU通过2个真实HTTP订单及21模型重生成；GPU通过10个CUDA订单及3个CPU-only拒绝场景。镜像身份不变，新增gRPC两镜像各7项、GPU限定恢复12项、CPU监督/恢复6项全部通过，0跳过；算法代码未改。gRPC限容器回环TCP；GPU数值/HTTP恢复不等于GPU服务退出后的持久停止证明资格（该机制仍限CPU）。非全新Docker或目标Ubuntu认证，ONNX推理仍为CPU，Linux TPE不扩大。本批只读挂载测试工具，不将开发依赖安装进镜像；旧包和失败证据保留。镜像、验收边界与重跑入口见deployment/docker/README.md、offline-image-candidates.json及offline-image-runtime-acceptance.json。Git历史已按冻结候选与敏感/运行文件清单核对，提交推送进度以Git交付核对记录为准。
 
 Linux监督的当前限定完成范围以[演进计划](../../design/算法服务演进计划.md)及SAFE后新候选矩阵为准；本页2026-10-30的未实现描述保留作历史背景，不得据其回退已有监督实现，也不得由新实现推导Linux并行/TPE或任意后代全部开放。
 
@@ -13,7 +15,37 @@ Linux监督的当前限定完成范围以[演进计划](../../design/算法服�
 本地发布候选的当前验证结论统一记录在
 [项目当前状态与交付基线](../../design/项目当前状态与交付基线.md)，目标机结果不得回写为通过，除非已实际留存对应证据。
 
-## 本机已验证的离线镜像（2026-11-12）
+## 当前后继镜像：GPU 持久监督（DELIV-07）
+
+优先交付这组独立新候选；下节 DELIV-04/06 标签和归档保留为历史，不会自动获得本次恢复准入能力。
+Python3.8.20、原依赖闭包和21个样例模型保留；仅两处服务源码更新，未安装升级依赖。
+镜像内旧说明保留为前置批次快照，当前口径以本页、[GPU恢复接入说明](../../design/GPU持久监督与恢复接入说明.md)
+及[gpu-stop-image-candidates.json](gpu-stop-image-candidates.json)为准，请一并交付。
+
+| 候选 | 标签 | 镜像ID |
+|---|---|---|
+| CPU | dsnnml-local:cpu-py38-stop-v1-20261112 | sha256:51be01cac4245cba9e78c2f47d13ee8308ea8d736b8d50628c88c1624bdd5aed |
+| GPU | dsnnml-local:gpu-py38-stop-v1-20261112 | sha256:ed1ebbab169653200590a55eea0945690b1f1b5a92cde17abc01db789f19992a |
+
+联合归档 dsnnml-cpu-gpu-py38-stop-v1-linux-amd64.tar：3,302,313,984 字节；
+SHA-256：`1ed928da3292cd309af3decd1db5297ff8ae4096a02afbcf195f0eaba986c3cc`。
+本机位置：.artifact-work/gpu-stop-delivery-20261112/，配套SHA256SUMS同目录。
+26个blob摘要和完整引用均独立验证；load后身份不变，未删除原镜像，也未清空守护进程缓存。
+
+```bash
+sha256sum -c SHA256SUMS
+docker load --input dsnnml-cpu-gpu-py38-stop-v1-linux-amd64.tar
+docker image inspect --format '{{.Id}}' dsnnml-local:cpu-py38-stop-v1-20261112
+docker image inspect --format '{{.Id}}' dsnnml-local:gpu-py38-stop-v1-20261112
+```
+
+沿用下方断网启动示例时必须改用上表新标签及新的独立数据目录。GPU增加`--gpus all`，保留设备和资源边界。
+新镜像Linux断网监督CPU/CUDA各11、GPU恢复12、围栏6、gRPC各7通过且0跳过；GPU镜像gRPC在本次load后执行。
+HTTP准入专项通过真实应用处理器和真实子进程验收，既有GPU回归另含socket HTTP；不等同外部平台联网认证。
+服务重启恢复限同一可信OS启动、PID及mount作用域；跨容器、宿主或系统重启后无法观察旧身份时拒绝，不复制/补造凭据。
+ONNX Runtime仍为CPU；目标Ubuntu、宿主GPU驱动/容器支持、完整矩阵及正式发布批准另验，FMU暂缓、WIN01待审。
+
+## 历史本机离线镜像（DELIV-04/06，2026-11-12）
 
 本批为算法服务本机运行候选，不是目标Ubuntu生产批准。镜像用户空间为Debian12，平台linux/amd64，保留Python3.8（镜像3.8.20，未改宿主环境）。CPU/GPU分开交付，FMU暂缓；项目版本同为0.1.16，必须按镜像ID和tar摘要区分，不能只看项目版本。
 

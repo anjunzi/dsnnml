@@ -1,0 +1,261 @@
+{
+  "batch": "DELIV-07",
+  "date": "2026-11-12",
+  "project_version": "0.1.16",
+  "status": "local_bounded_acceptance",
+  "production_approved": false,
+  "python": "3.8.20",
+  "platform": "linux/amd64",
+  "python_38_retained": true,
+  "fmu_deferred": true,
+  "dependency_changes": false,
+  "training_algorithm_changes": false,
+  "http_contract_changes": false,
+  "images": {
+    "cpu": {
+      "tag": "dsnnml-local:cpu-py38-stop-v1-20261112",
+      "image_id": "sha256:51be01cac4245cba9e78c2f47d13ee8308ea8d736b8d50628c88c1624bdd5aed",
+      "base_image": "sha256:4df6254892e29e152bfef23f1702d0782f27b4d915c8f47c86afbc3113798177",
+      "source_sha256": {
+        "job_manager.py": "9d2f3cc55eb1d7b5087498cf339d581b8880ebf6fe5be06cbfc7ca18c8ff7bff",
+        "ordinary_process_authority.py": "2b04583d5b3753e4f449b1e657aea9f758695b01b131e235733e4e9fb7d38895"
+      }
+    },
+    "gpu": {
+      "tag": "dsnnml-local:gpu-py38-stop-v1-20261112",
+      "image_id": "sha256:ed1ebbab169653200590a55eea0945690b1f1b5a92cde17abc01db789f19992a",
+      "base_image": "sha256:aa88e07ddb9d4830cac7a9081c13576ace5d404a1e9cb2f59c4d72f27c91dc95",
+      "source_sha256": {
+        "job_manager.py": "9d2f3cc55eb1d7b5087498cf339d581b8880ebf6fe5be06cbfc7ca18c8ff7bff",
+        "ordinary_process_authority.py": "2b04583d5b3753e4f449b1e657aea9f758695b01b131e235733e4e9fb7d38895"
+      }
+    }
+  },
+  "archive": {
+    "file": "dsnnml-cpu-gpu-py38-stop-v1-linux-amd64.tar",
+    "local_path": ".artifact-work/gpu-stop-delivery-20261112/dsnnml-cpu-gpu-py38-stop-v1-linux-amd64.tar",
+    "size": 3302313984,
+    "sha256": "1ed928da3292cd309af3decd1db5297ff8ae4096a02afbcf195f0eaba986c3cc",
+    "verified_blobs": 26,
+    "all_references_present": true,
+    "reimported_same_identity": true,
+    "fresh_daemon": false,
+    "old_images_removed": false
+  },
+  "evidence": [
+    {
+      "report": {
+        "passed": true,
+        "archive": "C:\\Users\\anjun\\Desktop\\dsnnml\\.artifact-work\\gpu-stop-delivery-20261112\\dsnnml-cpu-gpu-py38-stop-v1-linux-amd64.tar",
+        "sha256": "1ed928da3292cd309af3decd1db5297ff8ae4096a02afbcf195f0eaba986c3cc",
+        "size": 3302313984,
+        "images": {
+          "cpu": {
+            "tag": "dsnnml-local:cpu-py38-stop-v1-20261112",
+            "image_id": "sha256:51be01cac4245cba9e78c2f47d13ee8308ea8d736b8d50628c88c1624bdd5aed",
+            "base_image": "sha256:4df6254892e29e152bfef23f1702d0782f27b4d915c8f47c86afbc3113798177",
+            "source_sha256": {
+              "job_manager.py": "9d2f3cc55eb1d7b5087498cf339d581b8880ebf6fe5be06cbfc7ca18c8ff7bff",
+              "ordinary_process_authority.py": "2b04583d5b3753e4f449b1e657aea9f758695b01b131e235733e4e9fb7d38895"
+            }
+          },
+          "gpu": {
+            "tag": "dsnnml-local:gpu-py38-stop-v1-20261112",
+            "image_id": "sha256:ed1ebbab169653200590a55eea0945690b1f1b5a92cde17abc01db789f19992a",
+            "base_image": "sha256:aa88e07ddb9d4830cac7a9081c13576ace5d404a1e9cb2f59c4d72f27c91dc95",
+            "source_sha256": {
+              "job_manager.py": "9d2f3cc55eb1d7b5087498cf339d581b8880ebf6fe5be06cbfc7ca18c8ff7bff",
+              "ordinary_process_authority.py": "2b04583d5b3753e4f449b1e657aea9f758695b01b131e235733e4e9fb7d38895"
+            }
+          }
+        },
+        "verified_blobs": 26,
+        "all_references_present": true,
+        "reimported_same_identity": true,
+        "fresh_daemon": false,
+        "old_images_removed": false,
+        "production_approved": false
+      },
+      "sha256": "c04b2c045e5aab6b47a11580fb2baacdad0a6c0931b674e1583d8e3c3edbfa5e",
+      "path": ".artifact-work/gpu-stop-delivery-20261112/verification.json"
+    },
+    {
+      "report": {
+        "passed": true,
+        "exit_code": 0,
+        "counts": {
+          "tests": 22,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "selections": [
+          "tests/service/test_ordinary_recovery_admission.py",
+          "tests/service/test_ordinary_service_exit_api.py"
+        ]
+      },
+      "sha256": "000938b39e719e75e5b55ee35170f400114b75a9326f865f6a832968ca4322cc",
+      "path": ".artifact-work/gpu-stop-local-326fdac8/verification.json"
+    },
+    {
+      "report": {
+        "passed": false,
+        "exit_code": 0,
+        "counts": {
+          "tests": 28,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 1
+        },
+        "selections": [
+          "tests/service/test_restart_stop_fence_api.py",
+          "tests/service/test_anomaly_restart_stopped.py",
+          "tests/service/test_cnn_resume_api.py",
+          "tests/service/test_anomaly_resume_api.py"
+        ]
+      },
+      "sha256": "bcf85a919ce44917b06be8357830d6b00a6d31180b489283f9b57f4cc7b1b400",
+      "path": ".artifact-work/gpu-stop-local-8953edd5/verification.json"
+    },
+    {
+      "report": {
+        "passed": true,
+        "suite": "gpu-stop",
+        "image_id": "sha256:ed1ebbab169653200590a55eea0945690b1f1b5a92cde17abc01db789f19992a",
+        "counts": {
+          "tests": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      },
+      "sha256": "2b0870ded2558948e6ad90ea4afbf68e507278041a8766d4fe29338bc8e0464a",
+      "path": ".artifact-work/gpu-stop-linux-20261112-a/verification.json"
+    },
+    {
+      "report": {
+        "passed": true,
+        "suite": "cpu-stop",
+        "image_id": "sha256:51be01cac4245cba9e78c2f47d13ee8308ea8d736b8d50628c88c1624bdd5aed",
+        "counts": {
+          "tests": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      },
+      "sha256": "72bd3cf00d8ab738f175af2d7fa74080a89127ccdcbc5e3aa4dd89332f502e50",
+      "path": ".artifact-work/cpu-stop-linux-20261112-a/verification.json"
+    },
+    {
+      "report": {
+        "passed": true,
+        "suite": "linux-fence",
+        "image_id": "sha256:51be01cac4245cba9e78c2f47d13ee8308ea8d736b8d50628c88c1624bdd5aed",
+        "counts": {
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      },
+      "sha256": "ef78f7cf67a5d45e8746a5d0cac1917598b448466e8a7d3da9cd0b13f1c87acf",
+      "path": ".artifact-work/gpu-stop-linux-fence-20261112-a/verification.json"
+    },
+    {
+      "report": {
+        "passed": true,
+        "suite": "gpu",
+        "image_id": "sha256:ed1ebbab169653200590a55eea0945690b1f1b5a92cde17abc01db789f19992a",
+        "counts": {
+          "tests": 12,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      },
+      "sha256": "a1465cbe8d914d83a490580f50d1f715f582893243731d80fd89707085b2e0f0",
+      "path": ".artifact-work/gpu-stop-regression-20261112-a/verification.json"
+    },
+    {
+      "report": {
+        "passed": true,
+        "suite": "grpc",
+        "image_id": "sha256:51be01cac4245cba9e78c2f47d13ee8308ea8d736b8d50628c88c1624bdd5aed",
+        "counts": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      },
+      "sha256": "8b305fe54f22d09e4b18cc2a8e975c19bca87f92451dc80a010f159bd45a4760",
+      "path": ".artifact-work/gpu-stop-grpc-cpu-20261112-a/verification.json"
+    },
+    {
+      "report": {
+        "passed": true,
+        "suite": "grpc",
+        "image_id": "sha256:ed1ebbab169653200590a55eea0945690b1f1b5a92cde17abc01db789f19992a",
+        "counts": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "harness_unchanged": true,
+        "application_unchanged": true,
+        "production_approved": false
+      },
+      "sha256": "989eb180f8810e56f49b138a28a688773ba46ac74a16f2df64537644aeabbab6",
+      "path": ".artifact-work/gpu-stop-grpc-gpu-postimport-20261112-a/verification.json"
+    }
+  ],
+  "contracts": {
+    "cpu": "ordinary-local-cpu-launch-v1",
+    "cuda": "ordinary-local-cuda-launch-v1",
+    "stop_scope": "recorded_processes_only",
+    "old_unenrolled_runs": "reject_no_backfill",
+    "incomplete_stop_proof": "reject_no_silent_fresh_training"
+  },
+  "scope": [
+    "Default ordinary node-process executor",
+    "CPU and CUDA parameterized HTTP admission, ancestor proof and queue recheck",
+    "CNN thread/process service exit at committed epoch 1 and after completed training",
+    "Recovery only continues remaining epochs or delivery; preserves source bytes",
+    "Device and contract binding, missing/corrupt evidence and unresolved launch intents refuse",
+    "gRPC loopback TCP on both new images; GPU image gRPC run after archive reimport"
+  ],
+  "not_certified": [
+    "Target Ubuntu configuration not supplied",
+    "Cross host, boot, PID or mount namespace recovery",
+    "GPU driver hang, MPS, MIG, multi GPU",
+    "All model families and arbitrary descendant process trees",
+    "Fresh Docker daemon, host networking, TLS and production authorization",
+    "Linux TPE enablement; WIN01 pending; FMU deferred"
+  ],
+  "immutable_predecessor_manifests": [
+    "offline-image-candidates.json",
+    "offline-image-runtime-acceptance.json"
+  ],
+  "notes": [
+    "The Windows affected regression report has 27 passes and one Linux-only skip; its passed=false is intentionally retained. Linux-fence covers that condition separately.",
+    "Image code differs from predecessor only in the two source_sha256 files, in both /opt/dsnnml and installed package. Embedded predecessor documentation remains historical; deliver this manifest and the updated external guide alongside the archive.",
+    "Local evidence and archives are not committed; this manifest stores actual receipt content and hashes. Counts are per batch, not an additive unique full-release matrix."
+  ]
+}

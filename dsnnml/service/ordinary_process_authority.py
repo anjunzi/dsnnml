@@ -1,4 +1,4 @@
-"""Local CPU ordinary execution journal and recorded-process recovery claim.
+"""Local CPU/CUDA ordinary execution journal and recorded-process recovery claim.
 
 Reuses OS identity and repository transactions, not another family's authority.
 No client evidence, PID discovery, old-Run backfill or arbitrary-tree claim.
@@ -20,7 +20,18 @@ FIELD = "ordinary_launch_authority"
 REQUIRED = "ordinary_launch_required"
 CLAIM = "ordinary_retry_claim"
 CONTRACT = "ordinary-local-cpu-launch-v1"
+CUDA_CONTRACT = "ordinary-local-cuda-launch-v1"
 SCOPE = "recorded_processes_only"
+
+
+def _device_contract(device):
+    # Public submission resolves auto/cuda to a canonical indexed device before
+    # persisting the Run. Never upgrade old CPU evidence into CUDA authority.
+    if device == "cpu":
+        return CONTRACT
+    if isinstance(device, str) and re.fullmatch(r"cuda:(0|[1-9][0-9]*)", device):
+        return CUDA_CONTRACT
+    raise ValueError("ordinary authority requires a canonical CPU or CUDA device")
 
 
 def supported_runner(runner):
@@ -57,13 +68,11 @@ def begin(repository, run_id, order, mode):
     with repository._connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         record = repository._run_with_order(connection, run_id)
-        if record and record["run"].get("device") != "cpu":
-            return None  # No extension of GPU recovery qualification.
         if (record is None or record["order"] != order or record["run"].get("status") != "running"
                 or FIELD in record["run"] or REQUIRED in record["run"]
                 or record["run"].get("execution_mode") != mode):
             raise ValueError("ordinary invocation changed or already started")
-        value = dict(contract=CONTRACT, scope=SCOPE, nonce=uuid.uuid4().hex, binding=_binding(record["run"], order),
+        value = dict(contract=_device_contract(record["run"].get("device")), scope=SCOPE, nonce=uuid.uuid4().hex, binding=_binding(record["run"], order),
                      mode=mode, owner=owner, processes={}, returned=False)
         repository._upsert_run(connection, {**record["run"], FIELD: value, REQUIRED: True})
     return dict(db_path=str(repository.db_path.absolute()), run_id=run_id, nonce=value["nonce"], binding=value["binding"])
@@ -82,7 +91,7 @@ def _change(token, role):
             record = ProductionOrderRepository._run_with_order(connection, token["run_id"])
             value = record["run"].get(FIELD) if record else None
             if (not isinstance(value, dict) or record["run"].get(REQUIRED) is not True
-                    or value.get("contract") != CONTRACT or value.get("nonce") != token["nonce"]
+                    or value.get("contract") != _device_contract(record["run"].get("device")) or value.get("nonce") != token["nonce"]
                     or value.get("binding") != token["binding"] or value["binding"] != _binding(record["run"], record["order"])
                     or record["run"].get("status") not in {"running", "canceling"} or value.get("returned") is not False):
                 raise ValueError("ordinary launch authority changed or closed")
@@ -160,9 +169,9 @@ def returned(token):
 def _check(record):
     run, order = record["run"], record["order"]
     value = run.get(FIELD)
-    if (run.get("status") != "failed" or run.get("device") != "cpu" or run.get(REQUIRED) is not True
+    if (run.get("status") != "failed" or run.get(REQUIRED) is not True
             or type(value) is not dict or set(value) != {"contract", "scope", "nonce", "binding", "mode", "owner", "processes", "returned"}
-            or value["contract"] != CONTRACT or value["scope"] != SCOPE or value["binding"] != _binding(run, order)
+            or value["contract"] != _device_contract(run.get("device")) or value["scope"] != SCOPE or value["binding"] != _binding(run, order)
             or type(value["nonce"]) is not str or not re.fullmatch('[0-9a-f]{32}', value["nonce"])
             or value["mode"] not in {"thread", "process"} or value["mode"] != run.get("execution_mode")
             or type(value["returned"]) is not bool):
@@ -237,11 +246,13 @@ def prepare_recovery(repository, source_id, order):
     def recheck():
         if prepare_recovery(repository, records[0]["run"]["job_id"], order)["records"] != records:
             raise RecoveryStopUnverifiedError("普通训练来源在受理前发生变化；停止凭据需要重新核对。")
-    return dict(records=records, recheck=recheck, ordinary_recovery={"contract": CONTRACT, "lineage_sha256": _fingerprint({"records": records})})
+    return dict(records=records, recheck=recheck, ordinary_recovery={
+        "contract": _device_contract(records[0]["run"].get("device")),
+        "lineage_sha256": _fingerprint({"records": records})})
 
 
 def registration_claim(records, initial_run, evidence):
-    if (evidence != {"contract": CONTRACT, "lineage_sha256": _fingerprint({"records": records})}
+    if (evidence != {"contract": _device_contract(records[0]["run"].get("device")), "lineage_sha256": _fingerprint({"records": records})}
             or initial_run.get("source_job_id") != records[0]["run"]["job_id"]):
         raise ValueError("ordinary registration observation changed")
     return _claim(records, initial_run["job_id"])

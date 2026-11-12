@@ -6,6 +6,7 @@ from functools import partial
 
 import onnx  # noqa: F401
 import pytest
+import torch
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
@@ -19,9 +20,12 @@ from tests.service.test_onnx_import_hard_exit import _preserved_files
 from tests.service.test_restart_stop_fence_api import _storage_fault
 
 
-def _failure(tmp_path):
+def _failure(tmp_path, device="cpu"):
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        pytest.skip("requires CUDA hardware")
     _dataset(tmp_path / 'data.npz')
     order = _request(tmp_path / 'data.npz')
+    order['device'] = device
     order['delivery_options'] = {'onnx_simplify': False, 'fmu_readiness_check': False}
     (tmp_path / 'release-node').touch()
     backends = NodeExecutionBackendRegistry()
@@ -29,14 +33,18 @@ def _failure(tmp_path):
     return order, DefaultJobRunner(execution_backends=backends)
 
 
-def test_durable_authority_faults_and_multigeneration_http(tmp_path):
-    order, runner = _failure(tmp_path)
+@pytest.mark.parametrize("device", ["cpu", "cuda:0"])
+def test_durable_authority_faults_and_multigeneration_http(tmp_path, device):
+    order, runner = _failure(tmp_path, device)
     jobs = tmp_path / 'jobs'
     repository = ProductionOrderRepository(jobs)
     with TestClient(create_app(jobs_dir=jobs, runner=runner)) as client:
         source = client.post('/production-orders', json=order).json()['job_id']
         assert _wait(client, source)['status'] == 'failed'
         saved = repository.get_run(source)
+        assert saved[ordinary.FIELD]['contract'] == (
+            'ordinary-local-cpu-launch-v1' if device == 'cpu' else 'ordinary-local-cuda-launch-v1')
+        assert saved['device'] == device
         assert saved[ordinary.FIELD]['returned'] is True
         assert all(p['state'] == 'stopped' for p in saved[ordinary.FIELD]['processes'].values())
         assert client.post(f'/jobs/{source}/retry/validate', json={}).json()['eligible']
@@ -55,6 +63,8 @@ def test_durable_authority_faults_and_multigeneration_http(tmp_path):
             value.pop(field)
             faults.append(value)
         for field, replacement in [('binding', '0'*64), ('scope', 'owned_tree_exit'),
+                                   ('contract', 'ordinary-local-cuda-launch-v1' if device == 'cpu'
+                                    else 'ordinary-local-cpu-launch-v1'),
                                    ('returned', False), ('processes', {})]:
             value = deepcopy(saved)
             value[ordinary.FIELD][field] = replacement
@@ -66,6 +76,9 @@ def test_durable_authority_faults_and_multigeneration_http(tmp_path):
             faults.append(value)
         value = deepcopy(saved)
         value[ordinary.FIELD]['processes'][node_key]['process']['sha256'] = '0'*64
+        faults.append(value)
+        value = deepcopy(saved)
+        value['device'] = 'cuda:1' if device.startswith('cuda') else 'cuda:0'
         faults.append(value)
         for value in faults:
             _storage_fault(jobs, source, lambda run: (run.clear(), run.update(value)))
@@ -97,14 +110,16 @@ def test_durable_authority_faults_and_multigeneration_http(tmp_path):
         target = accepted.json()['job_id']
         result = _wait(client, target)
         assert result['status'] == 'succeeded', result
+        assert result['device'] == device
         assert result['attempt'] == 3 and result['summary']['resumed_from_epoch'] == 2
         assert not [e for e in client.get(f'/jobs/{target}/events').json() if e['event'] == 'epoch']
         assert client.get(f'/jobs/{target}/model').status_code == 200
     assert _preserved_files(jobs / source) == preserved
 
 
-def test_queued_authority_change_refuses_before_node_execution(tmp_path, monkeypatch):
-    order, runner = _failure(tmp_path)
+@pytest.mark.parametrize("device", ["cpu", "cuda:0"])
+def test_queued_authority_change_refuses_before_node_execution(tmp_path, monkeypatch, device):
+    order, runner = _failure(tmp_path, device)
     jobs = tmp_path / 'jobs'
     with TestClient(create_app(jobs_dir=jobs, runner=runner)) as client:
         source = client.post('/production-orders', json=order).json()['job_id']
@@ -130,9 +145,10 @@ def test_queued_authority_change_refuses_before_node_execution(tmp_path, monkeyp
 
 @pytest.mark.parametrize('mode', ['thread', 'process'])
 @pytest.mark.parametrize('after_start', [False, True], ids=['before-start', 'before-bind'])
-def test_unresolved_launch_intent_never_qualifies_recovery(tmp_path, monkeypatch, mode, after_start):
+@pytest.mark.parametrize("device", ["cpu", "cuda:0"])
+def test_unresolved_launch_intent_never_qualifies_recovery(tmp_path, monkeypatch, mode, after_start, device):
     from multiprocessing.process import BaseProcess
-    order, _ = _failure(tmp_path)
+    order, _ = _failure(tmp_path, device)
     jobs = tmp_path / 'jobs'
     original = BaseProcess.start
     owned = []
@@ -161,13 +177,18 @@ def test_unresolved_launch_intent_never_qualifies_recovery(tmp_path, monkeypatch
         assert not [e for e in client.get(f'/jobs/{source}/events').json() if e['event'] == 'epoch']
 
 
-def test_old_unenrolled_failure_cannot_acquire_default_service_authority(tmp_path):
+@pytest.mark.parametrize("device", ["cpu", "cuda:0"])
+def test_old_unenrolled_failure_cannot_acquire_default_service_authority(tmp_path, device):
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        pytest.skip("requires CUDA hardware")
     from tests.service.test_service import _production_request
     def fail(context):
         raise RuntimeError('unenrolled runner failure')
     jobs = tmp_path / 'jobs'
+    request = _production_request()
+    request["device"] = device
     with TestClient(create_app(jobs_dir=jobs, runner=fail)) as client:
-        source = client.post('/production-orders', json=_production_request()).json()['job_id']
+        source = client.post('/production-orders', json=request).json()['job_id']
         assert _wait(client, source)['status'] == 'failed'
     repository = ProductionOrderRepository(jobs)
     saved = repository.get_run(source)
