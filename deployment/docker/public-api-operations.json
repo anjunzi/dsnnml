@@ -1,0 +1,406 @@
+{
+  "schema_version": 1,
+  "scope": "Default public service path and HTTP method baseline; not field-schema equivalence",
+  "operations": {
+    "/benchmark/evaluate": [
+      "post"
+    ],
+    "/benchmark/reports": [
+      "post"
+    ],
+    "/benchmark/reports/{report_id}": [
+      "get"
+    ],
+    "/benchmark/sources/reports/{report_id}": [
+      "get"
+    ],
+    "/benchmark/sources/tasks/{task_id}": [
+      "get"
+    ],
+    "/benchmark/sources/tasks/{task_id}/cancel": [
+      "post"
+    ],
+    "/benchmark/sources/{job_id}/evaluate": [
+      "post"
+    ],
+    "/benchmark/sources/{job_id}/reports": [
+      "post"
+    ],
+    "/benchmark/sources/{job_id}/tasks": [
+      "post"
+    ],
+    "/capabilities/acceptance-metrics": [
+      "get"
+    ],
+    "/capabilities/cnn-temporal": [
+      "get"
+    ],
+    "/capabilities/cnn-tpe": [
+      "get"
+    ],
+    "/capabilities/cnn-tpe-multi": [
+      "get"
+    ],
+    "/capabilities/cnn-tpe-seeded": [
+      "get"
+    ],
+    "/capabilities/cnn-training-control": [
+      "get"
+    ],
+    "/capabilities/component-designs": [
+      "get"
+    ],
+    "/capabilities/components": [
+      "get"
+    ],
+    "/capabilities/dataset-contracts": [
+      "get"
+    ],
+    "/capabilities/devices": [
+      "get"
+    ],
+    "/capabilities/training-modes": [
+      "get"
+    ],
+    "/capabilities/training-parameters": [
+      "get"
+    ],
+    "/cnn/tpe/jobs/{job_id}/retry": [
+      "post"
+    ],
+    "/cnn/tpe/multi/jobs/{job_id}/retry": [
+      "post"
+    ],
+    "/cnn/tpe/multi/orders": [
+      "post"
+    ],
+    "/cnn/tpe/orders": [
+      "post"
+    ],
+    "/cnn/tpe/preflight/configuration": [
+      "post"
+    ],
+    "/cnn/tpe/preflight/data": [
+      "post"
+    ],
+    "/cnn/tpe/seeded/jobs/{job_id}/retry": [
+      "post"
+    ],
+    "/cnn/tpe/seeded/orders": [
+      "post"
+    ],
+    "/component-definitions/algorithm/plan": [
+      "post"
+    ],
+    "/component-definitions/gnn/plan": [
+      "post"
+    ],
+    "/component-definitions/lstm/plan": [
+      "post"
+    ],
+    "/component-definitions/sac/plan": [
+      "post"
+    ],
+    "/component-definitions/transformer/plan": [
+      "post"
+    ],
+    "/component-definitions/validate": [
+      "post"
+    ],
+    "/component-features/cnn/temporal-data/validate": [
+      "post"
+    ],
+    "/component-features/cnn/validate": [
+      "post"
+    ],
+    "/composition-designs/pod-gnn/plan": [
+      "post"
+    ],
+    "/composition-designs/pod-lstm/plan": [
+      "post"
+    ],
+    "/coupling/conservation": [
+      "post"
+    ],
+    "/coupling/redistribute": [
+      "post"
+    ],
+    "/coupling/time-align": [
+      "post"
+    ],
+    "/coverage/evaluate": [
+      "post"
+    ],
+    "/coverage/lstm-runs/reports/{report_id}": [
+      "get"
+    ],
+    "/coverage/lstm-runs/tasks/{task_id}": [
+      "get"
+    ],
+    "/coverage/lstm-runs/tasks/{task_id}/cancel": [
+      "post"
+    ],
+    "/coverage/lstm-runs/{job_id}/evaluate": [
+      "post"
+    ],
+    "/coverage/lstm-runs/{job_id}/reports": [
+      "post"
+    ],
+    "/coverage/lstm-runs/{job_id}/tasks": [
+      "post"
+    ],
+    "/coverage/parquet/evaluate": [
+      "post"
+    ],
+    "/coverage/parquet/reports": [
+      "post"
+    ],
+    "/coverage/reports/{report_id}": [
+      "get"
+    ],
+    "/coverage/sac-runs/reports/{report_id}": [
+      "get"
+    ],
+    "/coverage/sac-runs/{job_id}/evaluate": [
+      "post"
+    ],
+    "/coverage/sac-runs/{job_id}/reports": [
+      "post"
+    ],
+    "/coverage/sources/evaluate": [
+      "post"
+    ],
+    "/coverage/sources/reports": [
+      "post"
+    ],
+    "/datasets/validate": [
+      "post"
+    ],
+    "/health": [
+      "get"
+    ],
+    "/jobs": [
+      "get"
+    ],
+    "/jobs/{job_id}": [
+      "get"
+    ],
+    "/jobs/{job_id}/bundle": [
+      "get"
+    ],
+    "/jobs/{job_id}/cancel": [
+      "post"
+    ],
+    "/jobs/{job_id}/candidate-parent-validation": [
+      "get"
+    ],
+    "/jobs/{job_id}/candidates": [
+      "post"
+    ],
+    "/jobs/{job_id}/candidates/validate": [
+      "post"
+    ],
+    "/jobs/{job_id}/card": [
+      "get"
+    ],
+    "/jobs/{job_id}/checkpoint-validation": [
+      "get"
+    ],
+    "/jobs/{job_id}/cnn-temporal-artifacts/validate": [
+      "post"
+    ],
+    "/jobs/{job_id}/cnn-temporal-cleanup/preview": [
+      "post"
+    ],
+    "/jobs/{job_id}/cnn-temporal-graph/validate": [
+      "post"
+    ],
+    "/jobs/{job_id}/cnn-temporal-semantics/validate": [
+      "post"
+    ],
+    "/jobs/{job_id}/cnn-temporal-source/validate": [
+      "post"
+    ],
+    "/jobs/{job_id}/events": [
+      "get"
+    ],
+    "/jobs/{job_id}/fmu": [
+      "get"
+    ],
+    "/jobs/{job_id}/logs": [
+      "get"
+    ],
+    "/jobs/{job_id}/modal-cleanup/preview": [
+      "post"
+    ],
+    "/jobs/{job_id}/model": [
+      "get"
+    ],
+    "/jobs/{job_id}/references": [
+      "get"
+    ],
+    "/jobs/{job_id}/restart": [
+      "post"
+    ],
+    "/jobs/{job_id}/restart/validate": [
+      "post"
+    ],
+    "/jobs/{job_id}/retrain": [
+      "post"
+    ],
+    "/jobs/{job_id}/retry": [
+      "post"
+    ],
+    "/jobs/{job_id}/retry/validate": [
+      "post"
+    ],
+    "/jobs/{job_id}/sac-candidates": [
+      "post"
+    ],
+    "/jobs/{job_id}/sac-candidates/validate": [
+      "post"
+    ],
+    "/jobs/{job_id}/stages": [
+      "get"
+    ],
+    "/model-architectures/infer-shapes": [
+      "post"
+    ],
+    "/model-graphs/infer-shapes": [
+      "post"
+    ],
+    "/model-graphs/validate": [
+      "post"
+    ],
+    "/online-drift/contracts": [
+      "get"
+    ],
+    "/online-drift/evaluate": [
+      "post"
+    ],
+    "/online-drift/parents/{job_id}/evaluate": [
+      "post"
+    ],
+    "/online-observations/contracts": [
+      "get"
+    ],
+    "/online-observations/evaluate": [
+      "post"
+    ],
+    "/online-observations/parents/{job_id}/candidate-review": [
+      "post"
+    ],
+    "/online-observations/parents/{job_id}/candidates": [
+      "post"
+    ],
+    "/online-observations/parents/{job_id}/evaluate": [
+      "post"
+    ],
+    "/onnx-initializations": [
+      "post"
+    ],
+    "/onnx-initializations/{artifact_id}": [
+      "get"
+    ],
+    "/pod-identifications": [
+      "post"
+    ],
+    "/pod-identifications/contracts": [
+      "get"
+    ],
+    "/pod-identifications/{artifact_id}": [
+      "get"
+    ],
+    "/pod-identifications/{artifact_id}/model": [
+      "get"
+    ],
+    "/pod-projections": [
+      "post"
+    ],
+    "/pod-projections/contracts": [
+      "get"
+    ],
+    "/pod-projections/evaluate": [
+      "post"
+    ],
+    "/pod-projections/{artifact_id}": [
+      "get"
+    ],
+    "/pod-projections/{artifact_id}/model": [
+      "get"
+    ],
+    "/pod-identifications/validate": [
+      "post"
+    ],
+    "/pod-projections/validate": [
+      "post"
+    ],
+    "/production-orders": [
+      "get",
+      "post"
+    ],
+    "/production-orders/validate": [
+      "post"
+    ],
+    "/production-orders/{order_id}": [
+      "get"
+    ],
+    "/sensitivity/plan": [
+      "post"
+    ],
+    "/sensitivity/reports/{report_id}": [
+      "get"
+    ],
+    "/sensitivity/sources/{job_id}/evaluate": [
+      "post"
+    ],
+    "/sensitivity/sources/{job_id}/reports": [
+      "post"
+    ],
+    "/sensitivity/sources/{job_id}/tasks": [
+      "post"
+    ],
+    "/sensitivity/tasks/{task_id}": [
+      "get"
+    ],
+    "/sensitivity/tasks/{task_id}/cancel": [
+      "post"
+    ],
+    "/transitions/datasets/evaluate": [
+      "post"
+    ],
+    "/transitions/datasets/reports": [
+      "post"
+    ],
+    "/transitions/datasets/reports/{report_id}": [
+      "get"
+    ],
+    "/transitions/datasets/tasks": [
+      "post"
+    ],
+    "/transitions/datasets/tasks/{task_id}": [
+      "get"
+    ],
+    "/transitions/datasets/tasks/{task_id}/cancel": [
+      "post"
+    ],
+    "/transitions/evaluate": [
+      "post"
+    ],
+    "/transitions/reports": [
+      "post"
+    ],
+    "/transitions/reports/{report_id}": [
+      "get"
+    ],
+    "/transitions/tasks": [
+      "post"
+    ],
+    "/transitions/tasks/{task_id}": [
+      "get"
+    ],
+    "/transitions/tasks/{task_id}/cancel": [
+      "post"
+    ]
+  }
+}

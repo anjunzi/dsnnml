@@ -8,6 +8,8 @@ import os
 import re
 import uuid
 
+from dsnnml.domain.pod_identity import validate_pod_identity
+
 
 def gnn_dataset_fingerprint(conditions, fields, train, validation, holdout, *, check=lambda: None):
     """Identify canonical arrays and their actual partition without consuming RNG."""
@@ -153,8 +155,11 @@ def validate_gnn_pod(pod, pod_config, *, inference_state=None, check=lambda: Non
             or len(set(pod_config["field_variables"])) != len(pod_config["field_variables"])):
         raise ValueError("invalid expected GNN POD configuration")
     dimension, modes = pod_config["field_dim"], pod_config["n_modes"]
-    if not isinstance(pod, dict) or set(pod) != {"config", "state_dict", "fit_report"} or not _same(pod.get("config"), pod_config):
+    required = {"config", "state_dict", "fit_report"}
+    if (not isinstance(pod, dict) or not required <= set(pod)
+            or set(pod) - required - {"component_definition"} or not _same(pod.get("config"), pod_config)):
         raise ValueError("invalid GNN POD configuration")
+    validate_pod_identity(pod)
     pod_state = pod["state_dict"]
     shapes = {"field_mean": (dimension,), "basis": (dimension, modes), "explained_var": (modes,)}
     if not isinstance(pod_state, dict) or set(pod_state) != set(shapes):
@@ -220,6 +225,8 @@ def save_gnn_snapshot(path, model, pod_payload, dataset_fingerprint, physics, *,
                "pod": {"config": copy.deepcopy(pod_payload["config"]),
                        "state_dict": clone(pod_payload["state_dict"]),
                        "fit_report": copy.deepcopy(pod_payload["fit_report"])}}
+    if "component_definition" in pod_payload:
+        payload["pod"]["component_definition"] = copy.deepcopy(pod_payload["component_definition"])
     if physics_contract is not None:
         payload["physics_contract"] = copy.deepcopy(physics_contract)
     validate_gnn_snapshot(payload, config, model.state_dict(), physics, check=check)

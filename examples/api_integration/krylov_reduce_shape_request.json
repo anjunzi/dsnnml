@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "component": "KrylovReducer",
+  "mode": "reduce",
+  "parameters": {"order": 2, "expansion_point": 0.0},
+  "task_dimensions": {"states": 4, "inputs": 1, "outputs": 1}
+}

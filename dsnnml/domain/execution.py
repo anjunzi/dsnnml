@@ -19,7 +19,9 @@ class ExecutionShape(str, Enum):
     REDUCTION = "reduction"
     RECONSTRUCTION = "reconstruction"
     ANOMALY_DETECTION = "anomaly_detection"
+    MODAL_COMPENSATION = "modal_compensation_v1"
     GRID_REGRESSION = "grid_regression"
+    CNN_TEMPORAL = "cnn_temporal_v1"  # Controlled frozen CNN -> LSTM, not arbitrary compositions.
     TEMPORAL_FIELD = "same_grid_temporal_v1"
     JOINT_TEMPORAL = "joint_temporal_v1"
     SAC_SIMULATION = "sac_simulation_v1"
@@ -42,6 +44,141 @@ class GraphExecutionProfile:
         plan: ExecutionPlan,
     ) -> GraphExecutionProfile:
         graph.validate()
+        for node in graph.nodes:
+            if node.component == "LSTMBlackbox" and "checkpoint_interval_batches" in node.parameters:
+                interval = node.parameters["checkpoint_interval_batches"]
+                if type(interval) is not int or interval < 0:
+                    raise ProductionReadinessError("checkpoint_interval_batches must be a nonnegative integer")
+                if interval:
+                    from dsnnml.domain.lstm_incremental import lstm_candidate_node
+
+                    try:
+                        if {item.component for item in graph.nodes} == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
+                            from dsnnml.domain.temporal_incremental import temporal_candidate_nodes
+
+                            temporal_candidate_nodes(graph)
+                        elif {item.component for item in graph.nodes} == {"CNNFieldEncoder", "LSTMBlackbox"}:
+                            from dsnnml.domain.cnn_temporal_graph import (
+                                normalize_cnn_temporal_recipe,
+                            )
+
+                            normalize_cnn_temporal_recipe(graph.to_dict())
+                        else:
+                            lstm_candidate_node(graph)
+                    except ValueError as exc:
+                        raise ProductionReadinessError(str(exc)) from exc
+        for node in graph.nodes:
+            if "component_definition" not in node.parameters:
+                continue
+            if node.component == "LSTMBlackbox":
+                if {item.component for item in graph.nodes} == {"CNNFieldEncoder", "LSTMBlackbox"}:
+                    from dsnnml.domain.cnn_temporal_graph import normalize_cnn_temporal_recipe
+
+                    try:
+                        normalize_cnn_temporal_recipe(graph.to_dict())
+                    except ValueError as exc:
+                        raise ProductionReadinessError(str(exc)) from exc
+                    continue
+                if {item.component for item in graph.nodes} == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
+                    from dsnnml.domain.temporal_incremental import temporal_candidate_nodes
+
+                    try:
+                        temporal_candidate_nodes(graph)
+                    except ValueError as exc:
+                        raise ProductionReadinessError(str(exc)) from exc
+                    continue
+                if len(graph.nodes) != 1:
+                    from dsnnml.domain.lstm_incremental import lstm_candidate_node
+
+                    try:
+                        lstm_candidate_node(graph)
+                    except ValueError as exc:
+                        raise ProductionReadinessError(str(exc)) from exc
+                elif (graph.training_mode is not TrainingMode.STAGED
+                        or node.kind is not ComponentKind.NEURAL_NETWORK or not node.trainable
+                        or node.input_ports != ("training_data",) or node.output_ports != ("predictions",)):
+                    raise ProductionReadinessError("custom LSTM requires a standalone staged network or one fixed physics constraint")
+                from dsnnml.domain.lstm_architecture import lstm_definition_for_parameters
+
+                try:
+                    lstm_definition_for_parameters(node.parameters)
+                except ValueError as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
+            elif node.component == "TransformerAnomalyDetector":
+                if (len(graph.nodes) != 1 or graph.training_mode is not TrainingMode.STAGED
+                        or node.kind is not ComponentKind.NEURAL_NETWORK or not node.trainable
+                        or node.input_ports != ("training_data",) or node.output_ports != ("anomaly_scores",)):
+                    raise ProductionReadinessError("custom Transformer requires standalone staged anomaly detection")
+                from dsnnml.domain.transformer_architecture import (
+                    transformer_definition_for_parameters,
+                )
+
+                try:
+                    transformer_definition_for_parameters({k: v for k, v in node.parameters.items() if k != "hpo"})
+                except ValueError as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
+            elif node.component == "GNNTopologyModel":
+                from dsnnml.domain.gnn_architecture import (
+                    gnn_architecture_plan,
+                    resolve_gnn_parameters,
+                )
+                from dsnnml.domain.gnn_incremental import field_candidate_nodes
+
+                try:
+                    pod, network, _ = field_candidate_nodes(graph)
+                    resolved = resolve_gnn_parameters(network.parameters)
+                    variables = resolved.get("condition_variables")
+                    fields = resolved.get("field_variables")
+                    if not isinstance(variables, list) or not variables or not isinstance(fields, list) or not fields:
+                        raise ValueError("custom GNN requires condition_variables and field_variables")
+                    from dsnnml.domain.pod_identity import resolve_field_pod_parameters
+
+                    pod_parameters = resolve_field_pod_parameters(pod.parameters)
+                    gnn_architecture_plan(resolved["component_definition"], cond_dim=len(variables),
+                        n_rings=resolved.get("n_rings", 8), n_sectors=resolved.get("n_sectors", 24),
+                        n_vars=resolved.get("n_vars", len(fields)), pod_modes=pod_parameters.get("n_modes") or 1)
+                except ValueError as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
+            elif node.component in {"PODReducer", "DMDReducer", "KrylovReducer", "BalancedTruncationReducer", "RBFLifter"}:
+                from dsnnml.domain.algorithm_definition import resolve_algorithm_parameters
+
+                if node.component == "PODReducer" and len(graph.nodes) != 1:
+                    if {item.component for item in graph.nodes} == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
+                        from dsnnml.domain.temporal_incremental import temporal_candidate_nodes
+
+                        try:
+                            temporal_candidate_nodes(graph)
+                        except ValueError as exc:
+                            raise ProductionReadinessError(str(exc)) from exc
+                        continue
+                    from dsnnml.domain.gnn_incremental import field_candidate_nodes
+                    from dsnnml.domain.pod_identity import resolve_field_pod_parameters
+
+                    try:
+                        _, network, decoder = field_candidate_nodes(graph)
+                        if decoder.parameters or "component_definition" not in network.parameters:
+                            raise ValueError("derived field POD requires custom GNN and empty decoder")
+                        resolve_field_pod_parameters(node.parameters)
+                    except ValueError as exc:
+                        raise ProductionReadinessError(str(exc)) from exc
+                    continue
+                if len(graph.nodes) != 1 or graph.training_mode is not TrainingMode.STAGED:
+                    raise ProductionReadinessError("custom algorithm definition requires standalone staged execution")
+                try:
+                    resolve_algorithm_parameters(node.component, node.parameters)
+                except ValueError as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
+            elif node.component == "SACAgent":
+                from dsnnml.domain.sac_contract import sac_parameters
+
+                if len(graph.nodes) != 1 or graph.training_mode is not TrainingMode.STAGED:
+                    raise ProductionReadinessError("custom SAC requires standalone staged execution")
+                try:
+                    sac_parameters(node.parameters)
+                except ValueError as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
+            elif node.component != "CNNFieldEncoder":
+                raise ProductionReadinessError("component_definition is not supported by this component")
         components = {
             node.component
             for node in graph.nodes
@@ -64,6 +201,8 @@ class GraphExecutionProfile:
         has_blackbox = "LSTMBlackbox" in components
         has_temporal_field = components == {"FieldSurrogate"}
         standalone_reducers = {
+            "PODIdentification",
+            "PODProjection",
             "PODReducer",
             "DMDReducer",
             "KrylovReducer",
@@ -100,6 +239,8 @@ class GraphExecutionProfile:
                     "field surrogate must connect PODReducer -> GNNTopologyModel -> PODDecoder"
                 )
         allowed = {
+            "PODIdentification",
+            "PODProjection",
             "LSTMBlackbox",
             "PODReducer",
             "DMDReducer",
@@ -110,6 +251,7 @@ class GraphExecutionProfile:
             "FieldSurrogate",
             "RBFLifter",
             "TransformerAnomalyDetector",
+            "ModalTruncationCompensator",
             "CNNFieldEncoder",
             "JointTemporalField",
             "SACAgent",
@@ -120,7 +262,28 @@ class GraphExecutionProfile:
                 "components are not wired into production: " + ", ".join(unsupported)
             )
 
-        if components == {"SACAgent"}:
+        if components == {"ModalTruncationCompensator"}:
+            from dsnnml.domain.modal_parameters import validate_modal_parameters
+
+            node = graph.nodes[0]
+            if (
+                len(graph.nodes) != 1 or graph.edges
+                or graph.training_mode is not TrainingMode.STAGED
+                or node.kind is not ComponentKind.NEURAL_NETWORK
+                or not node.trainable
+                or node.input_ports != ("training_data",)
+                or node.output_ports != ("high_coefficients",)
+            ):
+                raise ProductionReadinessError(
+                    "ModalTruncationCompensator requires one staged trainable "
+                    "training_data -> high_coefficients node"
+                )
+            try:
+                validate_modal_parameters(node.parameters)
+            except ValueError as exc:
+                raise ProductionReadinessError(str(exc)) from exc
+            shape = ExecutionShape.MODAL_COMPENSATION
+        elif components == {"SACAgent"}:
             from dsnnml.domain.sac_contract import sac_parameters
 
             node = graph.nodes[0]
@@ -175,6 +338,14 @@ class GraphExecutionProfile:
             except ValueError as exc:
                 raise ProductionReadinessError(str(exc)) from exc
             shape = ExecutionShape.TEMPORAL_FIELD
+        elif components == {"CNNFieldEncoder", "LSTMBlackbox"}:
+            from dsnnml.domain.cnn_temporal_graph import normalize_cnn_temporal_recipe
+
+            try:
+                normalize_cnn_temporal_recipe(graph.to_dict())
+            except (ValueError, TypeError, KeyError) as exc:
+                raise ProductionReadinessError(str(exc)) from exc
+            shape = ExecutionShape.CNN_TEMPORAL
         elif has_cnn_regressor:
             node = next(node for node in graph.nodes if node.component == "CNNFieldEncoder")
             if (
@@ -201,13 +372,18 @@ class GraphExecutionProfile:
                     raise ProductionReadinessError(
                         f"CNNFieldEncoder parameters.{name} must be unique non-empty variable names"
                     )
-            for name in ("grid_height", "grid_width"):
-                value = node.parameters.get(name)
-                if isinstance(value, bool) or not isinstance(value, int) or value < 2:
-                    raise ProductionReadinessError(
-                        f"CNNFieldEncoder parameters.{name} must be an integer >= 2"
-                    )
+            from dsnnml.domain.cnn_geometry import spatial_shape
+            try:
+                spatial_shape(node.parameters)
+            except ValueError as exc:
+                raise ProductionReadinessError(str(exc)) from exc
             shape = ExecutionShape.GRID_REGRESSION
+            from dsnnml.domain.cnn_architecture import validate_cnn_design_parameters
+
+            try:
+                validate_cnn_design_parameters(node.parameters)
+            except ValueError as exc:
+                raise ProductionReadinessError(str(exc)) from exc
             interval = node.parameters.get("checkpoint_interval_batches", 0)
             if type(interval) is not int or interval < 0:
                 raise ProductionReadinessError(
@@ -247,6 +423,15 @@ class GraphExecutionProfile:
                     "node with input_ports=[training_data] and output_ports=[anomaly_scores]"
                 )
             shape = ExecutionShape.ANOMALY_DETECTION
+            if "hpo" in node.parameters:
+                from dsnnml.domain.anomaly_search import plan_anomaly_parameters
+                try:
+                    plan_anomaly_parameters(node.parameters)
+                except (ValueError, TypeError) as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
+            interval = node.parameters.get("checkpoint_interval_batches", 0)
+            if type(interval) is not int or interval < 0:
+                raise ProductionReadinessError("checkpoint_interval_batches must be a nonnegative integer")
         elif has_temporal_field:
             node = next(node for node in graph.nodes if node.component == "FieldSurrogate")
             if (
@@ -276,6 +461,31 @@ class GraphExecutionProfile:
             node = graph.nodes[0]
             if node.kind is not ComponentKind.REDUCTION:
                 raise ProductionReadinessError("standalone reducer node must use kind=reduction")
+            if node.component == "PODIdentification":
+                import math
+
+                from dsnnml.domain.pod_identification_ports import identification_ports
+
+                identification_ports(node.input_ports)
+                period = node.parameters.get("sample_period_seconds")
+                if (graph.training_mode is not TrainingMode.STAGED or graph.edges or node.trainable
+                        or node.output_ports != ("identification",) or set(node.parameters) != {"sample_period_seconds"}
+                        or isinstance(period, bool) or not isinstance(period, (int, float))
+                        or not math.isfinite(period) or period <= 0):
+                    raise ProductionReadinessError("PODIdentification requires standalone staged non-gradient basis/training_N/evaluation_N -> identification and positive period")
+                return cls(shape=ExecutionShape.REDUCTION, graph=graph, plan=plan)
+            if node.component == "PODProjection":
+                import math
+
+                period = node.parameters.get("sample_period_seconds")
+                if (graph.training_mode is not TrainingMode.STAGED or graph.edges or node.trainable
+                        or node.input_ports != ("source", "basis", "trajectory")
+                        or node.output_ports != ("projection",)
+                        or set(node.parameters) != {"sample_period_seconds"}
+                        or isinstance(period, bool) or not isinstance(period, (int, float))
+                        or not math.isfinite(period) or period <= 0):
+                    raise ProductionReadinessError("PODProjection requires standalone staged non-trainable source/basis/trajectory -> projection with a positive numeric period")
+                return cls(shape=ExecutionShape.REDUCTION, graph=graph, plan=plan)
             required_port = (
                 "snapshots" if node.component in {"PODReducer", "DMDReducer"} else "lti_system"
             )
@@ -311,12 +521,28 @@ class GraphExecutionProfile:
         if shape is ExecutionShape.BLACKBOX and not profile.graph_native_blackbox:
             raise ProductionReadinessError("LSTM requires a complete graph-native recipe")
         for node in graph.nodes:
+            if node.component == "FieldSurrogate":
+                if "incremental" in node.parameters:
+                    from dsnnml.domain.field_incremental import field_candidate_budget
+
+                    try:
+                        if len(graph.nodes) != 1 or graph.training_mode is not TrainingMode.STAGED:
+                            raise ValueError("FieldSurrogate candidate requires the fixed staged recipe")
+                        field_candidate_budget(node.parameters)
+                    except ValueError as exc:
+                        raise ProductionReadinessError(str(exc)) from exc
+                elif "seed" in node.parameters:
+                    raise ProductionReadinessError("FieldSurrogate seed is a candidate-only parameter")
+                continue
             if shape is ExecutionShape.TEMPORAL_FIELD and node.component == "LSTMBlackbox" and "incremental" in node.parameters:
                 continue  # Exact temporal recipe/spec was validated above, not the independent LSTM contract.
             if node.component == "GNNTopologyModel" and "incremental" not in node.parameters:
-                if any(key in node.parameters for key in ("batch_size", "seed")):
-                    raise ProductionReadinessError("GNN batch_size and seed are candidate-only parameters")
+                if any(key in node.parameters for key in ("batch_size", "seed", "checkpoint_interval_batches")):
+                    raise ProductionReadinessError("GNN batch_size, seed and checkpoint_interval_batches are candidate-only parameters")
             if node.component == "GNNTopologyModel" and "incremental" in node.parameters:
+                interval = node.parameters.get("checkpoint_interval_batches", 0)
+                if type(interval) is not int or interval < 0:
+                    raise ProductionReadinessError("GNN checkpoint_interval_batches must be a nonnegative integer")
                 from dsnnml.domain.gnn_incremental import field_candidate_nodes
                 from dsnnml.domain.incremental import validate_incremental
 
@@ -329,6 +555,16 @@ class GraphExecutionProfile:
                     raise ProductionReadinessError(str(exc)) from exc
                 continue
             if "incremental" not in node.parameters or node.component == "CNNFieldEncoder":
+                continue
+            if node.component == "LSTMBlackbox" and shape is ExecutionShape.BLACKBOX:
+                from dsnnml.domain.incremental import validate_incremental
+                from dsnnml.domain.lstm_incremental import lstm_candidate_node
+
+                try:
+                    lstm_candidate_node(graph)
+                    validate_incremental(node.parameters["incremental"], node.parameters, node.component)
+                except ValueError as exc:
+                    raise ProductionReadinessError(str(exc)) from exc
                 continue
             supported = (
                 (node.component == "LSTMBlackbox" and shape is ExecutionShape.BLACKBOX and node.output_ports == ("predictions",))

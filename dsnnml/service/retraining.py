@@ -10,17 +10,21 @@ from dsnnml.service.schemas import ProductionOrderSubmit
 def build_retraining_request(source, order, body):
     inherited = {key: copy.deepcopy(order[key]) for key in (
         "recipe_snapshot", "data_bindings", "acceptance_criteria", "delivery_options", "requested_delivery_format",
+        "training_control",
     ) if key in order}
     supplied = body.model_dump(mode="json", exclude_unset=True)
     removed = []
     if "recipe_snapshot" not in supplied:
         for node in inherited["recipe_snapshot"]["nodes"]:
             parameters = node.get("parameters", {})
-            if node["component"] in {"CNNFieldEncoder", "LSTMBlackbox", "TransformerAnomalyDetector", "GNNTopologyModel"} and "incremental" in parameters:
+            if node["component"] in {"CNNFieldEncoder", "LSTMBlackbox", "TransformerAnomalyDetector", "GNNTopologyModel", "FieldSurrogate", "JointTemporalField"} and "incremental" in parameters:
                 del parameters["incremental"]
                 removed.append(node["node_id"] + ".incremental")
+                if node["component"] == "FieldSurrogate" and "seed" in parameters:
+                    del parameters["seed"]
+                    removed.append(node["node_id"] + ".seed")
                 if node["component"] == "GNNTopologyModel":
-                    for key in ("batch_size", "seed"):
+                    for key in ("batch_size", "seed", "checkpoint_interval_batches"):
                         if key in parameters:
                             del parameters[key]
                             removed.append(node["node_id"] + "." + key)

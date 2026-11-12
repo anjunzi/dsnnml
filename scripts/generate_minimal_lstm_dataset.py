@@ -51,13 +51,17 @@ def _column_manifest(frame: pd.DataFrame, name: str, role: str) -> dict[str, Any
 
 
 def generate(output_dir: Path, rows: int, seed: int, segments: int, *, include_candidate: bool = False) -> dict[str, Path]:
-    if rows < 27:
+    if type(rows) is not int or rows < 27:
         raise ValueError(
             "rows must be at least 27 so seq_len=4 produces train, validation "
             "and holdout windows after the 0.70/0.15/0.15 temporal split"
         )
-    if segments < 1 or segments > rows:
+    if type(segments) is not int or segments < 1 or segments > rows:
         raise ValueError("segments must be between 1 and rows")
+    if type(seed) is not int or not -(2**63) <= seed < 2**64:
+        raise ValueError("seed must be an integer in the torch manual_seed range")
+    if type(include_candidate) is not bool:
+        raise ValueError("include_candidate must be boolean")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     dataset_path = output_dir / "lstm_training_minimal.parquet"

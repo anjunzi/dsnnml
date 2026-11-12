@@ -8,6 +8,7 @@ import onnxruntime as ort
 import pytest
 import torch
 
+from dsnnml._paths import io_path
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
 from dsnnml.models.transformer_anomaly import (
@@ -32,8 +33,11 @@ def _arrays():
     }
 
 
-def _context(path: Path, *, arrays=None, parameters=None):
-    path.mkdir()
+def _context(path: Path, *, arrays=None, parameters=None, long_path=False):
+    if long_path:
+        # Keep the shared SQLite parent short; stress Run-local temporary IO.
+        path = path / ("w" * max(1, 134 - len(str(path)))) / ("r" * 99)
+    path.mkdir(parents=True)
     data = path / "data.npz"
     np.savez_compressed(data, **(_arrays() if arrays is None else arrays))
     return NodeExecutionContext(
@@ -61,7 +65,8 @@ def _context(path: Path, *, arrays=None, parameters=None):
 
 
 def _checkpoint(result):
-    return torch.load(result.artifacts["checkpoint"], map_location="cpu", weights_only=True)
+    with io_path(result.artifacts["checkpoint"]).open("rb") as stream:
+        return torch.load(stream, map_location="cpu", weights_only=True)
 
 
 def _scores(checkpoint, windows):
@@ -74,11 +79,13 @@ def _scores(checkpoint, windows):
         return model.anomaly_score(normalized).numpy()
 
 
-def test_execution_delivers_calibrated_onnx_and_honest_card(tmp_path):
-    context = _context(tmp_path / "run")
+@pytest.mark.parametrize("long_path", [False, True])
+def test_execution_delivers_calibrated_onnx_and_honest_card(tmp_path, long_path):
+    context = _context(tmp_path / "run", long_path=long_path)
     result = execute_transformer_anomaly(context)
     checkpoint = _checkpoint(result)
-    session = ort.InferenceSession(result.artifacts["model"], providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(str(io_path(result.artifacts["model"])), providers=["CPUExecutionProvider"])
+    assert all(not path.startswith("\\\\?\\") for path in result.artifacts.values())
     for count in (1, 3):
         windows = _arrays()["test_windows"][-count:]
         expected_scores = _scores(checkpoint, windows)
@@ -88,7 +95,7 @@ def test_execution_delivers_calibrated_onnx_and_honest_card(tmp_path):
         np.testing.assert_array_equal(actual[:, 1], expected_scores > checkpoint["threshold"])
         np.testing.assert_array_equal(actual[:, 1], actual[:, 0] > checkpoint["threshold"])
 
-    card = json.loads(Path(result.artifacts["base_card"]).read_text(encoding="utf-8"))
+    card = json.loads(io_path(result.artifacts["base_card"]).read_text(encoding="utf-8"))
     assert card["architecture"] == "TransformerAnomalyDetector"
     assert card["extra"]["delivery_type"] == "offline_anomaly_detector"
     assert card["normalization"]["source"] == "train_windows_only"
@@ -99,7 +106,7 @@ def test_execution_delivers_calibrated_onnx_and_honest_card(tmp_path):
     assert "scores" not in card["evaluation"]
     assert "labels" not in card["evaluation"]
     assert "scores" not in card["extra"]["calibration"]
-    report = json.loads(Path(result.artifacts["report"]).read_text(encoding="utf-8"))
+    report = json.loads(io_path(result.artifacts["report"]).read_text(encoding="utf-8"))
     assert len(report["calibration"]["scores"]) == 6
     assert len(report["evaluation"]["scores"]) == 6
     assert report["evaluation"]["labels"] == [0, 0, 0, 1, 1, 1]
@@ -236,20 +243,21 @@ def test_npz_media_type_matches_the_dataset_preflight_contract(tmp_path):
 
 
 @pytest.mark.parametrize("point", ["anomaly_onnx_validation", "anomaly_after_export"])
-def test_cancel_during_export_cleans_temporary_model_and_keeps_existing_model(tmp_path, point):
+@pytest.mark.parametrize("long_path", [False, True])
+def test_cancel_during_export_cleans_temporary_model_and_keeps_existing_model(tmp_path, point, long_path):
     class StopAtPoint(CancellationToken):
         def raise_if_requested(self, safe_point=""):
             if safe_point == point:
                 self.request("stop export")
             super().raise_if_requested(safe_point)
 
-    context = _context(tmp_path / "export-cancel")
+    context = _context(tmp_path / "export-cancel", long_path=long_path)
     context.cancellation_token = StopAtPoint()
     output = context.runtime.local_workspace() / "onnx" / "blackbox_step.onnx"
-    output.parent.mkdir()
-    output.write_bytes(b"previously published model")
+    io_path(output.parent).mkdir()
+    io_path(output).write_bytes(b"previously published model")
     with pytest.raises(CancellationRequested):
         execute_transformer_anomaly(context)
-    assert output.read_bytes() == b"previously published model"
-    assert list(output.parent.iterdir()) == [output]
+    assert io_path(output).read_bytes() == b"previously published model"
+    assert [path.name for path in io_path(output.parent).iterdir()] == [output.name]
     assert not list(context.runtime.local_workspace().glob("anomaly-data-*"))

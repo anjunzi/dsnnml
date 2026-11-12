@@ -15,12 +15,18 @@ from typing import Callable
 
 import torch
 
+from dsnnml.training.metrics import relative_absolute_error, scalar_r2
+
 
 # ── 指标 ────────────────────────────────────────────────────────
 def r2_score(y_pred: torch.Tensor, y_true: torch.Tensor) -> float:
-    ss_res = (y_pred - y_true).pow(2).sum()
-    ss_tot = (y_true - y_true.mean()).pow(2).sum().clamp_min(1e-12)
-    return float(1 - ss_res / ss_tot)
+    if y_true.ndim == 1:
+        y_pred, y_true = y_pred.unsqueeze(-1), y_true.unsqueeze(-1)
+    if y_true.ndim < 2 or y_pred.shape != y_true.shape or not y_true.numel():
+        raise ValueError("R2 requires equal nonempty tensors with an output axis")
+    width = y_true.shape[-1]
+    p, t = y_pred.reshape(-1, width), y_true.reshape(-1, width)
+    return sum(scalar_r2(p[:, i], t[:, i]) for i in range(width)) / width
 
 
 def rmse(y_pred: torch.Tensor, y_true: torch.Tensor) -> float:
@@ -28,11 +34,11 @@ def rmse(y_pred: torch.Tensor, y_true: torch.Tensor) -> float:
 
 
 def mape(y_pred: torch.Tensor, y_true: torch.Tensor, eps: float = 1e-8) -> float:
-    return float(((y_pred - y_true).abs() / (y_true.abs() + eps)).mean() * 100)
+    return float(relative_absolute_error(y_pred, y_true, eps).mean() * 100)
 
 
 def max_rel_error(y_pred: torch.Tensor, y_true: torch.Tensor, eps: float = 1e-8) -> float:
-    return float(((y_pred - y_true).abs() / (y_true.abs() + eps)).max())
+    return float(relative_absolute_error(y_pred, y_true, eps).max())
 
 
 def f1_score(scores: torch.Tensor, labels: torch.Tensor, threshold: float = 0.5) -> float:

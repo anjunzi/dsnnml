@@ -16,6 +16,60 @@ service InferenceService {
   rpc GetStats (SessionRef) returns (SessionStats);
   // 无状态批式（如 GNN reconstruct）
   rpc Predict (PredictRequest) returns (PredictResponse);
+  // 读取当前绑定；切换前读取并携带版本，冲突时不得盲重试。
+  rpc GetSession (SessionRef) returns (SessionInfo);
+  rpc SwitchSession (SwitchSessionRequest) returns (SessionInfo);
+  // 只恢复最近一次切换前快照，不撤销外部已消费结果或仿真时间。
+  rpc RollbackSession (RollbackSessionRequest) returns (SessionInfo);
+  // 独立零初始双轨，不接管已有会话；仅进程内生命周期。
+  rpc CreateTransition (CreateTransitionRequest) returns (TransitionInfo);
+  rpc GetTransition (TransitionRef) returns (TransitionInfo);
+  rpc StepTransition (TransitionStepRequest) returns (TransitionStepResponse);
+  rpc CloseTransition (TransitionRef) returns (Ack);
+}
+
+message TransitionModelRef {
+  string model_id = 1; // 已登记模型ID。
+  string model_sha256 = 2; // 固定字节摘要。
+  repeated string input_names = 3;
+  repeated string input_units = 4;
+  repeated string output_names = 5;
+  repeated string output_units = 6; // 两侧声明须同序同单位，不认证物理语义。
+}
+message TransitionWindow {
+  double t_start = 1;
+  double t_end = 2; // 必须大于起点且跨度有限。
+  string smoothness = 3; // 显式c1/c2。
+}
+message CreateTransitionRequest {
+  TransitionModelRef high = 1;
+  TransitionModelRef low = 2;
+  TransitionWindow window = 3;
+  string initial_state_policy = 4; // 必须显式zero。
+}
+message TransitionRef { string transition_id = 1; }
+message TransitionInfo {
+  string transition_id = 1;
+  TransitionModelRef high = 2;
+  TransitionModelRef low = 3;
+  TransitionWindow window = 4;
+  string initial_state_policy = 5;
+  uint64 next_step = 6;
+  optional double last_time = 7; // 未执行时缺失。
+  bool closed = 8;
+}
+message TransitionStepRequest {
+  string transition_id = 1;
+  repeated float inputs = 2;
+  optional double time_value = 3; // 必须显式提供且严格递增；不作为积分dt。
+  optional uint64 expected_step = 4; // 必须显式提供，首步0；仅最近成功步同请求内存重放，异内容/更旧步拒绝。
+}
+message TransitionStepResponse {
+  repeated double outputs = 1; // 混合输出。
+  StepResponse high = 2; // 本步高侧执行身份及原始输出。
+  StepResponse low = 3;
+  uint64 completed_step = 4; // 本次已执行的0起始步号。
+  double time_value = 5;
 }
 
 message Empty {}
@@ -25,6 +79,7 @@ message ModelInfo {
   string kind = 2;          // "stateful_step" | "stateless"
   int32 input_dim = 3;
   int32 output_dim = 4;
+  string model_sha256 = 5; // 已加载自包含 ONNX 字节的 SHA256，小写64位；不是业务批准证明。
 }
 
 message ModelList { repeated ModelInfo models = 1; }
@@ -37,6 +92,26 @@ message SessionInfo {
   string kind = 3;
   int32 input_dim = 4;
   int32 output_dim = 5;
+  string model_sha256 = 6; // 会话固定绑定的模型字节摘要；ResetSession 不改变模型版本。
+  uint64 binding_revision = 7; // 初始1，仅切换/回退递增，不是仿真步号。
+  string rollback_model_id = 8; // 最近一次切换前模型，无快照时为空。
+  string rollback_model_sha256 = 9;
+}
+
+message SwitchSessionRequest {
+  string session_id = 1;
+  string target_model_id = 2;
+  uint64 expected_revision = 3; // 必须显式提供当前绑定版本，0无效。
+  string expected_model_sha256 = 4; // 当前模型摘要，防止操作错误版本。
+  string target_model_sha256 = 5; // 目标已注册模型的预期摘要。
+  string state_policy = 6; // 必须显式为reset，不继承跨版本隐藏状态。
+}
+
+message RollbackSessionRequest {
+  string session_id = 1;
+  uint64 expected_revision = 2;
+  string expected_model_sha256 = 3;
+  string state_policy = 4; // 必须显式为restore_snapshot；消费单份快照。
 }
 
 message SessionRef { string session_id = 1; }
@@ -44,11 +119,16 @@ message SessionRef { string session_id = 1; }
 message StepRequest {
   string session_id = 1;
   repeated float inputs = 2;    // 长度 = input_dim
+  optional uint64 expected_revision = 3; // 与下字段成对提供，锁内核对；省略则使用执行时绑定。
+  optional string expected_model_sha256 = 4;
 }
 
 message StepResponse {
   repeated float outputs = 1;   // 长度 = output_dim
   double latency_us = 2;
+  string model_id = 3; // 本次实际执行身份；不能由事后GetSession代替。
+  string model_sha256 = 4;
+  uint64 binding_revision = 5; // 不是仿真步号，也不是恰好一次执行保证。
 }
 
 message PredictRequest {

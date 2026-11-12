@@ -1,13 +1,13 @@
 # tests/service/test_service_e2e.py
-"""真实 DefaultJobRunner 端到端测试（经 HTTP 服务，不用 fake）。
+"""真实 DefaultJobRunner 的小规模 CPU 端到端测试。
 
-用合成 Parquet + overrides 压到最小规模（seq_len=16/epochs=2/不简化），真正走通
-service → DefaultJobRunner → ConfigParser → builder → ParquetLoader → Trainer →
-TrainingLogger → ModelReportGenerator → ONNX 导出，并验证三件产物经 API 可取：
-events / card / model.onnx。
-
-这是 fake-runner 集成测试（test_service.py）覆盖不到的「引擎真的能跑」证据，
-单独成文件且较慢（CPU 上数十秒），按需运行：pytest tests/service/test_service_e2e.py
+从仓库 recipe 模板构造 recipe_snapshot，在节点 parameters 中设置小规模参数，
+通过 /production-orders 验证 LSTM、两种 FieldSurrogate 及独立降维/降阶的
+数据加载、执行、评估和 ONNX/bundle 交付，检查 events、card、stages 与下载。
+部分测试直接调用内部执行器，验证普通缓存复用、损坏重算与 epoch 恢复；
+这些内部调用不是公开仅交付恢复合同，也不能作为生产精度或性能资格。
+FMU readiness 是本机模拟器检查，不代表真实 FMU 打包或生产验收。
+本文件不使用旧 overrides 请求或已删除的 train_from_parquet 脚本。
 """
 
 import json
@@ -260,6 +260,10 @@ def test_pod_lstm_rbf_field_surrogate_production_order(
 
         card = client.get(f"/jobs/{job_id}/card").json()
         assert card["architecture"] == "FieldSurrogate"
+        assert set(card["evaluation"]["metric_validity"]["per_variable"]) == set(card["evaluation"]["per_variable"])
+        assert card["evaluation"]["metric_contract"] == "regression-evaluation-v2"
+        assert card["evaluation"]["per_variable"]
+        assert "rmse" not in card["evaluation"]["summary"]
         assert card["extra"]["delivery_type"] == "realtime_model"
         assert card["training"]["split"]["strategy"] == ("temporal_before_windowing")
         assert len(card["training"]["history"]) == 2
@@ -303,7 +307,7 @@ def test_pod_lstm_rbf_rejects_incomplete_npz(tmp_path):
         assert response.status_code == 202
         info = _wait_terminal(client, response.json()["job_id"])
         assert info["status"] == "failed"
-        assert "FieldSurrogate NPZ is missing arrays" in info["error"]
+        assert "FieldSurrogate NPZ requires five exact members" in info["error"]
         assert client.get(f"/jobs/{response.json()['job_id']}/model").status_code == 409
 
 
@@ -313,8 +317,6 @@ def test_field_surrogate_resumes_and_rejects_tampered_checkpoint(
     monkeypatch,
 ):
     import json
-
-    import torch
 
     from dsnnml.domain.artifacts import ArtifactRef
     from dsnnml.domain.cancellation import (
@@ -430,33 +432,12 @@ def test_field_surrogate_resumes_and_rejects_tampered_checkpoint(
     generation = source_resume / manifest["checkpoint_file"]
     generation.write_bytes(generation.read_bytes() + b"tampered")
     fallback = job_workspace("fallback")
-    fallback_result = execute_field_surrogate(
-        node_context(
-            fallback,
-            source_job_id="source",
-        )
-    )
-    fallback_summary = fallback_result.outputs["summary"]
-    assert fallback_summary["resumed_from_epoch"] == 0
-    assert fallback_summary["resume_status"] == "checkpoint_size_mismatch"
-    assert fallback_summary["resume_source_job_id"] == ""
-    fallback_events = [
-        json.loads(line)
-        for line in (fallback / "events.jsonl").read_text(encoding="utf-8").splitlines()
-    ]
-    assert [event["epoch"] for event in fallback_events if event["event"] == "epoch"] == [1, 2, 3]
-    resumed_checkpoint = torch.load(
-        resumed_result.artifacts["checkpoint"],
-        map_location="cpu",
-        weights_only=True,
-    )
-    fallback_checkpoint = torch.load(
-        fallback_result.artifacts["checkpoint"],
-        map_location="cpu",
-        weights_only=True,
-    )
-    for name, value in resumed_checkpoint["state_dict"].items():
-        assert torch.equal(value, fallback_checkpoint["state_dict"][name])
+    corrupt_source = generation.read_bytes()
+    with pytest.raises(ValueError, match="FieldSurrogate resume rejected: checkpoint_size_mismatch"):
+        execute_field_surrogate(node_context(fallback, source_job_id="source"))
+    assert not (fallback / "events.jsonl").exists()
+    assert not (fallback / "card.json").exists()
+    assert generation.read_bytes() == corrupt_source
 
 
 @pytest.mark.parametrize(
@@ -520,6 +501,9 @@ def test_standalone_reduction_production_order(
         card = client.get(f"/jobs/{info['job_id']}/card")
         assert card.status_code == 200
         assert card.json()["architecture"] == component
+        assert card.json()["evaluation"]["metric_validity"]["per_variable"]
+        assert card.json()["evaluation"]["metric_contract"] == "regression-evaluation-v2"
+        assert "rmse" not in card.json()["evaluation"]["summary"]
         assert card.json()["artifacts"]["onnx_step_model"] is None
 
         bundle = client.get(f"/jobs/{info['job_id']}/bundle")
@@ -596,6 +580,9 @@ def test_standalone_rom_production_order(
         card = client.get(f"/jobs/{info['job_id']}/card")
         assert card.status_code == 200
         assert card.json()["extra"]["delivery_type"] == "offline_rom_bundle"
+        assert card.json()["evaluation"]["metric_contract"] == "regression-evaluation-v2"
+        assert "rmse" not in card.json()["evaluation"]["summary"]
+        assert "r2" in card.json()["evaluation"]["diagnostics"]["raw_aggregate"]
 
         bundle = client.get(f"/jobs/{info['job_id']}/bundle")
         assert bundle.status_code == 200
@@ -845,6 +832,8 @@ def test_unified_field_production_order_uses_graph_shape(
         assert card["artifacts"]["data_source"] == str(staged_field_npz)
         assert card["extra"]["data_loader"] == "npz"
         assert card["extra"]["source_artifact_id"] == "field-training-v1"
+        assert card["evaluation"]["metric_validity"]["per_variable"]
+        assert card["acceptance"]["status"] in {"passed", "failed"}
         assert card["extra"]["dataset_split"] == {
             "train": 56,
             "validation": 12,

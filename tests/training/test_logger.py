@@ -5,7 +5,27 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
+from dsnnml._paths import io_path
 from dsnnml.training.logger import TrainingLogger
+
+
+@pytest.mark.parametrize("root_length", [245, 280])
+def test_long_path_log_preserves_identity_flush_and_append(tmp_path, root_length):
+    root = tmp_path / ("x" * max(1, root_length - len(str(tmp_path)) - 1))
+    path = root / "training-events-long-path.jsonl"
+    assert len(str(path)) > 260
+    with TrainingLogger(path, job_id="long-path", context={"stage_id": "stage-1"}) as log:
+        assert log.path == path
+        log.epoch({"epoch": 1, "note": "中文事件"})
+        assert _read_events(io_path(path))[0]["note"] == "中文事件"
+    with TrainingLogger(path, job_id="long-path", mode="a") as log:
+        log.run_end(best_epoch=1, best_val_loss=0.5)
+    events = _read_events(io_path(path))
+    assert [event["event"] for event in events] == ["epoch", "run_end"]
+    assert events[0]["stage_id"] == "stage-1"
+    assert all(event["job_id"] == "long-path" for event in events)
 
 
 def _read_events(path) -> list[dict]:

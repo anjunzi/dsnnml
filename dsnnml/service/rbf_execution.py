@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dsnnml.training.evaluation_contract import regression_evaluation
+
 import hashlib
 import json
 import math
@@ -146,7 +148,12 @@ def execute_rbf_lifter(context: NodeExecutionContext) -> NodeExecutionResult:
     if context.component != "RBFLifter":
         raise ValueError(f"unsupported reconstruction component: {context.component}")
     workspace = context.runtime.local_workspace()
-    parameters = context.parameters
+    from dsnnml.domain.algorithm_definition import (
+        algorithm_definition_plan,
+        resolve_algorithm_parameters,
+    )
+
+    parameters = resolve_algorithm_parameters(context.component, context.parameters)
     (
         source_coords,
         target_coords,
@@ -156,6 +163,10 @@ def execute_rbf_lifter(context: NodeExecutionContext) -> NodeExecutionResult:
         source_path,
     ) = _load_data(context)
 
+    if "component_definition" in parameters:
+        algorithm_definition_plan(parameters["component_definition"], {
+            "source_points": int(source_coords.shape[0]), "target_points": int(target_coords.shape[0]),
+            "coordinate_dim": int(source_coords.shape[1]), "fit_samples": int(_flatten_fit_samples(fit_samples).shape[0])})
     raw_c = parameters.get("c")
     c = None if raw_c is None else float(raw_c)
     if c is not None and (not math.isfinite(c) or c <= 0):
@@ -199,6 +210,10 @@ def execute_rbf_lifter(context: NodeExecutionContext) -> NodeExecutionResult:
         torch.linalg.norm(predictions - validation_target)
         / torch.linalg.norm(validation_target).clamp(min=1e-12)
     )
+    fit_report_data = fit_report._asdict()
+    if c is not None and math.isnan(fit_report_data["loocv_error"]):
+        # Explicit c skips selection: absent evidence is null, never a fake zero.
+        fit_report_data["loocv_error"] = None
     metric_summary = {
         "r2": float(metrics.r2),
         "rmse": float(metrics.rmse),
@@ -207,7 +222,7 @@ def execute_rbf_lifter(context: NodeExecutionContext) -> NodeExecutionResult:
         "max_error": float(metrics.max_error),
         "relative_l2": relative_l2,
         "condition_number": float(fit_report.condition_number),
-        "loocv_error": float(fit_report.loocv_error),
+        "loocv_error": fit_report_data["loocv_error"],
     }
 
     if context.cancellation_token is not None:
@@ -249,7 +264,7 @@ def execute_rbf_lifter(context: NodeExecutionContext) -> NodeExecutionResult:
             "parameters": parameters,
             "config": vars(model.config),
             "state_dict": model.state_dict(),
-            "fit_report": fit_report._asdict(),
+            "fit_report": fit_report_data,
         },
         checkpoint_path,
     )
@@ -261,12 +276,13 @@ def execute_rbf_lifter(context: NodeExecutionContext) -> NodeExecutionResult:
         "source_file": source_path.name,
         "parameters": parameters,
         "field_variables": field_variables,
-        "fit_report": fit_report._asdict(),
+        "fit_report": fit_report_data,
         "validation": {
             "samples": int(validation_source.shape[0]),
             "channels": channel_count,
             "metrics": metric_summary,
             "per_variable": metrics.per_variable,
+            "metric_validity": metrics.metric_validity,
         },
     }
     _write_json(report_path, report)
@@ -289,10 +305,11 @@ def execute_rbf_lifter(context: NodeExecutionContext) -> NodeExecutionResult:
             "mode": "offline_fit",
             "fit_samples": int(fit_samples.shape[0]),
         },
-        "evaluation": {
+        "evaluation": regression_evaluation({
             "summary": metric_summary,
             "per_variable": metrics.per_variable,
-        },
+            "metric_validity": metrics.metric_validity,
+        }),
         "physics": {"enabled": False},
         "artifacts": {
             "onnx_step_model": str(model_path),
@@ -305,9 +322,11 @@ def execute_rbf_lifter(context: NodeExecutionContext) -> NodeExecutionResult:
             "source_points": int(source_coords.shape[0]),
             "target_points": int(target_coords.shape[0]),
             "coordinate_dimension": int(source_coords.shape[1]),
-            "fit_report": fit_report._asdict(),
+            "fit_report": fit_report_data,
         },
     }
+    if "component_definition" in parameters:
+        card["extra"]["component_definition"] = parameters["component_definition"]
     _write_json(base_card_path, card)
     shutil.copyfile(base_card_path, workspace / "card.json")
 

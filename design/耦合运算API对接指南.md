@@ -1,6 +1,8 @@
 # 耦合基础运算 API v1.0
 
-更新时间：2026-08-31。运行实例 `/openapi.json` 为字段权威；本指南规定单位、动作语义与团队责任。
+当前候选核对（CLOSE239，2026-11-11）：42项HTTP和22项纯算法边界双平台通过；守恒、重分配、时间对齐及异常输入沿用现有三个接口。同步结果不创建Run，recompute不自动重算。只验证有界合成数组，未进行真实多模型闭环、容量或高频实时验收。 算法与CLOSE192冻结wheel一致，未新增API；WIN01仍待审、FMU暂缓。下方历史通过数不迁移，当前证据与限制见[演进计划首节](算法服务演进计划.md)。
+
+接口语义初版：2026-08-31；当前候选复核：2026-11-11。运行实例 `/openapi.json` 为字段权威；本指南规定单位、动作语义与团队责任。
 
 ## 1. 本轮交付与边界
 
@@ -18,7 +20,7 @@
 
 这是无状态的基础计算服务，不是多模型联合仿真调度器。模型连接、时间步推进、反馈迭代、
 状态回滚、重算和模型切换由外部试验平台负责；前端不直接访问算法服务。
-RBF 已用于 FieldSurrogate 内部，但本轮没有新增独立 RBF 拟合/升维 HTTP 端点。
+RBF 既可用于 FieldSurrogate 内部，也支持通过生产单独立拟合/交付，见[派生组件指南](非神经网络派生组件接入指南.md)；这些不是本页三个无状态耦合端点，不自动组成仿真调度器。
 
 ## 2. 单位和输入规则
 
@@ -101,6 +103,31 @@ HTTP 200 只表示计算已完成，不等于物理结果可用；禁止只看 H
 实际总流量 10 kg/s、平均比焓 350000 J/kg。
 
 完整的四个可执行样例见 `sample_data/coupling_api/cases.json`：三个正常计算和一个零流量重算案例。
+
+将上面的守恒JSON保存为`conservation.json`；抽气重分配的完整请求保存为`redistribute.json`：
+
+```json
+{"flows": [2.0, 3.0], "target_total": 9.0, "ratios": [1.0, 3.0]}
+```
+
+时间对齐的完整请求保存为`time-align.json`：
+
+```json
+{
+  "source_times": [0.0, 1.0, 2.0],
+  "values": [[2.0], [2.0], [2.0]],
+  "target_times": [0.0, 0.5, 1.0, 1.5, 2.0],
+  "conservative": true
+}
+```
+
+```bash
+curl -i -X POST "${BASE_URL}/coupling/conservation" -H "Content-Type: application/json" --data-binary @conservation.json
+curl -i -X POST "${BASE_URL}/coupling/redistribute" -H "Content-Type: application/json" --data-binary @redistribute.json
+curl -i -X POST "${BASE_URL}/coupling/time-align" -H "Content-Type: application/json" --data-binary @time-align.json
+```
+
+第二个请求应返回`action=corrected`、`flows=[3,6]`、`actual_total=9`；第三个应返回`action=direct`，五行值均为`[2]`，`source_integrals`与`result_integrals`均为`[4]`。这三个同步调用不返回训练job_id，无需调用`GET /jobs`轮询。
 
 ```powershell
 # 隔离本地 HTTP 应用验证，不需要启动服务

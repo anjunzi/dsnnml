@@ -12,94 +12,36 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from dsnnml._paths import io_path
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
 
-_DEFAULTS = {
-    "d_model": 32,
-    "n_heads": 4,
-    "n_layers": 2,
-    "ffn_dim": 64,
-    "dropout": 0.1,
-    "epochs": 20,
-    "batch_size": 16,
-    "lr": 0.001,
-    "threshold_quantile": 0.99,
-    "seed": 42,
-}
-
 
 def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
-    supplied = context.parameters
-    unknown = set(supplied) - set(_DEFAULTS) - {"sensor_variables", "seq_len", "incremental"}
-    if unknown:
-        raise ValueError("unknown anomaly parameters: " + ", ".join(sorted(unknown)))
-    parameters = {**_DEFAULTS, **supplied}
-    sensors = parameters.get("sensor_variables")
-    if (
-        not isinstance(sensors, list)
-        or not sensors
-        or not all(isinstance(name, str) and name.strip() for name in sensors)
-    ):
-        raise ValueError("sensor_variables must be a non-empty list of names")
-    sensors = [name.strip() for name in sensors]
-    if len(set(sensors)) != len(sensors):
-        raise ValueError("sensor_variables must not contain duplicates")
-    parameters["sensor_variables"] = sensors
-    for name in (
-        "seq_len",
-        "d_model",
-        "n_heads",
-        "n_layers",
-        "ffn_dim",
-        "epochs",
-        "batch_size",
-        "seed",
-    ):
-        value = parameters.get(name)
-        minimum = 2 if name == "seq_len" else 0 if name == "seed" else 1
-        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
-            raise ValueError(f"{name} must be an integer >= {minimum}")
-    if parameters["seed"] > 2**64 - 1:
-        raise ValueError("seed must be <= 2**64-1")
-    if parameters["d_model"] % parameters["n_heads"]:
-        raise ValueError("d_model must be divisible by n_heads")
-    for name in ("dropout", "lr", "threshold_quantile"):
-        value = parameters[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(f"{name} must be a finite number")
-        try:
-            value = float(value)
-        except (ValueError, OverflowError) as exc:
-            raise ValueError(f"{name} must be a finite number") from exc
-        if not math.isfinite(value):
-            raise ValueError(f"{name} must be a finite number")
-        parameters[name] = value
-    if not 0 <= parameters["dropout"] < 1:
-        raise ValueError("dropout must be in [0, 1)")
-    if parameters["lr"] <= 0:
-        raise ValueError("lr must be greater than zero")
-    if not 0 < parameters["threshold_quantile"] < 1:
-        raise ValueError("threshold_quantile must be in (0, 1)")
-    if "incremental" in parameters:
-        from dsnnml.domain.incremental import validate_incremental
-
-        validate_incremental(parameters["incremental"], parameters, "TransformerAnomalyDetector")
-        if (parameters["epochs"] > 256 or parameters["batch_size"] > 1024
-                or parameters["lr"] > 1 or parameters["seed"] >= 2**32):
-            raise ValueError("anomaly candidate epochs/batch_size/lr/seed exceed the candidate contract")
-    return parameters
+    from dsnnml.domain.anomaly_parameters import resolve_anomaly_parameters
+    return resolve_anomaly_parameters(context.parameters)
 
 
 def build_anomaly_model_config(parameters):
     """One structure construction rule for training and shape-only parent checks."""
     from dsnnml.models.transformer_anomaly import TransformerAnomalyConfig
 
-    return TransformerAnomalyConfig(
+    config = TransformerAnomalyConfig(
         n_sensors=len(parameters["sensor_variables"]), d_model=parameters["d_model"],
         n_heads=parameters["n_heads"], n_layers=parameters["n_layers"], ffn_dim=parameters["ffn_dim"],
         max_len=parameters["seq_len"], dropout=parameters["dropout"],
     )
+    if "component_definition" in parameters:
+        from dsnnml.domain.transformer_architecture import transformer_architecture_plan
+
+        definition = transformer_architecture_plan(parameters["component_definition"],
+            len(parameters["sensor_variables"]), parameters["seq_len"])["definition"]
+        for name in ("d_model", "n_heads", "n_layers", "ffn_dim", "dropout"):
+            if getattr(config, name) != definition["architecture"][name]:
+                raise ValueError("Transformer resolved parameters differ from definition")
+        config.max_len = definition["architecture"]["max_len"]
+        config.component_definition = definition
+    return config
 
 
 def _cancel(context: NodeExecutionContext, safe_point: str) -> None:
@@ -108,12 +50,12 @@ def _cancel(context: NodeExecutionContext, safe_point: str) -> None:
 
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    io_path(path.parent).mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    temporary.write_text(
+    io_path(temporary).write_text(
         json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
     )
-    os.replace(temporary, path)
+    os.replace(io_path(temporary), io_path(path))
 
 
 def _training_fingerprint(context, source_path, parameters):
@@ -157,10 +99,26 @@ def _validate_epoch_state(payload, model, optimizer, mean, scale, parameters, tr
     import torch
 
     epoch = payload["completed_epoch"]
+    interval = parameters.get("checkpoint_interval_batches", 0)
+    if type(interval) is not int or interval < 0:
+        raise ValueError("invalid anomaly batch checkpoint interval")
+    partial_batches = 0
+    if interval:
+        from dsnnml.training.cnn_batch_progress import validate_progress
+
+        if payload.get("training_device_type") != "cpu":
+            raise ValueError("anomaly batch recovery is CPU-only")
+        partial_batches = validate_progress(payload.get("batch_progress"), count=train_count,
+            batch_size=parameters["batch_size"], completed_batches=payload.get("completed_batches"),
+            generator_state=payload.get("data_loader_generator_state"))
+        if partial_batches and epoch == parameters["epochs"]:
+            raise ValueError("anomaly batch progress exceeds final epoch")
+    elif payload.get("batch_progress") is not None or payload.get("completed_batches", 0) != 0:
+        raise ValueError("anomaly batch progress requires explicit opt-in")
     if (
         isinstance(epoch, bool)
         or not isinstance(epoch, int)
-        or not 1 <= epoch <= parameters["epochs"]
+        or not (0 if partial_batches else 1) <= epoch <= parameters["epochs"]
         or payload["total_epochs"] != parameters["epochs"]
     ):
         raise ValueError("invalid completed epoch")
@@ -211,7 +169,7 @@ def _validate_epoch_state(payload, model, optimizer, mean, scale, parameters, tr
     identifiers = saved_groups[0]["params"]
     if set(saved_states) != set(identifiers):
         raise ValueError("incomplete Adam state")
-    expected_steps = epoch * math.ceil(train_count / parameters["batch_size"])
+    expected_steps = epoch * math.ceil(train_count / parameters["batch_size"]) + partial_batches
     for identifier, parameter in zip(identifiers, model.parameters()):
         state = saved_states[identifier]
         for name in ("exp_avg", "exp_avg_sq"):
@@ -230,7 +188,8 @@ def _validate_epoch_state(payload, model, optimizer, mean, scale, parameters, tr
     return epoch, [dict(record) for record in history]
 
 
-def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionResult:
+def execute_transformer_anomaly(context: NodeExecutionContext, *, _selection_only=False,
+                                _require_completed=False) -> NodeExecutionResult:
     """Train only normal training windows, calibrate separately, then evaluate test."""
     from dsnnml.training.anomaly_data import open_anomaly_dataset
 
@@ -240,7 +199,11 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
         raise ValueError("TransformerAnomalyDetector requires exactly one training_data input")
     parameters = _parameters(context)
     runtime = context.runtime
-    if runtime.metadata.get("overrides"):
+    if _selection_only or _require_completed:
+        if (runtime.device != "cpu" or "incremental" in parameters
+                or runtime.metadata.get("resume_source_run_id") or _selection_only and _require_completed):
+            raise ValueError("anomaly search requires independent CPU candidate-local execution")
+    if "overrides" in runtime.metadata:
         raise ValueError("anomaly v1 does not support runtime overrides; use recipe parameters")
     workspace = runtime.local_workspace()
     artifact = context.inputs["training_data"]
@@ -249,7 +212,11 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
         "application/x-npz",
     }:
         raise ValueError("anomaly training_data format must be npz")
-    if artifact.metadata.get("contract_id", "window-anomaly-v1") != "window-anomaly-v1":
+    contract = artifact.metadata.get("contract_id", "window-anomaly-v1")
+    allowed_contracts = {"window-anomaly-v1"}
+    if _selection_only or _require_completed:
+        allowed_contracts.add("window-anomaly-search-v1")
+    if contract not in allowed_contracts:
         raise ValueError("anomaly training_data contract_id must be window-anomaly-v1")
     source_path = artifact.local_path()
     if source_path is None or not source_path.is_file() or source_path.suffix.lower() != ".npz":
@@ -261,16 +228,23 @@ def execute_transformer_anomaly(context: NodeExecutionContext) -> NodeExecutionR
         with open_anomaly_candidate_data(artifact.to_dict(), parameters, workspace=workspace,
                                          check=lambda point: _cancel(context, point)) as (_, data, identity):
             return _execute_dataset(context, parameters, source_path, data, validated_fingerprint=identity)
-    with open_anomaly_dataset(
+    loader = open_anomaly_dataset
+    if _selection_only or contract == "window-anomaly-search-v1":
+        from dsnnml.training.anomaly_data import open_anomaly_search_dataset
+
+        loader = open_anomaly_search_dataset
+    with loader(
         source_path,
         parameters,
         workspace=workspace,
         cancellation_check=lambda: _cancel(context, "anomaly_dataset_loading"),
     ) as data:
-        return _execute_dataset(context, parameters, source_path, data)
+        return _execute_dataset(context, parameters, source_path, data,
+                                selection_only=_selection_only, require_completed=_require_completed)
 
 
-def _execute_dataset(context, parameters, source_path, data, *, validated_fingerprint=None):
+def _execute_dataset(context, parameters, source_path, data, *, validated_fingerprint=None,
+                     selection_only=False, require_completed=False):
     import numpy as np
     import torch
     from torch.utils.data import DataLoader, Dataset
@@ -283,6 +257,7 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
     from dsnnml.training.resume_checkpoint import RunCheckpointStore
 
     runtime = context.runtime
+    search_mode = selection_only or require_completed
     workspace = runtime.local_workspace()
     artifact = context.inputs["training_data"]
     if data.seq_len != parameters["seq_len"] or data.n_sensors != len(
@@ -290,6 +265,11 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
     ):
         raise ValueError("seq_len/sensor_variables do not match anomaly window dimensions")
     device = torch.device(runtime.device)
+    batch_interval = parameters.get("checkpoint_interval_batches", 0)
+    if type(batch_interval) is not int or batch_interval < 0 or (batch_interval and device.type != "cpu"):
+        raise ValueError("anomaly batch checkpointing requires an explicit CPU interval")
+    if "component_definition" in parameters and device.type != "cpu":
+        raise ValueError("custom Transformer execution is CPU-only")
     if device.type not in {"cpu", "cuda"}:
         raise ValueError("anomaly training supports cpu or cuda devices")
     device_index = (
@@ -347,22 +327,26 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
     )
     history = []
     completed_epoch = 0
+    batch_progress = None
+    resumed_batches = 0
     resume_store = RunCheckpointStore(
         workspace / "checkpoints" / "in_progress",
         component=context.component,
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id,
-        checkpoint_index=CheckpointIndex(workspace.parent) if incremental is None else None,
+        checkpoint_index=CheckpointIndex(workspace.parent) if incremental is None and not batch_interval and not search_mode else None,
     )
     # A same-Run retry is preferred over explicit or globally indexed sources.
     resume_payload, local_status = resume_store.load(resume_store.root)
+    if (batch_interval or search_mode) and resume_payload is None and local_status != "manifest_not_found":
+        raise ValueError("anomaly local batch checkpoint is invalid: " + local_status)
     resume_status = "not_requested"
     resume_source_job_id = ""
     if resume_payload is not None:
         resume_status = local_status
         resume_source_job_id = runtime.run_id
-    else:
+    elif not search_mode:
         restored = resume_store.restore(
             source_workspace / "checkpoints" / "in_progress" if source_workspace else None,
             source_job_id=source_run_id,
@@ -372,6 +356,8 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
         resume_source_job_id = restored.source_job_id
         if resume_payload is None and local_status != "manifest_not_found":
             resume_status = local_status
+    if batch_interval and resume_payload is None and (source_run_id or local_status != "manifest_not_found"):
+        raise ValueError("anomaly batch recovery requires valid direct progress: " + resume_status)
     if resume_payload is not None:
         if resume_payload.get("training_fingerprint") != fingerprint:
             resume_status = "checkpoint_training_fingerprint_mismatch"
@@ -408,7 +394,12 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
                 # Values match ordinary training statistics or frozen parent moments.
                 mean = resume_payload["normalization_mean"].clone()
                 scale = resume_payload["normalization_scale"].clone()
+                if batch_interval:
+                    batch_progress = _cpu_state(resume_payload.get("batch_progress"))
+                    resumed_batches = resume_payload["completed_batches"]
             except (KeyError, TypeError, ValueError, RuntimeError, AttributeError):
+                if batch_interval or search_mode:
+                    raise ValueError("anomaly batch recovery state is invalid")
                 model.load_state_dict(initial_model)
                 optimizer = torch.optim.Adam(model.parameters(), lr=parameters["lr"])
                 generator.manual_seed(parameters["seed"])
@@ -417,13 +408,37 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
                     torch.cuda.set_rng_state_all(initial_cuda_rng)
                 completed_epoch, history = 0, []
                 resume_status = "checkpoint_state_invalid"
-    if completed_epoch == 0:
+    if (batch_interval or search_mode) and resume_payload is not None and resume_status != "restored":
+        raise ValueError("anomaly batch recovery rejected: " + resume_status)
+    if require_completed and (completed_epoch != parameters["epochs"] or batch_progress is not None):
+        raise ValueError("selected anomaly candidate requires a complete checkpoint; retraining is forbidden")
+    if completed_epoch == 0 and not resumed_batches:
         resume_source_job_id = ""
     resume_info = {
         "resumed_from_epoch": completed_epoch,
         "resume_status": resume_status,
         "resume_source_job_id": resume_source_job_id,
     }
+    if batch_interval:
+        resume_info["resumed_from_batch"] = resumed_batches
+
+    def persist(epoch, progress=None, batches=0):
+        payload = {
+            "total_epochs": parameters["epochs"], "training_fingerprint": fingerprint,
+            "dataset_sha256": dataset_sha256, "training_device_type": device.type,
+            "training_device_index": device_index, "model_state_dict": _cpu_state(model.state_dict()),
+            "optimizer_state_dict": _cpu_state(optimizer.state_dict()),
+            "normalization_mean": mean.clone(), "normalization_scale": scale.clone(),
+            "history": history, "torch_rng_state": torch.get_rng_state(),
+            "cuda_rng_states": torch.cuda.get_rng_state_all() if device.type == "cuda" else [],
+            "data_loader_generator_state": generator.get_state(),
+        }
+        if batch_interval:
+            payload["batch_progress"] = _cpu_state(progress)
+            resume_store.save(payload, completed_epoch=epoch, completed_batches=batches)
+        else:
+            resume_store.save(payload, completed_epoch=epoch)
+
     with TrainingLogger(
         workspace / "events.jsonl",
         job_id=runtime.run_id,
@@ -445,15 +460,25 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
             resume_supported=True,
             **resume_info,
         )
-        if completed_epoch == parameters["epochs"]:
+        if completed_epoch == parameters["epochs"] and not require_completed:
             # A retry that only repeats delivery still owns a recoverable epoch
             # until its enclosing Run commits, independent of source retention.
-            resume_store.save(resume_payload, completed_epoch=completed_epoch)
+            persist(completed_epoch)
         for epoch in range(completed_epoch + 1, parameters["epochs"] + 1):
             _cancel(context, "anomaly_epoch")
             model.train()
             total_loss = 0.0
-            for batch in loader:
+            batches = loader
+            if batch_interval:
+                from dsnnml.training.cnn_batch_progress import start_epoch
+
+                if batch_progress is None:
+                    batch_progress = start_epoch(generator, len(data.train_windows))
+                total_loss = batch_progress["train_total"]
+                order = batch_progress["permutation"]
+                batches = (data.train_windows[order[start:start + parameters["batch_size"]].numpy()]
+                    for start in range(batch_progress["cursor"], len(order), parameters["batch_size"]))
+            for batch in batches:
                 _cancel(context, "anomaly_batch")
                 batch = normalized(batch).to(device)
                 optimizer.zero_grad()
@@ -463,32 +488,21 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
                 loss.backward()
                 optimizer.step()
                 total_loss += float(loss.detach()) * len(batch)
+                if batch_interval:
+                    batch_progress["cursor"] += len(batch)
+                    batch_progress["train_total"] = total_loss
+                    count = math.ceil(batch_progress["cursor"] / parameters["batch_size"])
+                    if count % batch_interval == 0 or batch_progress["cursor"] == len(data.train_windows):
+                        persist(epoch - 1, batch_progress, count)
+                        _cancel(context, "anomaly_batch_complete")
             record = {
                 "epoch": epoch,
                 "train_loss": total_loss / len(data.train_windows),
                 "lr": parameters["lr"],
             }
             history.append(record)
-            resume_store.save(
-                {
-                    "total_epochs": parameters["epochs"],
-                    "training_fingerprint": fingerprint,
-                    "dataset_sha256": dataset_sha256,
-                    "training_device_type": device.type,
-                    "training_device_index": device_index,
-                    "model_state_dict": _cpu_state(model.state_dict()),
-                    "optimizer_state_dict": _cpu_state(optimizer.state_dict()),
-                    "normalization_mean": mean.clone(),
-                    "normalization_scale": scale.clone(),
-                    "history": history,
-                    "torch_rng_state": torch.get_rng_state(),
-                    "cuda_rng_states": torch.cuda.get_rng_state_all()
-                    if device.type == "cuda"
-                    else [],
-                    "data_loader_generator_state": generator.get_state(),
-                },
-                completed_epoch=epoch,
-            )
+            batch_progress = None
+            persist(epoch)
             log.epoch(record)
             _cancel(context, "anomaly_epoch_complete")
         # This is a fixed-epoch fit: neither calibration nor test chooses weights.
@@ -501,7 +515,6 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
             **resume_info,
         )
 
-    _cancel(context, "anomaly_before_calibration")
     model = model.cpu().eval()
 
     def scores_for(values, safe_point):
@@ -519,6 +532,16 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
             raise ValueError("anomaly reconstruction scores became non-finite")
         return scores
 
+    if selection_only:
+        if data.validation_windows is None:
+            raise ValueError("anomaly search requires independent validation_windows")
+        scores = scores_for(data.validation_windows, "anomaly_search_validation")
+        value = float(np.mean(scores, dtype=np.float64))
+        return NodeExecutionResult(metrics={"validation_standardized_mse": value},
+            outputs={"completed_epoch": parameters["epochs"], "model_selection": "final_epoch",
+                     "validation_samples": len(scores),
+                     "trainable_parameter_count": sum(p.numel() for p in model.parameters() if p.requires_grad)})
+    _cancel(context, "anomaly_before_calibration")
     calibration_scores = scores_for(data.calibration_windows, "anomaly_calibration")
     threshold = float(np.float32(np.quantile(calibration_scores, parameters["threshold_quantile"])))
     test_scores = scores_for(data.test_windows, "anomaly_test")
@@ -539,7 +562,7 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
             return torch.stack((scores, (scores > self.threshold).to(scores.dtype)), dim=1)
 
     model_path = runtime.workspace_path("onnx/blackbox_step.onnx")
-    model_path.parent.mkdir(parents=True, exist_ok=True)
+    io_path(model_path.parent).mkdir(parents=True, exist_ok=True)
     temporary_model = model_path.with_name(f".{model_path.name}.{uuid.uuid4().hex}.tmp")
     import onnxruntime as ort
 
@@ -550,13 +573,13 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
             torch.onnx.export(
                 WindowDetector().eval(),
                 torch.zeros(1, data.seq_len * data.n_sensors),
-                str(temporary_model),
+                str(io_path(temporary_model)),
                 input_names=["windows"],
                 output_names=["anomaly_results"],
                 dynamic_axes={"windows": {0: "batch"}, "anomaly_results": {0: "batch"}},
                 opset_version=17,
             )
-        session = ort.InferenceSession(str(temporary_model), providers=["CPUExecutionProvider"])
+        session = ort.InferenceSession(str(io_path(temporary_model)), providers=["CPUExecutionProvider"])
         delivered_scores = []
         for start in range(0, len(data.test_windows), parameters["batch_size"]):
             _cancel(context, "anomaly_onnx_validation")
@@ -574,13 +597,13 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
         test_scores = np.concatenate(delivered_scores)
         metrics = binary_anomaly_report(test_scores, data.test_labels, threshold)["metrics"]
         _cancel(context, "anomaly_after_export")
-        os.replace(temporary_model, model_path)
+        os.replace(io_path(temporary_model), io_path(model_path))
     finally:
         # Only this invocation's unpublished temporary is removed. A failed
         # exporter or canceled ORT verification cannot damage an existing model.
-        temporary_model.unlink(missing_ok=True)
+        io_path(temporary_model).unlink(missing_ok=True)
     artifact_dir = workspace / "anomaly"
-    artifact_dir.mkdir(parents=True, exist_ok=True)
+    io_path(artifact_dir).mkdir(parents=True, exist_ok=True)
     assessment = None
     if incremental is not None and incremental.get("assessment") is not None:
         from dsnnml.service.anomaly_candidate_assessment import compare_anomaly_models
@@ -688,8 +711,10 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
             "split_sizes": split_sizes,
             "device": str(device),
             "resume_supported": True,
-            "resume_granularity": "completed_epoch",
-            "resume_device_policy": "same device type and CUDA index; incompatible states restart from epoch 1",
+            "resume_granularity": "completed_batch" if batch_interval else "completed_epoch",
+            "resume_device_policy": ("CPU only; invalid candidate progress is rejected, never fresh fallback" if search_mode else
+                                     "CPU only; invalid direct progress is rejected" if batch_interval else
+                                     "same device type and CUDA index; incompatible states restart from epoch 1"),
             **resume_info,
             "seed": parameters["seed"],
         },
@@ -721,7 +746,7 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
         },
     }
     _write_json(base_card_path, card)
-    shutil.copyfile(base_card_path, workspace / "card.json")
+    shutil.copyfile(io_path(base_card_path), io_path(workspace / "card.json"))
     summary = {
         **({"incremental": lineage} if lineage is not None else {}),
         **({"candidate_assessment": assessment} if assessment is not None else {}),
@@ -774,6 +799,6 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
     # Retain the recoverable final epoch through calibration, export, and all
     # artifact writes. Any failure or cancellation before this point can retry.
     _cancel(context, "anomaly_complete")
-    if runtime.metadata.get("defer_anomaly_checkpoint_cleanup") is not True:
+    if not search_mode and runtime.metadata.get("defer_anomaly_checkpoint_cleanup") is not True:
         resume_store.clear()
     return result

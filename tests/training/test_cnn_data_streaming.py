@@ -7,6 +7,7 @@ from collections import namedtuple
 import numpy as np
 import pytest
 
+from dsnnml._paths import io_path
 from dsnnml.domain.cancellation import CancellationRequested
 from dsnnml.training import cnn_data
 from dsnnml.training.cnn_data import CnnDatasetError, load_cnn_dataset, open_cnn_dataset
@@ -25,6 +26,31 @@ def _save(tmp_path, arrays, compressed=True):
     path = tmp_path / "grids.npz"
     (np.savez_compressed if compressed else np.savez)(path, **arrays)
     return path
+
+
+@pytest.mark.parametrize("dtype,fortran", [(np.float32, False), (np.float64, True)])
+@pytest.mark.parametrize("workspace_length", [222, 290])
+@pytest.mark.parametrize("prefixed", [False, True])
+def test_long_workspace_preserves_mapped_data_and_cleanup(tmp_path, dtype, fortran, workspace_length, prefixed):
+    arrays = _arrays(dtype, fortran)
+    source = _save(tmp_path, arrays)
+    workspace = tmp_path
+    while len(str(workspace)) < workspace_length:
+        workspace = workspace / ("x" * min(40, workspace_length - len(str(workspace)) - 1))
+    io_path(workspace).mkdir(parents=True)
+    sentinel = io_path(workspace) / "keep.txt"
+    sentinel.write_text("unrelated", encoding="utf-8")
+    mappings = []
+    with open_cnn_dataset(source, workspace=io_path(workspace) if prefixed else workspace) as actual:
+        for name, expected in arrays.items():
+            value = getattr(actual, name)
+            assert isinstance(value, np.memmap)
+            assert not value.flags.writeable
+            np.testing.assert_array_equal(value, expected.astype(np.float32))
+            mappings.append(value._mmap)
+    assert all(mapping.closed for mapping in mappings)
+    assert list(io_path(workspace).iterdir()) == [sentinel]
+    assert source.exists()
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int32, ">f4"])

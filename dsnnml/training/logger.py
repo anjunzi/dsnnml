@@ -31,6 +31,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TextIO
 
+from dsnnml._paths import io_path
+
 
 def _utc_now() -> str:
     """UTC ISO-8601 时间戳（秒级精度，Z 后缀）。"""
@@ -57,8 +59,8 @@ class TrainingLogger:
         self.job_id = job_id
         self.subject_id = subject_id
         self.context = dict(context or {})
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._fh: TextIO = self.path.open(mode, encoding="utf-8")
+        io_path(self.path.parent).mkdir(parents=True, exist_ok=True)
+        self._fh: TextIO = io_path(self.path).open(mode, encoding="utf-8")
         self._start_perf: float | None = None
 
     # ── 底层写入 ─────────────────────────────────────────────────

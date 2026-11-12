@@ -27,7 +27,22 @@ def read_temporal_parent(parent, spec, graph, *, check=lambda: None):
     fit = validate_temporal_snapshot(payload, node_id=node.node_id,
                                      execution_fingerprint=manifest["execution_fingerprint"], check=check)
     data = graph.metadata["temporal_data"]
-    params = node.parameters
+    from dsnnml.domain.temporal_design import (
+        model_temporal_definitions,
+        resolve_temporal_design,
+        temporal_graph_definitions,
+    )
+
+    definitions = temporal_graph_definitions(graph)
+    if model_temporal_definitions(fit.model) != definitions:
+        raise ValueError("temporal parent definitions differ from frozen recipe")
+    resolved_graph = graph
+    if definitions:
+        raw = graph.to_dict()
+        for item in raw["nodes"]:
+            item["parameters"].pop("incremental", None)
+        resolved_graph, _ = resolve_temporal_design(raw)
+    params = next(item.parameters for item in resolved_graph.nodes if item.component == "LSTMBlackbox")
     plan = payload["training_evidence"]["window_plans"]["train"]
     state = manifest["outputs"]["stage_state"]
     if (list(fit.point_ids) != data["point_ids"] or list(fit.field_variables) != data["field_variables"]
@@ -40,7 +55,7 @@ def read_temporal_parent(parent, spec, graph, *, check=lambda: None):
     count = plans["test"]["stop"]
     train_stop = int(count * data.get("train_fraction", 0.70))
     validation_stop = train_stop + int(count * data.get("validation_fraction", 0.15))
-    pod = next(node for node in graph.nodes if node.component == "PODReducer")
+    pod = next(node for node in resolved_graph.nodes if node.component == "PODReducer")
     if (plans["train"]["stop"] != train_stop or plans["validation"]["stop"] != validation_stop
             or (pod.parameters.get("n_modes") is not None and fit.model.pod.config.n_modes != pod.parameters["n_modes"])
             or len(fit.history) != params.get("epochs", 4)):

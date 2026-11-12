@@ -93,6 +93,16 @@ def test_order_and_initial_run_commit_together(tmp_path, monkeypatch):
     assert repository.get_run(initial_run["job_id"]) == initial_run
 
 
+def test_initial_run_cannot_supply_linux_retry_authority(tmp_path):
+    repository = ProductionOrderRepository(tmp_path)
+    order = _order()
+    with pytest.raises(ValueError, match='service owner'):
+        repository.reserve(order=order, job_id='initial', request_fingerprint=_fingerprint(repository, order),
+            idempotency_key=None, initial_run=dict(job_id='initial', order_id=order['order_id'], status='pending',
+                             linux_search_retry_claim={'contract': 'forged'}))
+    assert repository.list() == [] and repository.list_runs() == []
+
+
 def test_legacy_status_cannot_overwrite_authoritative_run(tmp_path):
     repository = ProductionOrderRepository(tmp_path)
     job_dir = tmp_path / "persisted-run"

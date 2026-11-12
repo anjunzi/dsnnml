@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Sequence
 
 from dsnnml.service.wheelhouse import prepare_wheelhouse
+from dsnnml.service.wheelhouse_profiles import PROFILE_LOCKS
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -19,6 +20,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lock-file", required=True, type=Path)
     parser.add_argument("--index-url", required=True)
     parser.add_argument("--pytorch-cpu-index-url", required=True)
+    parser.add_argument("--feature", action="append", default=[], choices=tuple(PROFILE_LOCKS),
+                        help="Optional runtime profile; repeat for distinct profiles. Default: baseline only.")
     return parser
 
 
@@ -29,6 +32,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         lock_file=args.lock_file,
         index_url=args.index_url,
         pytorch_cpu_index_url=args.pytorch_cpu_index_url,
+        features=args.feature,
     )
     print(json.dumps(manifest, ensure_ascii=False, sort_keys=True))
     return 0

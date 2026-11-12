@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import time
 import urllib.error
 import urllib.parse
@@ -13,6 +14,34 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "canceled"})
+HTTP_METHODS = frozenset({"get", "put", "post", "delete", "options", "head", "patch", "trace"})
+
+
+def validate_wait_limits(timeout: float, poll_interval: float) -> None:
+    if (type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0
+            or type(poll_interval) not in (int, float) or not math.isfinite(poll_interval)
+            or not 0.1 <= poll_interval <= 30):
+        raise ValueError("timeout must be finite and positive; poll interval must be in [0.1, 30]")
+
+
+def validate_public_operations(openapi: Mapping[str, Any], baseline_path: Path) -> int:
+    """Require exact reviewed paths/methods, not an obsolete or spoofable count."""
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    expected = baseline.get("operations")
+    if (baseline.get("schema_version") != 1 or not isinstance(expected, dict) or not expected
+            or any(not isinstance(path, str) or not path.startswith("/")
+                   or not isinstance(methods, list) or not methods
+                   or any(not isinstance(method, str) or method not in HTTP_METHODS for method in methods)
+                   or methods != sorted(set(methods)) for path, methods in expected.items())):
+        raise ValueError("invalid public API operation baseline")
+    paths = openapi.get("paths")
+    if not isinstance(paths, dict) or any(not isinstance(value, dict) for value in paths.values()):
+        raise RuntimeError("public OpenAPI paths must be an object of path items")
+    actual = {path: sorted(method for method in value if method in HTTP_METHODS)
+              for path, value in paths.items()}
+    if actual != expected:
+        raise RuntimeError("public OpenAPI paths/methods do not match the reviewed baseline")
+    return len(paths)
 
 
 def file_sha256(path: Path) -> str:
@@ -21,6 +50,53 @@ def file_sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return f"sha256:{digest.hexdigest()}"
+
+
+def validate_onnx_download(content: bytes) -> str:
+    """Check a self-contained model without loading weights from local paths."""
+    import onnx
+
+    try:
+        model = onnx.load_model_from_string(content)
+        # Walk protobuf messages, including nested graphs, sparse tensors and
+        # functions. Never follow external-data locations supplied by a server.
+        pending = [model]
+        while pending:
+            message = pending.pop()
+            if isinstance(message, onnx.TensorProto):
+                if message.external_data or message.data_location == onnx.TensorProto.EXTERNAL:
+                    raise ValueError("single-file download contains external tensor data")
+            for field, value in message.ListFields():
+                if field.type == field.TYPE_MESSAGE:
+                    pending.extend(value if field.label == field.LABEL_REPEATED else [value])
+        onnx.checker.check_model(model)
+    except Exception as exc:
+        raise RuntimeError("model endpoint did not return a valid self-contained ONNX model") from exc
+    return "sha256:" + hashlib.sha256(content).hexdigest()
+
+
+def validate_model_card(card: Any, job_id: str, graph_id: str) -> None:
+    """Check the smoke order's existing delivery contract, not tensor semantics."""
+    if not isinstance(card, dict) or card.get("job_id") != job_id:
+        raise RuntimeError("model card does not belong to the submitted job")
+    contract = card.get("model_contract")
+    if (not isinstance(contract, dict) or contract.get("contract_version") != "1.0"
+            or type(contract.get("output_asset_count")) is not int
+            or contract["output_asset_count"] != 1):
+        raise RuntimeError("model card has an invalid single-asset delivery contract")
+    graph = contract.get("model_graph")
+    if (not isinstance(graph_id, str) or not graph_id or not isinstance(graph, dict)
+            or graph.get("graph_id") != graph_id):
+        raise RuntimeError("model card graph does not match the submitted sample")
+    delivery = contract.get("delivery_capability")
+    if (not isinstance(delivery, dict) or delivery.get("requested_format") != "onnx"
+            or delivery.get("primary_format") != "onnx"
+            or delivery.get("primary_artifact_ready") is not True
+            or not isinstance(delivery.get("available_formats"), list)
+            or "onnx" not in delivery["available_formats"]
+            or not isinstance(delivery.get("downloadable_formats"), list)
+            or "onnx" not in delivery["downloadable_formats"]):
+        raise RuntimeError("model card does not confirm a ready downloadable ONNX artifact")
 
 
 def load_request(request_path: Path, data_root: Path) -> dict[str, Any]:
@@ -55,6 +131,7 @@ def load_request(request_path: Path, data_root: Path) -> dict[str, Any]:
 
 class ServiceClient:
     def __init__(self, base_url: str, timeout: float = 10.0):
+        validate_wait_limits(timeout, 1.0)
         parsed = urllib.parse.urlsplit(base_url)
         if (
             parsed.scheme != "http"
@@ -96,12 +173,13 @@ class ServiceClient:
 def wait_terminal(
     client: ServiceClient, job_id: str, timeout: float, poll_interval: float
 ) -> dict[str, Any]:
+    validate_wait_limits(timeout, poll_interval)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         status = client.request("GET", f"/jobs/{job_id}")
         if status.get("status") in TERMINAL_STATUSES:
             return status
-        time.sleep(poll_interval)
+        time.sleep(min(poll_interval, max(0, deadline - time.monotonic())))
     raise TimeoutError(f"job {job_id} did not reach a terminal state in {timeout} seconds")
 
 
@@ -114,6 +192,7 @@ def verify_order(
     timeout: float,
     poll_interval: float,
 ) -> dict[str, Any]:
+    validate_wait_limits(timeout, poll_interval)
     payload = load_request(request_path, data_root)
     graph = client.request(
         "POST", "/model-graphs/validate", {"graph": payload["recipe_snapshot"]}
@@ -124,9 +203,30 @@ def verify_order(
     order_id, job_id = reference.get("order_id"), reference.get("job_id")
     if not isinstance(order_id, str) or not isinstance(job_id, str):
         raise RuntimeError(f"production order returned invalid identity: {reference}")
-    status = wait_terminal(client, job_id, timeout, poll_interval)
+    try:
+        status = wait_terminal(client, job_id, timeout, poll_interval)
+    except TimeoutError as exc:
+        # Only the freshly submitted job is owned here. Cancellation is a request,
+        # not proof of terminal state or worker/resource cleanup.
+        try:
+            client.request("POST", f"/jobs/{job_id}/cancel",
+                           {"reason": "deployment smoke verifier timed out"})
+        except Exception as cancel_error:
+            raise TimeoutError(
+                f"job {job_id} wait timed out; cancellation request failed "
+                f"({type(cancel_error).__name__}); task may still be active"
+            ) from exc
+        raise TimeoutError(
+            f"job {job_id} wait timed out; cancellation requested; terminal state not verified"
+        ) from exc
     if status.get("status") != "succeeded":
         raise RuntimeError(f"production job failed: {status.get('error')}")
+    expected_acceptance = "passed" if payload.get("acceptance_criteria") else "not_requested"
+    if status.get("acceptance_status") != expected_acceptance:
+        raise RuntimeError(
+            f"production job succeeded but acceptance status is {status.get('acceptance_status')!r}; "
+            f"expected {expected_acceptance!r} for the submitted sample"
+        )
 
     stages = client.request("GET", f"/jobs/{job_id}/stages")
     if not isinstance(stages, list):
@@ -144,11 +244,9 @@ def verify_order(
         raise RuntimeError("one or more production stages did not use node_process")
 
     card = client.request("GET", f"/jobs/{job_id}/card")
-    if not isinstance(card, dict) or "model_contract" not in card:
-        raise RuntimeError("model card is missing its delivery contract")
+    validate_model_card(card, job_id, payload["recipe_snapshot"].get("graph_id"))
     model = client.bytes(f"/jobs/{job_id}/model")
-    if len(model) < 8 or model[:4] == b"<htm":
-        raise RuntimeError("model endpoint did not return an ONNX binary")
+    model_checksum = validate_onnx_download(model)
     return {
         "order_id": order_id,
         "job_id": job_id,
@@ -157,6 +255,8 @@ def verify_order(
         "components": components,
         "executors": [item["execution_runtime"]["executor"] for item in stages],
         "onnx_bytes": len(model),
+        "onnx_checksum": model_checksum,
+        "onnx_structure_valid": True,
     }
 
 
@@ -168,14 +268,15 @@ def verify_deployed_service(
     timeout: float,
     poll_interval: float,
 ) -> dict[str, Any]:
+    validate_wait_limits(timeout, poll_interval)
     client = ServiceClient(base_url)
     health = client.request("GET", "/health")
     if health.get("status") != "ok":
         raise RuntimeError(f"service health check failed: {health}")
     openapi = client.request("GET", "/openapi.json")
-    paths = openapi.get("paths")
-    if not isinstance(paths, dict) or len(paths) != 19:
-        raise RuntimeError("public OpenAPI path count does not match the reviewed baseline")
+    path_count = validate_public_operations(
+        openapi, source_root / "deployment/docker/public-api-operations.json"
+    )
 
     sample_root = source_root / "sample_data"
     field = verify_order(
@@ -196,7 +297,7 @@ def verify_deployed_service(
         timeout=timeout,
         poll_interval=poll_interval,
     )
-    return {"health": health, "openapi_path_count": len(paths), "field": field, "lstm": lstm}
+    return {"health": health, "openapi_path_count": path_count, "field": field, "lstm": lstm}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -216,8 +317,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.timeout <= 0 or not 0.1 <= args.poll_interval <= 30:
-        raise ValueError("timeout must be positive and poll interval must be in [0.1, 30]")
+    validate_wait_limits(args.timeout, args.poll_interval)
     result = verify_deployed_service(
         base_url=args.base_url,
         source_root=args.source_root.resolve(),

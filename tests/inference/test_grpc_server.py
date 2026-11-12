@@ -37,31 +37,64 @@ def server_stub(tmp_path_factory):
     engine = InferenceEngine()
     engine.register_model("blackbox", str(d / "step.onnx"))
     engine.register_model("recon", str(d / "recon.onnx"))
-    server = create_server(engine, port=0)
+    server = create_server(engine, port=0, host="127.0.0.1")
     server.start()
-    channel = grpc.insecure_channel(f"localhost:{server._port}")
-    stub = pb_grpc.InferenceServiceStub(channel)
-    yield stub, engine
-    server.stop(grace=None)
+    channel = grpc.insecure_channel(f"127.0.0.1:{server._port}")
+    try:
+        grpc.channel_ready_future(channel).result(timeout=10)
+        stub = pb_grpc.InferenceServiceStub(channel)
+        yield stub, engine
+    finally:
+        channel.close()
+        server.stop(grace=None).wait(timeout=10)
+
+
+@pytest.mark.parametrize("options,address", [({}, "[::]:0"), ({"host": "127.0.0.1"}, "127.0.0.1:0")])
+def test_listener_address_defaults_and_override(monkeypatch, options, address):
+    from dsnnml.inference import grpc_server
+
+    class FakeServer:
+        def stop(self, grace):
+            import threading
+
+            stopped = threading.Event()
+            stopped.set()
+            return stopped
+
+        def add_insecure_port(self, value):
+            assert value == address
+            return 12345
+
+    monkeypatch.setattr(grpc_server.grpc, "server", lambda executor: FakeServer())
+    monkeypatch.setattr(grpc_server.pb_grpc, "add_InferenceServiceServicer_to_server", lambda *args: None)
+    server = create_server(InferenceEngine(), port=0, **options)
+    assert server._port == 12345
+    assert server.stop(0).wait(5)
 
 
 class TestGrpcRoundtrip:
     def test_list_models(self, server_stub):
-        stub, _ = server_stub
+        stub, engine = server_stub
         resp = stub.ListModels(pb.Empty())
         ids = {m.model_id: m.kind for m in resp.models}
         assert ids == {"blackbox": "stateful_step", "recon": "stateless"}
+        expected = {m.model_id: m.model_sha256 for m in engine.list_models()}
+        assert {m.model_id: m.model_sha256 for m in resp.models} == expected
+        assert all(len(digest) == 64 for digest in expected.values())
 
     def test_stateful_session_flow(self, server_stub):
         stub, _ = server_stub
         s = stub.CreateSession(pb.CreateSessionRequest(model_id="blackbox"))
         assert s.kind == "stateful_step" and s.input_dim == 4
+        listed = {m.model_id: m.model_sha256 for m in stub.ListModels(pb.Empty()).models}
+        assert s.model_sha256 == listed["blackbox"]
         x = [1.0, 1.0, 1.0, 1.0]
         r1 = stub.Step(pb.StepRequest(session_id=s.session_id, inputs=x))
         r2 = stub.Step(pb.StepRequest(session_id=s.session_id, inputs=x))
         assert len(r1.outputs) == 2 and r1.latency_us > 0
         assert not np.allclose(r1.outputs, r2.outputs)      # 状态推进
-        stub.ResetSession(pb.SessionRef(session_id=s.session_id))
+        reset = stub.ResetSession(pb.SessionRef(session_id=s.session_id))
+        assert reset == s
         r1b = stub.Step(pb.StepRequest(session_id=s.session_id, inputs=x))
         assert np.allclose(list(r1.outputs), list(r1b.outputs), atol=1e-6)
         st = stub.GetStats(pb.SessionRef(session_id=s.session_id))
@@ -97,3 +130,17 @@ class TestGrpcRoundtrip:
         with pytest.raises(grpc.RpcError) as exc:
             stub.Step(pb.StepRequest(session_id=s.session_id, inputs=[1.0] * 9))
         assert exc.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+    def test_nonfinite_input_maps_invalid_argument_without_state_advance(self, server_stub):
+        stub, _ = server_stub
+        session = stub.CreateSession(pb.CreateSessionRequest(model_id="blackbox"))
+        try:
+            with pytest.raises(grpc.RpcError) as exc:
+                stub.Step(pb.StepRequest(session_id=session.session_id, inputs=[float("nan")] * 4))
+            assert exc.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+            assert stub.GetStats(pb.SessionRef(session_id=session.session_id)).count == 0
+            with pytest.raises(grpc.RpcError) as exc:
+                stub.Predict(pb.PredictRequest(model_id="recon", inputs=[float("inf")] * 3, batch=1))
+            assert exc.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+        finally:
+            stub.CloseSession(pb.SessionRef(session_id=session.session_id))

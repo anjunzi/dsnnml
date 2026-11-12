@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "component": "PODIdentification",
+  "mode": "rollout",
+  "parameters": {"sample_period_seconds": 0.25},
+  "task_dimensions": {"states": 3, "pod_modes": 2, "inputs": 2, "outputs": 3, "trajectory_steps": 4}
+}

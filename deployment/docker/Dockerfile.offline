@@ -3,6 +3,8 @@ ARG PYTHON_BASE_IMAGE
 FROM ${PYTHON_BASE_IMAGE}
 
 ARG WHEELHOUSE_MANIFEST_SHA256
+# Space-separated optional profile names. Empty preserves the 47-wheel baseline.
+ARG WHEELHOUSE_FEATURES=""
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,22 +18,25 @@ COPY . /opt/dsnnml
 # layer. The stdlib gate verifies the reviewed manifest before any wheel code
 # is installed; the full verifier then checks wheel names, versions, and tags.
 RUN --mount=from=wheelhouse,source=.,target=/wheelhouse,readonly \
+    set -eu; set -f; set --; \
+    for feature in ${WHEELHOUSE_FEATURES}; do set -- "$@" --feature "$feature"; done; \
     test -n "${WHEELHOUSE_MANIFEST_SHA256}" \
     && python scripts/verify_wheelhouse_bootstrap.py \
         --wheelhouse-dir /wheelhouse \
         --manifest /wheelhouse/wheelhouse-manifest.json \
         --lock-file deployment/docker/requirements-service-py38.lock \
-        --expected-manifest-sha256 "${WHEELHOUSE_MANIFEST_SHA256}" \
+        --expected-manifest-sha256 "${WHEELHOUSE_MANIFEST_SHA256}" "$@" \
     && python -m pip install \
         --no-index \
         --find-links=/wheelhouse \
+        --no-deps \
         "pip==25.0.1" \
         "setuptools==75.3.2" \
         "wheel==0.45.1" \
         "packaging==26.2" \
     && python -m dsnnml.service.wheelhouse_verify_cli \
         --wheelhouse-dir /wheelhouse \
-        --lock-file deployment/docker/requirements-service-py38.lock \
+        --lock-file deployment/docker/requirements-service-py38.lock "$@" \
     && python -m pip install \
         --no-index \
         --find-links=/wheelhouse \
@@ -40,9 +45,16 @@ RUN --mount=from=wheelhouse,source=.,target=/wheelhouse,readonly \
     && python -m pip install \
         --no-index \
         --find-links=/wheelhouse \
+        --no-deps \
         --requirement deployment/docker/requirements-service-py38.lock \
+    && for feature in ${WHEELHOUSE_FEATURES}; do \
+        if python -m pip install --no-index --find-links=/wheelhouse --no-deps \
+            --requirement "deployment/docker/requirements-${feature}-py38.lock"; \
+        then :; else exit 1; fi; \
+       done \
     && python -m pip install --no-index --no-build-isolation --no-deps ".[service]" \
     && python -m pip check \
+    && python scripts/verify_native_imports.py --timeout-seconds 20 \
     && python -c "import torch; assert torch.__version__ == '2.4.1+cpu', torch.__version__; assert torch.version.cuda is None" \
     && groupadd --gid 10001 dsnnml \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin dsnnml

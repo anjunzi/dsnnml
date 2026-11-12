@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dsnnml.training.evaluation_contract import regression_evaluation
+
 import hashlib
 import json
 import math
@@ -105,10 +107,14 @@ def execute_reduction(
     """Fit one reducer, evaluate a temporal holdout, and emit a portable bundle."""
     import torch
 
+    from dsnnml.domain.algorithm_definition import (
+        algorithm_definition_plan,
+        resolve_algorithm_parameters,
+    )
     from dsnnml.models.reduction import DMDReducer, PODReducer
     from dsnnml.training.metrics import compute_metrics
 
-    parameters = context.parameters
+    parameters = resolve_algorithm_parameters(context.component, context.parameters)
     if context.runtime is None:
         raise ValueError("standalone reduction requires node runtime resources")
     workspace = context.runtime.local_workspace()
@@ -116,11 +122,15 @@ def execute_reduction(
     card_path = workspace / "reduction" / "card.json"
     snapshots, columns, source_path = _load_snapshots(context, parameters)
     n_samples = int(snapshots.shape[0])
-    n_train = min(n_samples - 1, max(2, int(math.floor(n_samples * 0.8))))
-    if context.component == "DMDReducer":
-        n_train = max(3, n_train)
+    from dsnnml.domain.reduction_geometry import snapshot_training_rows
+
+    n_train = snapshot_training_rows(n_samples, context.component)
     train = snapshots[:n_train]
     holdout = snapshots[n_train:]
+    if "component_definition" in parameters:
+        if context.runtime.device != "cpu":
+            raise ValueError("custom algorithm fitting requires CPU")
+        algorithm_definition_plan(parameters["component_definition"], {"samples": n_train, "features": int(train.shape[1])})
 
     n_modes = parameters.get("n_modes")
     if n_modes is not None:
@@ -206,6 +216,7 @@ def execute_reduction(
         "fit_report": fit_report._asdict(),
         "holdout_metrics": metric_summary,
         "per_variable": metrics.per_variable,
+        "metric_validity": metrics.metric_validity,
     }
     _write_json(report_path, report)
     manifest_path = bundle_dir / "manifest.json"
@@ -245,10 +256,11 @@ def execute_reduction(
             "train_snapshots": n_train,
             "holdout_snapshots": n_samples - n_train,
         },
-        "evaluation": {
+        "evaluation": regression_evaluation({
             "summary": metric_summary,
             "per_variable": metrics.per_variable,
-        },
+            "metric_validity": metrics.metric_validity,
+        }),
         "physics": {"enabled": False},
         "artifacts": {
             "reduction_bundle": str(bundle_path),
@@ -261,6 +273,8 @@ def execute_reduction(
             "fit_report": fit_report._asdict(),
         },
     }
+    if "component_definition" in parameters:
+        card["extra"]["component_definition"] = parameters["component_definition"]
     _write_json(card_path, card)
     summary = {
         **metric_summary,

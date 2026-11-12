@@ -71,6 +71,31 @@ def delivery_capability_for_profile(
     components = {
         node.component for node in profile.graph.nodes if node.component != "PINNConstraint"
     }
+    if profile.shape is ExecutionShape.SAC_SIMULATION and any(
+        "component_definition" in node.parameters or "incremental" in node.parameters for node in profile.graph.nodes
+    ):
+        return DeliveryCapability(
+            execution_shape=profile.shape.value, delivery_type="offline_simulation_policy",
+            primary_format="onnx", downloadable_formats=("onnx",), deployable_formats=("onnx",),
+            notes=("Custom or candidate SAC is controlled CPU/ONNX only; no inherited FMU capability.",
+                   "Deterministic Actor policy is not a full training recovery checkpoint or safety approval."),
+        )
+    if profile.shape is ExecutionShape.JOINT_TEMPORAL and any(
+        "incremental" in node.parameters for node in profile.graph.nodes
+    ):
+        return DeliveryCapability(
+            execution_shape=profile.shape.value, delivery_type="same_grid_temporal_predictor",
+            primary_format="onnx", downloadable_formats=("onnx",), deployable_formats=("onnx",),
+            notes=("Controlled CPU Joint candidate: use the dedicated candidate HTTP endpoint; raw incremental orders are rejected.",
+                   "No inherited FMU capability or automatic release approval."),
+        )
+    if profile.shape is ExecutionShape.CNN_TEMPORAL:
+        return DeliveryCapability(
+            execution_shape=profile.shape.value, delivery_type="frozen_cnn_temporal_predictor",
+            primary_format="onnx", downloadable_formats=("onnx",), deployable_formats=("onnx",),
+            notes=("Controlled frozen CNN/LSTM CPU production; release approval remains separate.",
+                   "Fixed physical history to next target vector; no recursive rollout or FMU."),
+        )
     if profile.shape in {
         ExecutionShape.GRID_REGRESSION,
         ExecutionShape.JOINT_TEMPORAL,
@@ -98,6 +123,8 @@ def delivery_capability_for_profile(
         )
     if profile.shape is ExecutionShape.REDUCTION:
         delivery_type = (
+            "pod_identification_bundle" if components == {"PODIdentification"} else
+            "pod_projection_bundle" if components == {"PODProjection"} else
             "offline_reduction_bundle"
             if components & {"PODReducer", "DMDReducer"}
             else "offline_rom_bundle"
@@ -120,6 +147,19 @@ def delivery_capability_for_profile(
             notes=(
                 "Stateless RBF spatial lifting operator; each ONNX input row "
                 "represents one source-grid field channel.",
+            ),
+        )
+
+    if profile.shape is ExecutionShape.MODAL_COMPENSATION:
+        return DeliveryCapability(
+            execution_shape=profile.shape.value,
+            delivery_type="modal_coefficient_compensator",
+            primary_format="onnx",
+            downloadable_formats=("onnx",),
+            deployable_formats=("onnx",),
+            notes=(
+                "Stateless low-to-high POD coefficient prediction in one fixed basis; "
+                "not full-field reconstruction, FMU, or a physical stability guarantee.",
             ),
         )
 
@@ -149,7 +189,8 @@ def delivery_capability_for_profile(
             notes=(
                 "Observed-history one-step same-grid prediction, not recursive rollout or FMU.",
                 "Input rows flatten time/point/variable; output rows flatten point/variable in C order.",
-                "Completed-stage reuse only; interrupted LSTM training restarts from epoch one.",
+                "Recovery is conditional on the execution path and verified checkpoints; "
+                "inspect training_capabilities.recovery, not delivery formats, for path-specific constraints.",
             ),
         )
 

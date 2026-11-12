@@ -6,13 +6,16 @@ import math
 import re
 from pathlib import Path
 
+from dsnnml._paths import io_path as _io_path
+from dsnnml._paths import plain_path as _plain_path
+
 MAX_MANIFEST_BYTES = 65536
 MAX_CHECKPOINT_BYTES = 512 * 1024 * 1024
 
 
 def _regular_file(path):
-    path = Path(path).absolute()
-    if path.resolve(strict=True) != path or not path.is_file():
+    path = _io_path(path)
+    if _plain_path(path.resolve(strict=True)) != _plain_path(path) or not path.is_file():
         raise ValueError("HPO evidence must be a regular file without redirected paths")
     return path
 
@@ -87,7 +90,7 @@ def checkpoint_snapshot(attempt, trial_number, component, node_id, epochs, expec
         raise ValueError("HPO checkpoint evidence is missing or unreadable") from error
 
 
-def validate_trial_record(record, number, parameters):
+def validate_trial_record(record, number, parameters, *, require_parameter_count=False):
     if type(record.get("trial")) is not int or record["trial"] != number or record.get("parameters") != parameters:
         raise ValueError("HPO completed candidate order or parameters changed")
     loss = record.get("best_val_loss")
@@ -96,3 +99,9 @@ def validate_trial_record(record, number, parameters):
         raise ValueError("HPO candidate validation loss must be finite and nonnegative")
     if type(epoch) is not int or not 1 <= epoch <= parameters.get("epochs", 20):
         raise ValueError("HPO candidate best epoch is invalid")
+    if require_parameter_count or "trainable_parameter_count" in record:
+        from dsnnml.domain.cnn_search_objectives import cnn_trainable_parameter_count
+
+        count = record.get("trainable_parameter_count")
+        if type(count) is not int or count != cnn_trainable_parameter_count(parameters):
+            raise ValueError("HPO candidate parameter count evidence is missing or inconsistent")

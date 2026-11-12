@@ -20,6 +20,7 @@
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -32,6 +33,18 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--jobs-dir", default=None, help="任务产物根目录（缺省用临时目录）")
     ap.add_argument("--max-workers", type=int, default=1, help="并发训练数；默认 1，尊重单 GPU")
+    ap.add_argument("--enable-tpe-submission", action="store_true",
+                    help="显式启用受控CNN TPE提交/恢复；默认禁用，仅Windows thread执行")
+    ap.add_argument("--enable-tpe-seeded-submission", action="store_true",
+                    help="独立启用CNN多种子TPE根订单；默认禁用，不开放失败恢复或重启自动续训")
+    ap.add_argument("--enable-tpe-seeded-retry", action="store_true",
+                    help="独立启用多种子已闭合失败的多代训练/仅交付恢复；默认关闭，不自动重启")
+    ap.add_argument("--enable-tpe-multi-submission", action="store_true",
+                    help="独立启用CPU/ONNX双目标CNN TPE根订单；默认关闭，不启用恢复")
+    ap.add_argument("--enable-tpe-multi-retry", action="store_true",
+                    help="独立启用双目标TPE已闭合失败的多代恢复；仅交付不重训，默认关闭、不自动重启")
+    ap.add_argument("--tpe-data-root", action="append", default=[],
+                    help="维护者批准的既有本地绝对数据目录，可重复；配置目录仅开放数据预检")
     ap.add_argument(
         "--execution-mode",
         choices=("thread", "process"),
@@ -70,6 +83,11 @@ def main() -> None:
     )
     args = ap.parse_args()
 
+    enabled_tpe = (args.enable_tpe_submission or args.enable_tpe_seeded_submission or args.enable_tpe_seeded_retry
+                   or args.enable_tpe_multi_submission or args.enable_tpe_multi_retry)
+    if enabled_tpe and (not args.tpe_data_root or os.name != "nt" or args.execution_mode != "thread"):
+        ap.error("TPE提交需要Windows、thread执行模式和至少一个--tpe-data-root")
+
     import uvicorn
 
     from dsnnml.service.app import create_app
@@ -82,6 +100,12 @@ def main() -> None:
         run_timeout_seconds=args.run_timeout_seconds,
         checkpoint_retention_days=args.checkpoint_retention_days,
         checkpoint_retention_per_identity=(args.checkpoint_retention_per_identity),
+        tpe_data_roots=args.tpe_data_root,
+        tpe_submission_enabled=args.enable_tpe_submission,
+        tpe_seeded_submission_enabled=args.enable_tpe_seeded_submission,
+        tpe_seeded_retry_enabled=args.enable_tpe_seeded_retry,
+        tpe_multi_submission_enabled=args.enable_tpe_multi_submission,
+        tpe_multi_retry_enabled=args.enable_tpe_multi_retry,
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
 

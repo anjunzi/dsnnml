@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "batch": "DELIV-06-image-grpc-recovery",
+  "date": "2026-11-12",
+  "python": "3.8.20",
+  "fmu": "deferred",
+  "algorithm_changed": false,
+  "image_changed": false,
+  "target_ubuntu_approved": false,
+  "git_status": "audited_pending_push",
+  "suites": {
+    "grpc_cpu": {
+      "passed": true,
+      "suite": "grpc",
+      "image_id": "sha256:4df6254892e29e152bfef23f1702d0782f27b4d915c8f47c86afbc3113798177",
+      "counts": {
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "harness_unchanged": true,
+      "application_unchanged": true,
+      "production_approved": false,
+      "receipt_path": ".artifact-work/image-grpc-cpu-20261112-b/verification.json",
+      "receipt_sha256": "abc6bc7cbb7ebdc990648fbd45901642ed04e28f20793db0fbc20f852fe0d700",
+      "junit_sha256": "54ad7afc0fd1831d6b90c980dd938465077942715c3102aa95c21d092d963522",
+      "harness_sha256": "df6e31d09c13db1fa42fa9f531a522822af5fdd91fedeff29859d751b93c5299",
+      "selected": [
+        "tests/inference/test_registry_grpc_restart.py",
+        "tests/inference/test_transition_uncommitted_crash.py",
+        "tests/inference/test_transition_commit_crash.py",
+        "tests/inference/test_persistent_transition_grpc.py",
+        "tests/inference/test_transition_grpc.py"
+      ]
+    },
+    "grpc_gpu": {
+      "passed": true,
+      "suite": "grpc",
+      "image_id": "sha256:aa88e07ddb9d4830cac7a9081c13576ace5d404a1e9cb2f59c4d72f27c91dc95",
+      "counts": {
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "harness_unchanged": true,
+      "application_unchanged": true,
+      "production_approved": false,
+      "receipt_path": ".artifact-work/image-grpc-gpu-20261112-a/verification.json",
+      "receipt_sha256": "66be194ff8e11f82931d73699a88a036a19e34b05eb20bfc94efb6b26b70b0f0",
+      "junit_sha256": "1340bb07dac2513376b6f832beabff6ae85f0908371420ef2e1b4abb726792bd",
+      "harness_sha256": "df6e31d09c13db1fa42fa9f531a522822af5fdd91fedeff29859d751b93c5299",
+      "selected": [
+        "tests/inference/test_registry_grpc_restart.py",
+        "tests/inference/test_transition_uncommitted_crash.py",
+        "tests/inference/test_transition_commit_crash.py",
+        "tests/inference/test_persistent_transition_grpc.py",
+        "tests/inference/test_transition_grpc.py"
+      ]
+    },
+    "gpu_recovery": {
+      "passed": true,
+      "suite": "gpu",
+      "image_id": "sha256:aa88e07ddb9d4830cac7a9081c13576ace5d404a1e9cb2f59c4d72f27c91dc95",
+      "counts": {
+        "tests": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "harness_unchanged": true,
+      "application_unchanged": true,
+      "production_approved": false,
+      "receipt_path": ".artifact-work/image-gpu-recovery-20261112-b/verification.json",
+      "receipt_sha256": "f07c4a70c8d8c275ef03ab2a6f7e902e795af93d99bb6f5fefc7f6e8b5a98b85",
+      "junit_sha256": "5a0f8c29199bc7ef0c6fb79dc1a683808056d6a6cb37fd97464d7048684146c1",
+      "harness_sha256": "2a5a33583f9da2f0bdead2a142bcb2b213a2b499968a5d51ac95b92c8156814d",
+      "selected": [
+        "tests/service/test_cnn_resume.py::test_cnn_cuda_resume_restores_selected_device_rng_and_adam",
+        "tests/service/test_cnn_batch_resume.py::test_cuda_batch_resume_is_exact",
+        "tests/service/test_cnn_batch_resume.py::test_independent_process_hard_exit_recovery_and_http[cuda:0]",
+        "tests/service/test_anomaly_resume.py::test_cuda_resume_restores_adam_and_rng_and_delivers_portable_model",
+        "tests/service/test_gnn_candidate_resume.py::test_persisted_complete_epoch_matches_uninterrupted_dropout_training[sage-cuda:0]",
+        "tests/service/test_gnn_candidate_resume.py::test_persisted_complete_epoch_matches_uninterrupted_dropout_training[gat-cuda:0]",
+        "tests/training/test_temporal_candidate_resume.py::test_complete_epoch_recovery_matches_uninterrupted[0.2-cuda:0]",
+        "tests/service/test_cnn_resume_api.py::test_retry_prefers_its_declared_source_over_newer_indexed_cnn_epoch[cuda:0]",
+        "tests/service/test_anomaly_resume_api.py::test_retry_prefers_its_own_epoch_source_over_a_newer_global_candidate[cuda:0]",
+        "tests/deployment/test_image_gpu_recovery.py"
+      ]
+    },
+    "cpu_recovery": {
+      "passed": true,
+      "suite": "cpu",
+      "image_id": "sha256:4df6254892e29e152bfef23f1702d0782f27b4d915c8f47c86afbc3113798177",
+      "counts": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "harness_unchanged": true,
+      "application_unchanged": true,
+      "production_approved": false,
+      "receipt_path": ".artifact-work/image-retry-cpu-20261112-b/verification.json",
+      "receipt_sha256": "91de85c2dd858fd1adc3eba19d3f34726ba70f5548b3a4459bd7617fe9ecbc62",
+      "junit_sha256": "2068a78c525f2ce3b23a4c25fd84fce5f4167a5966eacdb4047c09899e23b83e",
+      "harness_sha256": "2a5a33583f9da2f0bdead2a142bcb2b213a2b499968a5d51ac95b92c8156814d",
+      "selected": [
+        "tests/service/test_cnn_resume_api.py::test_retry_prefers_its_declared_source_over_newer_indexed_cnn_epoch[cpu]",
+        "tests/service/test_anomaly_resume_api.py::test_retry_prefers_its_own_epoch_source_over_a_newer_global_candidate[cpu]",
+        "tests/service/test_ordinary_recovery_admission.py::test_durable_authority_faults_and_multigeneration_http",
+        "tests/service/test_ordinary_recovery_admission.py::test_old_unenrolled_failure_cannot_acquire_default_service_authority",
+        "tests/service/test_ordinary_service_exit_api.py"
+      ]
+    }
+  },
+  "limitations": [
+    "gRPC uses isolated loopback TCP, not host port/TLS authentication acceptance",
+    "GPU ordinary durable process-stop authority remains CPU-only; no GPU service-death qualification",
+    "Not the full GPU recovery/model/search matrix; Linux TPE remains unqualified",
+    "CPU/CUDA ONNX inference uses ONNXRuntime CPU provider",
+    "Target Ubuntu/GPU, fresh Docker daemon and production release approval pending",
+    "WIN01 pending; no normal-path retest"
+  ],
+  "test_changes": "Fault injection moved from inline runner to real supervised node filesystem boundary; no synthetic launch/stop evidence",
+  "failed_evidence_preserved": [
+    ".artifact-work/image-grpc-cpu-20261112-a/verification.json",
+    ".artifact-work/image-retry-cpu-20261112-a/verification.json"
+  ]
+}

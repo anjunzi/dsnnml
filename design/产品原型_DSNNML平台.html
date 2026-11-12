@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>DSNNML V4 外部平台接入原型</title>
+  <title>DSNNML 外部平台接入原型 · V13.1回流首批校准</title>
   <style>
     :root{--ink:#172033;--muted:#667085;--line:#d9dee8;--bg:#f4f6f9;--panel:#fff;
       --brand:#2856a3;--brand2:#e9f0ff;--good:#16825d;--warn:#b76e00;--bad:#bd3c45;
@@ -83,11 +83,19 @@
       <button data-page="assets">模型资产库</button>
       <button data-page="services">服务与接口</button>
       <div class="group">专业工具</div>
+      <button data-page="architecture">单模型架构 · CNN</button>
+      <button data-page="component-library">组件库与组合草稿</button>
+      <button data-page="review-workflows">训练、评估与交付规则</button>
       <button data-page="recipes">模型配方</button>
     </nav>
     <div class="aside-note">一张生产单 → 一个模型版本<br>模型内部可组合 · 联合仿真在外部平台</div>
   </aside>
   <main>
+    <div class="callout warning" style="margin-bottom:18px"><strong>2026-09-23 评审回流首批：</strong>
+      本页仍为离线指导原型，数字、任务和资产均为示例，不调用训练API。当前只校准CNN真实结构、
+      单模型/组合分层和交付口径；已增加数据及CNN结构编辑往返的内存演示，完整V13多模型编辑、搜索复制和正式事务尚未合并。
+      <a href="../CODEX_RECONCILIATION.md">29项需求对照</a> ·
+      <a href="../EXTERNAL_INTEGRATION_TASKS.md">外部团队任务</a></div>
     <div class="callout warning" style="margin-bottom:18px"><strong>范围说明：</strong>本页是提供给外部
       前端、后端团队的业务平台原型。DSNNML 本仓库是通过 API 被调用的独立算法服务，不负责实现
       本页业务数据库、权限、资产发布或页面代码。当前算法服务已通过本地发布候选检查，目标 Ubuntu
@@ -121,6 +129,24 @@
     </section>
 
     <section class="page" id="production">
+      <div class="card section" style="margin-bottom:18px">
+        <h2>独立模型架构设计 → 保存为新组件（从CNN案例进入）</h2>
+        <p>与下方场数据演示是两个独立案例，不是共享草稿。这里只调整新训练设计中的channels/kernel_size，
+          不支持父候选结构替换，不把CNN接入未开放的组合链。实际源码结构、目标设计和训练产物相互独立。</p>
+        <button class="btn primary" id="arch-demo-open">编辑此CNN节点内部结构</button>
+        <p id="arch-demo-status" role="status" aria-live="polite">保存后进入自定义组件库，可再次派生、加入组合草稿；当前以CNN演示，无训练提交。</p>
+        <details><summary>原生产草稿 / 节点引用</summary><pre class="code" id="arch-demo-draft"></pre></details>
+        <details><summary>仅内存保存的设计版本</summary><pre class="code" id="arch-demo-history"></pre></details>
+      </div>
+      <div class="card section" style="margin-bottom:18px">
+        <h2>数据编辑往返 · 离线交互演示</h2>
+        <p>演示两个关联训练端口同步绑定新版本，评估端口保持原引用。只编辑名称/备注，
+          不生成NPZ、SHA-256、权重或算法预检结果；刷新页面重置，不使用浏览器业务存储。</p>
+        <button class="btn primary" id="data-demo-open">编辑演示数据版本并返回</button>
+        <p id="data-demo-status" role="status" aria-live="polite">可测试保存、取消和并发冲突。</p>
+        <details><summary>当前草稿与端口预检状态</summary><pre class="code" id="data-demo-draft"></pre></details>
+        <details><summary>演示版本历史（旧版本不覆盖）</summary><pre class="code" id="data-demo-versions"></pre></details>
+      </div>
       <div class="top"><div><h1>模型生产</h1><div class="subtitle">统一向导：不再区分神经网络单与降维单</div></div>
         <button class="btn">查看草稿</button></div>
       <div class="steps"><div class="step done">选择方案</div><div class="step done">绑定数据</div>
@@ -146,6 +172,125 @@
         <div class="callout">无论图中包含多少节点，本单最终只生成一个“进气畸变场代理”模型版本。</div>
       </div>
       <div class="actions section" style="justify-content:flex-end"><button class="btn">保存草稿</button><button class="btn primary">下一步：调整参数</button></div>
+    </section>
+
+    <section class="page" id="review-workflows">
+      <h1>训练、评估与交付 · 离线规则演示</h1>
+      <p><a href="prototype/cnn-control-recovery.html" target="_blank" rel="noopener">CNN受控恢复专项演示：预检、排队撤销、取消、同键重放与仅交付</a>。纯内存模拟，不连接训练服务；真实参数和职责见<a href="CNN受控训练与恢复接入指南.md">受控CNN接入指南</a>，与下方有限HPO搜索恢复分开使用。</p>
+      <p>本页所有输入、清单和结果均为参考演示，无真实API调用、训练任务或业务批准。完整需求及外部任务见回流对照。</p>
+      <div class="card section"><h2>四入口与搜索复制</h2>
+        <select class="input" id="review-action"><option value="new">新建从头训练</option><option value="copy_search">复制整个搜索</option><option value="selected_config">按选中有效配置重训</option><option value="parent">基于原生父模型训练</option></select>
+        <button class="btn" id="review-training">查看目标配置（不提交）</button>
+        <details><summary>不可变来源搜索与选中候选</summary><pre class="code" id="review-source"></pre></details>
+        <p>有限CNN HPO已支持预置及<a href="CNN自定义架构HPO接入指南.md">自定义固定架构调参／完整定义列表搜索</a>，以及受控多种子、MSE/参数量双目标和workers=2独立CPU路径；具体组合与恢复范围以接入指南为准，不能相互外推。选中版本以真实trial结果为准，本原型不提交训练；通用TPE及组件组合HPO仍按计划推进，新优化器不是恢复父优化器。</p>
+        <div class="grid g2"><label>Run状态<select class="input" id="review-status"><option>failed</option><option>canceled</option><option>succeeded</option></select></label>
+          <label>HPO恢复证据<select class="input" id="review-evidence"><option value="missing">缺失/硬中断未知</option><option value="trusted">模拟可信终态账本</option></select></label>
+          <label>已累计秒数<input class="input" id="review-elapsed" type="number" value="20" min="0"></label><label>已预扣轮数<input class="input" id="review-reserved" type="number" value="4" min="0"></label></div>
+        <button class="btn" id="review-retry">检查演示重试条件</button><pre class="code" id="review-plan"></pre>
+      </div>
+      <div class="card section"><h2>资源角色不是文件扩展名</h2>
+        <div class="grid g2"><label>资源角色<select class="input" id="review-role"><option>train</option><option>validation</option><option>calibration</option><option>test</option><option>parent_weights</option><option>basis</option><option>environment</option><option>source_operator</option></select></label>
+          <label>用途<select class="input" id="review-use"><option>fit</option><option>select</option><option>calibrate</option><option>evaluate</option><option>inherit</option><option>project</option><option>control</option><option>project_rom</option></select></label></div>
+        <button class="btn" id="review-resource">检查角色匹配</button><pre class="code" id="review-resource-report"></pre>
+        <p>POD低维表示、源算子投影ROM、数据驱动动力学是三类目标；固定基底的模态数/中心化/点序不可另填，99%能量不是99%预测精度。
+          未支持的源模型采样/投影不因原型可选而成为算法能力。</p>
+      </div>
+      <div class="card section"><h2>固定test父子对比（误差示例）</h2>
+        <div class="grid g3"><label>父误差（空=缺失）<input class="input" id="review-parent-error" value="0.2"></label><label>子误差（空=缺失）<input class="input" id="review-child-error" value="0.1"></label><label>单变量单位<input class="input" id="review-unit" value="Pa"></label></div>
+        <button class="btn" id="review-compare">演示指标解释</button><pre class="code" id="review-evaluation"></pre>
+      </div>
+      <div class="card section"><h2>发布门禁（全部为模拟勾选）</h2>
+        <label><input type="checkbox" data-gate="executionSucceeded">执行成功</label> <label><input type="checkbox" data-gate="independentTestReviewed">独立测试来源审核</label>
+        <label><input type="checkbox" data-gate="requiredAcceptancePassed">必选验收通过</label> <label><input type="checkbox" data-gate="artifactPresent">实际文件存在</label>
+        <label><input type="checkbox" data-gate="digestAndFormatVerified">摘要/格式核验</label> <label><input type="checkbox" data-gate="sameFinalIdentity">同一最终身份</label>
+        <label><input type="checkbox" data-gate="humanApproved">人工批准</label>
+        <button class="btn" id="review-gate">查看尚缺条件</button><pre class="code" id="review-gate-report"></pre>
+        <p>业务发布/审批/部署由外部团队实现。容量探针参数不是生产推荐；256MiB文件限制不等于训练内存上限；目标机器和阈值需独立验收。</p>
+      </div>
+      <div class="card section"><h2>尚未实现的算法目标不删除</h2>
+        <button class="btn" id="review-import">查看受控CNN导入范围与待验证证据（不执行）</button><pre class="code" id="review-import-report"></pre>
+        <p>自定义CNN已支持<a href="CNN多维卷积接入指南.md">Conv1d/2d/3d及对应数据轴</a>；本页编辑演示仍以预置二维为例，不提交训练，也不提供ND完整画布。正式前端按算法Schema开发维度联动。</p>
+        <p>CNN更新策略及<a href="CNN结构适配与部分权重继承指南.md">显式完整模块继承</a>已接算法；<a href="ONNX批准架构训练适配规划.md">受控Conv1d/2d/3d独立CPU的ONNX导入</a>已接登记、训练及失败重试，本原型不执行。登记包含显式两行一步探针且非幂等，登记结果不是训练许可；正式生产单须重验。任意ONNX、张量切片、导入GPU/HPO/组合/增量等未开放，通用HPO及SAC训练控制器完整范围仍按演进计划开发。
+          业务SAC策略不是训练控制器；HPO初值/调度器/SAC控制权须有独立合同，终态/待恢复时拒绝新控制，不递归训练控制器。</p>
+      </div>
+    </section>
+
+<section class="page" id="component-library">
+<p class="section"><a href="prototype/sac-component-roundtrip.html" target="_blank" rel="noopener">SAC 受控架构：编辑、算法响应校验、不可变版本保存与回读专项原型</a>。下方通用编辑器是离线参数草图，不代替该版本化定义流程；专项也不调用训练或业务持久化。</p>
+      <h1>组件库与组合模型 · 两层设计</h1>
+      <p>独立模型设计保存为新自定义组件；组合模型引用组件版本，不混入基础组件库。
+        目录来自当前源码静态提取：15个基础组件用法、2个固定组合模板。模态补偿、POD辨识和POD投影仅展示受控用法，不开放架构派生；其余编辑能力仍以实际定义Schema为准。
+        非神经网络不套用层设计，约束无独立推理输出。本演示保存的自定义设计均未调用算法验证或注册，不代表算法侧没有受控自定义组件能力。</p>
+      <div class="card section"><h2>预置 / 自定义组件库</h2>
+        <label for="arch-demo-library-select">选择组件</label><select class="input" id="arch-demo-library-select"></select>
+        <label for="arch-demo-contract">在组合中的节点用法合同</label><select class="input" id="arch-demo-contract"></select>
+        <details><summary>源码结构、配置字段与各用法端口</summary><pre class="code" id="arch-demo-ports"></pre></details>
+        <div class="actions section"><button class="btn" id="arch-demo-library-edit">设计所选组件并派生新组件</button>
+          <button class="btn" id="arch-demo-library-add">加入组合草稿</button></div>
+        <details><summary>组件身份、来源与能力状态</summary><pre class="code" id="arch-demo-library"></pre></details>
+      </div>
+      <div class="card section"><h2>组件组合草稿</h2>
+        <p>支持节点/端口连线、重复输入及环路拒绝；仍需算法检查维度、坐标/基底、数据对齐、损失/梯度及执行适配，不是可训练组合。
+          同一组件可多次使用，每次是不同节点；已有固定组合执行器不受影响。</p>
+        <div class="grid g2"><label>源节点ID<input class="input" id="arch-demo-from" placeholder="node_1"></label>
+          <label>源输出端口<input class="input" id="arch-demo-output" placeholder="coefficients"></label>
+          <label>目标节点ID<input class="input" id="arch-demo-to" placeholder="node_2"></label>
+          <label>目标输入端口<input class="input" id="arch-demo-input" placeholder="coefficients"></label></div>
+        <button class="btn section" id="arch-demo-connect">添加设计连线</button>
+        <div class="form-row"><label for="arch-demo-node">已有节点ID</label><input class="input" id="arch-demo-node" placeholder="node_1"></div>
+        <div class="actions"><button class="btn" id="arch-demo-node-edit">编辑节点内部并返回</button><button class="btn" id="arch-demo-remove">移除节点及关联边</button></div>
+        <div class="grid g2 section"><label>训练模式<select class="input" id="arch-demo-mode"><option value="staged">staged目标</option><option value="joint">joint目标（非任意图可执行）</option></select></label>
+          <label>最终输出节点<input class="input" id="arch-demo-final" placeholder="node_3"></label>
+          <label>可选物理约束节点<input class="input" id="arch-demo-constraint"></label>
+          <label>约束附着网络节点<input class="input" id="arch-demo-target-node"></label></div>
+        <div class="actions section"><button class="btn" id="arch-demo-configure">保存输出/训练/约束设计</button><button class="btn" id="arch-demo-validate">查看设计校验与未验证项</button></div>
+        <pre class="code" id="arch-demo-graph-report"></pre>
+        <label for="arch-demo-composition-name">组合名称</label><input class="input" id="arch-demo-composition-name" value="自定义组合草稿" maxlength="80">
+        <button class="btn section" id="arch-demo-composition-save">保存组合草稿（不可执行）</button>
+        <pre class="code" id="arch-demo-composition"></pre>
+      </div>
+      <details class="section"><summary>固定组合模板：保留原执行方案，不作为基础节点嵌套</summary><pre class="code" id="arch-demo-templates"></pre></details>
+      <p id="arch-demo-library-status" role="status" aria-live="polite">仅内存演示，刷新重置；没有组件注册API调用、权重或业务持久化。</p>
+    </section>
+
+    <section class="page" id="architecture-editor">
+      <h1 id="arch-demo-editor-heading">模型内部结构/算法配置编辑 · target</h1>
+      <p class="callout">B4-CNN-1：算法已支持受控CNN块/激活/池化/隐藏头/Dropout，并可构造新组件训练。
+        本页仍是离线参数保存演示，未连接新版API，不冒充完整层编辑器。
+        正式前端按 <a href="CNN自定义组件接入指南.md">新组件字段、接口和推荐值</a> 实施，
+        <a href="../contracts/cnn-component-definition.schema.json">查看可提交Schema</a>。</p>
+      <p>返回位置绑定进入时的生产草稿或组合节点。CNN采用固定示例接口C=2、H=W=8、K=1，其它模型保留符号/待确认维度，不是读取数据的结果。
+        本演示无数据文件、模型权重或算法预检；保存只产生目标设计。正式候选训练的结构字段仍冻结。</p>
+      <div class="grid g2 section">
+        <div class="card"><h2>actual · 源码默认配置示例，只读</h2><pre class="code" id="arch-demo-actual"></pre>
+          <p>来自所选算法的源码结构摘要，不是已训练模型实例；仅展示实际公开的结构字段，不开放任意层拼接或执行代码上传。</p></div>
+        <div class="card"><h2>target · 目标设计</h2>
+          <div class="form-row"><label for="arch-demo-name">新组件名称</label><input class="input" id="arch-demo-name" maxlength="80"></div>
+          <div class="form-row"><label for="arch-demo-channels">结构配置（CNN填通道列表，其它填JSON对象）</label><textarea class="input" id="arch-demo-channels" maxlength="8000" rows="8"></textarea></div>
+          <div class="form-row"><label for="arch-demo-kernel">正奇数卷积核</label><input class="input" id="arch-demo-kernel" inputmode="numeric" maxlength="2"></div>
+          <p class="muted">仅为展示保护：整数/宽度≤4096，列表≤16项，CNN核≤99；不是生产API或HPO参数上限。输入/输出物理轴、归一化和训练超参不在架构编辑中改写。</p>
+          <pre class="code" id="arch-demo-target"></pre>
+          <details><summary>与上方结构同源的目标配置</summary><pre class="code" id="arch-demo-config"></pre></details>
+        </div>
+      </div>
+      <p id="arch-demo-error" role="status" aria-live="polite"></p>
+      <div class="actions section"><button class="btn" id="arch-demo-save">保存为新组件并返回</button>
+        <button class="btn primary" id="arch-demo-apply">保存新组件并应用到原节点</button>
+        <button class="btn" id="arch-demo-cancel">取消并返回</button>
+        <button class="btn" id="arch-demo-conflict">模拟并发修改草稿</button></div>
+    </section>
+
+    <section class="page" id="data-editor">
+      <div class="top"><div><h1>编辑数据元信息 · 演示</h1><p class="subtitle">返回上下文：模型生产草稿 / 绑定数据步骤</p></div></div>
+      <div class="card">
+        <p>正式平台须物化真实数据新版本后，再调用算法预检。本演示的 actualFile=false，不可用于提交训练。</p>
+        <div class="form-row"><label for="data-demo-name">新版本名称</label><input class="input" id="data-demo-name" maxlength="80"></div>
+        <div class="form-row"><label for="data-demo-note">元信息备注</label><input class="input" id="data-demo-note" maxlength="500"></div>
+        <p id="data-demo-editor-status" role="status" aria-live="polite"></p>
+        <div class="actions section"><button class="btn primary" id="data-demo-save">保存新演示版本并应用返回</button>
+          <button class="btn" id="data-demo-cancel">取消并返回</button>
+          <button class="btn" id="data-demo-conflict">模拟并发修改草稿</button></div>
+      </div>
     </section>
 
     <section class="page" id="tasks">
@@ -212,15 +357,33 @@
       <div class="card section"><table><thead><tr><th>部署</th><th>模型版本</th><th>接口</th><th>实例</th><th>运行指标</th><th>操作</th></tr></thead>
         <tbody><tr><td>blackbox-prod</td><td>发动机时序黑匣 v8</td><td>gRPC stateful_step</td><td>2 / 2 健康</td><td>QPS 126 · p99 0.41ms</td><td>试算 · 滚动更新</td></tr>
         <tr><td>field-staging</td><td>进气畸变场代理 v3</td><td>gRPC stateless</td><td>1 / 1 健康</td><td>QPS 18 · p99 1.8ms</td><td>试算 · 停止</td></tr></tbody></table></div>
-      <div class="grid g2 section"><div class="card"><h3>ONNX 内联交付</h3><p>当前可下载并部署 ONNX；FMU 只有兼容性自检，尚未生成 .fmu，目标硬件仍需重新验证时延。</p><button class="btn">下载 ONNX</button></div>
+      <div class="grid g2 section"><div class="card"><h3>ONNX / 受控 FMU 交付</h3><p>按实际产物下载；CNN、JointTemporalField、SAC 的受控无状态路径可申请真实 FMU，需满足维度和依赖条件；其它路径的兼容性自检不等于打包。目标宿主和时延仍须验收。</p><button class="btn">下载 ONNX（演示）</button></div>
         <div class="card"><h3>gRPC 在线推理</h3><p>适用于试算、回放和跨进程调用。端到端时延包含网络。</p><button class="btn">查看 proto 与示例</button></div></div>
+    </section>
+
+    <section class="page" id="architecture">
+      <div class="top"><div><h1>CNN 单模型内部架构</h1><div class="subtitle">actual · 源码静态核实 · 只读结构，不是自由编辑层图</div></div><span class="tag info">CNN-01 / DES-01</span></div>
+      <div class="card"><h2>CNNFieldEncoder · grid_regression · 预置2D示例</h2>
+        <p>下图仅展示预置Conv2d路径，不代表CNN只支持二维；受控自定义CNN已支持Conv1d/2d/3d及隐藏头配置，须使用对应component_definition和空间轴字段，不能直接套用下图的张量形状。</p>
+        <div class="graph"><div class="node">(B,C,H,W)</div><span class="arrow">→</span><div class="node net">[Conv2d → BN → ReLU]<br>重复 len(channels) 次</div><span class="arrow">→</span><div class="node">全局平均池化<br>flatten(1)</div><span class="arrow">→</span><div class="node net">单 Linear → (B,K)</div></div>
+        <p>生产默认 channels=[16,32]、kernel_size=3；库默认 [64,128,256] 不作为生产默认。
+          没有 Dropout、MaxPool、隐藏全连接或输出激活。块只是显示分组，真实键是 conv.0、conv.1、conv.3、conv.4 等。</p>
+        <p>交付接口是物理量 (B,C*H*W) → (B,K)，NCHW C-order 展平；数据归一化/反归一化已经内嵌。
+          不把网络内部四维输入直接当ONNX二维接口，不二次归一化。</p>
+        <p><a href="CNN真实结构与参数映射.md">层、张量、参数键和缓冲说明</a> · <a href="../contracts/cnn-actual-structure.json">只读结构JSON</a></p>
+      </div>
+      <div class="grid g2 section"><div class="card"><h3>当前可配置</h3><p>新配方按节点合同配置 channels/kernel_size 等。
+        普通、HPO、父候选和retry的编辑权限不同，不能因组件目录有字段就全部开放。</p>
+        <p>省略cnn_transfer时父候选严格同结构；新Adam、父数据统计冻结。更新范围及BN策略见<a href="CNN指定模块微调接入指南.md">接入规范</a>；结构变化须显式映射和初始化。</p></div>
+        <div class="card"><h3>受控能力与后续目标</h3><p>cnn_transfer已支持新定义及显式完整模块继承，不能用本只读描述提交。任意内部连线/张量切片仍未开放；隐藏头Dropout已有受控Schema。</p>
+          <p>教学图属于 education，拟编辑图属于 target，不得覆盖 actual 或冒充当前执行结果。</p></div></div>
     </section>
 
     <section class="page" id="recipes">
       <div class="top"><div><h1>模型配方</h1><div class="subtitle">专业工具：定义模型内部组件组合，不直接启动训练</div></div>
         <div class="actions"><button class="btn">从模板复制</button><button class="btn primary">新建配方</button></div></div>
       <div class="grid g3">
-        <div class="card"><h3>组件目录</h3><p><span class="tag good">production</span> LSTMBlackbox</p><p><span class="tag good">production</span> FieldSurrogate</p><p><span class="tag good">production</span> PODReducer</p><p><span class="tag good">production</span> DMDReducer</p><p><span class="tag good">production</span> KrylovReducer</p><p><span class="tag good">production</span> BalancedTruncationReducer</p><p><span class="tag good">production</span> GNNTopologyModel</p><p><span class="tag good">production</span> PODDecoder</p><p><span class="tag good">production</span> RBFLifter（独立空间重构或复合组件内部使用）</p></div>
+        <div class="card"><h3>基础节点目录（示意）</h3><p>LSTMBlackbox · CNNFieldEncoder · GNNTopologyModel · TransformerAnomalyDetector · SACAgent</p><p>PODReducer · PODDecoder · DMDReducer · KrylovReducer · BalancedTruncationReducer · RBFLifter · PINNConstraint</p><p class="muted">按 node_contracts 和图级预检判断可组合性；production 不代表任意连接可执行。</p><h3>组合模板（独立分类）</h3><p>FieldSurrogate · JointTemporalField · field-surrogate-staged-v1</p><p class="muted">固定方案入口保留，不作为新组合的基础节点嵌套；展开目标图须先完成执行映射和等价验证。</p></div>
         <div class="card" style="grid-column:span 2"><div class="top"><div><h2>配方画布 · field-v5</h2><span class="muted">staged · 一个输出节点</span></div><span class="tag good">结构合法 / 可生产</span></div>
           <div class="graph"><div class="node">PODReducer</div><span class="arrow">→</span><div class="node net">GNNTopologyModel</div><span class="arrow">→</span><div class="node">PODDecoder</div></div>
           <div class="form-row"><strong>选中节点</strong><div>GNNTopologyModel / network</div></div>
@@ -244,6 +407,13 @@
     window.scrollTo({top:0,behavior:'instant'});
   }));
 </script>
-<footer style="padding:18px 34px;color:#667085;font-size:12px">原型版本 4.2 · 2026-08-12 · 状态口径：《项目当前状态与交付基线》</footer>
+<script src="prototype/data-return-state.js"></script>
+<script src="prototype/data-return-ui.js"></script>
+<script src="prototype/component-catalog.js"></script>
+<script src="prototype/architecture-return-state.js"></script>
+<script src="prototype/architecture-return-ui.js"></script>
+<script src="prototype/review-workflows.js"></script>
+<script src="prototype/review-workflows-ui.js"></script>
+<footer style="padding:18px 34px;color:#667085;font-size:12px">V4维护源 + V13.1回流首批静态校准 · 2026-09-23 · 不代表全部V13交互完成 · 状态口径：《项目当前状态与交付基线》</footer>
 </body>
 </html>

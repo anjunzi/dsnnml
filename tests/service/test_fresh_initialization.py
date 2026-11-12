@@ -32,18 +32,16 @@ def test_order_isolation_and_default_digest_for_every_shipped_graph(path):
                                         separators=(",", ":")).encode()).hexdigest()
     assert execution_config_digest(profile, order) == original
     first = {**order, "initialization_policy": "fresh", "order_id": "fresh-a"}
-    supported = profile.shape.value not in {"same_grid_temporal_v1", "joint_temporal_v1", "sac_simulation_v1"}
-    assert ("fresh" in initialization_policies(profile)) == supported
-    if not supported:
-        with pytest.raises(ValueError):
-            execution_config_digest(profile, first)
-    else:
-        digest = execution_config_digest(profile, first)
-        assert digest != original
-        assert execution_config_digest(profile, copy.deepcopy(first)) == digest
-        assert execution_config_digest(profile, {**first, "order_id": "fresh-b"}) != digest
-        with pytest.raises(ValueError):
-            execution_config_digest(profile, {**first, "order_id": ""})
+    # Every shipped sample here supports fresh, including temporal/Joint/SAC.
+    # Assert independently of the production policy predicate so a regression
+    # cannot silently bypass the order-isolation checks below.
+    assert "fresh" in initialization_policies(profile)
+    digest = execution_config_digest(profile, first)
+    assert digest != original
+    assert execution_config_digest(profile, copy.deepcopy(first)) == digest
+    assert execution_config_digest(profile, {**first, "order_id": "fresh-b"}) != digest
+    with pytest.raises(ValueError):
+        execution_config_digest(profile, {**first, "order_id": ""})
 
 
 def test_policy_is_frozen_idempotent_and_described_in_capabilities(tmp_path):
@@ -136,6 +134,14 @@ def test_fresh_reduction_samples_keep_all_stage_artifact_digests(tmp_path, key):
     path = ROOT / "sample_data" / "minimal_reduction_rom" / f"production_order.{key}.local.json"
     request = json.loads(path.read_text(encoding="utf-8"))
     request["initialization_policy"] = "fresh"
+    # The shipped .local.json was generated on Windows. Materialize only its
+    # URI for this test host; keep the same bytes, checksum and recipe.
+    data_path = path.parent / ("snapshots_minimal.parquet" if key in {"pod", "dmd"}
+                               else "lti_system_minimal.npz")
+    before = data_path.read_bytes()
+    for artifact in request["data_bindings"].values():
+        assert artifact["checksum"] == "sha256:" + hashlib.sha256(before).hexdigest()
+        artifact["uri"] = data_path.as_uri()
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
         job = _submit(client, request)
         result = _wait(client, job)
@@ -147,6 +153,7 @@ def test_fresh_reduction_samples_keep_all_stage_artifact_digests(tmp_path, key):
             assert hashlib.sha256(Path(value).read_bytes()).hexdigest() == stage["artifact_integrity"][name]["sha256"]
         assert client.get(f"/jobs/{job}/card").json()["job_id"] == job
         assert client.get(f"/jobs/{job}/bundle").status_code == 200
+    assert data_path.read_bytes() == before
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])

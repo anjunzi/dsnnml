@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "graph": {
+    "schema_version": "1.0",
+    "graph_id": "field-shape-demo",
+    "name": "固定场组合Shape示例",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "pod",
+        "component": "PODReducer",
+        "kind": "reduction",
+        "trainable": false,
+        "input_ports": [
+          "snapshots"
+        ],
+        "output_ports": [
+          "coefficients"
+        ],
+        "parameters": {
+          "n_modes": 2,
+          "energy_threshold": 0.99
+        }
+      },
+      {
+        "node_id": "network",
+        "component": "GNNTopologyModel",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "coefficients",
+          "conditions"
+        ],
+        "output_ports": [
+          "predicted_coefficients"
+        ],
+        "parameters": {
+          "condition_variables": [
+            "temperature",
+            "pressure"
+          ],
+          "field_variables": [
+            "distortion"
+          ],
+          "n_rings": 2,
+          "n_sectors": 3,
+          "n_vars": 1,
+          "hidden_dim": 8,
+          "n_layers": 1,
+          "dropout": 0.1,
+          "aggregator": "sage",
+          "epochs": 2
+        }
+      },
+      {
+        "node_id": "decode",
+        "component": "PODDecoder",
+        "kind": "reconstruction",
+        "trainable": false,
+        "input_ports": [
+          "coefficients"
+        ],
+        "output_ports": [
+          "reconstructed_field"
+        ],
+        "parameters": {}
+      }
+    ],
+    "edges": [
+      {
+        "source_node": "pod",
+        "source_port": "coefficients",
+        "target_node": "network",
+        "target_port": "coefficients"
+      },
+      {
+        "source_node": "network",
+        "source_port": "predicted_coefficients",
+        "target_node": "decode",
+        "target_port": "coefficients"
+      }
+    ],
+    "output_node": "decode",
+    "metadata": {}
+  },
+  "task_dimensions": {
+    "batch": 2
+  },
+  "input_shapes": {
+    "pod.snapshots": [
+      20,
+      6
+    ],
+    "network.conditions": [
+      20,
+      2
+    ]
+  }
+}

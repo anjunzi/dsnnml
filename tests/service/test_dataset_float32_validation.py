@@ -60,7 +60,7 @@ def test_field_preflight_rejects_finite_values_that_overflow_the_production_load
     path = _npz_with_value(tmp_path, FIELD_SAMPLE, member, value)
     parameters = {"seq_len": 2}
     context = _context(tmp_path, "FieldSurrogate", "training_data", path, parameters)
-    with np.errstate(over="ignore"), pytest.raises(ValueError, match="NaN|infinite"):
+    with np.errstate(over="ignore"), pytest.raises(ValueError, match="finite.*float32"):
         execute_field_surrogate(context)
 
     report = validate_dataset_artifact(

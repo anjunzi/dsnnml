@@ -4,19 +4,25 @@
 当前本地验证结果和未关闭门禁见
 [项目当前状态与交付基线](../../design/项目当前状态与交付基线.md)。本清单只记录目标机实际执行结果。
 
+2026-11-12补充：CPU/GPU镜像已完成本机Docker/WSL的导出、导入、断网运行与最小算法验收，详见[离线镜像交付说明](README.md#本机已验证的离线镜像2026-11-12)。这里的目标Ubuntu项目仍未勾选通过。本轮离线导入不要求目标机从源码构建或安装Python；下方源码/wheel条目用于重建和审计。
+
+本机验收按受核验tar及镜像ID选择候选，不把本地ID冒充仓库RepoDigest。正式生产仍保留既有发布身份门禁；完全离线生产采用内网镜像仓库还是单独批准的离线登记清单，需要目标环境和运维审批确认，不由本轮本机通过自动更改。
+
 ## 1. 发布物与身份
 
-- 只使用本次生成的 `dsnnml-source-rc-20260812.zip`，禁止使用项目根目录的历史 `dsnnml.zip`。
-- 在目标机执行 `sha256sum dsnnml-source-rc-20260812.zip`，结果必须与交付摘要一致。
+- 只使用本次发布单明确指定的源码包及其SHA-256；不要按历史日期文件名或根目录的`dsnnml.zip`自行选包。
+- 在目标机用`sha256sum`核对收到的源码包实际文件名，结果必须与独立提供的本次交付摘要一致；文件存在或文件名相同不代表已批准发布。
 - 解压后复核 `RELEASE-MANIFEST.json` 中每个文件的大小和 SHA-256。
-- wheelhouse 必须单独传输并通过 `dsnnml-verify-wheelhouse` 复核；当前清单应包含 47 个 wheel。
+- 历史来源记录：10月29日本地已有基础/grpc/optuna/grpc+optuna四组真实来源完整候选，摘要见[交付表](README.md#进入真实依赖验收前需要维护者运维提供什么)，该批没有安装或发布批准。后续本机候选已获必要安装授权并完成镜像验收，但不替代目标生产批准。FMU仍暂缓；官方FMPy0.3.20文件被RECORD拒绝，含FMU配置没有完成清单。不得用包含被拒文件的原始`files/`目录、重打包或忽略该检查进行安装。
+- 本地可选配置新候选已有源码2229文件、wheel659文件的身份及解包工具检查，但不是pip安装/干净环境/目标机证明。版本号同为0.1.16不能区分旧候选；依照发布单摘要选包，并另行核对本机命令启动器与真实原生功能。当前候选摘要见演进计划首节，不能从“测试通过”推断发布已批准。
+- 基础HTTP/CPU使用v1.0/47包；gRPC、FMU、Optuna须显式选择对应v1.1候选锁与受审wheel。两个校验入口均传相同`--feature`，离线shell同样追加这些参数，Docker用`WHEELHOUSE_FEATURES`；不要由收到的清单自动决定批准范围。独立批准摘要、完整文件与来源核对通过后才进入隔离安装，功能仍须目标机实际验收，不能凭命令编排测试勾选通过。见[离线交付说明](README.md#python-38-离线-wheelhouse-交付)。
 - 正式启动只接受内部镜像仓库返回的不可变 `repo@sha256:<digest>`。本地 image ID、可变 tag 和源码包哈希不能替代 RepoDigest。
 
 任一身份不一致立即停止，不解压覆盖旧版本、不启动容器。
 
 ## 2. 宿主机前置条件
 
-- 原生 Ubuntu 物理机，不是 WSL；宿主 Python 为 3.8，Docker Engine 和 Compose v2 可用。
+- 原生 Ubuntu 物理机，不是 WSL；Docker Engine 和 Compose v2 可用。容器方案的Python由镜像提供（本候选3.8.20），宿主无需另装Python；源码/虚拟环境部署才需单独满足Python3.8条件。GPU还需宿主NVIDIA驱动与容器GPU支持。
 - `/srv/dsnnml/jobs` 位于本机 SSD 的 Linux 文件系统，不能位于 NFS、CIFS 或其它共享文件系统。
 - 预留至少 4 CPU、8 GiB 可用内存及足够的任务产物空间；生产初始配置只启动一个训练 worker。
 - 由运维预创建共享网络：`docker network create platform_integration`。若已存在，只做检查，不重复创建。
@@ -66,9 +72,14 @@ docker run --rm --network platform_integration \
 
 必须同时满足：
 
-- FieldSurrogate 订单成功，验收结论为 `passed`，包含三个 `node_process` 阶段并可下载非空 ONNX。
-- LSTMBlackbox 订单成功，包含一个 `node_process` 阶段、模型卡和非空 ONNX。
-- `/health` 返回正常，OpenAPI 路径集合与当前 19 个正式路径完全一致，包含设备目录及三个 `/coupling/*` 路径。
+冒烟参数在创建订单前校验：等待时限须为有限正数，轮询间隔为0.1～30秒。等待超时会对本次新提交的Job请求取消并以失败退出；请求取消不等于终态或资源释放已确认，取消失败时应按报出的Job ID继续核查。`--timeout`约束轮询等待，不是整个命令的硬截止；在途HTTP请求及取消请求各自受客户端网络超时控制。
+
+- FieldSurrogate 订单成功，验收结论为 `passed`，包含三个 `node_process` 阶段并可下载自包含 ONNX。
+- LSTMBlackbox 订单成功，包含一个 `node_process` 阶段、模型卡和自包含 ONNX；该样例未提交验收规则，状态须为 `not_requested`，不能称验收通过。
+- 工具在读取产物前自动核对请求与 `acceptance_status`：有规则必须 `passed`，无规则必须 `not_requested`，其它值或缺失均失败。运行 `succeeded` 本身不等于验收通过；通过合成样例规则也不等于真实业务批准。
+- 模型卡须匹配本次 `job_id` 与提交图的 `graph_id`，使用当前1.0单产物合同，并明确请求/主格式为ONNX、产物已就绪且可下载。此检查不将业务变量名与ONNX张量名直接等同，也不证明图的数值语义或下载字节与模型卡存在密码学绑定。
+- 下载模型须通过 ONNX 解析与结构检查，拒绝错误文本、非法图及引用外部权重的单文件产物；报告记录实际下载字节的 `onnx_checksum` 和 `onnx_structure_valid`。此检查不运行推理，不证明数值精度、输入输出与模型卡一致或业务验收通过。
+- `/health` 返回正常，OpenAPI 路径及HTTP方法与同一源码/镜像中的 `deployment/docker/public-api-operations.json` 完全一致（2026-10-25：130条路径、131个操作）。基线包含模型/组合Shape推导、统一生产预检及多目标TPE入口；接口已注册不表示受控提交开关已开启。冒烟工具逐项比较，不只比较数量；新增/删除接口时须同步审查基线，并运行 `tests/deployment/test_deployed_service_smoke.py` 的当前服务Schema对照测试。样例摘要检查覆盖全部16份 `production_order*.json`，包括不带 `.local` 后缀的Conv1d/Conv3d与模态补偿请求，只重定位URI而不改来源。此检查不代替字段Schema、真实部署或业务能力验收。
 - 在共享网络使用 `python scripts/verify_coupling_api.py --base-url http://dsnnml-api:8080` 验证四个同步耦合案例；重算案例必须返回 `recompute` 而非成功校正。
 - 容器以 `10001:10001` 运行，根文件系统只读，Linux capabilities 全部移除，并启用 `no-new-privileges`。
 

@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0", "dataset_id": "minimal-modal-compensation", "version": "v1",
+  "contract_id": "modal-supervision-npz-v1", "status": "validated",
+  "artifact": {"artifact_id": "synthetic-modal",
+    "object_uri": "s3://example-private-datasets/minimal-modal-compensation/v1/data.npz",
+    "format": "npz", "size_bytes": 1692,
+    "checksum": "sha256:1c5a108d8401dd79574fa0b70daba14dfa5f2cbce4e096e2f974e1e27f8c0121"},
+  "variables": {"fields": ["f0", "f1", "f2"], "variable_units": {"f0": "1", "f1": "1", "f2": "1"}},
+  "shape_metadata": {"basis": [3, 3], "mean": [3], "snapshots": [6, 3],
+    "rows_per_partition": 2, "basis_version": "synthetic-basis-v1", "coordinate_frame": "synthetic-mesh-v1"},
+  "validation": {"status": "passed", "validated_at": "2026-10-07T00:00:00+08:00",
+    "validator_version": "example-only", "report_uri": "s3://example-private-datasets/minimal-modal-compensation/v1/validation.json"},
+  "created_by": "example-generator", "created_at": "2026-10-07T00:00:00+08:00", "synthetic": true,
+  "description": "仅交换记录示例；对象地址、时间与报告地址为占位，不表示已上传。POD为固定单位基底，不是业务数据拟合结果。"
+}

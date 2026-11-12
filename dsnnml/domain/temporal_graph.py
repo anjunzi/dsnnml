@@ -4,10 +4,15 @@ import math
 
 SHAPE = "same_grid_temporal_v1"
 DATA_PARAMETERS = {"field_variables", "point_ids", "sequence_length", "stride", "train_fraction", "validation_fraction"}
-NETWORK_PARAMETERS = {"hidden_dims", "epochs", "batch_size", "lr", "seed", "dropout"}
+NETWORK_PARAMETERS = {"hidden_dims", "epochs", "batch_size", "lr", "seed", "dropout", "checkpoint_interval_batches"}
 
 
 def validate_temporal_graph(graph):
+    if any("component_definition" in node.parameters for node in graph.nodes):
+        from dsnnml.domain.temporal_design import resolve_temporal_design
+
+        resolve_temporal_design(graph.to_dict())
+        return
     if len(graph.nodes) != 3 or graph.training_mode.value != "staged":
         raise ValueError("same-grid temporal graph requires exactly three staged nodes")
     nodes = {node.component: node for node in graph.nodes}
@@ -56,6 +61,9 @@ def validate_temporal_graph(graph):
         raise ValueError("energy_threshold must lie in (0,1]")
     for name, minimum, default in (("epochs", 1, 4), ("batch_size", 1, 8), ("seed", 0, 42)):
         _integer(name, network.get(name, default), minimum)
+    _integer("checkpoint_interval_batches", network.get("checkpoint_interval_batches", 0), 0)
+    if network.get("checkpoint_interval_batches", 0) and (network.get("epochs", 4) > 256 or network.get("batch_size", 8) > 1024):
+        raise ValueError("temporal batch recovery budget exceeds 256 epochs or batch size 1024")
     if network.get("seed", 42) >= 2**32:
         raise ValueError("seed must be below 2**32")
     hidden = network.get("hidden_dims", [16])

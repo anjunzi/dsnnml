@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "component": "ModalTruncationCompensator",
+  "mode": "forward",
+  "parameters": {"n_low": 2},
+  "task_dimensions": {"batch": "B", "sequence_length": "T", "features": 5}
+}

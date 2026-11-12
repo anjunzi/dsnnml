@@ -1,0 +1,190 @@
+{
+  "order_id": "cnn-tpe-architecture-2d-startup",
+  "name": "CNN完整架构候选最小验收",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "delivery_options": {},
+  "recipe_snapshot": {
+    "graph_id": "cnn-tpe-architecture-demo",
+    "name": "CNN架构候选搜索",
+    "training_mode": "staged",
+    "output_node": "cnn",
+    "nodes": [
+      {
+        "node_id": "cnn",
+        "component": "CNNFieldEncoder",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "predictions"
+        ],
+        "parameters": {
+          "component_definition": {
+            "schema_version": "1.0",
+            "component_id": "custom:cnn2d-demo",
+            "component_version": "1",
+            "display_name": "二维CNN",
+            "base_component": "CNNFieldEncoder",
+            "architecture": {
+              "contract": "cnn-sequential-v1",
+              "spatial_dimension": 2,
+              "global_pool": "avg",
+              "blocks": [
+                {
+                  "out_channels": 4,
+                  "kernel_size": [
+                    3,
+                    3
+                  ],
+                  "batch_norm": true,
+                  "activation": "relu"
+                },
+                {
+                  "out_channels": 6,
+                  "kernel_size": 1,
+                  "batch_norm": false,
+                  "activation": "tanh"
+                }
+              ],
+              "head": {
+                "hidden_dims": [
+                  5
+                ],
+                "activation": "relu",
+                "dropout": 0.2
+              }
+            },
+            "definition_sha256": "c2eb9671eabe01487354488010472263cfb6a6af609fa59a4cfdc96010c4684e"
+          },
+          "input_variables": [
+            "temperature",
+            "pressure"
+          ],
+          "output_variables": [
+            "mean_temperature",
+            "mean_pressure"
+          ],
+          "grid_height": 3,
+          "grid_width": 4,
+          "epochs": 1,
+          "batch_size": 4,
+          "lr": 0.001,
+          "seed": 31,
+          "hpo": {
+            "sampler": "tpe",
+            "search_space": {
+              "component_definition": [
+                {
+                  "schema_version": "1.0",
+                  "component_id": "custom:cnn2d-demo",
+                  "component_version": "1",
+                  "display_name": "二维CNN",
+                  "base_component": "CNNFieldEncoder",
+                  "architecture": {
+                    "contract": "cnn-sequential-v1",
+                    "spatial_dimension": 2,
+                    "global_pool": "avg",
+                    "blocks": [
+                      {
+                        "out_channels": 4,
+                        "kernel_size": [
+                          3,
+                          3
+                        ],
+                        "batch_norm": true,
+                        "activation": "relu"
+                      },
+                      {
+                        "out_channels": 6,
+                        "kernel_size": 1,
+                        "batch_norm": false,
+                        "activation": "tanh"
+                      }
+                    ],
+                    "head": {
+                      "hidden_dims": [
+                        5
+                      ],
+                      "activation": "relu",
+                      "dropout": 0.2
+                    }
+                  },
+                  "definition_sha256": "c2eb9671eabe01487354488010472263cfb6a6af609fa59a4cfdc96010c4684e"
+                },
+                {
+                  "schema_version": "1.0",
+                  "component_id": "custom:cnn2d-demo",
+                  "component_version": "2",
+                  "display_name": "二维CNN",
+                  "base_component": "CNNFieldEncoder",
+                  "architecture": {
+                    "contract": "cnn-sequential-v1",
+                    "spatial_dimension": 2,
+                    "global_pool": "avg",
+                    "blocks": [
+                      {
+                        "out_channels": 6,
+                        "kernel_size": [
+                          3,
+                          3
+                        ],
+                        "batch_norm": true,
+                        "activation": "relu"
+                      },
+                      {
+                        "out_channels": 6,
+                        "kernel_size": 1,
+                        "batch_norm": false,
+                        "activation": "tanh"
+                      }
+                    ],
+                    "head": {
+                      "hidden_dims": [
+                        5
+                      ],
+                      "activation": "relu",
+                      "dropout": 0.2
+                    }
+                  },
+                  "definition_sha256": "da60d4ccf54e4753373fafba0494cf9c6945ca2a386dcc96d55b04c053657d51"
+                }
+              ]
+            },
+            "max_trials": 2,
+            "startup_trials": 2,
+            "max_suggestions": 64,
+            "max_reserved_epochs": 8,
+            "timeout_seconds": 300,
+            "seed": 7
+          }
+        }
+      }
+    ],
+    "edges": []
+  },
+  "data_bindings": {
+    "cnn.training_data": {
+      "artifact_id": "cnn-tpe-architecture-demo",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/examples/cnn_tpe_architecture/startup_2d/grid_supervised.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:65284ff7bc4c3e3c6eccefe4ae2b84d0da2a64f1dfa80b0a095a6b41d696773f",
+      "version": "synthetic-1",
+      "metadata": {
+        "contract_id": "grid-supervised-v1",
+        "input_variables": [
+          "temperature",
+          "pressure"
+        ],
+        "output_variables": [
+          "mean_temperature",
+          "mean_pressure"
+        ]
+      }
+    }
+  },
+  "idempotency_key": "synthetic-architecture-1"
+}

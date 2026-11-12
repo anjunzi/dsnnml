@@ -12,7 +12,9 @@ import torch
 
 from dsnnml.domain.artifacts import ArtifactBindingSet
 from dsnnml.domain.execution import GraphExecutionProfile
+from dsnnml.domain.field_geometry import field_split_sizes
 from dsnnml.domain.model_graph import ComponentKind
+from dsnnml.domain.pod_identity import resolve_field_pod_parameters, validate_pod_identity
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.training.config import PINNTrainConfig
 from dsnnml.training.fixed_field_physics import FixedFieldPhysics
@@ -48,6 +50,7 @@ class GraphNativeFieldSnapshot:
     pinn: PINNTrainConfig | None
     source_path: Path
     source_artifact_id: str
+    pod_definition: dict[str, Any] | None = None
 
 
 def _positive_int(parameters: dict[str, Any], name: str, default: int) -> int:
@@ -207,8 +210,11 @@ def build_graph_native_field_snapshot(
 
     pod = next(node for node in profile.graph.nodes if node.component == "PODReducer")
     network = next(node for node in profile.graph.nodes if node.component == "GNNTopologyModel")
-    pod_parameters = dict(pod.parameters)
-    parameters = dict(network.parameters)
+    pod_parameters = resolve_field_pod_parameters(pod.parameters)
+    from dsnnml.domain.gnn_architecture import gnn_defaults, resolve_gnn_parameters
+
+    parameters = resolve_gnn_parameters(network.parameters)
+    defaults = gnn_defaults()
     source_path, artifact_id = _local_npz(
         artifact_bindings,
         pod.node_id,
@@ -247,19 +253,19 @@ def build_graph_native_field_snapshot(
     if conditions_np.shape[1] != len(condition_variables):
         raise ValueError("conditions column count must match condition_variables")
 
-    n_rings = _positive_int(parameters, "n_rings", 8)
-    n_sectors = _positive_int(parameters, "n_sectors", 24)
+    n_rings = _positive_int(parameters, "n_rings", defaults["n_rings"])
+    n_sectors = _positive_int(parameters, "n_sectors", defaults["n_sectors"])
     n_vars = _positive_int(parameters, "n_vars", len(field_variables))
     if n_vars != len(field_variables):
         raise ValueError("n_vars must match the number of field_variables")
     expected_field_dim = n_rings * n_sectors * n_vars
     if fields_np.shape[1] != expected_field_dim:
         raise ValueError("fields column count must equal n_rings * n_sectors * n_vars")
-    aggregator = str(parameters.get("aggregator", "sage"))
+    aggregator = str(parameters.get("aggregator", defaults["aggregator"]))
     if aggregator not in {"sage", "gat"}:
         raise ValueError("aggregator must be sage or gat")
-    hidden_dim = _positive_int(parameters, "hidden_dim", 64)
-    n_heads = _positive_int(parameters, "n_heads", 8)
+    hidden_dim = _positive_int(parameters, "hidden_dim", defaults["hidden_dim"])
+    n_heads = _positive_int(parameters, "n_heads", defaults["n_heads"])
     if aggregator == "gat" and hidden_dim % n_heads:
         raise ValueError("hidden_dim must be divisible by n_heads for gat")
 
@@ -296,9 +302,7 @@ def build_graph_native_field_snapshot(
         raise ValueError("train_ratio + val_ratio + test_ratio must sum to 1")
 
     row_count = conditions_np.shape[0]
-    n_train = int(row_count * train_ratio)
-    n_val = int(row_count * val_ratio)
-    n_test = row_count - n_train - n_val
+    n_train, n_val, n_test = field_split_sizes(row_count, train_ratio, val_ratio)
     if n_train < 2 or n_val < 1 or n_test < 1:
         raise ValueError(
             "field training split requires at least 2 train, 1 validation, and 1 holdout rows"
@@ -322,11 +326,11 @@ def build_graph_native_field_snapshot(
         n_sectors=n_sectors,
         n_vars=n_vars,
         hidden_dim=hidden_dim,
-        n_layers=_positive_int(parameters, "n_layers", 3),
+        n_layers=_positive_int(parameters, "n_layers", defaults["n_layers"]),
         dropout=_finite_float(
             parameters,
             "dropout",
-            0.1,
+            defaults["dropout"],
             minimum=0.0,
             maximum=1.0,
         ),
@@ -335,7 +339,7 @@ def build_graph_native_field_snapshot(
         attn_leaky_slope=_finite_float(
             parameters,
             "attn_leaky_slope",
-            0.2,
+            defaults["attn_leaky_slope"],
             minimum=0.0,
             minimum_inclusive=False,
         ),
@@ -371,6 +375,7 @@ def build_graph_native_field_snapshot(
         pinn=pinn,
         source_path=source_path,
         source_artifact_id=artifact_id,
+        pod_definition=pod_parameters.get("component_definition"),
     )
 
 
@@ -436,6 +441,15 @@ def execute_graph_field_pod(context):
     energy_threshold = float(raw_energy_threshold)
     if not math.isfinite(energy_threshold) or not 0.0 < energy_threshold <= 1.0:
         raise ValueError("graph field POD energy threshold must be in (0, 1]")
+    resolved = resolve_field_pod_parameters(context.parameters)
+    definition = resolved.get("component_definition")
+    if definition != metadata.get("pod_component_definition"):
+        raise ValueError("POD node definition differs from runtime identity")
+    if definition is not None:
+        if str(runtime.device) != "cpu":
+            raise ValueError("derived field POD requires CPU")
+        if resolved["n_modes"] != pod_n_modes or resolved["energy_threshold"] != energy_threshold:
+            raise ValueError("POD runtime configuration differs from definition")
 
     source = context.inputs.get("snapshots")
     if source is None or set(context.inputs) != {"snapshots"}:
@@ -463,6 +477,10 @@ def execute_graph_field_pod(context):
         raise ValueError("field training fields must contain only finite values")
     if train_rows > fields_np.shape[0] - 2:
         raise ValueError("graph field POD split must retain validation and holdout rows")
+    if definition is not None:
+        from dsnnml.domain.algorithm_definition import algorithm_definition_plan
+
+        algorithm_definition_plan(definition, {"samples": train_rows, "features": fields_np.shape[1]})
 
     token = context.cancellation_token
     if token is not None:
@@ -482,17 +500,17 @@ def execute_graph_field_pod(context):
 
     checkpoint_path = runtime.workspace_path(f"checkpoints/{context.node_id}-pod.pt")
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(
-        {
+    checkpoint_payload = {
             "schema_version": "1.0",
             "component": context.component,
             "node_id": context.node_id,
             "config": vars(reducer.config),
             "state_dict": reducer.state_dict(),
             "fit_report": report._asdict(),
-        },
-        checkpoint_path,
-    )
+            **({"component_definition": definition} if definition is not None else {}),
+        }
+    validate_pod_identity(checkpoint_payload, expected_definition=definition)
+    torch.save(checkpoint_payload, checkpoint_path)
     checkpoint_digest = hashlib.sha256()
     with checkpoint_path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -614,6 +632,7 @@ def execute_graph_field_gnn(context):
         raise ValueError("graph field GNN POD checkpoint must be an object")
     if pod_payload.get("schema_version") != "1.0" or (pod_payload.get("component") != "PODReducer"):
         raise ValueError("graph field GNN POD checkpoint identity is invalid")
+    validate_pod_identity(pod_payload, expected_definition=metadata.get("pod_component_definition"))
     pod_config = pod_payload.get("config")
     pod_state = pod_payload.get("state_dict")
     pod_report = pod_payload.get("fit_report")
@@ -661,6 +680,12 @@ def execute_graph_field_gnn(context):
     )
     if config.aggregator not in {"sage", "gat"}:
         raise ValueError("graph field GNN aggregator must be sage or gat")
+    if "component_definition" in context.parameters:
+        from dsnnml.models.gnn_designed import bind_gnn_definition
+
+        if torch.device(runtime.device).type != "cpu":
+            raise ValueError("custom GNN first version requires CPU")
+        bind_gnn_definition(config, context.parameters["component_definition"])
     gnn = GNNTopologyModel(config).attach_pod(reducer).to(runtime.device)
 
     raw_pinn = metadata.get("pinn")
@@ -697,6 +722,10 @@ def execute_graph_field_gnn(context):
         return optimizer, scheduler
 
     optimizer, scheduler = build_optimizer()
+    exact_cpu = torch.device(runtime.device).type == "cpu"
+    epoch_contract = {"model_config": vars(gnn.config), "dataset_fingerprint": dataset_fingerprint,
+                      "physics_contract": physics_contract,
+                      "training_parameters": {"epochs": epochs, "lr": lr, "patience": patience}}
     loss_fn = torch.nn.MSELoss()
     best_val, best_epoch, best_state = float("inf"), 0, None
     history = []
@@ -713,8 +742,11 @@ def execute_graph_field_gnn(context):
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id,
-        checkpoint_index=CheckpointIndex(runtime.local_workspace().parent),
+        checkpoint_index=None if exact_cpu else CheckpointIndex(runtime.local_workspace().parent),
     )
+    if exact_cpu and (resume_store.manifest_path.exists() or resume_store.manifest_path.is_symlink()):
+        resume_source = runtime.local_workspace()
+        resume_source_run_id = runtime.run_id
     restore = resume_store.restore(
         (resume_source / "checkpoints" / "in_progress" if resume_source is not None else None),
         source_job_id=resume_source_run_id,
@@ -722,12 +754,23 @@ def execute_graph_field_gnn(context):
     resume_payload = restore.payload
     resume_status = restore.status
     resume_source_run_id = restore.source_job_id
+    if exact_cpu and resume_payload is None and resume_source is not None:
+        raise ValueError("ordinary GNN required resume rejected: " + resume_status)
+    if exact_cpu and resume_payload is not None:
+        from dsnnml.training.gnn_epoch_state import validate
+
+        state = resume_payload.get("ordinary_state")
+        if not isinstance(state, dict) or state.get("completed_epoch") != resume_payload.get("completed_epoch"):
+            raise ValueError("ordinary GNN epoch envelope mismatch")
+        validate(state, gnn, optimizer, contract=epoch_contract,
+                 check=lambda point: context.cancellation_token.raise_if_requested(point) if context.cancellation_token else None)
+        resume_payload = state
     if resume_payload is not None:
         initial_state = {key: value.detach().clone() for key, value in gnn.state_dict().items()}
         try:
-            if resume_payload.get("dataset_fingerprint") != dataset_fingerprint:
+            if not exact_cpu and resume_payload.get("dataset_fingerprint") != dataset_fingerprint:
                 raise ValueError("GNN recovery data or split identity changed")
-            if resume_payload.get("physics_contract") != physics_contract:
+            if not exact_cpu and resume_payload.get("physics_contract") != physics_contract:
                 raise ValueError("GNN recovery physics rules changed or are missing")
             completed_epoch = int(resume_payload["completed_epoch"])
             restored_history = resume_payload["history"]
@@ -750,7 +793,13 @@ def execute_graph_field_gnn(context):
             raw_first_loss = resume_payload.get("first_loss")
             first_loss = float(raw_first_loss) if raw_first_loss is not None else None
             resumed_from_epoch = completed_epoch
+            if exact_cpu:
+                torch.set_rng_state(resume_payload["torch_rng_state"])
+                if getattr(optimizer.step, "_wrapped_by_lr_sched", False):
+                    optimizer._opt_called = True
         except (KeyError, TypeError, ValueError, RuntimeError):
+            if exact_cpu:
+                raise
             gnn.load_state_dict(initial_state)
             optimizer, scheduler = build_optimizer()
             best_val, best_epoch, best_state = float("inf"), 0, None
@@ -798,7 +847,11 @@ def execute_graph_field_gnn(context):
             resume_source_job_id=(resume_source_run_id if resumed_from_epoch else ""),
         )
         epoch = resumed_from_epoch
-        for epoch in range(resumed_from_epoch + 1, epochs + 1):
+        finished = exact_cpu and resumed_from_epoch and resumed_from_epoch - best_epoch >= patience
+        if exact_cpu and resumed_from_epoch:
+            # Own the validated progress before any subsequent delivery failure.
+            resume_store.save({"ordinary_state": resume_payload}, completed_epoch=resumed_from_epoch)
+        for epoch in range(resumed_from_epoch + 1, (resumed_from_epoch if finished else epochs) + 1):
             if token is not None:
                 token.raise_if_requested("gnn_epoch_start")
             gnn.train()
@@ -844,8 +897,14 @@ def execute_graph_field_gnn(context):
                     key: value.detach().clone() for key, value in gnn.state_dict().items()
                 }
             try:
-                resume_store.save(
-                    {
+                if exact_cpu:
+                    from dsnnml.training.gnn_epoch_state import capture
+
+                    progress_payload = {"ordinary_state": capture(
+                        gnn, optimizer, scheduler, contract=epoch_contract, completed_epoch=epoch, history=history,
+                        best_epoch=best_epoch, best_val_loss=best_val, best_state_dict=best_state, first_loss=first_loss)}
+                else:
+                    progress_payload = {
                         "total_epochs": epochs,
                         "model_state_dict": gnn.state_dict(),
                         "dataset_fingerprint": dataset_fingerprint,
@@ -857,10 +916,11 @@ def execute_graph_field_gnn(context):
                         "best_epoch": best_epoch,
                         "best_state_dict": best_state,
                         "first_loss": first_loss,
-                    },
-                    completed_epoch=epoch,
-                )
+                    }
+                resume_store.save(progress_payload, completed_epoch=epoch)
             except (OSError, RuntimeError, ValueError):
+                if exact_cpu:
+                    raise
                 pass
             if epoch - best_epoch >= patience:
                 break
@@ -903,7 +963,8 @@ def execute_graph_field_gnn(context):
         physics_contract=physics_contract,
         check=lambda: token.raise_if_requested("gnn_native_snapshot") if token is not None else None,
     )
-    resume_store.clear()
+    if not exact_cpu:
+        resume_store.clear()
     checkpoint_digest = hashlib.sha256()
     with checkpoint_path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -968,7 +1029,7 @@ def execute_graph_field_decoder(context):
     from types import SimpleNamespace
 
     from dsnnml.domain.artifacts import ArtifactRef
-    from dsnnml.models.gnn_topology import GNNTopologyConfig, GNNTopologyModel
+    from dsnnml.models.gnn_topology import GNNTopologyModel
     from dsnnml.models.reduction import PODFitReport, PODReducer, PODReducerConfig
     from dsnnml.service.node_runner import NodeExecutionResult
     from dsnnml.training.constraint_registry import build_field_constraints
@@ -1075,6 +1136,7 @@ def execute_graph_field_decoder(context):
     pod_payload = checkpoint.get("pod")
     if not isinstance(pod_payload, dict):
         raise ValueError("GNNTopologyModel checkpoint is missing its POD artifact")
+    validate_pod_identity(pod_payload, expected_definition=metadata.get("pod_component_definition"))
     pod_config = pod_payload.get("config")
     pod_state = pod_payload.get("state_dict")
     pod_report = pod_payload.get("fit_report")
@@ -1091,7 +1153,9 @@ def execute_graph_field_decoder(context):
         raise ValueError("GNNTopologyModel checkpoint fields are incomplete")
     if not isinstance(history, list) or not all(isinstance(item, dict) for item in history):
         raise ValueError("GNNTopologyModel training history is invalid")
-    gnn = GNNTopologyModel(GNNTopologyConfig(**config)).attach_pod(reducer)
+    from dsnnml.models.gnn_designed import gnn_config_from_snapshot
+
+    gnn = GNNTopologyModel(gnn_config_from_snapshot(config)).attach_pod(reducer)
     gnn = gnn.to(runtime.device)
     gnn.load_state_dict(model_state)
     best_epoch = int(checkpoint["best_epoch"])

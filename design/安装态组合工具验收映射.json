@@ -1,0 +1,279 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-10-09",
+  "tool": {
+    "path": "scripts/verify_installed_gnn_design.py",
+    "sha256": "33e0e71b6fcf7611f8903640cdaa39175a0c7ab2d759bd2689eb4d2c4b53d9a0"
+  },
+  "snapshot": ".artifact-work/base03ap-source",
+  "tool_matches_snapshot": true,
+  "new_test_execution": false,
+  "evidence": "CODEX_RECONCILIATION.md BASE-04b through BASE-04g; manual comparison of full tool mode selection and actual historical run records",
+  "scope": "16 selected modes of verify_installed_gnn_design.py, 26 unique files; excludes default GNN and --sac-designed (BASE-03ar) pending separate mapping",
+  "limitations": [
+    "Historical passed counts belong to their original mode executions, not new runs or a global pass count.",
+    "Current SHA256 and snapshot byte equality checked BASE-04ae; fixtures and dependencies are not included in per-file hashes.",
+    "Algorithm source/wheel/installed 505-member identity last rechecked BASE-04ad.",
+    "No blanket coverage claim for all Joint, GNN, SAC, platform, GPU or business requirements."
+  ],
+  "modes": [
+    {
+      "mode": "--derived-field",
+      "batch": "BASE-04b",
+      "historical_passed": 16,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_derived_field_cpu_chain.py",
+          "sha256": "40fb74a42a8628ba0c7b805d47ad36b55d5be05bbfe9ef7c0121a64b990f9555",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--derived-temporal",
+      "batch": "BASE-04c",
+      "historical_passed": 23,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_derived_temporal_cpu_chain.py",
+          "sha256": "fd7b1bec88049baec4aec58f35bfedf1a7b465c5407256e4cdf10cd4b06b9f6c",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_temporal_ordinary_resume_api.py",
+          "sha256": "f57ff1205643964b0cdfd84b0aa382b6ff7fd2023b6b2386682c9c6424904273",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_temporal_retraining.py",
+          "sha256": "a4543569862cd6e97bc581636256ff2621631abb0c54187b7dd31df1cfd87f1a",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-temporal",
+      "batch": "BASE-04c",
+      "historical_passed": 131,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_temporal.py",
+          "sha256": "47d66e54fad13a6976d2ef8566e057419d83a5a7326efa186fa71fadf4c2909a",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_joint_retraining.py",
+          "sha256": "e168bb286a200b9d6ff13795c9e1e82c997a4c238c047bd02a0dab170304db34",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_joint_training_contract.py",
+          "sha256": "a55b1d2d2b26dfda3e3ab92ca7241adbbaa4a86fa3d8ed5dda0cc814297030b0",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_joint_resume_api.py",
+          "sha256": "c451d44d1771074fd2532da36301d970a813c92717ff789cc1268e6703b96820",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_joint_snapshot.py",
+          "sha256": "3f17c323623ccf117bf9417cf3cca0e09f09979de89bd32712b2f204a3564af1",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_joint_parent.py",
+          "sha256": "942e87092ff8262af02382d544f13da2391b59318100ad7b737a9b47f480c06e",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-kernel",
+      "batch": "BASE-04d",
+      "historical_passed": 143,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/training/test_joint_candidate.py",
+          "sha256": "77baa1c83dc330abb3c0fda53af76707db7f88e4b7156581b09cdda0464f96e1",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_joint_candidate_artifact.py",
+          "sha256": "c1885b7fbd1b9fc4adb279d061d2fc71eb977687a395c62127a64742730c699f",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_joint_candidate_execution.py",
+          "sha256": "2578f8035c92a86bfa4ae5a7bacdd6e8babe7683d53914f6c3485bdea534ec9e",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-worker",
+      "batch": "BASE-04d",
+      "historical_passed": 12,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_worker.py",
+          "sha256": "810a50d4464d25fdf88dec81732ad6100f98345f0fde99391a26f8906ca948f5",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-preview",
+      "batch": "BASE-04g",
+      "historical_passed": 27,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_validation.py",
+          "sha256": "cf55519e80b6770919f110d7bc8eed91230448a36fdd652f31fe052b281b0df4",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-runtime",
+      "batch": "BASE-04g",
+      "historical_passed": 37,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_runtime.py",
+          "sha256": "2a287d378d161f5ef2775125f405e11bfb86f3b236da4cc418491a51ebf09152",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-admission",
+      "batch": "BASE-04g",
+      "historical_passed": 28,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_admission.py",
+          "sha256": "973654f4548197f6bedce424ddafad1b65d1e6ac60d21460ca500bcdb0fc2301",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--guarded-reservation",
+      "batch": "BASE-04f",
+      "historical_passed": 38,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_guarded_reservation.py",
+          "sha256": "5163430f216bc4057d1ca95fc3e54587c23d6aa97f85200be9b9d3ccb987ba6d",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-lifecycle",
+      "batch": "BASE-04e",
+      "historical_passed": 14,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_lifecycle.py",
+          "sha256": "0f3423cd469610ff0734d6484c26287c7422540c215590b956e3a6dffc60001c",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-assessment",
+      "batch": "BASE-04e",
+      "historical_passed": 16,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_assessment.py",
+          "sha256": "aba73a044f79d319a8263df571d4e7fc9051bb5ab52ba4634b1e4fa78d8b8d44",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-api",
+      "batch": "BASE-04e",
+      "historical_passed": 16,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_api.py",
+          "sha256": "6895966aa329338f0066ddcabbd98b4fae6da78da0de941b72f02a64a17c0332",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-generations",
+      "batch": "BASE-04f",
+      "historical_passed": 12,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_generations.py",
+          "sha256": "3e59c9d75fb284aeecf62103814be4de2b0791b374cfb6efcf25aa2030508eb1",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-restart",
+      "batch": "BASE-04f",
+      "historical_passed": 30,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_restart.py",
+          "sha256": "451008c830b92e5c1ba9c9a144a1e70177dead6c52afdab9b79d931adb4b6b1e",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--joint-candidate-process",
+      "batch": "BASE-04f",
+      "historical_passed": 10,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/service/test_joint_candidate_process.py",
+          "sha256": "9fb36c84da037f71dbe013461b957089176d0adf99dcd7adef850afd274e9e04",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "--sac-resume",
+      "batch": "BASE-04b",
+      "historical_passed": 36,
+      "selection": "whole_files",
+      "files": [
+        {
+          "path": "tests/training/test_sac_resume.py",
+          "sha256": "6202cf73eba5f373cee7a48c824620b3fedd38aec1db32c47d98dd5fb52a20a8",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_sac_resume_api.py",
+          "sha256": "443537e5103881b6ead5a3d16589d4289b780bab16c6031a6a12661214be3bf7",
+          "matches_snapshot": true
+        }
+      ]
+    }
+  ]
+}

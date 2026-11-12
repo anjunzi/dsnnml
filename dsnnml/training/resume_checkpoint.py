@@ -14,6 +14,7 @@ from typing import Any
 
 import torch
 
+from dsnnml._paths import io_path
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.checkpoint_integrity import checkpoint_identity, inspect_checkpoint
 
@@ -43,7 +44,7 @@ class RunCheckpointStore:
         checkpoint_index: CheckpointIndex | None = None,
     ):
         self.root = Path(root)
-        self.root.mkdir(parents=True, exist_ok=True)
+        io_path(self.root).mkdir(parents=True, exist_ok=True)
         self.component = component
         self.node_id = node_id
         self.execution_fingerprint = execution_fingerprint
@@ -55,7 +56,7 @@ class RunCheckpointStore:
     @staticmethod
     def _sha256(path: Path) -> str:
         digest = hashlib.sha256()
-        with path.open("rb") as stream:
+        with io_path(path).open("rb") as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
         return digest.hexdigest()
@@ -63,11 +64,11 @@ class RunCheckpointStore:
     @staticmethod
     def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
         temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-        temporary.write_text(
+        io_path(temporary).write_text(
             json.dumps(payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        os.replace(temporary, path)
+        os.replace(io_path(temporary), io_path(path))
 
     def save(
         self,
@@ -92,8 +93,9 @@ class RunCheckpointStore:
         }
         if completed_batches is not None:
             checkpoint["completed_batches"] = completed_batches
-        torch.save(checkpoint, temporary)
-        os.replace(temporary, checkpoint_path)
+        with io_path(temporary).open("wb") as stream:
+            torch.save(checkpoint, stream)
+        os.replace(io_path(temporary), io_path(checkpoint_path))
         manifest = {
             "schema_version": self.SCHEMA_VERSION,
             "kind": "in_progress_training",
@@ -102,7 +104,7 @@ class RunCheckpointStore:
             "execution_fingerprint": self.execution_fingerprint,
             "completed_epoch": int(completed_epoch),
             "checkpoint_file": generation,
-            "size_bytes": checkpoint_path.stat().st_size,
+            "size_bytes": io_path(checkpoint_path).stat().st_size,
             "sha256": self._sha256(checkpoint_path),
         }
         if completed_batches is not None:
@@ -117,14 +119,17 @@ class RunCheckpointStore:
         pattern = re.compile(
             rf"^{re.escape(self._stem)}-[0-9a-f]{{32}}\.pt$"
         )
-        for candidate in self.root.iterdir():
+        for entry in io_path(self.root).iterdir():
+            # Keep identity comparisons in the caller's path representation;
+            # an extended-path entry must not make the active file look stale.
+            candidate = self.root / entry.name
             if (
                 candidate != active
-                and candidate.is_file()
+                and io_path(candidate).is_file()
                 and pattern.fullmatch(candidate.name)
             ):
                 try:
-                    candidate.unlink()
+                    io_path(candidate).unlink()
                 except OSError:
                     continue
 
@@ -141,7 +146,7 @@ class RunCheckpointStore:
 
         try:
             checkpoint = torch.load(
-                checkpoint_path,
+                io_path(checkpoint_path),
                 map_location="cpu",
                 weights_only=True,
             )
@@ -210,7 +215,7 @@ class RunCheckpointStore:
             )
         try:
             manifest = json.loads(
-                self.manifest_path.read_text(encoding="utf-8")
+                io_path(self.manifest_path).read_text(encoding="utf-8")
             )
         except (OSError, json.JSONDecodeError):
             manifest = {}
@@ -223,10 +228,10 @@ class RunCheckpointStore:
             candidate = self.root / checkpoint_file
             if candidate.parent == self.root:
                 try:
-                    candidate.unlink()
+                    io_path(candidate).unlink()
                 except FileNotFoundError:
                     pass
         try:
-            self.manifest_path.unlink()
+            io_path(self.manifest_path).unlink()
         except FileNotFoundError:
             pass

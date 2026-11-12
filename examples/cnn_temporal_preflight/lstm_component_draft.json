@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "component_id": "custom:cnn-temporal-lstm-small",
+  "component_version": "1",
+  "display_name": "网格时序小型LSTM",
+  "base_component": "LSTMBlackbox",
+  "architecture": {
+    "contract": "lstm-stacked-v1",
+    "hidden_dims": [4, 3],
+    "dropout": 0.2
+  }
+}

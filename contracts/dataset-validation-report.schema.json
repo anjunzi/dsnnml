@@ -30,7 +30,16 @@
         "rbf-interpolation-v1",
         "window-anomaly-v1",
         "grid-supervised-v1",
-        "same-grid-temporal-v1"
+        "same-grid-temporal-v1",
+        "offline-control-v1",
+        "cnn-grid-sequence-v1",
+        "modal-supervision-npz-v1",
+        "window-anomaly-search-v1",
+        "pod-continuous-source-v1",
+        "pod-fixed-basis-v1",
+        "pod-projection-trajectory-v1",
+        "pod-identification-basis-v1",
+        "pod-identification-trajectory-v1"
       ]
     },
     "artifact_id": {"type": "string", "minLength": 1},

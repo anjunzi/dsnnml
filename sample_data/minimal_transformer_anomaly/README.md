@@ -1,5 +1,7 @@
 # TransformerAnomalyDetector 最小全链路数据
 
+2026-10-24：先用[统一准备入口](../README.md)生成当前本机请求并重新预检；原四数组数据不变。带独立选优验证集的[五数组搜索样例](../minimal_anomaly_search/README.md)另设目录，不能拿校准/测试窗口充当搜索验证集。以下生成器可能覆盖同名文件，verify脚本会训练。
+
 本目录验证 `window-anomaly-v1` 数据契约和 `transformer-anomaly-v1` 单节点配方：
 读取独立窗口 → 正常数据重构训练 → 正常校准窗口确定阈值 → 带标签测试 → 模型卡与 ONNX 交付。
 

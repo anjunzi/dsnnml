@@ -12,16 +12,20 @@ from dsnnml.training.streaming_regression import RegressionAccumulator
 
 
 def _reference(prediction, target):
-    # Independent full-array formulation used by the historical CNN evaluator.
+    # Independent float64 reference; exact-zero targets use the declared fallback.
     predicted = torch.from_numpy(prediction).double()
     actual = torch.from_numpy(target).double()
     error = predicted - actual
     absolute = error.abs()
     metrics = {
-        "r2": 1 - error.square().sum(0) / ((actual - actual.mean(0)).square().sum(0) + 1e-8),
+        "r2": torch.tensor([
+            (1 - float(e.square().sum()) / float((t - t.mean()).square().sum()))
+            if bool((t != t[0]).any()) else float(bool((e == 0).all()))
+            for e, t in zip(error.T, actual.T)
+        ], dtype=torch.float64),
         "rmse": error.square().mean(0).sqrt(),
         "mae": absolute.mean(0),
-        "mape": (absolute / (actual.abs() + 1e-8)).mean(0),
+        "mape": (absolute / torch.where(actual == 0, 1e-8, actual.abs())).mean(0),
         "max_error": absolute.max(0).values,
     }
     relative = float(torch.linalg.norm(error) / torch.linalg.norm(actual).clamp_min(1e-12))

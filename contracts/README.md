@@ -1,5 +1,86 @@
 # DSNNML 文件契约
 
+## 当前查阅入口（2026-10-28）
+
+通用数据目录当前18类，以 [dataset-contracts.json](dataset-contracts.json)及服务能力发现为准；含五类POD单文件检查，整单和数值准入仍独立核验。在线观测合同只用于各自端点。业务DatasetVersion、生产ArtifactRef、内部节点执行/恢复合同不可混用。五类POD的完整请求/文件及外部版本记录见[生成样例](../examples/pod_dataset_preflight/README.md)。
+完整HTTP字段合同见 [OpenAPI快照](../design/api/openapi.json)、[API总规范](../design/API接入总规范.md)，外部数据库与物化要求见 [数据规范](../design/数据集与数据库对接规范.md)。下面目录数量和“尚未并入”的日期段落仅为历史演进记录。
+
+2026-10-08 BASE-02s：通用目录现为13类，DatasetVersion已补window-anomaly-search-v1。它是四组窗口加test_labels的五数组NPZ，validation独立用于候选选优，不与四数组window-anomaly-v1混用。外部版本记录见[示例](examples/dataset-version.window-anomaly-search-v1.json)，实际合成数据、预检告警及重建命令见[五数组样例](../examples/transformer_search/README.md)。Schema通过不代表HPO运行准入、训练成功或业务正常性证明；以下早期数量属于历史时点。
+
+CNN在线候选审查的`cnn_inputs`使用`online-cnn-input-window-v1`：未压缩NPZ仅含grids[N,C,L/HW/DHW]，metadata为contract_id、namespace、window_id、同序sample_ids、input_variables。文件≤16MiB，输入＋观测＋标签数组合计≤100万元素；不能直接作为训练数据提交。实际行值float32等值及固定父模型CPU复算通过才可走审查绑定提交；完整中文字段见OpenAPI与[手册](../design/评审回流开发与验收手册.md)。
+
+CNN可选样本清单：[cnn-sample-provenance.schema.json](cnn-sample-provenance.schema.json)，放在`ArtifactRef.metadata.sample_provenance`而非NPZ额外数组。启用候选评估时，候选训练、retention_data、adaptation_data三份同时提供同一namespace；每份列出三个切分逐行sample_ids/group_ids。Schema仅静态结构，实际行数、总10000行及跨切分/角色交叉由执行/预检校验。清单可伪造，因此通过也不代表来源真实或父训练历史不重叠；详见手册。
+
+父Run绑定观测入口`POST /online-observations/parents/{job_id}/evaluate`复用普通观测请求，不允许请求自报Run状态或权重摘要作为权威。响应合同`online-parent-bound-observation-assessment-v1`：保留原`supplied_assessment_identity_sha256`，新增服务读取的`parent_binding`并重新计算整体`assessment_identity_sha256`。GET合同发现同步列出入口和证据范围；绑定不证明模型执行、物理轴、训练准入或样本全新。
+
+在线观测专用合同见`GET /online-observations/contracts`，与读取器共用online-observation-window-v1和online-label-window-v1数组/预算；绑定模型仅为online-model-reference-v1字节身份。用于`POST /online-observations/evaluate`，不属于通用datasets/validate或生产订单。完整中文metadata见OpenAPI，最小双样本真实HTTP示例见[sample_data说明](../sample_data/README.md)。
+
+采样动力学辨识合同见`GET /pod-identifications/contracts`：`pod-identification-basis-v1`及`pod-identification-trajectory-v1`。两者现支持通用`POST /datasets/validate`的single_file_only检查；不认证训练/验收组隔离、累计预算或可辨识性。原独立辨识API和[固定生产图](examples/pod-identification-recipe.json)保持原整单/数值重验；不得把通用报告当作生产资格。
+
+POD源算子投影合同见`GET /pod-projections/contracts`，共用数组/预算定义。`pod-continuous-source-v1`、`pod-fixed-basis-v1`、`pod-projection-trajectory-v1`现均支持通用单文件检查；不证明源/基底一致、基底正交或投影ZIP身份。原构建/评估API和[固定生产图](examples/pod-projection-recipe.json)仍独立核验。两种轨迹通用请求均必须提供sample_period_seconds；完整使用见[数据规范](../design/数据集与数据库对接规范.md)。
+
+CNN-4b.12当前：`cnn-grid-sequence-v1`已加入通用目录及`POST /datasets/validate`，DatasetVersion Schema和外部版本示例同步，现共十一类合同。
+请求parameters使用完整`graph.metadata.cnn_temporal_data`；NPZ制品须带version、SHA-256、有序input_variables/target_variables元数据。
+通用报告的observed与专用数据预检report一致；source/graph预检仍负责来源及组合，不被通用数据检查替代。
+同时修正运行时`grid-supervised-v1`目录仍写仅二维的历史遗漏，与源码及文档中的1D/2D/3D规则一致。
+以下4b.11及更早的目录未统一说明为历史时点。
+
+CNN-4b.11：固定冻结CNN→LSTM已接CPU/ONNX公开生产、Run验收/终态/下载、取消与失败epoch重试。
+`cnn-grid-sequence-v1`当前通过`GET /capabilities/cnn-temporal`独立发现，并使用专用时序数据/来源/图预检；
+尚未并入通用`/capabilities/dataset-contracts`十类目录及`POST /datasets/validate`枚举，调用方不能把它提交给通用数据预检。
+统一目录接入另列后续，不能据旧“十类合同”推断该生产路径未实现。详细字段及调用顺序见[时序接入指南](../design/CNN-LSTM网格时序数据与接入说明.md)。
+`production_training_supported=true`只表示服务能力，不代替valid/Run状态/acceptance/发布批准；下方未开放描述为历史记录。
+
+CNN-ND：cnn-component-definition.schema.json新增可选architecture.spatial_dimension与逐轴kernel_size；省略维度保持二维。
+grid-supervised-v1六数组按维度绑定NCL/NCHW/NCDHW，条件必填由capabilities/components.parameter_schema.allOf提供。
+数据目录、中文参数和样例已同步，详见[多维接入](../design/CNN多维卷积接入指南.md)。下方历史NCHW描述仅对应原二维路径。
+
+CNN-4b.8新增内部cnn_temporal_runtime.json：固定Run身份、规范配方、数据引用和显式恢复来源。
+复用现有节点请求/结果与阶段清单，非外部上传合同；公开Schema、生产准入及组件端口不变。
+内部两节点执行/重试约束见[时序指南第11节](../design/CNN-LSTM网格时序数据与接入说明.md#11-内部两节点进程执行cnn-4b8)。
+
+CNN-4b.7新增公开只读 `POST /jobs/{job_id}/cnn-temporal-graph/validate`，请求artifact/recipe_snapshot，
+响应规范化两节点配方、recipe_identity、真实维度/参数量；不新增生产准入或可执行组件端口。
+中文节点/训练参数合同由capabilities/cnn-temporal.graph_contract提供，封装Schema由OpenAPI生成。
+见[时序指南第10节](../design/CNN-LSTM网格时序数据与接入说明.md)及[请求模板](../examples/cnn_temporal_preflight/graph_validation_request.json)。
+
+CNN-4b.6新增内部 `cnn-temporal-delivery-v1` 完成清单及 `cnn-temporal-inference-v1` 最佳权重快照。
+固定test评估、完整物理ONNX/报告/模型卡全部校验后才提交；它们不是外部上传合同或新增生产API。
+清单、推理布局、指标和失败重试语义见[时序指南第9节](../design/CNN-LSTM网格时序数据与接入说明.md)。
+
+CNN-4b.5新增内部训练快照 `cnn-temporal-epoch-v1`：绑定冻结特征身份、训练预算、实现、Adam与CPU随机状态。
+它不是外部上传合同，也未增加OpenAPI训练字段；公开组合生产支持仍false。
+参数及完整epoch恢复语义见[时序指南第8节](../design/CNN-LSTM网格时序数据与接入说明.md)。
+
+CNN-4b.4新增算法内部 `cnn-temporal-feature-stage-v1`，不是可由外部上传的数据合同或新HTTP入口。
+绑定身份/制品摘要、严格复用与取消语义见[时序指南第7节](../design/CNN-LSTM网格时序数据与接入说明.md)。
+生产CNN→LSTM仍未开放，外部不得以缓存NPZ替代原始数据。
+
+CNN-4b.3新增 `POST /jobs/{job_id}/cnn-temporal-source/validate`；请求/响应见OpenAPI，
+请求沿用artifact/parameters，新增可选expected_source_identity；返回source/data/binding_identity。
+45秒单并发子进程核验成功非HPO来源，不接收用户模型路径，不授予生产资格，见[时序指南第6节](../design/CNN-LSTM网格时序数据与接入说明.md)。
+
+CNN-4b.2新增开发态 `GET /capabilities/cnn-temporal`（含中文参数Schema、NPZ数组契约）及
+`POST /component-features/cnn/temporal-data/validate`（请求/响应见OpenAPI）。
+`cnn-grid-sequence-v1`仅用于开发预检，**不加入现有十类生产合同或生产图准入**。
+详见[时序规范](../design/CNN-LSTM网格时序数据与接入说明.md)及[请求样例](../examples/cnn_temporal_preflight/validation_request.json)。
+
+CNN-4b.1新增只读 `POST /component-features/cnn/validate`，请求/响应Schema由OpenAPI提供。
+输出 `cnn-pooled-features-v1` 仅表示结构语义，不是特征数据文件或生产端口合同；
+见[字段与组合开发界限](../design/CNN特征接口与组合开发说明.md)。
+
+B4-CNN-3：CNN结构继承的请求Schema来自training-parameters中fine_tune的CnnTransferRequest/CnnModuleMapping；
+目标定义继续使用现有cnn-component-definition Schema。见[字段/逐键报告](../design/CNN结构适配与部分权重继承指南.md)，不将只读结构JSON作为请求。
+
+B4-CNN-1新增 **可提交** `cnn-component-definition.schema.json` 和 `examples/cnn-component-definition.json`：
+与 `/capabilities/component-designs` 和组件目录同源，`POST /component-definitions/validate`返回带摘要定义，
+业务组件库存储由外部维护；生产单通过CNN节点的 `parameters.component_definition` 绑定。
+见[自定义CNN接入规范](../design/CNN自定义组件接入指南.md)，不同于下方预置结构只读描述。
+
+2026-09-23 新增 `cnn-actual-structure.json` 及对应 Schema：从当前 CNN 构造器/执行器
+推导的只读结构、参数和状态映射，**不是运行请求合同，不新增端点或可编辑层字段**。
+说明见 [CNN真实结构](../design/CNN真实结构与参数映射.md)；`source_static_only` 不代表实际 trace 或训练验证。
+
 2026-09-21 数据引用合同收紧：运行时 ArtifactRef 只接受对象及 `artifact_id` 正式字段，
 不接受字符串、`id` 别名、未知顶层字段；扩展信息放入 `metadata`。生产单绑定键必须为
 实际声明的外部输入 `node_id.port`。节点执行信封中 ArtifactRef 的 `additionalProperties`
@@ -24,7 +105,7 @@ OpenAPI YAML，避免它与实际路由漂移。
 | 契约 | 生产者 | 主要消费者 | 用途 |
 |---|---|---|---|
 | `dataset-version.schema.json` | 外部平台数据服务 | 外部后端、数据工程、DSNNML 接入适配 | 约束平台长期保存的不可变数据集版本；不含运行时本地路径 |
-| `dataset-contract-catalog.schema.json` / `dataset-contracts.json` | DSNNML 算法团队 | 外部后端、前端、数据工程、测试 | 发布当前 9 类数据用途的格式、端口、成员、形状和顺序规则 |
+| `dataset-contract-catalog.schema.json` / `dataset-contracts.json` | DSNNML 算法团队 | 外部后端、前端、数据工程、测试 | 发布当前18类文件用途的规则；五类POD通用校验仅单文件，不证明整单准入 |
 | `dataset-validation-report.schema.json` | `POST /datasets/validate` | 外部后端、数据工程、测试 | 固化校验器版本、时间、实际文件摘要、分类 findings、观察形状和汇总；示例位于 `examples/` |
 | `model-card.schema.json` | `ModelReportGenerator` | 后端模型登记、前端详情页 | 描述模型身份、结构、训练、评估和产物 |
 | `training-event.schema.json` | `TrainingLogger` | 后端日志采集、前端训练进度 | 约束 `events.jsonl` 每一行的公共字段及事件必需字段 |
@@ -201,6 +282,15 @@ Job 的 `succeeded` 终态，但 `publishable=false`，外部平台不得登记�
 
 ## Python 3.8 wheelhouse 清单
 
+新增`python-wheelhouse-profiles-manifest.schema.json`对应显式可选功能的v1.1；原v1.0文件和47包约束不变。v1.1增加`inputs.features`（grpc/fmu/optuna的规范化非空集合）与`inputs.feature_locks`（固定逻辑路径和SHA256），完整文件集合按基础与所选锁合并重算，拒绝版本覆盖。调用方必须独立指定同一组功能，工具不信任清单自报选择。Schema只约束结构；锁/文件摘要、依赖版本/marker/extras、RECORD及批准来源由工具与维护流程分别验证。离线shell和Docker已接同一显式选择及固定锁安装，所有安装禁止重新解析依赖；命令编排已验不等于实际安装或生产批准。示例见[部署说明](../deployment/docker/README.md#可选运行包的准备与只读校验工具已接通非安装说明)。
+
 `python-wheelhouse-manifest.schema.json` 是算法服务部署供应链的内部交付契约，不是外部后端或前端 API。生产者为 `dsnnml-prepare-wheelhouse`，消费者为算法项目维护人员和部署运维。v1.0 固定 CPython 3.8/Linux x86_64 CPU 基线的 47 个 wheel，包含锁文件逻辑身份及摘要、构建工具与 CPU PyTorch 身份、逐文件大小/SHA-256 和整包摘要。清单不保存执行机绝对路径、下载源 URL、账号或令牌；`complete=true` 只表示 wheel 集合和哈希已经通过工具校验，不表示镜像已获生产审批，也不改变 remote executor 的未注册状态。
 
 离线镜像构建还需要单独审批 `wheelhouse-manifest.json` 文件自身的 SHA-256。`scripts/verify_wheelhouse_bootstrap.py` 在执行第三方 wheel 代码前仅用 Python 3.8 标准库核验该审批摘要、目标平台、锁文件、固定工具/PyTorch 身份、47 个文件闭包及哈希；随后 `dsnnml-verify-wheelhouse` 再校验 wheel 名称、版本和目标标签。这两层属于算法项目镜像供应链门禁，不要求外部后端或前端消费该清单。
+
+## CNN自定义有限HPO（B4-CNN-4a）
+
+搜索请求的同源Schema由 `GET /capabilities/components` 中CNN的 `parameter_schema.properties.hpo` 提供。
+自定义模式可固定定义调参，或提交 `search_space.component_definition` 完整已校验定义列表；
+列表元素复用 `cnn-component-definition.schema.json`，身份冲突/实际参数量等跨字段规则以图预检为准。
+字段、推荐值、恢复/选优及团队分工见[HPO接入指南](../design/CNN自定义架构HPO接入指南.md)。

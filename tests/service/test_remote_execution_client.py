@@ -14,6 +14,15 @@ WORKER_ID = "worker-a-01"
 IDENTITY = "spiffe://dsnnml.local/worker/pool-a"
 
 
+@pytest.mark.parametrize("field", ["connect_timeout_seconds", "read_margin_seconds"])
+@pytest.mark.parametrize("value", [True, 0, -1, "5", float("nan"), float("inf"), -float("inf")])
+def test_client_rejects_invalid_timeout_before_transport(field, value):
+    transport = httpx.MockTransport(lambda request: pytest.fail("invalid timing must not send a request"))
+    with pytest.raises(ValueError, match=field + " must be finite and positive"):
+        RemoteExecutionHTTPClient.for_test("https://remote.internal.test", worker_id=WORKER_ID,
+                                           transport=transport, **{field: value})
+
+
 def _client(handler) -> RemoteExecutionHTTPClient:
     return RemoteExecutionHTTPClient.for_test(
         "https://remote.internal.test",
@@ -97,6 +106,7 @@ def test_client_poll_uses_read_margin_and_maps_204_to_no_claim():
         assert request.url.path == "/internal/remote/v1/claims:poll"
         payload = json.loads(request.content)
         assert payload["wait_seconds"] == 1
+        assert request.extensions["timeout"] == dict(connect=5.0, read=6.0, write=5.0, pool=5.0)
         return httpx.Response(204, headers={"X-Request-ID": "poll-01"})
 
     with _client(handler) as client:

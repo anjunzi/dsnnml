@@ -19,6 +19,8 @@ from typing import Any
 
 import numpy as np
 
+from dsnnml._paths import io_path
+
 _NAMES = ("train_windows", "calibration_windows", "test_windows", "test_labels")
 _CHUNK_ELEMENTS = 262144
 
@@ -40,6 +42,7 @@ class AnomalyDataset:
     test_labels: np.ndarray
     seq_len: int
     n_sensors: int
+    validation_windows: np.ndarray | None = None
 
     def training_statistics(
         self, batch_size: int = 1024,
@@ -148,6 +151,7 @@ def _validated_dataset(
     arrays: dict[str, np.ndarray], parameters: dict[str, Any] | None,
     *, output_dir: Path | None = None, mapped: list[np.memmap] | None = None,
     check: Callable[[], None] | None = None,
+    require_validation: bool = False,
 ) -> AnomalyDataset:
     """One validation implementation for in-memory and disk-backed readers."""
     for name, values in arrays.items():
@@ -156,7 +160,8 @@ def _validated_dataset(
                 "DATASET_ARRAY_NOT_REAL_NUMERIC", f"{name} must be real numeric data", name
             )
 
-    for name in _NAMES[:3]:
+    names = _NAMES + (("validation_windows",) if require_validation else ())
+    for name in _NAMES[:3] + (("validation_windows",) if require_validation else ()):
         values = arrays[name]
         if values.ndim != 3 or values.shape[0] < 2 or values.shape[1] < 2 or values.shape[2] < 1:
             raise AnomalyDatasetError(
@@ -201,7 +206,7 @@ def _validated_dataset(
     # Check before casting so float64 overflow and complex/string coercion can
     # never silently turn an invalid file into a runtime float32 dataset.
     limit = np.finfo(np.float32).max
-    for name in _NAMES:
+    for name in names:
         values = arrays[name]
         dtype = np.dtype(np.int64 if name == "test_labels" else np.float32)
         if output_dir is None:
@@ -238,6 +243,7 @@ def _validated_dataset(
     return AnomalyDataset(
         train, arrays["calibration_windows"], arrays["test_windows"],
         arrays["test_labels"], int(train.shape[1]), int(train.shape[2]),
+        arrays.get("validation_windows") if require_validation else None,
     )
 
 
@@ -250,14 +256,14 @@ def _require_disk_space(directory: Path, needed: int) -> None:
         )
 
 
-def _check_required_members(archive: zipfile.ZipFile) -> None:
+def _check_required_members(archive: zipfile.ZipFile, names=_NAMES) -> None:
     members = archive.namelist()
-    missing = [name for name in _NAMES if name + ".npy" not in members]
+    missing = [name for name in names if name + ".npy" not in members]
     if missing:
         raise AnomalyDatasetError(
             "DATASET_MEMBER_MISSING", "NPZ is missing arrays: " + ", ".join(missing)
         )
-    if any(members.count(name + ".npy") != 1 for name in _NAMES):
+    if any(members.count(name + ".npy") != 1 for name in names):
         raise AnomalyDatasetError(
             "DATASET_ARTIFACT_UNREADABLE", "NPZ has duplicate required members", "artifact"
         )
@@ -267,11 +273,13 @@ def _check_required_members(archive: zipfile.ZipFile) -> None:
 def open_anomaly_dataset(
     path: Path, parameters: dict[str, Any] | None = None, *, workspace: Path | None = None,
     cancellation_check: Callable[[], None] | None = None,
+    _require_validation: bool = False,
 ) -> Iterator[AnomalyDataset]:
     """Expand NPZ members in bounded chunks, then expose validated memory maps.
 
-    The external contract is unchanged. Only the four exact required NPY members
-    are read; archive paths are never used as output paths. Extra members are
+    The external contract is unchanged. The default reads four exact NPY members;
+    the internal search wrapper additionally requires validation_windows.
+    Archive paths are never used as output paths. Other extra members are
     ignored. Arrays are valid only inside the context. Normal completion,
     exceptions and cooperative cancellation close Windows maps before removing
     this invocation's temporary directory. A killed process can leave scratch
@@ -281,7 +289,11 @@ def open_anomaly_dataset(
     not the uncompressed NPZ size. Disk must hold required uncompressed NPYs and
     any float32/int64 conversion copies. OS page cache is not an RSS guarantee.
     """
+    names = _NAMES + (("validation_windows",) if _require_validation else ())
     if workspace is not None:
+        # Scratch paths stay local to this context; never persist the Windows
+        # extended spelling as dataset or artifact identity.
+        workspace = io_path(workspace)
         workspace.mkdir(parents=True, exist_ok=True)
     mapped: list[np.memmap] = []
     with tempfile.TemporaryDirectory(
@@ -292,11 +304,11 @@ def open_anomaly_dataset(
             try:
                 arrays = {}
                 with zipfile.ZipFile(path) as archive:
-                    _check_required_members(archive)
+                    _check_required_members(archive, names)
                     _require_disk_space(
-                        directory, sum(archive.getinfo(name + ".npy").file_size for name in _NAMES)
+                        directory, sum(archive.getinfo(name + ".npy").file_size for name in names)
                     )
-                    for name in _NAMES:
+                    for name in names:
                         target = directory / (name + ".npy")
                         with archive.open(name + ".npy") as source, target.open("wb") as output:
                             while True:
@@ -318,7 +330,7 @@ def open_anomaly_dataset(
                         arrays[name] = values
                 result = _validated_dataset(
                     arrays, parameters, output_dir=directory, mapped=mapped,
-                    check=cancellation_check,
+                    check=cancellation_check, require_validation=_require_validation,
                 )
             except AnomalyDatasetError:
                 raise
@@ -332,3 +344,14 @@ def open_anomaly_dataset(
                 # NumPy has no public memmap.close(); Windows requires closing
                 # the underlying mapping before the scratch files can be removed.
                 values._mmap.close()
+
+
+def open_anomaly_search_dataset(path, parameters=None, *, workspace=None, cancellation_check=None):
+    """Internal five-array search contract; validation is supplied, never split.
+
+    The added normal validation windows are independent of training, threshold
+    calibration and labelled test windows. Numeric checks cannot prove that
+    semantic independence; it remains a dataset-owner obligation.
+    """
+    return open_anomaly_dataset(path, parameters, workspace=workspace,
+        cancellation_check=cancellation_check, _require_validation=True)

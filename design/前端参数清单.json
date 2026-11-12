@@ -1,6 +1,162 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-09-22",
+  "updated_at": "2026-10-08",
+  "cnn_training_control_parameters": {
+    "request_path": "training_control",
+    "source": "订单级CNNTrainingControl OpenAPI优先于此文档快照；不是组件parameters",
+    "capability_endpoint": "/capabilities/cnn-training-control",
+    "scope": "独立CNN、CPU、ONNX；禁止HPO/增量候选/外部ONNX初始化/batch检查点混用",
+    "guide": "CNN受控训练与恢复接入指南.md",
+    "parameters": [
+      {
+        "path": "training_control.node_id",
+        "name_zh": "受控CNN节点",
+        "type": "string",
+        "range": "非空，≤128字符，精确匹配独立CNN节点",
+        "recommended_value": "配方节点ID",
+        "description_zh": "订单级控制配置，不是节点parameters中的字段。"
+      },
+      {
+        "path": "training_control.control.warmup",
+        "name_zh": "预热轮数",
+        "type": "integer",
+        "range": "≥1；warmup + interval < epochs",
+        "recommended_value": "维护者批准计划",
+        "description_zh": "完整epoch预热数；修改后可能与策略固定引用不匹配。"
+      },
+      {
+        "path": "training_control.control.interval",
+        "name_zh": "决策间隔",
+        "type": "integer",
+        "range": "≥1；warmup + interval < epochs",
+        "recommended_value": "维护者批准计划",
+        "description_zh": "预热后每隔多少完整epoch进行策略决策，最后epoch不再决策。"
+      },
+      {
+        "path": "training_control.control.minimum",
+        "name_zh": "学习率下界",
+        "type": "number",
+        "range": "有限正数，严格小于maximum且不大于初始lr",
+        "recommended_value": "维护者批准计划",
+        "description_zh": "初始学习率取CNN节点parameters.lr；不允许NaN或Infinity。"
+      },
+      {
+        "path": "training_control.control.maximum",
+        "name_zh": "学习率上界",
+        "type": "number",
+        "range": "有限正数，严格大于minimum且不小于初始lr",
+        "recommended_value": "维护者批准计划",
+        "description_zh": "不得用相等上下界或自动裁剪绕过真实控制器约束。"
+      },
+      {
+        "path": "training_control.control.fallback",
+        "name_zh": "异常动作处理",
+        "type": "enum",
+        "range": "stop / hold_last；省略默认stop",
+        "recommended_value": "stop，但须与批准计划一致",
+        "description_zh": "停止并留检查点或保持上一学习率；已停止控制器不保证可续训。"
+      },
+      {
+        "path": "training_control.budget_seconds",
+        "name_zh": "同根累计执行预算",
+        "type": "integer",
+        "range": "1～3600秒",
+        "recommended_value": "维护者核准的任务预算",
+        "description_zh": "失败恢复沿用剩余毫秒，不重置；fresh重新训练建立新根预算。"
+      },
+      {
+        "path": "training_control.policy_reference.policy_id",
+        "name_zh": "策略ID",
+        "type": "string",
+        "range": "非空字符串≤128字符",
+        "recommended_value": "维护者可信交付，只读展示",
+        "description_zh": "完整固定引用字段；不表示调用方可以自称合格，不能由前端显示文本重新生成。"
+      },
+      {
+        "path": "training_control.policy_reference.policy_version",
+        "name_zh": "策略版本",
+        "type": "string",
+        "range": "非空字符串≤128字符",
+        "recommended_value": "维护者可信交付，只读展示",
+        "description_zh": "完整固定引用字段；不表示调用方可以自称合格，不能由前端显示文本重新生成。"
+      },
+      {
+        "path": "training_control.policy_reference.policy_sha256",
+        "name_zh": "策略字节摘要",
+        "type": "string",
+        "range": "64位小写十六进制字符串",
+        "recommended_value": "维护者可信交付，只读展示",
+        "description_zh": "完整固定引用字段；不表示调用方可以自称合格，不能由前端显示文本重新生成。"
+      },
+      {
+        "path": "training_control.policy_reference.target_component",
+        "name_zh": "目标组件",
+        "type": "string",
+        "range": "固定CNNFieldEncoder",
+        "recommended_value": "维护者可信交付，只读展示",
+        "description_zh": "完整固定引用字段；不表示调用方可以自称合格，不能由前端显示文本重新生成。"
+      },
+      {
+        "path": "training_control.policy_reference.architecture_sha256",
+        "name_zh": "CNN结构摘要",
+        "type": "string",
+        "range": "64位小写十六进制字符串",
+        "recommended_value": "维护者可信交付，只读展示",
+        "description_zh": "完整固定引用字段；不表示调用方可以自称合格，不能由前端显示文本重新生成。"
+      },
+      {
+        "path": "training_control.policy_reference.initial_sha256",
+        "name_zh": "初始计划摘要",
+        "type": "string",
+        "range": "64位小写十六进制字符串",
+        "recommended_value": "维护者可信交付，只读展示",
+        "description_zh": "完整固定引用字段；不表示调用方可以自称合格，不能由前端显示文本重新生成。"
+      },
+      {
+        "path": "training_control.policy_reference.qualification_version",
+        "name_zh": "资格记录版本",
+        "type": "string",
+        "range": "非空字符串≤128字符",
+        "recommended_value": "维护者可信交付，只读展示",
+        "description_zh": "完整固定引用字段；不表示调用方可以自称合格，不能由前端显示文本重新生成。"
+      }
+    ]
+  },
+  "joint_candidate_parameters": {
+    "source": "当前request_schemas.fine_tune优先于本快照",
+    "parameters": [{
+      "path": "joint_checkpoint_interval_batches",
+      "name_zh": "Joint候选检查点批次间隔",
+      "type": "integer或null",
+      "range": "非负整数；省略/null沿父，0完整轮，正值仅显式CPU",
+      "recommended_value": "常规保留父设置或0；最小联调1",
+      "description_zh": "仅JointTemporalField候选，映射节点checkpoint_interval_batches；每N次LSTM与残差解码器共享Adam完整更新及尾批保存，不修改架构、POD、尺度或联合损失。"
+    }]
+  },
+  "temporal_candidate_parameters": {
+    "source": "当前request_schemas.fine_tune优先于本快照",
+    "parameters": [{
+      "path": "temporal_checkpoint_interval_batches",
+      "name_zh": "同网格候选检查点批次间隔",
+      "type": "integer或null",
+      "range": "非负整数；省略/null沿父，0完整轮，正值仅显式CPU",
+      "recommended_value": "常规保留父设置或0；最小联调1",
+      "description_zh": "仅固定同网格POD/LSTM候选，映射网络节点checkpoint_interval_batches；每N个完整Adam更新及尾批保存，不修改窗口、POD、尺度或架构。"
+    }]
+  },
+  "cnn_ewc_parameters": {
+    "request_path": "cnn_ewc",
+    "display": "仅CPU同结构独立CNN候选；必须assessment，与cnn_transfer互斥",
+    "default": "关闭并省略对象；不继承父EWC策略",
+    "source": "当前训练参数目录request_schemas.fine_tune优先于本快照",
+    "required_fields": ["old_training_data", "lambda_ewc", "sample_count", "batch_size"],
+    "parameters": [
+      {"path": "cnn_ewc.old_training_data", "name_zh": "父训练数据版本", "type": "ArtifactRef", "range": "grid-supervised-v1固定版本/SHA及有序物理轴", "recommended_value": "父实际训练数据版本", "description_zh": "摘要须匹配父原生快照；恢复时仍须可读取，不用任意评估数据替代"},
+      {"path": "cnn_ewc.lambda_ewc", "name_zh": "权重保持强度", "type": "float", "range": "有限正数", "recommended_value": "无通用生产值；最小联调2.0", "description_zh": "EWC惩罚强度，不保证不遗忘，结合配对评估选择"},
+      {"path": "cnn_ewc.sample_count", "name_zh": "旧训练样本数", "type": "integer", "range": "1..1024且不超过实际train行数；选定数值≤100万元素", "recommended_value": "无通用生产值；最小联调3", "description_zh": "按存储顺序取旧train前N行，不用validation/test估重要性"},
+      {"path": "cnn_ewc.batch_size", "name_zh": "重要性估计批量", "type": "integer", "range": "1..32", "recommended_value": "无通用生产值；最小联调2", "description_zh": "独立于训练批量；估计为批次MSE梯度平方等权均值，依赖分批规则，非逐样本Fisher"}
+    ]
+  },
   "purpose": "前端配置文档快照，不是可直接提交的生产单，也不是新 API Schema",
   "recommendation_policy": "沿用已实现默认值作为首次验证起点；数据字段由数据决定；工程阈值须批准；不承诺最优",
   "production_order_parameters": [
@@ -20,19 +176,205 @@
   ],
   "components": [
     {
+      "component": "ModalTruncationCompensator",
+      "name_zh": "POD 模态截断补偿",
+      "source": "dsnnml/domain/modal_parameters.py；dsnnml/service/modal_execution.py",
+      "rows": [
+        {
+          "parameter": "n_low",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.n_low",
+          "name_zh": "输入低阶模态数",
+          "type": "int",
+          "range": "1..511，且小于数据POD秩R",
+          "default_value": "目录未声明",
+          "recommended_value": "按已固定POD和目标补偿阶数选择",
+          "description_zh": "输入前n_low个系数，预测余下R-n_low个高阶系数；不是全场重建。",
+          "required": "必填",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "数值输入框"
+        },
+        {
+          "parameter": "hidden",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.hidden",
+          "name_zh": "隐藏层宽度",
+          "type": "int",
+          "range": "1..1024",
+          "default_value": "64",
+          "recommended_value": "64；首次验证起点",
+          "description_zh": "两个隐藏层使用相同宽度，三层前馈网络，无残差跳连。",
+          "required": "可选，沿用默认",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "数值输入框"
+        },
+        {
+          "parameter": "epochs",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.epochs",
+          "name_zh": "训练轮数",
+          "type": "int",
+          "range": "正整数；当前校验器未声明通用上限",
+          "default_value": "20",
+          "recommended_value": "20；最小联调1或2",
+          "description_zh": "固定训练轮数上限，可因验证早停提前结束；只训练train分区。",
+          "required": "可选，沿用默认",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "数值输入框"
+        },
+        {
+          "parameter": "batch_size",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
+          "name_zh": "批量大小",
+          "type": "int",
+          "range": "正整数；受实际内存约束",
+          "default_value": "16",
+          "recommended_value": "16；小样本可取不大于train行数",
+          "description_zh": "训练和验证数据加载批量，不修改数据分区。",
+          "required": "可选，沿用默认",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "数值输入框"
+        },
+        {
+          "parameter": "seed",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seed",
+          "name_zh": "训练随机种子",
+          "type": "int",
+          "range": "0..4294967295",
+          "default_value": "0",
+          "recommended_value": "0；固定以便复现",
+          "description_zh": "用于网络初始化和加载器随机排列；不保证跨环境逐位一致。",
+          "required": "可选，沿用默认",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "数值输入框"
+        },
+        {
+          "parameter": "lr",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lr",
+          "name_zh": "学习率",
+          "type": "float",
+          "range": "有限正数",
+          "default_value": "0.001",
+          "recommended_value": "0.001；首次验证起点",
+          "description_zh": "固定AdamW优化器的初始学习率，不支持从此字段更换优化器。",
+          "required": "可选，沿用默认",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "数值输入框"
+        },
+        {
+          "parameter": "lr_scheduler",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.lr_scheduler",
+          "name_zh": "学习率调度方式",
+          "type": "str",
+          "range": "none / cosine",
+          "default_value": "\"cosine\"",
+          "recommended_value": "cosine；沿用默认",
+          "description_zh": "none不调度，cosine按预定总轮数余弦调度。",
+          "required": "可选，沿用默认",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "枚举下拉框"
+        },
+        {
+          "parameter": "early_stopping_patience",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.early_stopping_patience",
+          "name_zh": "早停耐心轮数",
+          "type": "int",
+          "range": "正整数",
+          "default_value": "15",
+          "recommended_value": "15；沿用默认",
+          "description_zh": "连续验证损失未达到改善标准的轮数门槛，不使用留出集选优。",
+          "required": "可选，沿用默认",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "数值输入框"
+        },
+        {
+          "parameter": "early_stopping_min_delta",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.early_stopping_min_delta",
+          "name_zh": "最小改善量",
+          "type": "float",
+          "range": "有限非负数",
+          "default_value": "0.00001",
+          "recommended_value": "0.00001；按系数尺度复核",
+          "description_zh": "判断验证损失改善的最小变化量，与原始系数MSE尺度相关。",
+          "required": "可选，沿用默认",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "数值输入框"
+        },
+        {
+          "parameter": "grad_clip",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.grad_clip",
+          "name_zh": "梯度裁剪阈值",
+          "type": "float|null",
+          "range": "有限正数或null",
+          "default_value": "1.0",
+          "recommended_value": "1.0；首次验证起点",
+          "description_zh": "梯度范数裁剪，null关闭；不是参数绝对值裁剪。",
+          "required": "可选，沿用默认",
+          "display": "独立ModalTruncationCompensator，显式CPU/ONNX",
+          "control": "正数输入或关闭"
+        }
+      ]
+    },
+    {
+      "component": "PODIdentification",
+      "name_zh": "POD 采样动力学辨识",
+      "source": "dsnnml/service/pod_identification_node.py",
+      "rows": [{
+        "parameter": "sample_period_seconds",
+        "path": "recipe_snapshot.nodes[目标节点].parameters.sample_period_seconds",
+        "name_zh": "固定采样周期",
+        "type": "float",
+        "range": "有限正数秒，匹配全部训练和验收轨迹",
+        "default_value": "无默认，必填",
+        "recommended_value": "由采集系统提供，不自动代填",
+        "description_zh": "固定基底离散仿射辨识的采样周期，不是学习率或epoch。",
+        "required": "必填",
+        "display": "独立PODIdentification/CPU",
+        "control": "正数输入框（秒）"
+      }]
+    },
+    {
+      "component": "PODProjection",
+      "name_zh": "POD 连续源算子投影",
+      "source": "dsnnml/service/pod_projection_node.py",
+      "rows": [{
+        "parameter": "sample_period_seconds",
+        "path": "recipe_snapshot.nodes[目标节点].parameters.sample_period_seconds",
+        "name_zh": "固定推进周期",
+        "type": "float",
+        "range": "有限正数，单位秒；必须匹配验收轨迹时间网格",
+        "default_value": "无默认，必填",
+        "recommended_value": "由源系统和轨迹采样周期明确提供，不自动代填",
+        "description_zh": "连续源算子投影采用区间控制零阶保持；这是计算周期，不是训练学习率或epoch。",
+        "required": "必填",
+        "display": "独立PODProjection/CPU",
+        "control": "正数输入框（秒）"
+      }]
+    },
+    {
       "component": "LSTMBlackbox",
       "name_zh": "LSTM 时序黑匣",
       "source": "dsnnml/service/blackbox_execution.py",
       "rows": [
         {
+          "parameter": "checkpoint_interval_batches",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.checkpoint_interval_batches",
+          "name_zh": "检查点批次间隔",
+          "type": "int",
+          "range": "非负整数；0完整轮，正值每N个完整更新及尾批",
+          "default_value": "目录未声明；运行时0",
+          "recommended_value": "常规先保留0；最小恢复验收1",
+          "description_zh": "保存完整更新、排列与选优状态；独立/固定PINN为AdamW，同网格POD/LSTM及冻结CNN→LSTM为Adam。CNN→LSTM只在LSTM节点配置，CNN不更新；候选沿父间隔，同网格可用temporal_checkpoint_interval_batches设置；其它组合拒绝。不承诺跨环境逐位一致。",
+          "required": "可选",
+          "display": "独立LSTM、预置/自定义LSTM附单固定PINN、固定同网格POD/LSTM或冻结CNN→LSTM的LSTM节点，显式CPU",
+          "control": "非负整数输入"
+        },
+        {
           "parameter": "incremental",
           "path": "recipe_snapshot.nodes[目标节点].parameters.incremental",
           "name_zh": "父模型继承设置",
           "type": "dict",
-          "range": "由候选 API 生成的固定父身份、SHA-256、原因及可选 assessment；独立无 PINN LSTM 或严格同网格 POD/LSTM/Decoder，按配方能力区分",
+          "range": "由候选API生成的固定父身份、SHA-256、原因及可选assessment；独立或单固定PINN约束LSTM、严格同网格POD/LSTM/Decoder，按配方能力区分",
           "default_value": "目录未声明",
           "recommended_value": "调用 POST /jobs/{id}/candidates，不手工填写",
-          "description_zh": "固定结构、变量、窗口与父归一化；独立 LSTM 使用新 AdamW，同网格 POD/LSTM 使用新 Adam 并冻结父 POD、系数尺度和采样间隔；实际训练内容须不同，不自动发布。",
+          "description_zh": "固定结构、变量、窗口与父归一化；独立/固定PINN约束LSTM使用新AdamW，物理候选另冻结定义、单位、规则和正权重。同网格POD/LSTM使用新Adam并冻结父POD、系数尺度和采样间隔；实际训练内容须不同，不自动发布。",
           "required": "候选入口生成；普通新训练不设置",
           "display": "来源信息/只读",
           "control": "父模型摘要卡"
@@ -179,6 +521,18 @@
           "required": "未标必填；依配方/数据预检",
           "display": "基础/可编辑",
           "control": "数值输入"
+        },
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "自定义LSTM组件定义",
+          "type": "lstm_definition",
+          "range": "固定lstm-stacked-v1定义；独立、单固定PINN约束或派生POD同网格CPU；与hidden_dims/dropout/attention_heads/hpo互斥",
+          "default_value": "目录未声明",
+          "recommended_value": "通过设计接口校验后绑定完整定义；不自动代填",
+          "description_zh": "新组件身份、版本及结构摘要；同定义候选继承，窗口及训练参数仍单独配置，不表示任意组合或GPU可用。",
+          "display": "选择自定义LSTM时显示；隐藏并移除预置结构默认字段",
+          "control": "只读组件选择及结构设计预检"
         }
       ]
     },
@@ -187,6 +541,30 @@
       "name_zh": "POD+LSTM+RBF 时序场代理",
       "source": "dsnnml/service/field_surrogate_execution.py",
       "rows": [
+        {
+          "parameter": "seed",
+          "path": "seed（候选 API）",
+          "name_zh": "候选随机种子",
+          "type": "int",
+          "range": "0..2^32-1；仅候选",
+          "default_value": "普通训练无此字段；候选 API 默认 42",
+          "recommended_value": "42；固定比较起点，不保证跨环境逐位一致",
+          "description_zh": "候选从父 LSTM 权重开始，使用新 AdamW；普通训练不能提交此字段。",
+          "display": "候选/高级",
+          "control": "整数输入"
+        },
+        {
+          "parameter": "incremental",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.incremental",
+          "name_zh": "候选继承合同",
+          "type": "dict",
+          "range": "服务内成功父身份及可选 assessment；CPU、冻结完整父结构",
+          "default_value": "无；候选 API 生成",
+          "recommended_value": "调用 candidates 接口生成，不手写快照路径或父摘要",
+          "description_zh": "冻结 POD/RBF、归一化、窗口、粗/密坐标及变量顺序，仅继承 LSTM 权重；候选新数据、完整 epoch 重试及配对评估不自动批准发布。",
+          "display": "候选/只读",
+          "control": "只读对象摘要"
+        },
         {
           "parameter": "n_modes",
           "path": "recipe_snapshot.nodes[目标节点].parameters.n_modes",
@@ -312,25 +690,56 @@
       "source": "dsnnml/service/gnn_execution.py",
       "rows": [
         {
-          "parameter": "incremental", "path": "recipe_snapshot.nodes[目标节点].parameters.incremental",
-          "name_zh": "候选父模型引用", "type": "dict", "range": "固定 POD/GNN 候选，可选冻结场 PINN；由候选 API 生成",
-          "default_value": "目录未声明", "recommended_value": "调用 candidates API 自动生成，不手填",
+          "parameter": "checkpoint_interval_batches",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.checkpoint_interval_batches",
+          "name_zh": "检查点批次间隔",
+          "type": "int",
+          "range": "非负整数；0完整轮，正值每N个完整更新及尾批",
+          "default_value": "目录未声明；运行时0",
+          "recommended_value": "常规先保留0；最小恢复验收1",
+          "description_zh": "候选请求gnn_checkpoint_interval_batches映射到此字段；普通全量GNN拒绝，重新训练自动移除。 增加写盘频率，不承诺跨环境逐位一致。",
+          "required": "可选",
+          "display": "仅固定POD/GNN候选，显式CPU",
+          "control": "非负整数输入"
+        },
+        {
+          "parameter": "incremental",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.incremental",
+          "name_zh": "候选父模型引用",
+          "type": "dict",
+          "range": "固定 POD/GNN 候选，可选冻结场 PINN；由候选 API 生成",
+          "default_value": "目录未声明",
+          "recommended_value": "调用 candidates API 自动生成，不手填",
           "description_zh": "固定成功父模型及摘要，冻结父 POD、拓扑、变量及可选物理规则/权重；PINN 父快照须有规则证明。可选固定旧/新场景评估，不自动发布。",
-          "required": "候选专用", "display": "隐藏或只读", "control": "只读对象"
+          "required": "候选专用",
+          "display": "隐藏或只读",
+          "control": "只读对象"
         },
         {
-          "parameter": "batch_size", "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
-          "name_zh": "候选批大小", "type": "int", "range": "候选 1–1024；普通 GNN 禁止提交",
-          "default_value": "目录未声明", "recommended_value": "16；候选 API 默认，按显存调整",
+          "parameter": "batch_size",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size",
+          "name_zh": "候选批大小",
+          "type": "int",
+          "range": "候选 1–1024；普通 GNN 禁止提交",
+          "default_value": "目录未声明",
+          "recommended_value": "16；候选 API 默认，按显存调整",
           "description_zh": "候选训练、验证和完整场评估的分批大小；不会改变普通 GNN 的全批训练。",
-          "required": "候选 API 可省略", "display": "仅候选表单可编辑", "control": "整数输入"
+          "required": "候选 API 可省略",
+          "display": "仅候选表单可编辑",
+          "control": "整数输入"
         },
         {
-          "parameter": "seed", "path": "recipe_snapshot.nodes[目标节点].parameters.seed",
-          "name_zh": "候选随机种子", "type": "int", "range": "候选 0–2**32-1；普通 GNN 禁止提交",
-          "default_value": "目录未声明", "recommended_value": "42；候选 API 默认",
+          "parameter": "seed",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.seed",
+          "name_zh": "候选随机种子",
+          "type": "int",
+          "range": "候选 0–2**32-1；普通 GNN 禁止提交",
+          "default_value": "目录未声明",
+          "recommended_value": "42；候选 API 默认",
           "description_zh": "控制候选训练随机性，不改父配方的 split_seed；不保证跨设备逐位一致。",
-          "required": "候选 API 可省略", "display": "仅候选表单可编辑", "control": "整数输入"
+          "required": "候选 API 可省略",
+          "display": "仅候选表单可编辑",
+          "control": "整数输入"
         },
         {
           "parameter": "condition_variables",
@@ -539,6 +948,18 @@
           "required": "未标必填；依配方/数据预检",
           "display": "高级/可编辑",
           "control": "整数输入"
+        },
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "固定GNN内部架构定义",
+          "type": "gnn_definition",
+          "range": "受控SAGE/GAT；CPU固定POD/GNN/Decoder可附单固定单变量场PINN；结构字段不重复提交，候选冻结物理合同",
+          "default_value": "目录未声明",
+          "recommended_value": "使用定义校验返回的完整固定身份及摘要",
+          "description_zh": "只设计GNN内部网络；拓扑、变量和POD按原配方及数据绑定，候选冻结父POD和相同定义，不自动发布。",
+          "display": "架构设计/训练时只读",
+          "control": "受控结构编辑器及组件选择器"
         }
       ]
     },
@@ -657,6 +1078,18 @@
           "required": "未标必填；依配方/数据预检",
           "display": "数据映射/优先自动填充",
           "control": "列/轴选择器"
+        },
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "固定派生算法配置",
+          "type": "PODReducer_definition",
+          "range": "独立CPU或派生POD→自定义GNN/LSTM→Decoder固定CPU组合；GNN可附单固定单变量场PINN，LSTM限同网格且不附PINN；配置字段互斥，无HPO；组合候选冻结父基底和物理合同",
+          "default_value": "目录未声明",
+          "recommended_value": "由定义校验接口生成完整ID/版本/摘要",
+          "description_zh": "配置定义不是已拟合基底或算子；实际拟合沿用既有执行器，定义写入报告、原生制品和模型卡。",
+          "display": "配置设计/执行时只读",
+          "control": "算法配置编辑器/固定组件选择"
         }
       ]
     },
@@ -709,6 +1142,18 @@
           "required": "未标必填；依配方/数据预检",
           "display": "数据映射/优先自动填充",
           "control": "列/轴选择器"
+        },
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "固定派生算法配置",
+          "type": "RBFLifter_definition",
+          "range": "独立CPU、staged单节点；与定义内同名参数互斥，不支持组合/HPO/父权重候选",
+          "default_value": "目录未声明",
+          "recommended_value": "由定义校验接口生成完整ID/版本/摘要",
+          "description_zh": "配置定义不是已拟合基底或算子；实际拟合沿用既有执行器，定义写入报告、原生制品和模型卡。",
+          "display": "配置设计/执行时只读",
+          "control": "算法配置编辑器/固定组件选择"
         }
       ]
     },
@@ -781,6 +1226,18 @@
           "required": "未标必填；依配方/数据预检",
           "display": "数据映射/优先自动填充",
           "control": "列/轴选择器"
+        },
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "固定派生算法配置",
+          "type": "DMDReducer_definition",
+          "range": "独立CPU、staged单节点；与定义内同名参数互斥，不支持组合/HPO/父权重候选",
+          "default_value": "目录未声明",
+          "recommended_value": "由定义校验接口生成完整ID/版本/摘要",
+          "description_zh": "配置定义不是已拟合基底或算子；实际拟合沿用既有执行器，定义写入报告、原生制品和模型卡。",
+          "display": "配置设计/执行时只读",
+          "control": "算法配置编辑器/固定组件选择"
         }
       ]
     },
@@ -853,6 +1310,18 @@
           "required": "未标必填；依配方/数据预检",
           "display": "评估设置/可编辑",
           "control": "整数输入"
+        },
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "固定派生算法配置",
+          "type": "KrylovReducer_definition",
+          "range": "独立CPU、staged单节点；与定义内同名参数互斥，不支持组合/HPO/父权重候选",
+          "default_value": "目录未声明",
+          "recommended_value": "由定义校验接口生成完整ID/版本/摘要",
+          "description_zh": "配置定义不是已拟合基底或算子；实际拟合沿用既有执行器，定义写入报告、原生制品和模型卡。",
+          "display": "配置设计/执行时只读",
+          "control": "算法配置编辑器/固定组件选择"
         }
       ]
     },
@@ -912,6 +1381,18 @@
           "required": "未标必填；依配方/数据预检",
           "display": "评估设置/可编辑",
           "control": "整数输入"
+        },
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "固定派生算法配置",
+          "type": "BalancedTruncationReducer_definition",
+          "range": "独立CPU、staged单节点；与定义内同名参数互斥，不支持组合/HPO/父权重候选",
+          "default_value": "目录未声明",
+          "recommended_value": "由定义校验接口生成完整ID/版本/摘要",
+          "description_zh": "配置定义不是已拟合基底或算子；实际拟合沿用既有执行器，定义写入报告、原生制品和模型卡。",
+          "display": "配置设计/执行时只读",
+          "control": "算法配置编辑器/固定组件选择"
         }
       ]
     },
@@ -920,6 +1401,32 @@
       "name_zh": "Transformer 离线窗口异常检测",
       "source": "dsnnml/service/anomaly_execution.py",
       "rows": [
+        {
+          "parameter": "hpo",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.hpo",
+          "name_zh": "有限候选搜索配置",
+          "type": "anomaly_hpo",
+          "range": "精确search_space/max_trials/timeout_seconds/seed四字段；max_trials 1..16，累计秒数1..3600，seed 0..4294967295；每维1..16候选，组合≤256且覆盖max_trials，max_trials×epochs≤256",
+          "default_value": "目录未声明；不搜索时省略",
+          "recommended_value": "默认不启用；最小联调单一lr候选、max_trials=1、timeout_seconds=60、seed=42，不承诺生产最优",
+          "description_zh": "仅Windows受控独立CPU/ONNX，五数组window-anomaly-search-v1及显式幂等键；以独立validation最终epoch标准化MSE选优，不搜索阈值、不用test选模型。预置可搜lr/batch_size/d_model/n_heads/n_layers/ffn_dim/dropout，自定义仅lr/batch_size/完整component_definition；全部组合须规划校验，不与incremental并用。恢复预检也计入根预算，停止凭据不是续训许可。",
+          "required": "可选；启用时四个子字段均必填",
+          "display": "独立Transformer高级搜索，按当前运行准入开放",
+          "control": "按实时anomaly_hpo Schema生成有限候选编辑器"
+        },
+        {
+          "parameter": "checkpoint_interval_batches",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.checkpoint_interval_batches",
+          "name_zh": "检查点批次间隔",
+          "type": "int",
+          "range": "非负整数；0完整轮，正值每N个完整更新及尾批",
+          "default_value": "目录未声明；运行时0",
+          "recommended_value": "常规先保留0；最小恢复验收1",
+          "description_zh": "保存完整Adam更新及排列累计损失，候选继承父配方间隔；坏来源拒绝。 增加写盘频率，不承诺跨环境逐位一致。",
+          "required": "可选",
+          "display": "独立Transformer，显式CPU",
+          "control": "非负整数输入"
+        },
         {
           "parameter": "sensor_variables",
           "path": "recipe_snapshot.nodes[目标节点].parameters.sensor_variables",
@@ -1088,6 +1595,18 @@
           "required": "未标必填；依配方/数据预检",
           "display": "候选训练/只读",
           "control": "只读对象"
+        },
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "固定自定义整窗Transformer定义",
+          "type": "transformer_definition",
+          "range": "已校验固定身份/摘要；独立CPU；不得重复提交节点结构字段；hpo允许lr/batch_size/完整component_definition候选，须受控搜索准入",
+          "default_value": "目录未声明",
+          "recommended_value": "使用定义校验接口返回值，按数据规划规模",
+          "description_zh": "含固定宽度、头数、层数、前馈宽度、位置编码长度及丢弃率；seq_len不得超过max_len；同定义候选冻结父归一化，不自动发布。",
+          "display": "架构设计/训练时只读",
+          "control": "受控结构编辑器及固定定义选择器"
         }
       ]
     },
@@ -1096,6 +1615,19 @@
       "name_zh": "CNN 规则网格回归",
       "source": "dsnnml/service/cnn_execution.py",
       "rows": [
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "自定义 CNN 组件定义",
+          "type": "cnn_definition",
+          "range": "受控 cnn-sequential-v1，见 component-designs；与 channels/kernel_size 互斥；支持受控自定义HPO",
+          "default_value": "目录未声明",
+          "recommended_value": "选预置模型时省略；选自定义组件时原样使用算法校验返回的定义",
+          "description_zh": "独立组件 ID/版本/摘要及架构快照；外部组件库存储，算法构造执行。retry不能改定义；候选结构变更须显式cnn_transfer。HPO可固定定义调参或搜索完整已校验定义列表。",
+          "required": "可选",
+          "display": "自定义组件选择后只读；架构设计另开编辑器",
+          "control": "组件版本选择器 / 结构编辑器"
+        },
         {
           "parameter": "input_variables",
           "path": "recipe_snapshot.nodes[目标节点].parameters.input_variables",
@@ -1130,8 +1662,8 @@
           "range": "整数 ≥ 2；必须等于 NPZ 的 H",
           "default_value": "目录未声明",
           "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
-          "description_zh": "必填；固定网格高度 H，非布尔整数且至少为 2，必须与数据一致。",
-          "required": "目录必填",
+          "description_zh": "二维/三维必填；固定网格高度H，至少为2，必须与数据一致。",
+          "required": "二维/三维条件必填",
           "display": "数据映射/优先自动填充",
           "control": "列/轴选择器"
         },
@@ -1143,10 +1675,36 @@
           "range": "整数 ≥ 2；必须等于 NPZ 的 W",
           "default_value": "目录未声明",
           "recommended_value": "从所选数据自动填充并确认；不使用占位默认",
-          "description_zh": "必填；固定网格宽度 W，非布尔整数且至少为 2，必须与数据一致。",
-          "required": "目录必填",
+          "description_zh": "二维/三维必填；固定网格宽度W，至少为2，必须与数据一致。",
+          "required": "二维/三维条件必填",
           "display": "数据映射/优先自动填充",
           "control": "列/轴选择器"
+        },
+        {
+          "parameter": "grid_length",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.grid_length",
+          "name_zh": "一维网格长度",
+          "type": "int",
+          "range": "整数 ≥ 2；必须等于NPZ的L",
+          "default_value": "无",
+          "recommended_value": "从所选数据读取并确认",
+          "description_zh": "Conv1d固定长度；不是LSTM时间窗口长度。",
+          "required": "一维条件必填",
+          "display": "空间维度1时显示",
+          "control": "数据轴选择器"
+        },
+        {
+          "parameter": "grid_depth",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.grid_depth",
+          "name_zh": "三维网格深度",
+          "type": "int",
+          "range": "整数 ≥ 2；必须等于NPZ的D",
+          "default_value": "无",
+          "recommended_value": "从所选数据读取并确认",
+          "description_zh": "Conv3d固定深度；不是输入通道数。",
+          "required": "三维条件必填",
+          "display": "空间维度3时显示",
+          "control": "数据轴选择器"
         },
         {
           "parameter": "checkpoint_interval_batches",
@@ -1169,7 +1727,7 @@
           "range": "可选对象；启用时见专表；不能传 null",
           "default_value": "目录未声明",
           "recommended_value": "默认关闭；启用时采用下文 2 候选示例",
-          "description_zh": "可选受控搜索对象：search_space（lr/batch_size/channels/kernel_size 的候选列表）、max_trials（1–16）、timeout_seconds（1–3600秒，重试链累计协作预算）、seed；最多256候选组合，重试链最多预扣256训练轮。只按验证损失选优，测试集仅评估最终模型；失败任务受控重试可复用直接来源的完整候选及已验证的候选内部进度，部分恢复额外预扣1轮重放额度。硬中断、旧记录、身份不匹配或预算耗尽时拒绝恢复，不自动重置预算。",
+          "description_zh": "有限搜索：预置CNN允许lr/batch_size/channels/kernel_size；自定义CNN允许lr/batch_size/component_definition。候选1..16、组合≤256；repetitions明确训练种子、mean/worst聚合、预定交付种子和次数额度。multi_objective支持验证标准化MSE和实际可训练参数量，必须明确交付优先级，不代表延迟/显存测量。展开次数及累计预扣轮数均≤256，时间1..3600秒。test只评估交付模型；恢复不重置预算。不与incremental并用；完整字段见前端参数配置规范第5节。",
           "required": "未标必填；依配方/数据预检",
           "display": "基础/可编辑",
           "control": "开关＋子表单"
@@ -1182,7 +1740,7 @@
           "range": "内部对象；仅由候选 API 生成，普通生产表单隐藏",
           "default_value": "目录未声明",
           "recommended_value": "不填写；由候选 API 生成",
-          "description_zh": "受控候选父身份：parent_job_id、checkpoint_sha256、model_sha256、reason；可选 assessment 提供 retention_data/adaptation_data 进行训练后固定测试集对比。建议调用 POST /jobs/{id}/candidates 生成；冻结父归一化，新优化器，不自动发布，不与 HPO 共用。",
+          "description_zh": "受控候选父身份及摘要；assessment固定旧/新test对比；update_policy控制目标更新范围与BN策略；transfer支持新定义和显式兼容完整模块继承，未映射项初始化并报告。通过candidates请求cnn_update_policy/cnn_transfer生成，物理轴/网格/父归一化冻结，新Adam、不自动发布、不与HPO共用；范围/推荐值见CNN结构适配与部分权重继承指南。",
           "required": "未标必填；依配方/数据预检",
           "display": "隐藏或只读",
           "control": "限定选择/只读"
@@ -1272,6 +1830,19 @@
       "name_zh": "POD + LSTM + 残差解码联合训练",
       "source": "dsnnml/domain/joint_temporal.py",
       "rows": [
+        {
+          "parameter": "checkpoint_interval_batches",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.checkpoint_interval_batches",
+          "name_zh": "检查点批次间隔",
+          "type": "int",
+          "range": "非负整数；正值仅显式CPU",
+          "default_value": "0（运行时）",
+          "recommended_value": "0；最小恢复联调可用1",
+          "description_zh": "每N次双网络共享Adam完整更新及尾批保存；0按整轮。候选请求使用joint_checkpoint_interval_batches，省略沿父。不改变批量、POD、尺度或联合损失，增加磁盘写入。",
+          "required": "可选",
+          "display": "高级/CPU恢复",
+          "control": "整数输入"
+        },
         {
           "parameter": "field_variables",
           "path": "recipe_snapshot.nodes[目标节点].parameters.field_variables",
@@ -1475,6 +2046,32 @@
       "source": "dsnnml/domain/sac_contract.py",
       "rows": [
         {
+          "parameter": "checkpoint_interval_steps",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.checkpoint_interval_steps",
+          "name_zh": "检查点交互步间隔",
+          "type": "int",
+          "range": "非负整数；0完整回合，正值每N个完整交互步及回合尾",
+          "default_value": "目录未声明；运行时0",
+          "recommended_value": "常规0；最小恢复联调1",
+          "description_zh": "仅显式CPU，完整模拟转移、回放与所需优化后保存；不是训练batch_size。候选使用parameters.checkpoint_interval_steps，省略/null沿父，显式0改完整回合；失败重试不可改。增加写盘频率，不承诺任意算子中点或跨环境逐位一致。",
+          "required": "可选",
+          "display": "预置/自定义SAC普通及同结构候选，CPU",
+          "control": "非负整数输入"
+        },
+        {
+          "parameter": "component_definition",
+          "path": "recipe_snapshot.nodes[目标节点].parameters.component_definition",
+          "name_zh": "自定义SAC组件定义",
+          "type": "sac_definition",
+          "range": "完整sac-mlp-v1定义与摘要；Actor/Critic各1～4层、宽度1～256；与hidden互斥",
+          "default_value": "目录未声明",
+          "recommended_value": "保存定义校验接口返回的完整对象；预置模式省略，不自动代填",
+          "description_zh": "CPU模拟训练/评估/ONNX、fresh/retrain及同结构候选；同单直接失败Run默认完整回合或显式完整步恢复，缺失或损坏拒绝。HPO/GPU/自定义FMU未开放。选择定义必须移除hidden，包括默认值。",
+          "required": "自定义模式必填；预置模式省略",
+          "display": "结构设计/版本选择",
+          "control": "已校验组件版本选择器"
+        },
+        {
           "parameter": "episodes",
           "path": "recipe_snapshot.nodes[目标节点].parameters.episodes",
           "name_zh": "训练回合数",
@@ -1518,10 +2115,10 @@
           "path": "recipe_snapshot.nodes[目标节点].parameters.hidden",
           "name_zh": "策略网络宽度",
           "type": "int",
-          "range": "整数 1..256",
+          "range": "整数 1..256；只用于预置模式，与component_definition互斥",
           "default_value": "32",
           "recommended_value": "32；首次验证起点",
-          "description_zh": "SAC 策略与价值网络的隐藏层宽度，控制模型容量及计算开销。",
+          "description_zh": "预置SAC策略与价值网络的两层等宽隐藏层；自定义定义模式必须移除此字段，包括默认32。",
           "required": "未标必填；依配方/数据预检",
           "display": "高级/可编辑",
           "control": "整数输入"
@@ -1583,6 +2180,13 @@
   ],
   "acceptance_metrics": [
     {
+      "metric": "modal_recovered_energy_fraction",
+      "operator": "gte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": ["end_to_end"]
+    },
+    {
       "metric": "energy_captured",
       "operator": "gte",
       "unit_policy": "fixed",
@@ -1635,6 +2239,15 @@
         "end_to_end"
       ],
       "name_zh": "最大频域相对误差",
+      "recommended_threshold": "由工程标准批准；不自动代填"
+    },
+    {
+      "metric": "max_output_relative_l2",
+      "operator": "lte",
+      "unit_policy": "fixed",
+      "fixed_unit": "1",
+      "supported_scopes": ["end_to_end"],
+      "name_zh": "最大输出逐坐标相对L2误差",
       "recommended_threshold": "由工程标准批准；不自动代填"
     },
     {

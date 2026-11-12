@@ -14,6 +14,12 @@ RUNTIME_LOCK = (
 DOCKERIGNORE = ROOT / ".dockerignore"
 
 
+def test_docker_context_excludes_local_evidence_and_credentials():
+    rules = set(DOCKERIGNORE.read_text('utf-8').splitlines())
+    assert {'.artifact-work', 'tmp_h[0-9]*_*', '.agents', '.codex', '.aws',
+            '**/.env', '**/.env.*', '**/*.pem', '**/*.key'} <= rules
+
+
 def _compose():
     return yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
 
@@ -130,6 +136,17 @@ def test_offline_image_uses_reviewed_read_only_wheelhouse_without_indexes():
     assert "assert torch.version.cuda is None" in dockerfile
 
 
+def test_offline_image_checks_native_imports_after_installation_fail_closed():
+    dockerfile = OFFLINE_DOCKERFILE.read_text(encoding="utf-8")
+    gate = "&& python scripts/verify_native_imports.py --timeout-seconds 20"
+    assert dockerfile.count(gate) == 1
+    assert dockerfile.index("&& python -m pip check") < dockerfile.index(gate)
+    assert dockerfile.index(gate) < dockerfile.index("&& groupadd")
+    assert dockerfile.index("COPY . /opt/dsnnml") < dockerfile.index(gate)
+    assert "||" not in dockerfile
+    assert (ROOT / "scripts/verify_native_imports.py").is_file()
+
+
 def test_docker_context_excludes_local_and_generated_artifacts():
     ignored = set(DOCKERIGNORE.read_text(encoding="utf-8").splitlines())
 
@@ -172,7 +189,7 @@ def test_offline_wheelhouse_verifier_forbids_index_resolution():
     )
 
     assert "set -eu" in script
-    assert script.count("--no-index") == 2
+    assert script.count("--no-index") == 4
     assert "--no-build-isolation" in script
     assert "--no-deps" in script
     assert "mktemp -d" in script
@@ -180,3 +197,27 @@ def test_offline_wheelhouse_verifier_forbids_index_resolution():
     assert "pip check" in script
     assert 'torch.__version__ == "2.4.1+cpu"' in script
     assert "torch.version.cuda is None" in script
+
+
+def test_offline_shell_checks_reviewed_manifest_before_any_installation():
+    script = (DOCKERFILE.parent / "verify-offline-wheelhouse.sh").read_text(encoding="utf-8")
+    assert '${3:?"reviewed manifest SHA-256 is required' in script
+    gate = 'python "${source_dir}/scripts/verify_wheelhouse_bootstrap.py"'
+    assert script.count(gate) == 1
+    assert script.index(gate) < script.index("python -m pip install")
+    assert '--expected-manifest-sha256 "${manifest_sha256}"' in script
+    assert '--manifest "${wheelhouse_dir}/wheelhouse-manifest.json"' in script
+    native = 'python "${source_dir}/scripts/verify_native_imports.py" --timeout-seconds 20'
+    assert script.index("python -m pip check") < script.index(native)
+    assert "||" not in script
+
+
+def test_offline_shell_checks_target_tags_before_runtime_installation():
+    script = (DOCKERFILE.parent / "verify-offline-wheelhouse.sh").read_text(encoding="utf-8")
+    bootstrap = script.index('python "${source_dir}/scripts/verify_wheelhouse_bootstrap.py"')
+    packaging = script.index('"packaging==26.2"')
+    tags = script.index("python -m dsnnml.service.wheelhouse_verify_cli")
+    runtime = script.index('"torch==2.4.1+cpu"')
+    assert bootstrap < packaging < tags < runtime
+    assert 'cd "${source_dir}"' in script
+    assert 'wheelhouse_dir=$(cd "${wheelhouse_dir}" && pwd -P)' in script

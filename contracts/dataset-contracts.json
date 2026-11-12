@@ -2,6 +2,235 @@
   "schema_version": "1.0",
   "contracts": [
     {
+      "contract_id": "pod-continuous-source-v1",
+      "display_name": "POD连续源算子单文件检查",
+      "consumers": [
+        "PODProjection"
+      ],
+      "bindings": [
+        "<pod-node-id>.source"
+      ],
+      "required_members": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "shape_rules": [
+        "A=(n,n), B=(n,m), C=(p,n), D=(p,m)；1<=n<=2048, 1<=m<=128, 1<=p<=512",
+        "未压缩NPZ<=64MiB，元素总数<=7340032，轴<=2048"
+      ],
+      "notes": [
+        "metadata精确含contract_id/coordinate_frame/states/controls/outputs；有序{name,unit}列表必须与轴长对应",
+        "精确成员，NPY1/2，有限实数整数或浮点，itemsize<=8；禁止压缩、对象、复数、布尔及额外成员",
+        "ArtifactRef须为dataset/npz，固定version和小写sha256摘要，仅已授权物化的绝对本地路径",
+        "仅单文件检查；不证明跨文件一致性、累计预算、正交/可辨识性、投影包身份或业务效果；整单submission_ready仍不放行",
+        "parameters仅允许可选有限正数sample_period_seconds；无模型拟合"
+      ],
+      "format": "npz",
+      "minimums": {
+        "states": 1
+      },
+      "ordering_rules": [
+        "各有序坐标保持声明顺序，不换算单位、不重排；外部方负责真实来源和声明证明"
+      ]
+    },
+    {
+      "contract_id": "pod-fixed-basis-v1",
+      "display_name": "POD固定基底单文件检查",
+      "consumers": [
+        "PODProjection"
+      ],
+      "bindings": [
+        "<pod-node-id>.basis"
+      ],
+      "required_members": [
+        "basis",
+        "mean"
+      ],
+      "shape_rules": [
+        "basis=(n,r), mean=(n,)；1<=n<=2048, 1<=r<=min(n,256)",
+        "未压缩NPZ<=8MiB，元素总数<=1048576，轴<=2048；本检查不计算正交性"
+      ],
+      "notes": [
+        "metadata精确含contract_id/coordinate_frame/states",
+        "精确成员，NPY1/2，有限实数整数或浮点，itemsize<=8；禁止压缩、对象、复数、布尔及额外成员",
+        "ArtifactRef须为dataset/npz，固定version和小写sha256摘要，仅已授权物化的绝对本地路径",
+        "仅单文件检查；不证明跨文件一致性、累计预算、正交/可辨识性、投影包身份或业务效果；整单submission_ready仍不放行",
+        "parameters仅允许可选有限正数sample_period_seconds；无模型拟合"
+      ],
+      "format": "npz",
+      "minimums": {
+        "states": 1
+      },
+      "ordering_rules": [
+        "各有序坐标保持声明顺序，不换算单位、不重排；外部方负责真实来源和声明证明"
+      ]
+    },
+    {
+      "contract_id": "pod-projection-trajectory-v1",
+      "display_name": "POD投影参考轨迹单文件检查",
+      "consumers": [
+        "PODProjection"
+      ],
+      "bindings": [
+        "<pod-node-id>.trajectory"
+      ],
+      "required_members": [
+        "initial_state",
+        "controls",
+        "times_seconds",
+        "reference_states",
+        "reference_outputs"
+      ],
+      "shape_rules": [
+        "initial_state=(n,), controls=(T,m), times_seconds=(T+1,), reference_states=(T+1,n), reference_outputs=(T,p)；首行参考状态等于initial_state",
+        "1<=n<=2048, 1<=m<=128, 1<=p<=512, 1<=T<=10000；未压缩NPZ<=32MiB，元素<=1048576，轴<=10001"
+      ],
+      "notes": [
+        "metadata精确含contract_id/projection_sha256/coordinate_frame/states/controls/outputs/time_unit/control_hold/output_alignment；projection_sha256为64位小写摘要声明，不表示对应ZIP已验证",
+        "精确成员，NPY1/2，有限实数整数或浮点，itemsize<=8；禁止压缩、对象、复数、布尔及额外成员",
+        "ArtifactRef须为dataset/npz，固定version和小写sha256摘要，仅已授权物化的绝对本地路径",
+        "仅单文件检查；不证明跨文件一致性、累计预算、正交/可辨识性、投影包身份或业务效果；整单submission_ready仍不放行",
+        "parameters.sample_period_seconds必填；time_unit=s, control_hold=zero_order, output_alignment=interval_start，时间从0按固定采样周期对齐"
+      ],
+      "format": "npz",
+      "minimums": {
+        "states": 1
+      },
+      "ordering_rules": [
+        "各有序坐标保持声明顺序，不换算单位、不重排；外部方负责真实来源和声明证明"
+      ]
+    },
+    {
+      "contract_id": "pod-identification-basis-v1",
+      "display_name": "POD辨识基底单文件检查",
+      "consumers": [
+        "PODIdentification"
+      ],
+      "bindings": [
+        "<identify-node-id>.basis"
+      ],
+      "required_members": [
+        "basis",
+        "mean"
+      ],
+      "shape_rules": [
+        "basis=(n,r), mean=(n,)；1<=n<=2048, 1<=r<=min(n,256)",
+        "未压缩NPZ<=8MiB，元素<=1048576，轴<=2048；本检查不计算正交性"
+      ],
+      "notes": [
+        "metadata精确含contract_id/coordinate_frame/states/fit_group_ids；拟合组1至128个非重复短文本，是否仅来自训练组须整单重验",
+        "精确成员，NPY1/2，有限实数整数或浮点，itemsize<=8；禁止压缩、对象、复数、布尔及额外成员",
+        "ArtifactRef须为dataset/npz，固定version和小写sha256摘要，仅已授权物化的绝对本地路径",
+        "仅单文件检查；不证明跨文件一致性、累计预算、正交/可辨识性、投影包身份或业务效果；整单submission_ready仍不放行",
+        "parameters仅允许可选有限正数sample_period_seconds；无模型拟合"
+      ],
+      "format": "npz",
+      "minimums": {
+        "states": 1
+      },
+      "ordering_rules": [
+        "各有序坐标保持声明顺序，不换算单位、不重排；外部方负责真实来源和声明证明"
+      ]
+    },
+    {
+      "contract_id": "pod-identification-trajectory-v1",
+      "display_name": "POD辨识采样轨迹单文件检查",
+      "consumers": [
+        "PODIdentification"
+      ],
+      "bindings": [
+        "<identify-node-id>.training_<index>",
+        "<identify-node-id>.evaluation_<index>"
+      ],
+      "required_members": [
+        "states",
+        "controls",
+        "outputs",
+        "times_seconds"
+      ],
+      "shape_rules": [
+        "states=(T+1,n), controls=(T,m), outputs=(T,p), times_seconds=(T+1,)",
+        "1<=n<=2048, 1<=m<=128, 1<=p<=512, 1<=T<=10000；未压缩NPZ<=32MiB，元素<=1048576，轴<=10001"
+      ],
+      "notes": [
+        "metadata精确含contract_id/coordinate_frame/states/controls/outputs/group_id/role/time_unit/control_hold/output_alignment；role为training或evaluation，来源组互斥及重复轨迹须整单重验",
+        "精确成员，NPY1/2，有限实数整数或浮点，itemsize<=8；禁止压缩、对象、复数、布尔及额外成员",
+        "ArtifactRef须为dataset/npz，固定version和小写sha256摘要，仅已授权物化的绝对本地路径",
+        "仅单文件检查；不证明跨文件一致性、累计预算、正交/可辨识性、投影包身份或业务效果；整单submission_ready仍不放行",
+        "parameters.sample_period_seconds必填；time_unit=s, control_hold=zero_order, output_alignment=interval_start，时间从0按固定采样周期对齐"
+      ],
+      "format": "npz",
+      "minimums": {
+        "states": 1
+      },
+      "ordering_rules": [
+        "各有序坐标保持声明顺序，不换算单位、不重排；外部方负责真实来源和声明证明"
+      ]
+    },
+    {
+      "contract_id": "modal-supervision-npz-v1",
+      "display_name": "固定POD模态截断补偿监督",
+      "format": "npz",
+      "consumers": ["ModalTruncationCompensator"],
+      "bindings": ["<modal-node-id>.training_data"],
+      "required_members": ["basis", "mean", "snapshots", "train_rows", "validation_rows", "holdout_rows"],
+      "minimums": {"samples": 3, "rank": 2, "rows_per_partition": 1},
+      "shape_rules": [
+        "basis=(D,R), mean=(D,), snapshots=(N,D)，均为有限float32/float64；D<=4096，2<=R<=min(D,512)，N<=65536",
+        "三个分区数组为一维整数；精确六成员，未压缩NPZ<=32MiB，总元素<=2000000，禁止pickle",
+        "basis列正交；1<=n_low<R，低阶输入宽度n_low，高阶目标宽度R-n_low"
+      ],
+      "ordering_rules": [
+        "字段顺序、均值和POD列顺序固定；投影为(snapshots-mean)@basis，不自动重排或重新拟合",
+        "三个分区非空、内部唯一、互斥且覆盖全部快照；按给定行顺序训练/验证/留出"
+      ],
+      "notes": [
+        "ArtifactRef必须携带version及sha256固定摘要；metadata恰含contract_id、basis_version、coordinate_frame、fields",
+        "fields为D个{name,unit}对象，名称唯一，文字无首尾空格",
+        "行分离不证明POD拟合无泄漏；来源方负责仅用训练数据拟合POD并提供追溯依据",
+        "仅CPU系数补偿；不是全场重建，不保证误差改善或物理稳定"
+      ]
+    },
+    {
+      "contract_id": "cnn-grid-sequence-v1",
+      "display_name": "冻结CNN→LSTM网格历史单步目标预测",
+      "format": "npz",
+      "consumers": [
+        "CNNFieldEncoder",
+        "LSTMBlackbox"
+      ],
+      "bindings": [
+        "<cnn-node-id>.training_data"
+      ],
+      "required_members": [
+        "grids",
+        "targets",
+        "times",
+        "trajectory_ids",
+        "split"
+      ],
+      "minimums": {
+        "frames_per_split": "sequence_length+1",
+        "spatial_axis_length": 2
+      },
+      "shape_rules": [
+        "grids=(T,C,L)/(T,C,H,W)/(T,C,D,H,W)，targets=(T,K)，times/trajectory_ids/split=(T,)",
+        "grids/targets/times为有限float32/float64，trajectory_ids为int64，split为uint8；空间维度、变量顺序与参数一致",
+        "文件及NPZ展开成员均<=64 MiB，最多100000帧，精确五数组，禁止pickle"
+      ],
+      "ordering_rules": [
+        "split=0/1/2分别表示训练/验证/测试；同轨迹时间严格递增等间隔，不跨轨迹/切分造窗",
+        "窗口使用目标时刻之前的sequence_length帧；CNN固定来源归一化，LSTM目标统计仅来自训练窗口标签"
+      ],
+      "notes": [
+        "必须提供完整cnn_temporal_data参数及带version、SHA-256和有序input_variables/target_variables元数据的本地NPZ制品",
+        "通用POST /datasets/validate与专用时序数据预检复用同一读取器；数据有效不代表来源模型或数据独立性通过",
+        "DatasetVersion的variables.inputs/outputs分别映射物化ArtifactRef.metadata.input_variables/target_variables；不得把对象存储URI直接用于训练"
+      ]
+    },
+    {
       "contract_id": "offline-control-v1",
       "display_name": "离线离散线性控制模拟器",
       "format": "npz",
@@ -11,7 +240,7 @@
       "minimums": {"states": 1, "actions": 1, "initial_states_per_split": 1},
       "shape_rules": ["A=(S,S), B=(S,U), 各初态=(N,S)，S/U 1..16，N 1..256", "离散矩阵 A 的谱半径<1；实数有限值，矩阵绝对值<=100，初态绝对值<=2", "文件<=16 MiB，展开成员<=32 MiB，禁止 pickle"],
       "ordering_rules": ["状态/动作列顺序固定；初态三切分互不重复", "下一状态=A*状态+B*动作，动作范围[-1,1]；状态绝对值达到10终止", "奖励=-sum(state^2)-0.05*sum(action^2)；horizon 为继续任务截断，非终态"],
-      "notes": ["只用于离线模拟交互学习，不连接真实设备；要求 SHA-256", "验证初态选优，测试初态仅最终评价；不代表控制安全或生产精度验收"]
+      "notes": ["只用于离线模拟交互学习，不连接真实设备；要求 SHA-256", "验证初态选优，测试初态仅最终评价；不代表控制安全或生产精度验收", "可选metadata.control_semantics：schema_version=1.0、有序state_variables/action_variables（每项id/unit）及正有限time_step_seconds；个数须匹配A/B，提供即严格校验。声明不做单位换算、不授予候选资格"]
     },
     {
       "contract_id": "same-grid-temporal-v1",
@@ -106,16 +335,28 @@
       "notes": ["数据所有者负责正常性、来源、单位及跨切分不重叠的证明；结构预检无法证明这些语义", "seq_len 和 sensor_variables 可用于适配校验，省略时仅做质量预检并告警", "离线双向窗口重构，不承诺因果实时检测；最小合成样例仅验证链路"]
     },
     {
+      "contract_id": "window-anomaly-search-v1",
+      "display_name": "独立窗口异常检测有限搜索数据预检",
+      "format": "npz",
+      "consumers": ["TransformerAnomalyDetector"],
+      "bindings": ["<detector-node-id>.training_data"],
+      "required_members": ["train_windows", "validation_windows", "calibration_windows", "test_windows", "test_labels"],
+      "minimums": {"train_windows": 2, "validation_windows": 2, "calibration_windows": 2, "test_windows": 2, "seq_len": 2, "sensors": 1},
+      "shape_rules": ["四组窗口为(N_split,T,C)，共享T/C，轴序sample,time,sensor", "窗口为有限实数且可表示为有限float32；禁止bool、complex、字符串、object", "test_labels=(N_test,)，值为0/1且两类都存在"],
+      "ordering_rules": ["sensor轴与sensor_variables顺序一致；窗口内时间有序、采样间隔一致", "train/validation/calibration均为正常窗口；四切分不共享原始观测，服务不自动划分", "只用train拟合归一化和权重；validation按最终epoch标准化MSE选候选；calibration仅校准交付候选阈值；test仅最终评估"],
+      "notes": ["本合同已接数据预检，不代表公开HPO训练与恢复接口已开放", "正常性、来源隔离、单位及采样语义由外部数据所有者证明；预检只核对数值和形状", "seq_len与sensor_variables可选用于适配校验，省略时告警"]
+    },
+    {
       "contract_id": "grid-supervised-v1",
       "display_name": "规则网格全局向量回归",
       "format": "npz",
       "consumers": ["CNNFieldEncoder"],
       "bindings": ["<cnn-node-id>.training_data"],
       "required_members": ["train_grids", "train_targets", "validation_grids", "validation_targets", "test_grids", "test_targets"],
-      "minimums": {"samples_per_split": 2, "input_channels": 1, "output_variables": 1, "grid_height": 2, "grid_width": 2},
-      "shape_rules": ["各切分 grids=(N,C,H,W)、targets=(N,K)，同切分 N 相等", "三个切分共享 C/H/W/K；输入为规则网格，输出为每样本的全局向量，不是逐像素场", "六数组均须为实数数值型、全部有限且可表示为有限 float32；不接受 bool、complex、字符串、object 或结构化 dtype"],
-      "ordering_rules": ["网格轴固定为 sample,channel,height,width；通道与 input_variables/variables.inputs 顺序一致", "目标轴固定为 sample,output；列与 output_variables/variables.outputs 顺序一致，并与网格逐行对应", "三个切分网格方向、空间含义、单位和变量顺序一致；算法不自动切分、补齐、插值或重排轴", "数据所有者预先隔离训练、验证和测试的原始来源；训练集拟合模型及归一化，验证集选模型，测试集只用于最终评估"],
-      "notes": ["NPZ 精确包含六个同名 .npy 成员；拒绝额外成员、重复名称及路径成员，不解压到用户目录", "仅支持 NPY 1.0/2.0；接受 C/Fortran 存储顺序但不改变逻辑轴", "六成员未压缩大小（含 NPY 头）总和不得超过 268435456 字节（256 MiB）；属于内存加载，不代表训练 RSS、转换副本或 GPU 显存上限", "生产参数必须提供 input_variables、output_variables、grid_height、grid_width 并匹配 C/K/H/W；变量名须非空且去首尾空格后不重复", "预检可省略模型参数并质量通过，但会明确告警未核对模型适配；结构预检不能证明网格方向、单位、目标物理意义、来源或无数据泄漏", "仅 npz/application/x-npz 两种运行时格式标记；最小合成数据只验收链路，不作为真实业务精度验收"]
+      "minimums": {"samples_per_split": 2, "input_channels": 1, "output_variables": 1, "spatial_axis": 2},
+      "shape_rules": ["各切分grids按spatial_dimension为(N,C,L)/(N,C,H,W)/(N,C,D,H,W)，targets=(N,K)，同切分N相等；预置CNN及省略维度的自定义定义保持二维", "三个切分共享C、空间各轴和K；输出为每样本全局向量，不是稠密场", "六数组均为有限实数且可表示为有限float32；不接受bool、complex、字符串、object或结构化dtype"],
+      "ordering_rules": ["网格轴为sample,channel,空间轴L/HW/DHW，按C-order展平，最后一轴最快；通道顺序与input_variables一致", "目标为sample,output，与output_variables顺序一致，并与网格逐行对应", "各切分朝向、空间含义、单位及变量顺序一致；不自动切分、补齐、插值或换轴", "数据所有者隔离各切分原始来源；训练拟合归一化，validation选优，test只评估"],
+      "notes": ["NPZ精确六个同名.npy成员；拒绝额外、重复及路径成员；仅NPY1.0/2.0，C/Fortran存储均不改变逻辑轴", "未压缩成员含头部总和≤268435456字节；使用受限分块/内存映射，不是RSS或VRAM保证", "必须绑定input_variables/output_variables；1D使用grid_length，2D使用grid_height/grid_width，3D另加grid_depth；1D/3D生产需提供含spatial_dimension的component_definition；不允许跨维度轴混用", "省略模型参数的质量预检仅支持既有二维；ND预检须传匹配定义与轴；形状不证明单位、朝向、来源独立或无泄漏", "ND训练增加64MiB激活估算门限；仅估算，不代替部署资源隔离", "仅npz/application/x-npz格式标记；最小合成数据不是业务精度验收"]
     }
   ]
 }

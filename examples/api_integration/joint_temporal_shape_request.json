@@ -1,0 +1,55 @@
+{
+  "graph": {
+    "graph_id": "joint-shape",
+    "name": "联合下一步场",
+    "training_mode": "joint",
+    "nodes": [
+      {
+        "node_id": "joint",
+        "component": "JointTemporalField",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "predictions"
+        ],
+        "parameters": {
+          "point_ids": [
+            "a",
+            "b",
+            "c"
+          ],
+          "field_variables": [
+            "p",
+            "t"
+          ],
+          "sequence_length": 3,
+          "n_modes": 2,
+          "hidden_dims": [
+            4
+          ],
+          "decoder_hidden": 5,
+          "epochs": 2
+        }
+      }
+    ],
+    "edges": [],
+    "output_node": "joint"
+  },
+  "task_dimensions": {
+    "batch": 2
+  },
+  "input_shapes": {
+    "joint.training_data.times": [
+      40
+    ],
+    "joint.training_data.snapshots": [
+      40,
+      3,
+      2
+    ]
+  },
+  "schema_version": "1.0"
+}

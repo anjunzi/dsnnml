@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from dsnnml.fmu.packaging import available
 from dsnnml.service.app import create_app
 from dsnnml.service.order_repository import ProductionOrderRepository
+from scripts.verify_installed_evolution import verify_fmu_recovery
 from tests.service.test_cnn_api import _dataset, _request
 from tests.service.test_joint_temporal import request as joint_request
 from tests.service.test_sac_simulation import environment
@@ -48,6 +49,8 @@ def test_retry_reuses_only_verified_fmu_with_new_run_identity(tmp_path, monkeypa
         assert client.get(f"/jobs/{first}/fmu").status_code == 409
         first_model = (tmp_path / "jobs" / first / "onnx/blackbox_step.onnx").read_bytes()
         first_fmu = (tmp_path / "jobs" / first / "fmu/model.fmu").read_bytes()
+        if component == "sac":
+            first_training = client.get(f"/jobs/{first}").json()["summary"]
         if corrupt:
             (tmp_path / "jobs" / first / "fmu/model.fmu").write_bytes(b"corrupt")
         response = client.post(f"/jobs/{first}/retry", json={"reason": "storage restored"})
@@ -56,11 +59,31 @@ def test_retry_reuses_only_verified_fmu_with_new_run_identity(tmp_path, monkeypa
         status = wait(client, second)
         assert status["status"] == "succeeded", status
         stages = client.get(f"/jobs/{second}/stages").json()
-        assert stages[0]["cache_hit_count"] == (0 if corrupt else 1), stages
-        if not corrupt:
+        if component == "sac":
+            # Owned SAC must validate full episode state, never skip it via
+            # generic completed-stage caching, even when the FMU is intact.
+            assert stages[0]["cache_hit_count"] == 0, stages
+            assert stages[0]["cache_reusable"] is False
+            assert status["summary"]["resumed_from_episode"] == 3
+            assert status["summary"]["history"] == first_training["history"]
+            assert status["summary"]["updates"] == first_training["updates"]
+            assert client.get(f"/jobs/{second}/model").content == first_model
+            assert status["summary"]["fmu_package"]["native_load_and_steps"] == "passed"
+        else:
+            assert stages[0]["cache_hit_count"] == (0 if corrupt else 1), stages
+        if not corrupt and component != "sac":
             assert stages[0]["cache_origin"]["source_job_id"] == first
             assert client.get(f"/jobs/{second}/model").content == first_model
             assert client.get(f"/jobs/{second}/fmu").content == first_fmu
+        if not corrupt:
+            mode = verify_fmu_recovery(
+                component=body["recipe_snapshot"]["nodes"][0]["component"],
+                source_job=first, stages=stages,
+                source_summary=first_training if component == "sac" else {},
+                summary=status["summary"], episodes=3 if component == "sac" else None,
+                source_model=first_model, model=client.get(f"/jobs/{second}/model").content,
+                source_fmu=first_fmu, fmu=client.get(f"/jobs/{second}/fmu").content)
+            assert mode == ("episode_state" if component == "sac" else "stage_cache")
         card = client.get(f"/jobs/{second}/card").json()
         assert card["job_id"] == second != first
         assert second in card["artifacts"]["fmu"]

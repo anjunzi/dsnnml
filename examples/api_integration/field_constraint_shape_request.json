@@ -1,0 +1,113 @@
+{
+  "graph": {
+    "schema_version": "1.0",
+    "graph_id": "field-shape",
+    "name": "固定场图",
+    "nodes": [
+      {
+        "node_id": "pod",
+        "component": "PODReducer",
+        "kind": "reduction",
+        "trainable": false,
+        "input_ports": [
+          "snapshots"
+        ],
+        "output_ports": [
+          "coefficients"
+        ],
+        "parameters": {
+          "n_modes": 2,
+          "energy_threshold": 0.99
+        }
+      },
+      {
+        "node_id": "network",
+        "component": "GNNTopologyModel",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "coefficients",
+          "conditions"
+        ],
+        "output_ports": [
+          "predicted_coefficients"
+        ],
+        "parameters": {
+          "condition_variables": [
+            "a",
+            "b"
+          ],
+          "field_variables": [
+            "v0"
+          ],
+          "n_rings": 2,
+          "n_sectors": 3,
+          "hidden_dim": 8,
+          "n_layers": 1,
+          "dropout": 0.2,
+          "aggregator": "sage",
+          "n_heads": 2,
+          "attn_leaky_slope": 0.2,
+          "n_vars": 1,
+          "epochs": 2
+        }
+      },
+      {
+        "node_id": "decode",
+        "component": "PODDecoder",
+        "kind": "reconstruction",
+        "trainable": false,
+        "input_ports": [
+          "coefficients"
+        ],
+        "output_ports": [
+          "reconstructed_field"
+        ],
+        "parameters": {}
+      },
+      {
+        "node_id": "physics",
+        "component": "PINNConstraint",
+        "kind": "physics_constraint",
+        "parameters": {
+          "target_node": "network",
+          "equations": [
+            "mass_conservation",
+            "momentum_conservation"
+          ],
+          "lambda_pde": 0.3
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source_node": "pod",
+        "source_port": "coefficients",
+        "target_node": "network",
+        "target_port": "coefficients"
+      },
+      {
+        "source_node": "network",
+        "source_port": "predicted_coefficients",
+        "target_node": "decode",
+        "target_port": "coefficients"
+      }
+    ],
+    "output_node": "decode",
+    "training_mode": "staged",
+    "metadata": {}
+  },
+  "task_dimensions": {
+    "batch": 3
+  },
+  "input_shapes": {
+    "pod.snapshots": [
+      20,
+      6
+    ],
+    "network.conditions": [
+      20,
+      2
+    ]
+  }
+}

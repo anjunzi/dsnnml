@@ -6,6 +6,7 @@ import zipfile
 import numpy as np
 import pytest
 
+from dsnnml._paths import io_path
 from dsnnml.training.anomaly_data import (
     AnomalyDatasetError,
     load_anomaly_dataset,
@@ -35,12 +36,15 @@ def _save(tmp_path, arrays, compressed=True):
 @pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int32])
 @pytest.mark.parametrize("fortran", [False, True])
 @pytest.mark.parametrize("compressed", [False, True])
-def test_disk_reader_matches_memory_reader_and_closes_maps(tmp_path, dtype, fortran, compressed):
+@pytest.mark.parametrize("long_path", [False, True])
+def test_disk_reader_matches_memory_reader_and_closes_maps(tmp_path, dtype, fortran, compressed, long_path):
     path = _save(tmp_path, _arrays(dtype, fortran), compressed)
     expected = load_anomaly_dataset(path)
     workspace = tmp_path / "scratch"
-    sentinel = workspace / "keep.txt"
-    workspace.mkdir()
+    if long_path:
+        workspace = workspace / ("a" * 100) / ("b" * 100)
+    sentinel = io_path(workspace / "keep.txt")
+    io_path(workspace).mkdir(parents=True)
     sentinel.write_text("unrelated", encoding="utf-8")
     mappings = []
     with open_anomaly_dataset(path, workspace=workspace) as actual:
@@ -53,7 +57,7 @@ def test_disk_reader_matches_memory_reader_and_closes_maps(tmp_path, dtype, fort
             np.testing.assert_array_equal(value, getattr(expected, name))
             mappings.append(value._mmap)
     assert all(mapping.closed for mapping in mappings)
-    assert list(workspace.iterdir()) == [sentinel]
+    assert list(io_path(workspace).iterdir()) == [sentinel]
     assert path.exists()
 
 
@@ -119,9 +123,12 @@ def test_disk_reader_ignores_unrequested_paths_and_rejects_duplicates(tmp_path):
 
 
 @pytest.mark.parametrize("when", ["extract", "statistics", "consumer"])
-def test_disk_reader_cleans_up_on_cancellation_or_consumer_failure(tmp_path, when):
+@pytest.mark.parametrize("long_path", [False, True])
+def test_disk_reader_cleans_up_on_cancellation_or_consumer_failure(tmp_path, when, long_path):
     path = _save(tmp_path, _arrays(np.float64))
     workspace = tmp_path / "scratch"
+    if long_path:
+        workspace = workspace / ("a" * 100) / ("b" * 100)
 
     class Cancelled(RuntimeError):
         pass
@@ -137,7 +144,7 @@ def test_disk_reader_cleans_up_on_cancellation_or_consumer_failure(tmp_path, whe
             if when == "statistics":
                 data.training_statistics(batch_size=1, cancellation_check=cancel)
             cancel()
-    assert not list(workspace.iterdir())
+    assert not list(io_path(workspace).iterdir())
 
 
 def test_disk_reader_checks_available_disk_before_extracting(tmp_path, monkeypatch):

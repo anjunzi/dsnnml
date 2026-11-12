@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from dsnnml.service.anomaly_candidate_data import open_anomaly_candidate_data
 from dsnnml.service.schemas import IncrementalCandidateSubmit
 from scripts.generate_minimal_anomaly_dataset import generate
@@ -38,3 +40,18 @@ def test_candidate_generator_cli(tmp_path):
     body = json.loads((tmp_path / "candidate_request.local.json").read_text(encoding="utf-8"))
     assert IncrementalCandidateSubmit(**body).epochs == 2
     assert b"candidate_request=" in result.stdout
+
+
+@pytest.mark.parametrize("kwargs", [{"seed": -1}, {"seed": True}, {"seed": 1.5},
+                                    {"seed": "42"}, {"include_candidate": 1}])
+def test_invalid_parameters_preserve_output(tmp_path, kwargs):
+    target = tmp_path / "new"
+    with pytest.raises(ValueError):
+        generate(target, **kwargs)
+    assert not target.exists()
+    target.mkdir()
+    original = target / "anomaly_windows_minimal.npz"
+    original.write_bytes(b"preserved")
+    with pytest.raises(ValueError):
+        generate(target, **kwargs)
+    assert original.read_bytes() == b"preserved"

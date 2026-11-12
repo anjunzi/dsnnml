@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "batch": "BASE-04bc",
+  "date": "2026-10-09",
+  "wheel": ".artifact-work/base04bc-727adb0b/wheel/dsnnml-0.1.16-py3-none-any.whl",
+  "wheel_sha256": "9a69b92ec06f99ca80dba602bc5058b8c9394da4afe2ba87813d2fc8121e47f7",
+  "build": {
+    "python": "3.8.10",
+    "pip": "25.0.1",
+    "setuptools": "75.3.2",
+    "wheel": "0.45.1",
+    "source_copy": ".artifact-work/base04bc-727adb0b/source",
+    "network_used": false,
+    "dependencies_installed": false,
+    "original_egg_info_modified": false
+  },
+  "verification": {
+    "expected_package_files": 505,
+    "missing": [],
+    "extra": [],
+    "all_package_bytes_equal_current_source": true,
+    "expected_scope": "all dsnnml Python files plus dataset-contracts.json and stateless_template.txt",
+    "isolated_zip_import_verified": true,
+    "download_environment_isolation_verified_with_subprocess_fake": true
+  },
+  "limitations": [
+    "Not an installed-environment acceptance: isolated process imports the wheel ZIP directly and reuses prepared Windows dependencies.",
+    "Not a full source/docs/scripts freeze, production release, Linux installation or training regression.",
+    "Same historical version 0.1.16; identify this local candidate by SHA-256, do not overwrite prior release artifacts.",
+    "Earlier installed-environment evidence remains attached to its original wheel, not transferred to this candidate."
+  ]
+}

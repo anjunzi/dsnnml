@@ -8,6 +8,7 @@ the Worker receipt log implemented in R4.3.
 
 from __future__ import annotations
 
+import math
 import re
 import ssl
 import uuid
@@ -150,9 +151,10 @@ class RemoteExecutionHTTPClient:
             "connect_timeout_seconds": connect_timeout_seconds,
             "read_margin_seconds": read_margin_seconds,
         }.items():
-            if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
+            if (not isinstance(value, (int, float)) or isinstance(value, bool)
+                    or value <= 0 or not math.isfinite(value)):
                 client.close()
-                raise ValueError(f"remote HTTP client {name} must be positive")
+                raise ValueError(f"remote HTTP client {name} must be finite and positive")
         self.base_url = base_url.rstrip("/")
         self.worker_id = worker_id
         self.connect_timeout_seconds = float(connect_timeout_seconds)

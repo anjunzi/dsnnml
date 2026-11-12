@@ -1,0 +1,6 @@
+{
+  "component": "PODReducer",
+  "mode": "encode",
+  "parameters": {"n_modes": 2, "energy_threshold": 0.99},
+  "task_dimensions": {"batch": "B", "features": 5, "fit_samples": 3}
+}

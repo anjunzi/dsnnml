@@ -17,7 +17,10 @@
 
 from __future__ import annotations
 
+import math
+from copy import deepcopy
 from dataclasses import dataclass
+from numbers import Real
 
 
 @dataclass
@@ -41,7 +44,18 @@ class IncrementalTrigger:
     """三级增量修正触发器（决策策略）。"""
 
     def __init__(self, config: IncrementalConfig | None = None):
-        self.config = config or IncrementalConfig()
+        self.config = deepcopy(config) if config is not None else IncrementalConfig()
+        self._validate_config()
+
+    def _validate_config(self):
+        if not isinstance(self.config, IncrementalConfig):
+            raise ValueError("config must be IncrementalConfig")
+        for name in ("point_err_thresh", "mean_err_thresh", "batch_interval_h", "retrain_interval_h"):
+            _nonnegative(getattr(self.config, name), name)
+        for name in ("batch_min_samples", "retrain_min_samples", "expand_min_samples"):
+            value = getattr(self.config, name)
+            if type(value) is not int or value < 1:
+                raise ValueError(name + " must be a positive integer")
 
     def decide(
         self,
@@ -54,6 +68,15 @@ class IncrementalTrigger:
         n_expansion_samples: int = 0,
     ) -> TriggerDecision:
         """综合指标决定修正动作（按优先级从重到轻短路）。"""
+        self._validate_config()
+        for name, value in (("point_error", point_error), ("mean_error", mean_error),
+                            ("runtime_hours", runtime_hours)):
+            _nonnegative(value, name)
+        if type(error_rising) is not bool:
+            raise ValueError("error_rising must be bool")
+        for name, value in (("n_new_samples", n_new_samples), ("n_expansion_samples", n_expansion_samples)):
+            if type(value) is not int or value < 0:
+                raise ValueError(name + " must be a nonnegative integer")
         c = self.config
         # ① 误差趋势性上升 → 全量重训（最重）
         if (error_rising and runtime_hours >= c.retrain_interval_h
@@ -76,3 +99,8 @@ class IncrementalTrigger:
             return TriggerDecision("expand",
                                    f"扩展工况样本 {n_expansion_samples}≥{c.expand_min_samples}")
         return TriggerDecision("none", "指标正常，无需修正")
+
+
+def _nonnegative(value, name):
+    if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value) or value < 0:
+        raise ValueError(name + " must be a finite nonnegative real number")

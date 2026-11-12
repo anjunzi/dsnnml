@@ -9,12 +9,14 @@ from threading import Event
 
 import numpy as np
 import pytest
+import torch
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.runner import DefaultJobRunner, build_production_node_runner_registry
 from tests.service.test_cnn_api import _dataset, _request, _wait
+from tests.service.checkpoint_storage_fault import supervised_storage_fault_runner
 
 
 def _inline_runner() -> DefaultJobRunner:
@@ -39,46 +41,41 @@ def _epoch_manifests(jobs: Path, run_id: str) -> list[Path]:
     return list((jobs / run_id / "checkpoints" / "in_progress").glob("*-resume.json"))
 
 
-def test_retry_prefers_its_declared_source_over_newer_indexed_cnn_epoch(tmp_path, monkeypatch):
+@pytest.mark.parametrize("device", ["cpu", "cuda:0"])
+def test_retry_prefers_its_declared_source_over_newer_indexed_cnn_epoch(tmp_path, device):
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        pytest.skip("requires CUDA hardware")
     path = tmp_path / "grids.npz"
     _dataset(path)
     request = _request(path)
+    request["device"] = device
     request["recipe_snapshot"]["nodes"][0]["parameters"]["epochs"] = 3
     jobs = tmp_path / "jobs"
-    fail_at = {"epoch": 2}
-    real_replace = os.replace
+    fault_file = tmp_path / "fault-epoch.txt"
+    fault_file.write_text("2", encoding="ascii")
+    # Real supervised workers produce their own launch/stop evidence. An inline
+    # fixture is not eligible for default CPU recovery after SAFE-01c2.
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_storage_fault_runner(fault_file))) as client:
+        source_id = _submit(client, request)
+        source = _wait(client, source_id)
+        assert source["status"] == "failed", source
+        assert "checkpoint pointer storage outage" in source["error"]
+        source_stage = client.get(f"/jobs/{source_id}/stages").json()[0]
+        assert source_stage["status"] == "failed"
+        assert client.get(f"/jobs/{source_id}/model").status_code == 409
+        assert CheckpointIndex(jobs).epoch_count() == 1
+        preview = client.get(f"/jobs/{source_id}/checkpoint-validation")
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["status"] == "files_verified", preview.json()
+        assert CheckpointIndex(jobs).epoch_count() == 1
 
-    def fail_pointer_write(source, destination, *args, **kwargs):
-        target = Path(destination)
-        if target.parent.name == "in_progress" and target.name.endswith("-resume.json"):
-            manifest = json.loads(Path(source).read_text(encoding="utf-8"))
-            if manifest["completed_epoch"] == fail_at["epoch"]:
-                raise OSError("injected CNN checkpoint pointer storage outage")
-        return real_replace(source, destination, *args, **kwargs)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", fail_pointer_write)
-        with TestClient(create_app(jobs_dir=jobs, runner=_inline_runner())) as client:
-            source_id = _submit(client, request)
-            source = _wait(client, source_id)
-            assert source["status"] == "failed", source
-            assert "checkpoint pointer storage outage" in source["error"]
-            source_stage = client.get(f"/jobs/{source_id}/stages").json()[0]
-            assert source_stage["status"] == "failed"
-            assert client.get(f"/jobs/{source_id}/model").status_code == 409
-            assert CheckpointIndex(jobs).epoch_count() == 1
-            preview = client.get(f"/jobs/{source_id}/checkpoint-validation")
-            assert preview.status_code == 200, preview.text
-            assert preview.json()["status"] == "files_verified", preview.json()
-            assert CheckpointIndex(jobs).epoch_count() == 1
-
-            # A new order has no declared source: discover epoch 1 globally.
-            fail_at["epoch"] = 3
-            newer_id = _submit(client, request)
-            assert _wait(client, newer_id)["status"] == "failed"
-            started = _run_start(client, newer_id)
-            assert started["resumed_from_epoch"] == 1
-            assert started["resume_source_job_id"] == source_id
+        # A new order has no declared source: discover epoch 1 globally.
+        fault_file.write_text("3", encoding="ascii")
+        newer_id = _submit(client, request)
+        assert _wait(client, newer_id)["status"] == "failed"
+        started = _run_start(client, newer_id)
+        assert started["resumed_from_epoch"] == 1
+        assert started["resume_source_job_id"] == source_id
 
     # Rebuild the persistent index on restart. Retry the original epoch 1 Run,
     # despite a newer indexed Run with the same identity and epoch 2 available.
@@ -96,6 +93,7 @@ def test_retry_prefers_its_declared_source_over_newer_indexed_cnn_epoch(tmp_path
         target = _wait(client, target_id)
         app.state.manager.shutdown(wait=True)
         assert target["status"] == "succeeded", target.get("error")
+        assert target["device"] == device
         assert target["summary"]["resumed_from_epoch"] == 1
         assert target["summary"]["resume_status"] == "restored"
         assert target["summary"]["resume_source_job_id"] == source_id

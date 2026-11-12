@@ -75,6 +75,20 @@ def build_model(cfg: TrainingConfig, stats: dict | None = None) -> LSTMBlackbox:
     out_vars = _var_names(primary.output_spec)
     c = primary.config or {}
 
+    if "component_definition" in c:
+        from dsnnml.domain.lstm_architecture import lstm_definition_for_parameters
+        from dsnnml.models.lstm_designed import build_designed_lstm
+
+        if cfg.model.pinn is not None:
+            from dsnnml.training.constraint_registry import build_candidate_blackbox_constraints
+
+            # Direct configuration users must meet the same fixed-rule contract
+            # as graph admission; never fall back to warning-only physics.
+            build_candidate_blackbox_constraints(cfg.model.pinn, input_variables=in_vars, output_variables=out_vars)
+        definition = lstm_definition_for_parameters(dict(c, input_variables=in_vars, output_variables=out_vars))
+        return build_designed_lstm(definition, input_variables=in_vars, output_variables=out_vars,
+                                   seq_len=c.get("seq_len", 200), statistics=stats)
+
     lstm_cfg = LSTMBlackboxConfig(
         input_dim=len(in_vars),
         output_dim=len(out_vars),

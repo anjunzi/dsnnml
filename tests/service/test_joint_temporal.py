@@ -31,7 +31,7 @@ def test_shared_gradient_training_and_artifact_roundtrip(tmp_path):
     fit = fit_joint_temporal(data, parameters())
     assert all(v > 0 for v in fit.pod_report["joint"]["parameter_update_l2"].values())
     assert not list(fit.model.pod.parameters())
-    digest = save_temporal_field(fit, tmp_path / "joint.pt", node_id="joint", execution_fingerprint="a" * 64)
+    digest = save_temporal_field(fit, tmp_path / "joint.pt", node_id="joint", execution_fingerprint="a" * 64, data=data)
     restored = load_temporal_field_model(tmp_path / "joint.pt", sha256=digest, node_id="joint", execution_fingerprint="a" * 64)
     history = torch.from_numpy(np.array(data.flat_fields[:3], copy=True)).reshape(1, -1)
     torch.testing.assert_close(fit.model(history), restored.model(history), rtol=0, atol=0)
@@ -49,6 +49,30 @@ def test_joint_api_isolated_worker(tmp_path):
         assert card["training"]["joint"]["optimizer"] == "Adam_shared"
         assert client.get(f"/jobs/{job}/model").status_code == 200
         assert client.get(f"/jobs/{job}/stages").json()[0]["execution_runtime"]["executor"] == "node_process"
+        from dsnnml.service.joint_snapshot import validate_joint_snapshot
+
+        snapshots = list((tmp_path / "jobs" / job).rglob("joint.pt"))
+        assert len(snapshots) == 1
+        payload = torch.load(snapshots[0], map_location="cpu", weights_only=True)
+        validate_joint_snapshot(payload, node_id="joint", execution_fingerprint=payload["execution_fingerprint"])
+        from copy import deepcopy
+
+        from dsnnml.service.joint_parent import read_joint_parent
+
+        stage = client.get(f"/jobs/{job}/stages").json()[0]
+        candidate = deepcopy(request(source(tmp_path))["recipe_snapshot"])
+        candidate["nodes"][0]["parameters"]["incremental"] = {"parent_job_id": job, "reason": "read-only preparation",
+            "checkpoint_sha256": stage["artifact_integrity"]["checkpoint"]["sha256"],
+            "model_sha256": stage["artifact_integrity"]["model"]["sha256"]}
+        prepared = read_joint_parent(tmp_path / "jobs" / "candidate-preview", candidate)
+        assert prepared.fit.basis_identity == payload["basis_identity"]
+        assert not (tmp_path / "jobs" / "candidate-preview").exists()
+        assert client.post("/model-graphs/validate", json={"graph": candidate}).json()["production_ready"] is False
+        # Numerical evidence alone must not accidentally open the public entry.
+        eligibility = client.get(f"/jobs/{job}/candidate-parent-validation").json()
+        assert eligibility["eligible"] is True
+        assert eligibility["submission_status"] == "conditional"
+        assert "joint_candidate_order_admission" in eligibility["pending_checks"]
         json.dumps(card, allow_nan=False)
 
 

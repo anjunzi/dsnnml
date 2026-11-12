@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "component_id": "custom:thermal-cnn",
+  "component_version": "1",
+  "display_name": "温度场自定义 CNN",
+  "base_component": "CNNFieldEncoder",
+  "architecture": {
+    "contract": "cnn-sequential-v1",
+    "global_pool": "avg",
+    "blocks": [
+      {
+        "out_channels": 4,
+        "kernel_size": 3,
+        "batch_norm": true,
+        "activation": "relu"
+      },
+      {
+        "out_channels": 6,
+        "kernel_size": 1,
+        "batch_norm": false,
+        "activation": "tanh"
+      }
+    ],
+    "head": {
+      "hidden_dims": [
+        5
+      ],
+      "activation": "relu",
+      "dropout": 0.2
+    }
+  },
+  "definition_sha256": "c0bfd1ea5df504380772c463f79a4bf2be362d5fe01d92b105b7989fae3a73be"
+}

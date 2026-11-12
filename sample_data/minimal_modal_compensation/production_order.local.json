@@ -1,0 +1,31 @@
+{
+  "name": "Minimal modal coefficient compensation smoke test",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "acceptance_criteria": [],
+  "recipe_snapshot": {
+    "graph_id": "modal-coefficients-v1",
+    "name": "最小POD模态截断补偿",
+    "training_mode": "staged",
+    "nodes": [{
+      "node_id": "modal", "component": "ModalTruncationCompensator",
+      "kind": "neural_network", "trainable": true,
+      "input_ports": ["training_data"], "output_ports": ["high_coefficients"],
+      "parameters": {"n_low": 1, "hidden": 4, "epochs": 2, "batch_size": 2}
+    }],
+    "edges": [], "output_node": "modal"
+  },
+  "data_bindings": {
+    "modal.training_data": {
+      "artifact_id": "synthetic-modal",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_modal_compensation/data.npz",
+      "kind": "dataset", "format": "npz", "version": "v1",
+      "checksum": "sha256:1c5a108d8401dd79574fa0b70daba14dfa5f2cbce4e096e2f974e1e27f8c0121",
+      "metadata": {
+        "contract_id": "modal-supervision-npz-v1",
+        "basis_version": "synthetic-basis-v1", "coordinate_frame": "synthetic-mesh-v1",
+        "fields": [{"name": "f0", "unit": "1"}, {"name": "f1", "unit": "1"}, {"name": "f2", "unit": "1"}]
+      }
+    }
+  }
+}

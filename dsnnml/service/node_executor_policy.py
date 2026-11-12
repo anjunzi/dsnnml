@@ -11,6 +11,8 @@ from dsnnml.service.node_runner import NodeExecutionEnvelope
 PROCESS_CAPABLE_COMPONENTS = frozenset(
     {
         "PODReducer",
+        "PODProjection",
+        "PODIdentification",
         "DMDReducer",
         "KrylovReducer",
         "BalancedTruncationReducer",
@@ -20,6 +22,7 @@ PROCESS_CAPABLE_COMPONENTS = frozenset(
         "LSTMBlackbox",
         "RBFLifter",
         "TransformerAnomalyDetector",
+        "ModalTruncationCompensator",
         "CNNFieldEncoder",
         "JointTemporalField",
         "SACAgent",

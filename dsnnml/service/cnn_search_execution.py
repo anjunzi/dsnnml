@@ -12,6 +12,7 @@ from pathlib import Path
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.cnn_search import plan_cnn_search
+from dsnnml.service.cnn_search_selection import select_cnn_search
 from dsnnml.service.node_runner import NodeExecutionResult, NodeRuntimeResources
 
 
@@ -101,6 +102,8 @@ def _execute_cnn_search(context, journal):
         log.search_progress("start", max_trials=len(contexts), timeout_seconds=spec["timeout_seconds"])
         for index, trial in enumerate(contexts):
             token.raise_if_requested("hpo_before_trial")
+            if hasattr(journal, "supervised_recheck"):
+                journal.supervised_recheck()
             is_recovered = index < len(recovered)
             is_partial = partial is not None and partial["trial"] == index + 1
             required_progress = None
@@ -147,7 +150,8 @@ def _execute_cnn_search(context, journal):
         journal.verify_completed_trials(cancellation_token=token)
         if search_identity(replace(context, cancellation_token=token)) != journal.state["search_identity"]:
             raise ValueError("HPO search data or environment changed before selection")
-        selected = min(range(len(contexts)), key=lambda i: report["trials"][i]["best_val_loss"])
+        selected, selection_report = select_cnn_search(context.parameters, report["trials"])
+        report.update(selection_report)
         report["selected_trial"] = selected + 1
         journal.transition("selected_delivery", selected_trial=selected + 1)
         token.raise_if_requested("hpo_before_selected_delivery")
@@ -172,11 +176,20 @@ def _execute_cnn_search(context, journal):
                        "prior_elapsed_seconds": journal.state["prior_elapsed_seconds"],
                        "reserved_epochs": journal.state["reserved_epochs"], "max_reserved_epochs": MAX_RESERVED_EPOCHS}}
         summary.pop("resumed_from_batch", None)
+        if journal.state.get("supervised_source_receipt_sha256"):
+            summary["supervised_exit_recovery"] = {
+                "source_job_id": journal.state["resume_source_job_id"],
+                "receipt_sha256": journal.state["supervised_source_receipt_sha256"],
+                "charged_prior_seconds": journal.state["prior_elapsed_seconds"],
+                "description_zh": "已核对直接失败Run及监督退出证据，累计时间按监督上界扣除；不是重新开始搜索。",
+            }
         card["job_id"] = card["subject_id"] = runtime.run_id
         card["training"].update({key: summary[key] for key in (
             "hpo", "resume_supported", "resume_granularity", "resumed_from_epoch", "resume_status", "resume_source_job_id",
             "resumed_trials", "resumed_candidate", "search_budget")})
         card["training"].pop("resumed_from_batch", None)
+        if "supervised_exit_recovery" in summary:
+            card["training"]["supervised_exit_recovery"] = summary["supervised_exit_recovery"]
         card["artifacts"] = {"onnx_step_model": str(targets["model"]), "checkpoint": str(targets["checkpoint"]),
                              "report": str(targets["report"]), "event_log": str(workspace / "events.jsonl")}
         with _staging_directory(workspace) as staging:
@@ -186,6 +199,8 @@ def _execute_cnn_search(context, journal):
                                 ("report.json", {"hpo": report, "training": card["training"], "evaluation": card["evaluation"]})):
                 (staging / name).write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
             token.raise_if_requested("hpo_before_publish")
+            if hasattr(journal, "supervised_recheck"):
+                journal.supervised_recheck()
             journal.transition("publishing")
             _publish([(staging / "model.onnx", targets["model"]), (staging / "checkpoint.pt", targets["checkpoint"]),
                       (staging / "report.json", targets["report"]), (staging / "base-card.json", targets["base_card"]),

@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DSNNML controlled CNN component definition",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "component_id",
+    "component_version",
+    "display_name",
+    "base_component",
+    "architecture",
+    "definition_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "组件定义合同版本。",
+      "description_zh": "组件定义合同版本。"
+    },
+    "component_id": {
+      "type": "string",
+      "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+      "description": "外部组件库分配的独立身份；不得覆盖预置组件。",
+      "description_zh": "外部组件库分配的独立身份；不得覆盖预置组件。"
+    },
+    "component_version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "description": "外部组件库维护的不可变版本。",
+      "description_zh": "外部组件库维护的不可变版本。"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "新组件中文或自定义显示名；不得只有空白。",
+      "description_zh": "新组件中文或自定义显示名；不得只有空白。"
+    },
+    "base_component": {
+      "type": "string",
+      "const": "CNNFieldEncoder",
+      "description": "算法执行器类型；与新组件的独立身份不同。",
+      "description_zh": "算法执行器类型；与新组件的独立身份不同。"
+    },
+    "architecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "blocks",
+        "global_pool",
+        "head"
+      ],
+      "properties": {
+        "contract": {
+          "type": "string",
+          "const": "cnn-sequential-v1",
+          "description": "受控顺序 CNN 架构合同，不是组合图。",
+          "description_zh": "受控顺序 CNN 架构合同，不是组合图。"
+        },
+        "spatial_dimension": {
+          "type": "integer",
+          "enum": [
+            1,
+            2,
+            3
+          ],
+          "default": 2,
+          "description": "卷积空间维度：1为Conv1d，2为Conv2d，3为Conv3d；省略保持二维。所有卷积块统一维度。",
+          "description_zh": "卷积空间维度：1为Conv1d，2为Conv2d，3为Conv3d；省略保持二维。所有卷积块统一维度。"
+        },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "out_channels",
+              "kernel_size",
+              "batch_norm",
+              "activation"
+            ],
+            "properties": {
+              "out_channels": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 512,
+                "description": "该卷积块输出通道数。",
+                "description_zh": "该卷积块输出通道数。"
+              },
+              "kernel_size": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      3,
+                      5,
+                      7
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "integer",
+                      "enum": [
+                        1,
+                        3,
+                        5,
+                        7
+                      ]
+                    }
+                  }
+                ],
+                "description": "卷积核尺寸：奇数表示所有空间轴同尺寸，或按L/HW/DHW给出逐轴数组；长度须等于spatial_dimension。stride=1、same padding固定。",
+                "description_zh": "卷积核尺寸：奇数表示所有空间轴同尺寸，或按L/HW/DHW给出逐轴数组；长度须等于spatial_dimension。stride=1、same padding固定。"
+              },
+              "batch_norm": {
+                "type": "boolean",
+                "description": "是否加入与空间维度匹配的BatchNorm1d/2d/3d；内部设置使用PyTorch默认值。",
+                "description_zh": "是否加入与空间维度匹配的BatchNorm1d/2d/3d；内部设置使用PyTorch默认值。"
+              },
+              "activation": {
+                "type": "string",
+                "enum": [
+                  "relu",
+                  "tanh"
+                ],
+                "description": "激活函数；不支持自定义代码。",
+                "description_zh": "激活函数；不支持自定义代码。"
+              }
+            }
+          },
+          "description": "按执行顺序配置 1 到 8 个卷积块；空间尺寸保持不变。",
+          "description_zh": "按执行顺序配置 1 到 8 个卷积块；空间尺寸保持不变。"
+        },
+        "global_pool": {
+          "type": "string",
+          "enum": [
+            "avg",
+            "max"
+          ],
+          "description": "全局空间池化；输出每个通道的均值或最大值。",
+          "description_zh": "全局空间池化；输出每个通道的均值或最大值。"
+        },
+        "head": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hidden_dims",
+            "activation",
+            "dropout"
+          ],
+          "properties": {
+            "hidden_dims": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 3,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024,
+                "description": "隐藏层宽度。",
+                "description_zh": "隐藏层宽度。"
+              },
+              "description": "0 到 3 个隐藏全连接层宽度；空数组表示直接输出。",
+              "description_zh": "0 到 3 个隐藏全连接层宽度；空数组表示直接输出。"
+            },
+            "activation": {
+              "type": "string",
+              "enum": [
+                "relu",
+                "tanh"
+              ],
+              "description": "激活函数；不支持自定义代码。",
+              "description_zh": "激活函数；不支持自定义代码。"
+            },
+            "dropout": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.8,
+              "description": "每个隐藏层激活之后的丢弃概率；无隐藏层时必须为 0。",
+              "description_zh": "每个隐藏层激活之后的丢弃概率；无隐藏层时必须为 0。"
+            }
+          },
+          "description": "池化和展平后的回归头；最后自动添加 K 维无激活 Linear。",
+          "description_zh": "池化和展平后的回归头；最后自动添加 K 维无激活 Linear。"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "spatial_dimension"
+            ],
+            "properties": {
+              "spatial_dimension": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "blocks": {
+                "items": {
+                  "properties": {
+                    "kernel_size": {
+                      "if": {
+                        "type": "array"
+                      },
+                      "then": {
+                        "minItems": 1,
+                        "maxItems": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "spatial_dimension"
+                ],
+                "properties": {
+                  "spatial_dimension": {
+                    "const": 2
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "spatial_dimension"
+                  ]
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "blocks": {
+                "items": {
+                  "properties": {
+                    "kernel_size": {
+                      "if": {
+                        "type": "array"
+                      },
+                      "then": {
+                        "minItems": 2,
+                        "maxItems": 2
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "spatial_dimension"
+            ],
+            "properties": {
+              "spatial_dimension": {
+                "const": 3
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "blocks": {
+                "items": {
+                  "properties": {
+                    "kernel_size": {
+                      "if": {
+                        "type": "array"
+                      },
+                      "then": {
+                        "minItems": 3,
+                        "maxItems": 3
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "受控内部架构；实际 C、K 从任务变量列表确定。",
+      "description_zh": "受控内部架构；实际 C、K 从任务变量列表确定。"
+    },
+    "definition_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "除本字段外整个定义的规范 JSON SHA-256；不是数字签名或授权证明。",
+      "description_zh": "除本字段外整个定义的规范 JSON SHA-256；不是数字签名或授权证明。"
+    }
+  }
+}

@@ -159,12 +159,23 @@ def test_busy_does_not_wait(tmp_path):
         preview._SLOT.release()
 
 
-def test_redirected_generation_is_rejected(tmp_path, monkeypatch):
+@pytest.mark.parametrize("prefixed", [False, True])
+def test_redirected_generation_is_rejected(tmp_path, monkeypatch, prefixed):
+    from dsnnml._paths import io_path, plain_path
+
     store, generation, _, _ = _files(tmp_path)
     original = Path.resolve
-    monkeypatch.setattr(Path, "resolve", lambda path, *a, **k:
-                        tmp_path / "outside.pt" if path == generation else original(path, *a, **k))
-    assert inspect_checkpoint(store.root, store.component, store.node_id, store.execution_fingerprint)[2] == "checkpoint_missing_or_external"
+    redirected = []
+    def resolve(path, *args, **kwargs):
+        if plain_path(path) == plain_path(generation):
+            redirected.append(path)
+            return tmp_path / "outside.pt"
+        return original(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "resolve", resolve)
+    result = inspect_checkpoint(io_path(store.root) if prefixed else store.root,
+                                store.component, store.node_id, store.execution_fingerprint)
+    assert redirected, "redirect injection did not reach the checkpoint path"
+    assert result[2] == "checkpoint_missing_or_external"
 
 
 def test_api_reads_authoritative_order_without_creating_jobs(failed_client, monkeypatch):  # noqa: F811

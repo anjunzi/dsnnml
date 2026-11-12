@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/python-wheelhouse-profiles-manifest.schema.json",
+  "title": "DSNNML CPython 3.8 Linux CPU optional-profile wheelhouse manifest v1.1",
+  "description": "内部交付合同；特性必须由调用方独立指定。Schema不替代锁/文件摘要、依赖闭包及受审来源校验。基础47包继续使用v1.0。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "generated_at", "complete", "target", "inputs", "file_count", "aggregate_sha256", "files"],
+  "properties": {
+    "schema_version": {"const": "1.1"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "complete": {"const": true},
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["implementation", "python_version", "python_abi", "system", "machine"],
+      "properties": {
+        "implementation": {"const": "CPython"},
+        "python_version": {"type": "string", "pattern": "^3\\.8\\.[0-9]+$"},
+        "python_abi": {"const": "cp38"}, "system": {"const": "Linux"}, "machine": {"const": "x86_64"}
+      }
+    },
+    "inputs": {
+      "type": "object", "additionalProperties": false,
+      "required": ["runtime_lock", "build_tools", "pytorch", "features", "feature_locks"],
+      "properties": {
+        "runtime_lock": {
+          "type": "object", "additionalProperties": false, "required": ["logical_path", "sha256"],
+          "properties": {
+            "logical_path": {"const": "deployment/docker/requirements-service-py38.lock"},
+            "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+          }
+        },
+        "build_tools": {"const": ["pip==25.0.1", "setuptools==75.3.2", "wheel==0.45.1"]},
+        "pytorch": {"const": "torch==2.4.1+cpu"},
+        "features": {"type": "array", "description": "非空、无重复、按名称排序；不自动推断。",
+          "enum": [["fmu"], ["grpc"], ["optuna"], ["fmu", "grpc"], ["fmu", "optuna"], ["grpc", "optuna"], ["fmu", "grpc", "optuna"]]},
+        "feature_locks": {
+          "type": "array", "minItems": 1, "maxItems": 3,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["logical_path", "sha256"],
+            "properties": {
+              "logical_path": {"enum": ["deployment/docker/requirements-fmu-py38.lock", "deployment/docker/requirements-grpc-py38.lock", "deployment/docker/requirements-optuna-py38.lock"]},
+              "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+            }
+          }
+        }
+      }
+    },
+    "file_count": {"type": "integer", "minimum": 49, "description": "必须等于所选锁合并后的分发数；由工具重算，不信任自报数量。"},
+    "aggregate_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "files": {
+      "type": "array", "minItems": 49,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["distribution", "version", "filename", "size_bytes", "sha256"],
+        "properties": {
+          "distribution": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
+          "version": {"type": "string", "minLength": 1},
+          "filename": {"type": "string", "pattern": "^[^/\\\\]+\\.whl$"},
+          "size_bytes": {"type": "integer", "minimum": 1},
+          "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        }
+      }
+    }
+  }
+}

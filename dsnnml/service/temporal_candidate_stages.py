@@ -64,10 +64,12 @@ def _read_upstream(context, value):
     return ref, decode_snapshot_bytes(raw)
 
 
-def _result(context, value, prepared, path, port, *, resumed=0, source_id=""):
+def _result(context, value, prepared, path, port, *, resumed=0, source_id="", resumed_batch=0):
     ref = _reference(context, path, prepared.data, prepared.parent.basis_identity, port=port)
     extra = {"candidate_id": value["candidate_id"], "incremental": copy.deepcopy(prepared.lineage),
-             "resumed_from_epoch": resumed, "resume_source_job_id": source_id}
+             "resumed_from_epoch": resumed, "resume_source_job_id": source_id,
+             "resumed_from_batch": resumed_batch,
+             "checkpoint_interval_batches": prepared.budget.get("checkpoint_interval_batches", 0)}
     ref = replace(ref, metadata={**ref.metadata, **extra})
     outputs = _stage_outputs(context, ref)
     outputs["stage_state"].update(extra)
@@ -107,6 +109,7 @@ def _network(context, value, prepared, directory):
                    or not torch.equal(projection["state_dict"][k], v) for k, v in expected.items())):
         raise ValueError("temporal candidate POD stage disagrees with frozen parent")
     runtime = context.runtime
+    interval = prepared.budget.get("checkpoint_interval_batches", 0)
     store = RunCheckpointStore(runtime.workspace_path("checkpoints/in_progress"), component=context.component,
                                node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id)
     saved, status = store.load(store.root)
@@ -119,12 +122,14 @@ def _network(context, value, prepared, directory):
         saved, status = store.load(progress)
         if status == "source_missing" and not progress.exists() and not progress.is_symlink() and progress.resolve() == progress.absolute():
             status = "manifest_not_found"
-        if saved is None and status != "manifest_not_found":
+        if saved is None and (interval or status != "manifest_not_found"):
             raise ValueError("temporal candidate source epoch failed integrity: " + status)
         used_source = source_id if saved is not None else ""
     if saved is not None and (not isinstance(saved.get("candidate_state"), dict)
                               or saved["completed_epoch"] != saved["candidate_state"].get("completed_epoch")):
         raise ValueError("temporal candidate epoch envelope disagrees with state")
+    if interval and saved is not None and saved.get("completed_batches") != saved["candidate_state"].get("completed_batches"):
+        raise ValueError("temporal candidate batch envelope disagrees with state")
 
     with TrainingLogger(runtime.workspace_path("events.jsonl"), job_id=runtime.run_id, subject_id=context.envelope.graph_id,
                         context={"stage_id": context.stage_id, "node_id": context.node_id, "component": context.component}, mode="a") as log:
@@ -132,24 +137,31 @@ def _network(context, value, prepared, directory):
                       num_params=sum(p.numel() for p in prepared.parent.model.parameters()),
                       output_variables=list(prepared.parent.field_variables), normalization_policy="frozen_parent_pod_coefficient_normalization")
 
+        def persist_batch(payload):
+            store.save({"candidate_state": payload}, completed_epoch=payload["completed_epoch"],
+                       **({"completed_batches": payload["completed_batches"]} if interval else {}))
+
         def persist(payload):
-            store.save({"candidate_state": payload}, completed_epoch=payload["completed_epoch"])
+            persist_batch(payload)
             log.epoch({**payload["history"][-1], "lr": prepared.budget["lr"]})
 
         result = fit_temporal_candidate(prepared.parent, prepared.parent_evidence, prepared.data, **prepared.budget,
                                         device=runtime.device, candidate_id=value["candidate_id"],
                                         resume=saved["candidate_state"] if saved is not None else None,
-                                        on_epoch=persist, check=lambda point: _cancel(context, point))
-        if result.resumed_from_epoch and used_source != runtime.run_id and not store.manifest_path.exists():
-            store.save({"candidate_state": saved["candidate_state"]}, completed_epoch=saved["completed_epoch"])
+                                        on_epoch=persist, on_batch=persist_batch if interval else None,
+                                        check=lambda point: _cancel(context, point))
+        resumed = result.resumed_from_epoch or result.resumed_from_batch
+        if resumed and used_source != runtime.run_id and not store.manifest_path.exists():
+            persist_batch(saved["candidate_state"])
         log.run_end(best_epoch=result.best_epoch, best_val_loss=result.history[result.best_epoch - 1]["val_loss"],
-                    stopped_early=False, resumed_from_epoch=result.resumed_from_epoch, resume_source_job_id=used_source)
+                    stopped_early=False, resumed_from_epoch=result.resumed_from_epoch,
+                    resumed_from_batch=result.resumed_from_batch, resume_source_job_id=used_source)
     path = directory / "model.pt"
     _cancel(context, "temporal_candidate_before_native_publish")
     save_temporal_candidate(result, prepared.parent, prepared.parent_evidence, prepared.data, path,
                              node_id=context.node_id, execution_fingerprint=context.execution_fingerprint)
     return _result(context, value, prepared, path, "predicted_coefficients", resumed=result.resumed_from_epoch,
-                    source_id=used_source if result.resumed_from_epoch else "")
+                    source_id=used_source if resumed else "", resumed_batch=result.resumed_from_batch)
 
 
 def _decoder(context, value, prepared, directory):
@@ -161,6 +173,10 @@ def _decoder(context, value, prepared, directory):
     evidence = temporal_inherited_evidence(prepared.parent, prepared.parent_evidence, prepared.data)
     fixed = dict(prepared.parent.model.named_buffers())
     actual = dict(fit.model.named_buffers())
+    from dsnnml.domain.temporal_design import model_temporal_definitions
+
+    if model_temporal_definitions(fit.model) != model_temporal_definitions(prepared.parent.model):
+        raise ValueError("temporal candidate final definitions differ from parent")
     if (payload["training_evidence"] != evidence or ref.metadata.get("incremental") != prepared.lineage
             or fit.basis_identity != prepared.parent.basis_identity
             or fit.field_variables != prepared.parent.field_variables or fit.point_ids != prepared.parent.point_ids
@@ -171,6 +187,8 @@ def _decoder(context, value, prepared, directory):
         raise ValueError("temporal candidate decoder lineage/evidence mismatch")
     details = {"training_evidence": evidence, "lineage": prepared.lineage,
                "resumed_from_epoch": ref.metadata.get("resumed_from_epoch", 0),
+               "resumed_from_batch": ref.metadata.get("resumed_from_batch", 0),
+               "checkpoint_interval_batches": ref.metadata.get("checkpoint_interval_batches", 0),
                "resume_source_job_id": ref.metadata.get("resume_source_job_id", "")}
     assessment = None
     if "assessment" in prepared.incremental:

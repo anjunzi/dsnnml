@@ -48,6 +48,11 @@ def _paths(metric: str, *extra: Sequence[str]) -> tuple[tuple[str, ...], ...]:
 
 
 _METRICS = {
+    "modal_recovered_energy_fraction": MetricDefinition(
+        "gte", "1", (("summary", "evaluation", "recovered_energy_fraction"),
+                     ("card", "evaluation", "recovered_energy_fraction")),
+    ),
+    "max_output_relative_l2": MetricDefinition("lte", "1", _paths("max_output_relative_l2")),
     "roc_auc": MetricDefinition("gte", "1", _paths("roc_auc")),
     "f1": MetricDefinition("gte", "1", _paths("f1")),
     "precision": MetricDefinition("gte", "1", _paths("precision")),
@@ -140,6 +145,10 @@ def acceptance_metric_catalog() -> dict[str, Any]:
                 ),
                 "fixed_unit": "" if native else definition.unit,
                 "supported_scopes": list(definition.scopes),
+                "requires_metric_validity": name in {"r2", "mape", "holdout_field_r2"},
+                "description_zh": ("必须有同一评估报告的metric_validity证据；无效、缺失或仅诊断值不可验收。"
+                                   if name in {"r2", "mape", "holdout_field_r2"}
+                                   else "按既有作用域、单位及有限数值规则验收。"),
             }
         )
     return {
@@ -163,6 +172,20 @@ def variable_units_from_bindings(
         if not isinstance(metadata, Mapping):
             continue
         raw_units = metadata.get("variable_units")
+        if metadata.get("contract_id") in {"pod-projection-trajectory-v1", "pod-identification-trajectory-v1"}:
+            raw_units = {}
+            for group in ("states", "outputs"):
+                coordinates = metadata.get(group)
+                if not isinstance(coordinates, list):
+                    raise AcceptanceCriteriaError("POD轨迹须声明有序状态及输出单位。")
+                for coordinate in coordinates:
+                    if (not isinstance(coordinate, Mapping) or not isinstance(coordinate.get("name"), str)
+                            or not isinstance(coordinate.get("unit"), str)):
+                        raise AcceptanceCriteriaError("POD轨迹坐标须包含名称和单位。")
+                    name = group + "/" + coordinate["name"]
+                    if name in raw_units:
+                        raise AcceptanceCriteriaError("POD轨迹坐标不能重名。")
+                    raw_units[name] = coordinate["unit"]
         if raw_units is None:
             continue
         if not isinstance(raw_units, Mapping):
@@ -311,7 +334,22 @@ def evaluate_acceptance(
     for criterion in criteria:
         actual = _resolve_metric(sources, criterion.paths)
         reason = None
-        if actual is None:
+        if criterion.metric in {"r2", "mape", "holdout_field_r2"}:
+            from dsnnml.training.metric_validity import qualified_metric
+
+            evaluation = (card or {}).get("evaluation")
+            if evaluation is None:
+                evaluation = summary.get("evaluation", summary)
+            output = criterion.scope[len("output."):] if criterion.scope.startswith("output.") else None
+            actual, reason = qualified_metric(evaluation, "r2" if criterion.metric == "holdout_field_r2" else criterion.metric, output)
+        if reason is not None:
+            passed = False
+            if criterion.required:
+                invalid.append(criterion.criterion_id)
+            # Retain finite diagnostic values but never stringify invalid objects.
+            if type(actual) not in (int, float) or not math.isfinite(actual):
+                actual = None
+        elif actual is None:
             passed = False
             reason = "metric_unavailable"
             if criterion.required:

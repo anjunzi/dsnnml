@@ -13,11 +13,18 @@ import numpy as np
 import torch
 
 from dsnnml.models.temporal_field import TemporalFieldPredictor
+from dsnnml.training.cnn_batch_progress import start_epoch
 from dsnnml.training.temporal_candidate_identity import (
     temporal_candidate_fingerprint,
     validate_temporal_training_evidence,
 )
-from dsnnml.training.temporal_candidate_resume import cpu_copy, parent_identity, validate_resume
+from dsnnml.training.temporal_candidate_resume import (
+    capture_resume,
+    cpu_copy,
+    parent_identity,
+    validate_batch_options,
+    validate_resume,
+)
 from dsnnml.training.temporal_field_training import _validate_training, basis_identity
 
 MAX_ACTIVATION_ELEMENTS = 64 * 1024 * 1024
@@ -32,6 +39,7 @@ class TemporalCandidateFit:
     parent_identity: str
     normalization_policy: str = "frozen_parent_pod_coefficient_normalization"
     resumed_from_epoch: int = 0
+    resumed_from_batch: int = 0
 
 
 def validate_temporal_candidate_data(parent, evidence, data, batch_size, *, check=lambda point: None):
@@ -69,7 +77,7 @@ def validate_temporal_candidate_data(parent, evidence, data, batch_size, *, chec
 
 def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr=0.001,
                            seed=42, device="cpu", check=lambda point: None, candidate_id=None,
-                           resume=None, on_epoch=None):
+                           resume=None, on_epoch=None, checkpoint_interval_batches=0, on_batch=None):
     """New Adam on inherited network; normalized coefficient validation selects.
 
     Uses lazy history indices and sample-weighted tail batches. No parent Adam,
@@ -81,6 +89,8 @@ def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr
     identity = validate_temporal_candidate_data(parent, evidence, data, batch_size, check=check)
     config = parent.model.network.config
     selected = _validate_training(config.hidden_dims, epochs, batch_size, lr, seed, config.dropout, device)
+    interval = checkpoint_interval_batches
+    validate_batch_options(interval, selected, on_batch, on_epoch)
     if selected.type == "cuda" and selected.index is None:
         selected = torch.device("cuda", torch.cuda.current_device())
     if epochs > 256 or lr > 1:
@@ -108,8 +118,10 @@ def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr
         generator = torch.Generator().manual_seed(seed)
         loss_scale = model.network.output_std
         history, best_state, best_loss, best_epoch, completed = [], None, float("inf"), 0, 0
+        progress, resumed_batch = None, 0
         if resume is not None:
-            validate_resume(resume, model, optimizer, context, len(data.plans["train"]), selected, check=check)
+            validate_resume(resume, model, optimizer, context, len(data.plans["train"]), selected, check=check,
+                            batch_interval=interval)
             model.load_state_dict(resume["model_state_dict"], strict=True)
             optimizer.load_state_dict(cpu_copy(resume["optimizer_state_dict"]))
             generator.set_state(resume["sampler_state"])
@@ -118,16 +130,28 @@ def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr
                 torch.cuda.set_rng_state(resume["cuda_rng_state"], devices[0])
             history, best_state = cpu_copy(resume["history"]), cpu_copy(resume["best_state_dict"])
             best_epoch, completed = resume["best_epoch"], resume["completed_epoch"]
-            best_loss = history[best_epoch - 1]["val_loss"]
+            best_loss = history[best_epoch - 1]["val_loss"] if best_epoch else float("inf")
+            if interval:
+                progress, resumed_batch = cpu_copy(resume["batch_progress"]), resume["completed_batches"]
+        def snapshot():
+            return capture_resume("candidate", context, model, optimizer, generator, history, best_epoch, best_state,
+                                  interval=interval, progress=progress,
+                                  cuda_state=torch.cuda.get_rng_state(devices[0]) if devices else None)
         check("temporal_candidate_initialized")
         for epoch in range(completed + 1, epochs + 1):
             totals = {}
             for split in ("train", "validation"):
                 plan, training = data.plans[split], split == "train"
                 model.train(training)
-                order = torch.randperm(len(plan), generator=generator).tolist() if training else range(len(plan))
-                total = 0.0
-                for offset in range(0, len(plan), batch_size):
+                if training and interval:
+                    if progress is None:
+                        progress = start_epoch(generator, len(plan))
+                    order = progress["permutation"].tolist()
+                else:
+                    order = torch.randperm(len(plan), generator=generator).tolist() if training else range(len(plan))
+                total = progress["train_total"] if training and interval else 0.0
+                start = progress["cursor"] if training and interval else 0
+                for offset in range(start, len(plan), batch_size):
                     check("temporal_candidate_" + split + "_batch")
                     pairs = [plan[index] for index in order[offset:offset + batch_size]]
                     x = torch.stack([coefficients[window] for window, _ in pairs]).to(selected)
@@ -143,19 +167,22 @@ def fit_temporal_candidate(parent, evidence, data, *, epochs=4, batch_size=8, lr
                                 raise ValueError("nonfinite temporal candidate gradient")
                             optimizer.step()
                     total += float(loss.detach()) * len(pairs)
+                    if training and interval:
+                        progress.update(cursor=offset + len(pairs), train_total=total)
+                        batches = (progress["cursor"] + batch_size - 1) // batch_size
+                        if batches % interval == 0 or progress["cursor"] == len(plan):
+                            on_batch(snapshot())
+                        check("temporal_candidate_train_batch_complete")
                 totals[split] = total / len(plan)
             history.append({"epoch": epoch, "train_loss": totals["train"], "val_loss": totals["validation"]})
             if totals["validation"] < best_loss:
                 best_epoch, best_loss = epoch, totals["validation"]
                 best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+            progress = None
             if on_epoch is not None:
-                on_epoch(cpu_copy({"schema": "temporal-candidate-epoch-v1", "context": context,
-                                  "completed_epoch": epoch, "history": history, "best_epoch": best_epoch,
-                                  "model_state_dict": model.state_dict(), "best_state_dict": best_state,
-                                  "optimizer_state_dict": optimizer.state_dict(), "torch_rng_state": torch.get_rng_state(),
-                                  "sampler_state": generator.get_state(),
-                                  "cuda_rng_state": torch.cuda.get_rng_state(devices[0]) if devices else None}))
+                on_epoch(snapshot())
             check("temporal_candidate_epoch_complete")
         model.load_state_dict(best_state)
         model.cpu().eval()
-    return TemporalCandidateFit(model, history, best_epoch, identity, context["parent_identity"], resumed_from_epoch=completed)
+    return TemporalCandidateFit(model, history, best_epoch, identity, context["parent_identity"],
+                                resumed_from_epoch=completed, resumed_from_batch=resumed_batch)

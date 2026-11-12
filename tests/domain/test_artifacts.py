@@ -217,3 +217,30 @@ def test_graph_artifact_flow_ignores_legacy_untyped_edges():
     )
 
     assert flow.inputs_for_node("network") == {}
+
+
+@pytest.mark.parametrize("length", [240, 280])
+@pytest.mark.parametrize("operation", ["create", "read"])
+def test_long_local_artifact_keeps_plain_identity_and_checksum(tmp_path, length, operation):
+    from dsnnml._paths import io_path
+
+    directory = tmp_path / ("x" * max(1, length - len(str(tmp_path)) - 1))
+    io_path(directory).mkdir()
+    path = directory / "published-model-with-checksum.onnx"
+    payload = b"synthetic artifact bytes"
+    io_path(path).write_bytes(payload)
+    expected = "sha256:" + hashlib.sha256(payload).hexdigest()
+    if operation == "create":
+        artifact = ArtifactRef.from_local_file("model", path, kind="model", format="onnx")
+        assert artifact.uri == path.as_uri() and artifact.checksum == expected
+    else:
+        artifact = ArtifactRef("model", uri=path.as_uri(), checksum=expected)
+    assert artifact.local_path() == path
+    assert ArtifactRef.from_value(artifact.to_dict()).local_path() == path
+    io_path(path).write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        artifact.local_path()
+    assert artifact.local_path(verify_checksum=False) == path
+    assert io_path(path).read_bytes() == b"tampered"
+    with pytest.raises(FileNotFoundError):
+        ArtifactRef.from_local_file("missing", directory / "missing")

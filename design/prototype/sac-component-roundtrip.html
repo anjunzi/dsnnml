@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAC 组件版本往返 · 参考原型</title>
+<style>body{font:16px/1.65 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#193047;background:#f4f7fa}section{background:white;padding:20px;margin:16px 0;border:1px solid #d7e1e9;border-radius:8px}h1,h2{line-height:1.3}textarea,pre{box-sizing:border-box;width:100%;font:14px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere}textarea{min-height:240px;padding:12px}button,select{padding:8px 12px;margin:4px;border:1px solid #9aafbf;border-radius:4px;background:white;color:#193047}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}dt{font-weight:600}dd{margin:0 0 10px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;text-align:left;padding:6px}.notice{border-left:4px solid #176d9c;padding-left:12px}#message{white-space:pre-wrap}</style>
+<h1>SAC：从架构草稿到组件版本</h1>
+<p class="notice">参考原型，不是正式前端。问题：编辑、算法校验、保存与回读如何保留同一个组件版本？本页不发网络请求、不训练、不持久化；刷新即清空。粘贴响应只能演示合同往返，不能认证响应来源或证明生产资格。</p>
+<section><h2>当前状态</h2><dl><dt>编辑状态</dt><dd id="phase"></dd><dt>已保存版本数（本页内存）</dt><dd id="count"></dd><dt>版本摘要</dt><dd id="digest"></dd></dl><p id="message" role="status" aria-live="polite">请编辑定义并生成校验请求。</p></section>
+<section><h2>1. 设计独立组件</h2>
+<table><tr><th>字段</th><th>中文含义 / 范围</th></tr><tr><td>component_id / component_version</td><td>组件标识 custom:… / 不可变版本；更改结构必须使用新版本</td></tr><tr><td>actor_hidden_dims</td><td>Actor 隐藏层：1～4 层，每层整数 1～256；推荐 [32,32]</td></tr><tr><td>critic_hidden_dims</td><td>两个在线及两个目标 Critic 共用层宽设计、各自独立权重；同上</td></tr><tr><td>activation / contract</td><td>固定 relu / sac-mlp-v1，不是任意网络编辑器</td></tr></table>
+<label for="draft">组件定义草稿（JSON，不含摘要）</label><textarea id="draft" spellcheck="false"></textarea>
+<p>Actor：状态 → 隐藏 Linear/ReLU → mean、log_std 两个输出头 → 策略。Critic：状态＋动作 → 隐藏 Linear/ReLU → 单个 Q；q1/q2 与目标网络分开。温度训练机制固定。真实层路径及参数量请调用 POST /component-definitions/sac/plan。</p>
+<button id="request">生成校验请求</button><pre id="requestBody"></pre>
+</section>
+<section><h2>2. 接收算法校验结果</h2><p>由外部后端调用 <code>POST /component-definitions/validate</code>，将完整 JSON 响应贴入下框。本页检查 valid、persisted、定义与当前草稿一致以及 SHA-256；正式系统必须信任自己的服务调用链，不能信任用户粘贴。</p>
+<label for="response">算法响应</label><textarea id="response" spellcheck="false" placeholder='{"valid":true,"definition":{…},"persisted":false}'></textarea><button id="accept">核对响应</button><button id="save" disabled>保存不可变版本（仅内存）</button></section>
+<section><h2>3. 回读与引用</h2><label for="versions">内存组件库</label><select id="versions"></select><button id="read">回读选定版本</button><button id="export">下载选定定义</button><p>下载只导出定义，没有权重；回读后修改会取消当前校验状态，已保存版本不变。正式业务库存储、权限、版本冲突处理由外部后端实现。</p><pre id="saved"></pre><details><summary>节点引用片段（不是完整订单）</summary><pre id="node"></pre><p>将完整定义放入 parameters.component_definition；不得同时提供 hidden。独立 SAC 仅受控 CPU/ONNX 模拟环境；数据、图、资源与订单仍须校验，不表示任意组件组合可执行。</p></details></section>
+<section><h2>引导场景</h2><div role="tablist" aria-label="往返场景"><button role="tab" data-scenario="0">正常往返</button><button role="tab" data-scenario="1">编辑使旧响应失效</button><button role="tab" data-scenario="2">不可变版本冲突</button></div><p id="guide"></p><button id="guideNext">执行下一步</button><p>场景会重置本页内存；需要真实响应的步骤停在输入框，不伪造算法校验成功。</p></section>
+<script>
+'use strict';
+// Reference-only state functions; no algorithm implementation, network or business storage.
+const SACRoundtrip = (() => {
+  const example = () => ({schema_version:'1.0',component_id:'custom:sac-small',component_version:'1',display_name:'小型SAC',base_component:'SACAgent',architecture:{contract:'sac-mlp-v1',actor_hidden_dims:[32,32],critic_hidden_dims:[32,32],activation:'relu'}});
+  const canonical = v => JSON.stringify(sort(v));
+  function sort(v) { return Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k,sort(v[k])])) : v; }
+  const clone = v => JSON.parse(JSON.stringify(v));
+  function exact(v, keys) { if (!v || Array.isArray(v) || typeof v !== 'object' || Object.keys(v).sort().join('|') !== keys.sort().join('|')) throw Error('定义存在缺失或未知字段'); }
+  function draft(v) {
+    exact(v,['schema_version','component_id','component_version','display_name','base_component','architecture']);
+    if(v.schema_version!=='1.0'||v.base_component!=='SACAgent'||typeof v.component_id!=='string'||typeof v.component_version!=='string'||!/^custom:[A-Za-z0-9][A-Za-z0-9._-]{0,95}(?![\s\S])/.test(v.component_id)||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?![\s\S])/.test(v.component_version)) throw Error('组件身份或合同版本不合法');
+    if(typeof v.display_name!=='string'||!v.display_name.trim()||[...v.display_name].length>128) throw Error('中文名称必须非空且不超过128字符');
+    if([...v.display_name].some(c=>c.codePointAt(0)>=0xd800&&c.codePointAt(0)<=0xdfff)) throw Error('名称必须为有效Unicode字符');
+    const a=v.architecture; exact(a,['contract','actor_hidden_dims','critic_hidden_dims','activation']);
+    if(a.contract!=='sac-mlp-v1'||a.activation!=='relu') throw Error('仅支持 sac-mlp-v1 / relu');
+    for(const key of ['actor_hidden_dims','critic_hidden_dims']) if(!Array.isArray(a[key])||a[key].length<1||a[key].length>4||!a[key].every(n=>Number.isInteger(n)&&n>=1&&n<=256)) throw Error(key+'：1～4层，整数宽度1～256');
+    return clone(v);
+  }
+  async function accept(current, response) {
+    if(response.valid!==true||response.persisted!==false||!response.definition) throw Error('必须提供成功且未持久化的算法定义响应');
+    const definition=clone(response.definition), hash=definition.definition_sha256; delete definition.definition_sha256;
+    draft(definition);
+    if(canonical(definition)!==canonical(draft(current))) throw Error('响应不属于当前草稿；请重新调用算法校验');
+    if(!globalThis.crypto?.subtle) throw Error('浏览器不支持本地SHA-256，请换用支持Web Crypto的浏览器');
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(definition)));
+    const actual=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+    if(hash!==actual) throw Error('定义摘要不匹配');
+    return {...definition,definition_sha256:hash};
+  }
+  function save(versions, definition) {
+    const key=definition.component_id+'@'+definition.component_version;
+    if(versions[key]&&canonical(versions[key])!==canonical(definition)) throw Error('相同组件版本不可覆盖，请更换 component_version 并重新校验');
+    return {...versions,[key]:clone(definition)};
+  }
+  return {example,draft,accept,save,clone};
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id), pretty=v=>JSON.stringify(v,null,2);
+let versions={}, accepted=null, revision=0, scenario=0, step=0;
+function invalidate(){revision++;accepted=null;$('requestBody').textContent='';render();}
+function render(){
+  $('phase').textContent=accepted?'响应与草稿/摘要一致（来源未认证）':'未校验草稿';
+  $('count').textContent=Object.keys(versions).length; $('digest').textContent=accepted?.definition_sha256||'未锁定';$('save').disabled=!accepted;
+  const selected=$('versions').value;$('versions').replaceChildren();
+  Object.keys(versions).forEach(key=>{const o=document.createElement('option');o.value=key;o.textContent=key;$('versions').append(o);});
+  if(versions[selected])$('versions').value=selected;
+  showSaved();
+}
+function showSaved(){const d=versions[$('versions').value];$('saved').textContent=d?pretty(d):'暂无保存版本';$('node').textContent=d?pretty({node_id:'sac',component:'SACAgent',kind:'neural_network',trainable:true,input_ports:['environment'],output_ports:['policy'],parameters:{component_definition:d}}):'请先保存';}
+async function action(fn){try{await fn();}catch(e){$('message').textContent=e.message;}}
+function request(){const d=SACRoundtrip.draft(JSON.parse($('draft').value));$('requestBody').textContent='POST /component-definitions/validate\n'+pretty({definition:d});$('message').textContent='请求已生成，尚未调用服务。';}
+function read(){const d=versions[$('versions').value];if(!d)throw Error('请先保存版本');const copy=SACRoundtrip.clone(d);delete copy.definition_sha256;$('draft').value=pretty(copy);$('response').value='';invalidate();$('message').textContent='已回读保存定义；未伪造新的服务校验响应。';}
+function reset(){versions={};$('draft').value=pretty(SACRoundtrip.example());$('response').value='';invalidate();$('message').textContent='本页内存已重置。';}
+$('draft').addEventListener('input',()=>{invalidate();$('message').textContent='草稿已变，旧响应不可直接保存。';});
+$('response').addEventListener('input',()=>{accepted=null;revision++;render();});
+$('request').onclick=()=>action(request);
+$('accept').onclick=()=>action(async()=>{accepted=null;render();const r=++revision;const result=await SACRoundtrip.accept(JSON.parse($('draft').value),JSON.parse($('response').value));if(r!==revision)throw Error('核对期间输入已变，请重新核对');accepted=result;render();$('message').textContent='内容和摘要核对通过；不能据此认证来源、训练或订单资格。';});
+$('save').onclick=()=>action(()=>{if(!accepted)throw Error('请先核对当前草稿响应');versions=SACRoundtrip.save(versions,accepted);render();$('versions').value=accepted.component_id+'@'+accepted.component_version;showSaved();$('message').textContent='已保存至本页内存；不是服务注册或已训练模型。';});
+$('read').onclick=()=>action(read);$('versions').onchange=showSaved;
+$('export').onclick=()=>action(()=>{const d=versions[$('versions').value];if(!d)throw Error('请先保存版本');const url=URL.createObjectURL(new Blob([pretty(d)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='sac-component-definition.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+const guides=[
+ ['生成请求，然后在上方粘贴真实响应并核对、保存。','回读已保存版本；观察摘要与内容仍在组件库。'],
+ ['生成请求；请粘贴真实响应并核对（不必保存）。','将Actor改为[64,32]，旧响应必须重新核对且被拒绝。'],
+ ['生成请求；请粘贴真实响应并保存版本1。','保持版本1但更改Actor，再校验/保存应提示版本冲突；改为版本2重做。']
+];
+function guide(){document.querySelectorAll('[data-scenario]').forEach(b=>b.setAttribute('aria-selected',String(Number(b.dataset.scenario)===scenario)));$('guide').textContent=guides[scenario][step]||'场景操作完成，请检查上方状态。';$('guideNext').disabled=step>=2;}
+document.querySelectorAll('[data-scenario]').forEach(b=>b.onclick=()=>{scenario=Number(b.dataset.scenario);step=0;reset();guide();});
+$('guideNext').onclick=()=>action(()=>{if(step===0)request();else if(scenario===0)read();else{if(scenario===1&&!accepted||scenario===2&&!Object.keys(versions).length)throw Error('请先完成上一步真实响应核对/保存');const d=JSON.parse($('draft').value);d.architecture.actor_hidden_dims=[64,32];$('draft').value=pretty(d);invalidate();$('message').textContent='结构已变，请再次核对旧响应（应拒绝），或生成新请求。';}step++;guide();});
+reset();guide();
+</script></html>

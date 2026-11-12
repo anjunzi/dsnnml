@@ -1,5 +1,7 @@
 import json
+import sys
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 import torch
@@ -78,7 +80,8 @@ def test_continuous_retry_carries_budget_and_owns_checkpoint_copies(tmp_path, mo
 
 @pytest.mark.parametrize("change", ["hard_exit", "old_schema", "elapsed_nan", "elapsed_negative",
                                    "elapsed_exhausted", "epochs_exhausted", "epochs_understated",
-                                   "order", "metric", "pointer", "checkpoint", "environment", "ambiguous"])
+                                   "order", "metric", "pointer", "checkpoint", "environment",
+                                   "platform_identity", "old_identity_contract", "ambiguous"])
 def test_invalid_source_fails_without_training_or_delivery(tmp_path, monkeypatch, change):
     data = _data(tmp_path / "data.npz")
     interrupt(make_context(tmp_path / "first", data))
@@ -105,6 +108,10 @@ def test_invalid_source_fails_without_training_or_delivery(tmp_path, monkeypatch
         (path.parent / pointer["path"]).parent.joinpath(pointer["manifest"]["checkpoint_file"]).write_bytes(b"bad")
     elif change == "environment":
         state["search_identity"]["python"] = "incompatible"
+    elif change == "platform_identity":
+        state["search_identity"]["platform"] = {"contract": "untrusted-platform"}
+    elif change == "old_identity_contract":
+        state["search_identity"]["contract"] = "cnn-search-resume-v1"
     else:
         (path.parent.parent / ("a" * 32)).mkdir()
     path.write_text(json.dumps(state), encoding="utf-8")
@@ -183,7 +190,7 @@ def test_rehashed_invalid_payload_is_not_retrained(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])
-def test_api_retry_imports_search_in_new_isolated_worker(tmp_path_factory, monkeypatch, device):
+def test_api_completed_search_without_stop_receipt_refuses_retry(tmp_path_factory, monkeypatch, device):
     from fastapi.testclient import TestClient
 
     from dsnnml.service.app import create_app
@@ -200,10 +207,23 @@ def test_api_retry_imports_search_in_new_isolated_worker(tmp_path_factory, monke
     body["device"] = device
     body["recipe_snapshot"]["nodes"][0]["parameters"]["hpo"] = spec()
     original = ProductionOrderRepository.upsert_run
+    # New executions can now persist terminal receipts. Exercise the real file
+    # failure window instead of treating every completed source as unsealed.
+    original_open = Path.open
+    def deny_receipt(path, mode='r', *args, **kwargs):
+        if path.name == 'supervised-exit.json' and mode == 'x':
+            raise OSError('injected terminal receipt persistence failure')
+        return original_open(path, mode, *args, **kwargs)
+    monkeypatch.setattr(Path, 'open', deny_receipt)
     failed = []
 
     def fail_commit(repository, info):
         if info["status"] == "succeeded" and not failed:
+            if sys.platform.startswith('linux'):
+                # The Linux guardian is a separate process, so a parent open
+                # patch cannot emulate its write failure. Exercise storage loss.
+                for receipt in (tmp_path / 'jobs' / info['job_id']).glob('hpo/*/supervised-exit.json'):
+                    receipt.unlink()
             failed.append(True)
             raise OSError("injected final HPO Run commit failure")
         return original(repository, info)
@@ -217,18 +237,10 @@ def test_api_retry_imports_search_in_new_isolated_worker(tmp_path_factory, monke
         assert failed, "the first Run must reach the injected final commit failure"
         assert client.get(f"/jobs/{first}/model").status_code == 409
         before = state_path(tmp_path / "jobs" / first).read_bytes()
+        jobs_before = client.get('/jobs').json()
+        preview = client.post(f'/jobs/{first}/retry/validate', json={}).json()
+        assert not preview['eligible'] and preview['issues'][0]['code'] == 'HPO_RECOVERY_NOT_READY'
         response = client.post(f"/jobs/{first}/retry", json={"reason": "retry HPO delivery"})
-        assert response.status_code == 202, response.text
-        second = response.json()["job_id"]
-        status = _wait(client, second)
-        assert status["status"] == "succeeded", status
-        summary = status["summary"]
-        assert summary["resumed_trials"] == 2 and summary["resume_source_job_id"] == first
-        card = client.get(f"/jobs/{second}/card").json()
-        assert card["job_id"] == second
-        assert client.get(f"/jobs/{second}/model").status_code == 200
+        assert response.status_code == 409 and response.json()['error']['code'] == 'HPO_RECOVERY_NOT_READY'
+        assert client.get('/jobs').json() == jobs_before
         assert state_path(tmp_path / "jobs" / first).read_bytes() == before
-        events = [json.loads(line) for line in (tmp_path / "jobs" / second / "events.jsonl").read_text().splitlines()]
-        assert sum(event["event"] == "hpo_trial_reused" for event in events) == 2
-        stages = client.get(f"/jobs/{second}/stages").json()
-        assert stages[0]["execution_runtime"]["executor"] == "node_process"

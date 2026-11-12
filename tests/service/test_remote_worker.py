@@ -4,7 +4,10 @@ import hashlib
 import os
 import threading
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
+
+import pytest
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.node_runner import (
@@ -40,6 +43,20 @@ from dsnnml.service.remote_worker import (
 from dsnnml.service.remote_worker_repository import RemoteWorkerReceiptRepository
 
 NOW = "2026-08-06T08:00:00+08:00"
+
+
+@pytest.mark.parametrize("field", ["cancel_grace_seconds", "reconnect_delay_seconds"])
+@pytest.mark.parametrize("value", [True, 0, -1, "2", float("nan"), float("inf"), -float("inf")])
+def test_worker_rejects_nonfinite_or_invalid_timing_configuration(field, value):
+    config = ProductionRemoteWorkerConfig(runtime_version="test", capabilities=("Probe",), cpu_cores=1, memory_mb=1)
+    with pytest.raises(ValueError, match=field + " must be finite and positive"):
+        replace(config, **{field: value}).validate()
+
+
+@pytest.mark.parametrize("value", [1, 0.01, 30.0])
+def test_worker_accepts_finite_positive_timing_configuration(value):
+    ProductionRemoteWorkerConfig(runtime_version="test", capabilities=("Probe",), cpu_cores=1, memory_mb=1,
+                                 cancel_grace_seconds=value, reconnect_delay_seconds=value).validate()
 
 
 class ProbeRunner:

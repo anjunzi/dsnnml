@@ -1,0 +1,34 @@
+{
+  "artifact": {
+    "artifact_id": "cnn-temporal-minimal-v1",
+    "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_cnn_temporal/grid_sequence.npz",
+    "kind": "dataset",
+    "format": "npz",
+    "checksum": "sha256:92f638abbb6f942fcaf8924a0491b0094ab2f11985bad3ed93522c3cd3da4595",
+    "version": "synthetic-1",
+    "metadata": {
+      "contract_id": "cnn-grid-sequence-v1",
+      "input_variables": [
+        "temperature",
+        "pressure"
+      ],
+      "target_variables": [
+        "next_temperature"
+      ]
+    }
+  },
+  "parameters": {
+    "input_variables": [
+      "temperature",
+      "pressure"
+    ],
+    "target_variables": [
+      "next_temperature"
+    ],
+    "grid_height": 3,
+    "grid_width": 4,
+    "sequence_length": 2,
+    "stride": 1,
+    "sample_period_seconds": 0.5
+  }
+}

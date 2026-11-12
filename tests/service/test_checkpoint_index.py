@@ -11,6 +11,22 @@ from dsnnml.service.job_manager import JobManager
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
 
 
+@pytest.mark.parametrize("root_length", [245, 280])
+def test_long_root_checkpoint_index_opens_and_reopens_without_changing_identity(tmp_path, root_length):
+    from dsnnml._paths import io_path
+
+    root = tmp_path / ("x" * max(1, root_length - len(str(tmp_path)) - 1))
+    assert len(str(root / "checkpoint_index.sqlite3")) > 260
+    index = CheckpointIndex(root)
+    assert index.jobs_root == root.resolve()
+    assert index.db_path == root.resolve() / "checkpoint_index.sqlite3"
+    assert io_path(index.db_path).is_file()
+    assert index.count() == index.epoch_count() == 0
+    reopened = CheckpointIndex(root)
+    assert reopened.db_path == index.db_path
+    assert reopened.count() == reopened.epoch_count() == 0
+
+
 def _manifest(checkpoint, *, fingerprint="a" * 64):
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
     return {
@@ -268,3 +284,35 @@ def test_epoch_retention_validates_policy(tmp_path):
             pass
         else:
             raise AssertionError("invalid retention policy was accepted")
+
+
+@pytest.mark.parametrize("kind", ["stage", "epoch"])
+def test_missing_manifest_discards_only_index_row_and_preserves_artifacts(tmp_path, kind):
+    jobs_root = tmp_path / "jobs"
+    index = CheckpointIndex(jobs_root)
+    if kind == "stage":
+        manifest = jobs_root / "source" / "stages" / "pod.json"
+        manifest.parent.mkdir(parents=True)
+        checkpoint = jobs_root / "source" / "checkpoints" / "pod.pt"
+        checkpoint.parent.mkdir()
+        checkpoint.write_bytes(b"retained original stage")
+        content = _manifest(checkpoint)
+        manifest.write_text(json.dumps(content), encoding="utf-8")
+        assert index.register(manifest, content)
+        query, count = index.candidates, index.count
+        identity = dict(component="PODReducer", node_id="pod", execution_fingerprint="a" * 64)
+    else:
+        store, checkpoint = _epoch_store(jobs_root, "source", 1)
+        manifest = store.manifest_path
+        query, count = index.epoch_candidates, index.epoch_count
+        identity = dict(component="LSTMBlackbox", node_id="network", execution_fingerprint="f" * 64)
+    assert len(query(**identity)) == count() == 1
+    # Simulate a missing pointer by moving only this test's generated manifest.
+    backup = manifest.with_suffix(".saved")
+    manifest.rename(backup)
+    before = {p: p.read_bytes() for p in (jobs_root / "source").rglob("*") if p.is_file()}
+    assert query(**identity) == []
+    assert count() == 0
+    assert checkpoint.is_file() and backup.is_file()
+    assert before == {p: p.read_bytes() for p in (jobs_root / "source").rglob("*") if p.is_file()}
+    assert query(**identity) == []

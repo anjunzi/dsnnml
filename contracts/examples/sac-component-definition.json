@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "component_id": "custom:sac-small",
+  "component_version": "1",
+  "display_name": "小型SAC",
+  "base_component": "SACAgent",
+  "architecture": {
+    "contract": "sac-mlp-v1",
+    "actor_hidden_dims": [32, 32],
+    "critic_hidden_dims": [32, 32],
+    "activation": "relu"
+  }
+}

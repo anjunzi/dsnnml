@@ -1,0 +1,5 @@
+{
+  "component": "RBFLifter", "mode": "lift_channels",
+  "parameters": {"c": 0.4, "ridge": 0.000001},
+  "task_dimensions": {"batch": "B", "sequence_length": "T", "source_points": 3, "target_points": 5, "coordinate_dim": 2, "channels": 4, "fit_samples": 8}
+}

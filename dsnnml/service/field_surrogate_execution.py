@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import math
 import os
@@ -14,6 +15,7 @@ from typing import Any
 from dsnnml.domain.cancellation import CancellationRequested
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
+from dsnnml.training.evaluation_contract import regression_evaluation
 
 
 def _cancel(context: NodeExecutionContext, safe_point: str) -> None:
@@ -39,8 +41,9 @@ def _positive_int(parameters: dict[str, Any], name: str, default: int) -> int:
 
 
 def _load_training_data(context: NodeExecutionContext):
-    import numpy as np
     import torch
+
+    from dsnnml.training.field_candidate_data import load_field_candidate_data
 
     if set(context.inputs) != {"training_data"}:
         raise ValueError("FieldSurrogate requires exactly one training_data input")
@@ -56,49 +59,13 @@ def _load_training_data(context: NodeExecutionContext):
     if not path.is_file() or path.suffix.lower() != ".npz":
         raise ValueError("FieldSurrogate training_data must be one local .npz file")
 
-    required = {
-        "conditions",
-        "coarse_fields",
-        "dense_fields",
-        "coarse_coords",
-        "dense_coords",
-    }
-    with np.load(path, allow_pickle=False) as payload:
-        missing = sorted(required - set(payload.files))
-        if missing:
-            raise ValueError("FieldSurrogate NPZ is missing arrays: " + ", ".join(missing))
-        arrays = {name: np.asarray(payload[name], dtype=np.float32) for name in required}
-    if any(array.ndim != 2 for array in arrays.values()):
-        raise ValueError("all FieldSurrogate NPZ arrays must be two-dimensional")
-    if not all(np.isfinite(array).all() for array in arrays.values()):
-        raise ValueError("FieldSurrogate NPZ contains NaN or infinite values")
-
-    conditions = arrays["conditions"]
-    coarse_fields = arrays["coarse_fields"]
-    dense_fields = arrays["dense_fields"]
-    coarse_coords = arrays["coarse_coords"]
-    dense_coords = arrays["dense_coords"]
-    n_samples = conditions.shape[0]
-    if n_samples != coarse_fields.shape[0] or n_samples != dense_fields.shape[0]:
-        raise ValueError("conditions, coarse_fields and dense_fields must share sample count")
-    if n_samples < 12 or conditions.shape[1] < 1:
-        raise ValueError("FieldSurrogate requires at least 12 samples and one condition")
-    if (
-        coarse_coords.shape[0] < 2
-        or dense_coords.shape[0] < 2
-        or coarse_coords.shape[1] not in (2, 3)
-        or dense_coords.shape[1] != coarse_coords.shape[1]
-    ):
-        raise ValueError("coarse/dense coordinates require at least two 2D or 3D points")
-    coarse_nodes = coarse_coords.shape[0]
-    dense_nodes = dense_coords.shape[0]
-    if coarse_fields.shape[1] % coarse_nodes:
-        raise ValueError("coarse_fields width must equal coarse node count times n_vars")
-    n_vars = coarse_fields.shape[1] // coarse_nodes
-    if n_vars < 1 or dense_fields.shape[1] != dense_nodes * n_vars:
-        raise ValueError("dense_fields width must equal dense node count times n_vars")
+    arrays, _ = load_field_candidate_data(path,
+        sequence_length=_positive_int(context.parameters, "seq_len", 16),
+        stride=_positive_int(context.parameters, "stride", 1),
+        check=lambda: _cancel(context, "field_surrogate_data_read"))
+    n_vars = arrays["coarse_fields"].shape[1] // len(arrays["coarse_coords"])
     return (
-        {name: torch.from_numpy(value) for name, value in arrays.items()},
+        {name: torch.from_numpy(value.copy()) for name, value in arrays.items()},
         int(n_vars),
         path,
     )
@@ -119,24 +86,118 @@ def _windows(values, seq_len: int, stride: int):
 
 def _metrics(prediction, target) -> dict[str, float]:
     import torch
+    from dsnnml.training.metrics import relative_absolute_error, scalar_r2
 
+    prediction, target = prediction.double(), target.double()
     error = prediction - target
-    centered = target - target.mean()
     absolute = error.abs()
     return {
-        "r2": float(1.0 - error.square().sum() / centered.square().sum().clamp_min(1e-12)),
+        "r2": scalar_r2(prediction, target),
         "rmse": float(error.square().mean().sqrt()),
         "mae": float(absolute.mean()),
-        "mape": float((absolute / target.abs().clamp_min(1e-8)).mean()),
+        "mape": float(relative_absolute_error(prediction, target).mean()),
         "max_error": float(absolute.max()),
         "relative_l2": float(torch.linalg.norm(error) / torch.linalg.norm(target).clamp_min(1e-12)),
     }
+
+
+def _assembly_identity(model, fit_report) -> str:
+    """Bind non-learned state and metadata; never certify an old checkpoint retroactively."""
+    from dataclasses import asdict
+
+    evidence = {
+        "schema_version": 1,
+        "config": asdict(model.config),
+        "pod_config": asdict(model.pod.config),
+        "rbf_config": asdict(model.rbf.config),
+        "rbf_shape_parameter": model.rbf.c,
+        "fit_report": fit_report._asdict(),
+        "buffers": {},
+    }
+    for name, value in model.named_buffers():
+        array = value.detach().cpu().contiguous().numpy()
+        evidence["buffers"][name] = {
+            "shape": list(array.shape), "dtype": str(array.dtype),
+            "sha256": hashlib.sha256(array.tobytes()).hexdigest(),
+        }
+    return hashlib.sha256(json.dumps(evidence, sort_keys=True, allow_nan=False,
+                                     separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _validate_model_state(model, state) -> None:
+    import torch
+
+    expected_state = model.state_dict()
+    if not isinstance(state, dict) or set(state) != set(expected_state):
+        raise ValueError("model state keys mismatch")
+    for name, expected in expected_state.items():
+        value = state[name]
+        if (not isinstance(value, torch.Tensor) or value.device.type != "cpu"
+                or value.layout != torch.strided or value.dtype != expected.dtype
+                or value.shape != expected.shape or not torch.isfinite(value).all()):
+            raise ValueError("invalid model tensor: " + name)
+    for name, expected in model.named_buffers():
+        actual = state.get(name)
+        if (not isinstance(actual, torch.Tensor) or actual.dtype != expected.dtype
+                or actual.shape != expected.shape
+                or not torch.equal(actual.cpu(), expected.detach().cpu())):
+            raise ValueError("fixed assembly buffer mismatch: " + name)
+
+
+def _validate_optimizer_state(optimizer, saved, steps) -> None:
+    """Validate the CPU-mapped AdamW payload before load_state_dict can coerce it."""
+    import torch
+
+    groups = optimizer.state_dict()["param_groups"]
+    if (not isinstance(saved, dict) or set(saved) != {"state", "param_groups"}
+            or json.dumps(saved["param_groups"], sort_keys=True, allow_nan=False)
+            != json.dumps(groups, sort_keys=True, allow_nan=False)):
+        raise ValueError("AdamW parameter groups mismatch")
+    identifiers = [identifier for group in groups for identifier in group["params"]]
+    states = saved["state"]
+    if (not isinstance(states, dict) or any(type(key) is not int for key in states)
+            or set(states) != set(identifiers)):
+        raise ValueError("AdamW parameter states mismatch")
+    parameters = [parameter for group in optimizer.param_groups for parameter in group["params"]]
+    for identifier, parameter in zip(identifiers, parameters):
+        state = states[identifier]
+        if not isinstance(state, dict) or set(state) != {"step", "exp_avg", "exp_avg_sq"}:
+            raise ValueError("invalid AdamW moment keys")
+        for name in ("exp_avg", "exp_avg_sq"):
+            value = state[name]
+            if (not isinstance(value, torch.Tensor) or value.device.type != "cpu"
+                    or value.layout != torch.strided or value.dtype != parameter.dtype
+                    or value.shape != parameter.shape or not torch.isfinite(value).all()
+                    or (name == "exp_avg_sq" and (value < 0).any())):
+                raise ValueError("invalid AdamW moment tensor")
+        step = state["step"]
+        if (not isinstance(step, torch.Tensor) or step.device.type != "cpu"
+                or step.layout != torch.strided or step.dtype != torch.tensor(0.).dtype
+                or step.shape != torch.Size([]) or not torch.isfinite(step)
+                or step.item() != steps):
+            raise ValueError("AdamW step differs from completed epochs")
+
+
+def _validate_random_state(state, generator) -> None:
+    """Use a private generator; malformed state never reaches the global RNG."""
+    import torch
+
+    expected = generator.get_state()
+    if (not isinstance(state, torch.Tensor) or state.device.type != "cpu"
+            or state.layout != torch.strided or state.dtype != expected.dtype
+            or state.shape != expected.shape):
+        raise ValueError("invalid random state tensor")
+    generator.set_state(state)
 
 
 def execute_field_surrogate(
     context: NodeExecutionContext,
 ) -> NodeExecutionResult:
     """Fit, evaluate and export one fixed POD+LSTM+RBF composite model."""
+    if "incremental" in context.parameters:
+        from dsnnml.service.field_candidate_execution import execute_field_candidate_node
+
+        return execute_field_candidate_node(context)
     import torch
     from torch.utils.data import DataLoader, TensorDataset
 
@@ -229,6 +290,8 @@ def execute_field_surrogate(
         model.lstm.output_mean.copy_(train_coefficients.mean(dim=0))
         model.lstm.output_std.copy_(train_coefficients.std(dim=0).clamp_min(1e-6))
 
+    assembly_sha256 = _assembly_identity(model, fit_report)
+
     train_x = _windows(conditions[train_slice], seq_len, stride)
     train_y = _windows(all_coefficients[train_slice], seq_len, stride)
     val_x = _windows(conditions[val_slice], seq_len, stride)
@@ -266,67 +329,85 @@ def execute_field_surrogate(
         run_id=runtime.run_id,
         checkpoint_index=CheckpointIndex(workspace.parent),
     )
-    restore = resume_store.restore(
-        (
-            Path(resume_source_root) / "checkpoints" / "in_progress"
-            if resume_source_root is not None
-            else None
-        ),
-        source_job_id=resume_source_job_id,
-    )
-    resume_payload = restore.payload
-    resume_status = restore.status
-    resume_source_job_id = restore.source_job_id
+    # An explicit recovery is bound to that Run, not a global same-fingerprint
+    # candidate. A new training request must not silently inherit any Run.
+    resume_payload = None
+    if resume_source_root is not None:
+        resume_payload, resume_status = resume_store.load(
+            Path(resume_source_root) / "checkpoints" / "in_progress")
+        if resume_payload is None:
+            raise ValueError("FieldSurrogate resume rejected: " + resume_status)
     if resume_payload is not None:
-        initial_state = copy.deepcopy(model.state_dict())
-        initial_rng_state = torch.get_rng_state()
         try:
-            completed_epoch = int(resume_payload["completed_epoch"])
+            if "completed_batches" in resume_payload:
+                raise ValueError("ordinary FieldSurrogate requires an epoch checkpoint, not batch progress")
+            if resume_payload.get("assembly_sha256") != assembly_sha256:
+                raise ValueError("fixed assembly identity missing or changed")
+            _validate_model_state(model, resume_payload["model_state_dict"])
+            _validate_model_state(model, resume_payload["best_state_dict"])
+            completed_epoch = resume_payload["completed_epoch"]
             restored_history = resume_payload["history"]
             if (
-                int(resume_payload["total_epochs"]) != epochs
+                type(resume_payload["total_epochs"]) is not int
+                or resume_payload["total_epochs"] != epochs
+                or type(completed_epoch) is not int
                 or completed_epoch < 1
                 or completed_epoch > epochs
                 or not isinstance(restored_history, list)
                 or len(restored_history) != completed_epoch
             ):
                 raise ValueError("invalid epoch/history")
+            for number, record in enumerate(restored_history, 1):
+                if (not isinstance(record, dict)
+                        or set(record) != {"epoch", "train_loss", "val_loss", "lr"}
+                        or type(record["epoch"]) is not int or record["epoch"] != number
+                        or any(type(record[key]) not in (int, float)
+                               or not math.isfinite(record[key]) or record[key] < 0
+                               for key in ("train_loss", "val_loss", "lr"))
+                        or record["lr"] != lr):
+                    raise ValueError("invalid loss history")
+            selected = min(range(completed_epoch), key=lambda i: restored_history[i]["val_loss"])
+            best_val = resume_payload["best_val_loss"]
+            best_epoch = resume_payload["best_epoch"]
+            if (type(best_epoch) is not int or best_epoch != selected + 1
+                    or type(best_val) not in (int, float) or not math.isfinite(best_val)
+                    or best_val != restored_history[selected]["val_loss"]):
+                raise ValueError("best selection differs from history")
+            raw_best_state = resume_payload["best_state_dict"]
+            if best_epoch == completed_epoch and any(
+                    not torch.equal(value, resume_payload["model_state_dict"][name])
+                    for name, value in raw_best_state.items()):
+                raise ValueError("current best weights differ from current model")
+            _validate_optimizer_state(optimizer, resume_payload["optimizer_state_dict"],
+                                      completed_epoch * len(loader))
+            loader_state = resume_payload["data_loader_generator_state"]
+            torch_rng_state = resume_payload["torch_rng_state"]
+            _validate_random_state(loader_state, torch.Generator())
+            _validate_random_state(torch_rng_state, torch.Generator())
+            cuda_rng_states = resume_payload["cuda_rng_states"]
+            if not isinstance(cuda_rng_states, list):
+                raise ValueError("CUDA RNG states missing")
+            if device.type == "cuda":
+                if len(cuda_rng_states) != torch.cuda.device_count():
+                    raise ValueError("CUDA RNG device count mismatch")
+                for index, state in enumerate(cuda_rng_states):
+                    _validate_random_state(state, torch.Generator(device=torch.device("cuda", index)))
+            elif cuda_rng_states:
+                raise ValueError("CPU recovery cannot restore CUDA random states")
+            # Every numerical/selection/random contract is checked before any
+            # checkpoint state is installed. Never repair it by restarting Adam.
             model.load_state_dict(resume_payload["model_state_dict"])
             optimizer.load_state_dict(resume_payload["optimizer_state_dict"])
-            best_val = float(resume_payload["best_val_loss"])
-            best_epoch = int(resume_payload["best_epoch"])
-            if best_epoch < 0 or best_epoch > completed_epoch:
-                raise ValueError("invalid best epoch")
-            raw_best_state = resume_payload["best_state_dict"]
-            if not isinstance(raw_best_state, dict):
-                raise ValueError("best state missing")
             best_state = raw_best_state
             history = [dict(item) for item in restored_history]
-            loader_state = resume_payload["data_loader_generator_state"]
-            if not isinstance(loader_state, torch.Tensor):
-                raise ValueError("data loader generator state missing")
             loader_generator.set_state(loader_state)
-            torch_rng_state = resume_payload["torch_rng_state"]
-            if not isinstance(torch_rng_state, torch.Tensor):
-                raise ValueError("torch RNG state missing")
             torch.set_rng_state(torch_rng_state)
             if device.type == "cuda":
-                cuda_rng_states = resume_payload.get("cuda_rng_states")
-                if not isinstance(cuda_rng_states, list):
-                    raise ValueError("CUDA RNG states missing")
                 torch.cuda.set_rng_state_all(cuda_rng_states)
             resumed_from_epoch = completed_epoch
-        except (KeyError, TypeError, ValueError, RuntimeError):
-            model.load_state_dict(initial_state)
-            optimizer = build_optimizer()
-            best_val = float("inf")
-            best_epoch = 0
-            best_state = copy.deepcopy(initial_state)
-            history = []
-            loader_generator.manual_seed(0)
-            torch.set_rng_state(initial_rng_state)
-            resumed_from_epoch = 0
-            resume_status = "checkpoint_state_invalid"
+        except (KeyError, TypeError, ValueError, RuntimeError, OverflowError) as exc:
+            raise ValueError("FieldSurrogate resume rejected: checkpoint state invalid: "
+                             + str(exc)) from exc
     with TrainingLogger(
         workspace / "events.jsonl",
         job_id=runtime.run_id,
@@ -398,6 +479,7 @@ def execute_field_surrogate(
                 resume_store.save(
                     {
                         "total_epochs": epochs,
+                        "assembly_sha256": assembly_sha256,
                         "model_state_dict": model.state_dict(),
                         "optimizer_state_dict": optimizer.state_dict(),
                         "history": history,
@@ -432,6 +514,13 @@ def execute_field_surrogate(
         dense_prediction = model.reconstruct(test_conditions).cpu().squeeze(0)
         coefficient_prediction = model(test_conditions).cpu().squeeze(0)
     dense_metrics = _metrics(dense_prediction, dense_fields[test_slice])
+    from dsnnml.training.metrics import compute_metrics
+
+    # Point-major fields: pool time and space, never mix different variables.
+    dense_by_variable = compute_metrics(dense_prediction.reshape(-1, n_vars),
+        dense_fields[test_slice].reshape(-1, n_vars), [f"field_{i}" for i in range(n_vars)])
+    dense_metrics["r2"] = dense_by_variable.r2
+    dense_metrics["mape"] = dense_by_variable.mape
     coefficient_metrics = _metrics(
         coefficient_prediction,
         all_coefficients[test_slice],
@@ -439,28 +528,12 @@ def execute_field_surrogate(
     _cancel(context, "field_surrogate_after_test")
 
     checkpoint_path = workspace / "checkpoints" / "field_surrogate.pt"
-    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(
-        {
-            "schema_version": "1.0",
-            "component": context.component,
-            "node_id": context.node_id,
-            "execution_fingerprint": context.execution_fingerprint,
-            "parameters": parameters,
-            "config": vars(model.config),
-            "pod_config": vars(model.pod.config),
-            "rbf_config": vars(model.rbf.config),
-            "state_dict": model.state_dict(),
-            "fit_report": fit_report._asdict(),
-            "best_epoch": best_epoch,
-            "best_val_loss": best_val,
-            "history": history,
-            "resumed_from_epoch": resumed_from_epoch,
-            "resume_status": resume_status,
-            "resume_source_job_id": (resume_source_job_id if resumed_from_epoch else ""),
-        },
-        checkpoint_path,
-    )
+    from dsnnml.service.field_snapshot import save_field_snapshot
+
+    save_field_snapshot(checkpoint_path, model, fit_report._asdict(),
+        {name: value.numpy() for name, value in arrays.items()}, history, best_epoch,
+        stride=stride, node_id=context.node_id, execution_fingerprint=context.execution_fingerprint,
+        check=lambda: _cancel(context, "field_surrogate_snapshot"))
 
     onnx_path: str | None = None
     _cancel(context, "field_surrogate_before_export")
@@ -519,11 +592,12 @@ def execute_field_surrogate(
                 "test_rows": n_test,
             },
         },
-        "evaluation": {
+        "evaluation": regression_evaluation({
             "summary": dense_metrics,
-            "per_variable": {},
+            "per_variable": dense_by_variable.per_variable,
+            "metric_validity": dense_by_variable.metric_validity,
             "coefficient_metrics": coefficient_metrics,
-        },
+        }),
         "physics": {
             "enabled": False,
             "pod_modes": fit_report.pod_modes,

@@ -4,13 +4,14 @@ JobManager：任务登记簿 + 磁盘持久化 + 后台 worker。
 
 职责边界：只管「受理→排队→执行体→落状态」，不含训练逻辑（在 JobRunner 里）。
 每个任务一个目录 jobs_dir/<job_id>/，内含：
-    status.json   任务状态（可重启后由 list() 扫描复原）
+    status.json   执行状态副本；查询/重启以仓库Run为准，不扫描文件推断终态
     events.jsonl  TrainingLogger 事件流（由 runner 写）
     card.json     模型卡片（由 runner 写）
 
 并发：ThreadPoolExecutor(max_workers=1) 默认调度串行，尊重单 GPU；Runner 默认在线程中
 执行，也可显式使用 spawn 隔离进程以支持取消宽限期后的强制终止和整体硬超时。提交即返回，
-HTTP 处理器不阻塞。状态变更加锁保护内存视图，同时写 status.json 持久化。
+训练提交不阻塞HTTP。状态变更加锁保护内存视图。TPE成功保存独立最终快照及
+验收卡片，保留阶段文件；读取最终卡片仍须验证成功绑定及交付证据。
 """
 
 from __future__ import annotations
@@ -40,12 +41,13 @@ from dsnnml.service.acceptance import (
     variable_units_from_bindings,
 )
 from dsnnml.service.checkpoint_index import CheckpointIndex
-from dsnnml.service.compute_device import ComputeDeviceRuntime
+from dsnnml.service.compute_device import ComputeDeviceRuntime, ensure_candidate_device
 from dsnnml.service.order_repository import (
     OrderConflictError,
     ProductionOrderRepository,
 )
 from dsnnml.service.process_tree import (
+    arm_parent_death_containment,
     close_windows_job,
     create_windows_job,
     isolate_current_process_group,
@@ -57,6 +59,7 @@ from dsnnml.service.stage_manifest import StageManifestStore
 
 _BEIJING_TIMEZONE = timezone(timedelta(hours=8))
 _LOGGER = logging.getLogger(__name__)
+_TPE_CONTRACTS = ("cnn-tpe-order-v1", "cnn-seeded-tpe-order-v1", "cnn-multi-objective-tpe-order-v1")
 
 
 def _beijing_now() -> str:
@@ -94,6 +97,42 @@ class JobNotRetryableError(ValueError):
     """The source run is not in a state accepted by the retry endpoint."""
 
 
+class HpoRecoveryNotReadyError(JobNotRetryableError):
+    """HPO source failed read-only recovery admission."""
+
+    code = "HPO_RECOVERY_NOT_READY"
+
+
+class ControlRecoveryNotReadyError(JobNotRetryableError):
+    """Controlled CNN recovery failed current admission checks."""
+
+    code = "CNN_CONTROL_RECOVERY_NOT_READY"
+
+
+class PODRecoveryNotReadyError(JobNotRetryableError):
+    """POD launch ownership or stopped ancestor evidence is unavailable."""
+
+    code = "POD_RECOVERY_NOT_READY"
+
+
+class OnnxRecoveryNotReadyError(JobNotRetryableError):
+    """Imported CNN source processes lack trustworthy stopped evidence."""
+
+    code = "ONNX_RECOVERY_NOT_READY"
+
+
+class RecoveryStopUnverifiedError(JobNotRetryableError):
+    """Ordinary restart failure is not proof that old execution stopped."""
+
+    code = "RECOVERY_STOP_UNVERIFIED"
+
+
+class JointCandidateNotAvailableError(JobNotRetryableError):
+    """Internal candidate execution must not bypass closed public admission."""
+
+    code = "JOINT_CANDIDATE_NOT_AVAILABLE"
+
+
 class JobNotCancelableError(ValueError):
     """The run is terminal or is not owned by this service process."""
 
@@ -124,15 +163,18 @@ def _isolated_runner_entry(
     start_event: Any,
     response_path: str,
     request_id: str,
+    expected_parent_pid: int | None = None,
 ) -> None:
     """Execute one runner in a spawn-safe child process."""
     isolate_current_process_group()
-    start_event.wait()
     child_context = replace(
         context,
         cancellation_token=CancellationToken(event=cancel_event),
     )
     try:
+        if expected_parent_pid is not None:
+            arm_parent_death_containment(expected_parent_pid)
+        start_event.wait()
         summary = runner(child_context) or {}
         _write_isolated_response(response_path, request_id, status="succeeded", summary=summary)
     except CancellationRequested as exc:
@@ -155,7 +197,15 @@ class JobManager:
         compute_devices: ComputeDeviceRuntime | None = None,
         checkpoint_retention_days: int | None = None,
         checkpoint_retention_per_identity: int = 3,
+        cnn_control_config=None,
     ):
+        if cnn_control_config is not None:
+            from dsnnml.service.cnn_control_config import CNNControlServiceConfig
+
+            if type(cnn_control_config) is not CNNControlServiceConfig:
+                raise TypeError("cnn_control_config must be service-owned configuration")
+            cnn_control_config.sources()
+        self._cnn_control_config = cnn_control_config
         if execution_mode not in {"thread", "process"}:
             raise ValueError("execution_mode must be 'thread' or 'process'")
         if cancel_grace_seconds <= 0:
@@ -175,7 +225,7 @@ class JobManager:
             raise ValueError("checkpoint_retention_per_identity must be greater than zero")
         self.jobs_dir = Path(jobs_dir)
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
-        self._runner: JobRunner = runner or DefaultJobRunner()
+        self._runner: JobRunner = runner or DefaultJobRunner(cnn_control_config=cnn_control_config)
         self._pool = ThreadPoolExecutor(max_workers=max_workers)
         self._execution_mode = execution_mode
         self._cancel_grace_seconds = float(cancel_grace_seconds)
@@ -210,26 +260,124 @@ class JobManager:
         self._recover_orphans()
 
     def _recover_orphans(self) -> None:
-        """重启恢复：上次进程残留的 PENDING/RUNNING 任务已无 worker 在跑，
-        判定为「被中断」标记 FAILED，避免状态永久卡在运行中。"""
+        """标记未接管任务；终态本身不是旧进程已停止的证据。"""
+        from copy import deepcopy
         for info in self._orders.list_runs():
+            if info.get("internal_execution_contract") in _TPE_CONTRACTS:
+                from dsnnml.service.tpe_manager import reconcile_unstarted
+
+                reconcile_unstarted(self, info)
+                continue
+            try:
+                from dsnnml.service.anomaly_preview_budget import (
+                    reconcile_pending_preview,
+                    reconcile_stopped_preview,
+                )
+                if (reconcile_pending_preview(self._orders, info)
+                        or reconcile_stopped_preview(self._orders, self.jobs_dir, info)):
+                    continue  # Failed root remains failed; no Run is dispatched.
+            except (KeyError, OSError, ValueError, OrderConflictError):
+                _LOGGER.warning("Could not reconcile preview for %s; retaining reservation", info["job_id"], exc_info=True)
+            expected = deepcopy(info)
             orphan_status = info.get("status")
+            canceled_exit_verified = False
+            pod_unlaunched_cancellation = False
+            if orphan_status in (JobStatus.PENDING, JobStatus.RUNNING, JobStatus.CANCELING,
+                                 JobStatus.FAILED, JobStatus.CANCELED):
+                try:
+                    from dsnnml.service.pod_dispatch_authority import close_unlaunched
+                    pod_closed = close_unlaunched(self._orders, info["job_id"], reason="service_restart", observed=expected)
+                    if pod_closed is not None:
+                        info = deepcopy(pod_closed)
+                        expected = deepcopy(pod_closed)
+                        if orphan_status in (JobStatus.FAILED, JobStatus.CANCELED):
+                            # Retry a previously failed closure, not the work.
+                            # Preserve the original terminal status/error/time.
+                            self._write_status_snapshot(info)
+                    if orphan_status == JobStatus.CANCELING and "pod_dispatch_gate" in info:
+                        from dsnnml.service.pod_dispatch_authority import is_closed_unlaunched
+                        current = self._orders.get_run_with_order(info["job_id"])
+                        if current is not None and current["run"] == expected:
+                            pod_unlaunched_cancellation = is_closed_unlaunched(current, self.jobs_dir)
+                            canceled_exit_verified = pod_unlaunched_cancellation
+                except (OSError, ValueError):
+                    _LOGGER.warning("Could not close POD orphan dispatch for %s", info["job_id"], exc_info=True)
             if orphan_status in (
                 JobStatus.PENDING,
                 JobStatus.RUNNING,
                 JobStatus.CANCELING,
             ):
-                if orphan_status == JobStatus.CANCELING:
-                    info["artifact_quarantine"] = self._quarantine_final_artifacts(
-                        info["job_id"],
-                        reason=str(info.get("cancel_reason") or ""),
-                        safe_point="service_restart_recovery",
-                    )
-                info["status"] = JobStatus.FAILED
+                if orphan_status == JobStatus.CANCELING and not info.get("source_job_id"):
+                    try:
+                        from dsnnml.service.anomaly_restart_delivery import (
+                            inspect_root_cancellation,
+                        )
+                        cancellation = inspect_root_cancellation(self, expected)
+                    except (OSError, ValueError, OrderConflictError):
+                        cancellation = None
+                    if cancellation is not None:
+                        info["anomaly_search_root_cancellation"] = cancellation
+                        canceled_exit_verified = True
+                if orphan_status == JobStatus.RUNNING:
+                    try:
+                        from dsnnml.service.anomaly_restart_delivery import reconcile_success
+                        recovered = reconcile_success(self, info, finished_at=_beijing_now())
+                    except (OSError, ValueError, OrderConflictError):
+                        recovered = None
+                    if recovered is not None:
+                        self._persist_orphan(recovered, expected=recovered)
+                        continue
+                if info.get("cnn_control_recovery"):
+                    from dsnnml.service.cnn_control_dispatch_gate import close_unreserved
+
+                    try:
+                        closed = close_unreserved(self._orders, info["job_id"], reason="service_restart", observed=info)
+                    except (ValueError, OSError):
+                        closed = None
+                        logging.getLogger(__name__).warning(
+                            "CNN control orphan %s lacks an intact unused gate; retaining fence", info["job_id"], exc_info=True)
+                    if closed is not None:
+                        reconciled = {**closed, "status": JobStatus.FAILED, "finished_at": _beijing_now(),
+                            "error": "服务重启协调：已关闭未使用的受控CNN预算启动许可；未启动训练。"}
+                        self._persist_orphan(reconciled, expected=closed)
+                        continue
+                if info.get("anomaly_search_recovery"):
+                    from dsnnml.service.anomaly_search_dispatch import reconcile_unstarted
+                    reconciled = reconcile_unstarted(self._orders, info, finished_at=_beijing_now())
+                    if reconciled is not None:
+                        self._persist_orphan(reconciled, expected=reconciled)
+                        continue
+                    if info.get("anomaly_search_dispatch", {}).get("state") == "node_started":
+                        # A persisted supervisor receipt, not this restart or
+                        # the orphan status, proves the owned tree stopped.
+                        try:
+                            from dsnnml.service.anomaly_preview_budget import settle_recovery_exit
+                            settled = info.get("anomaly_search_recovery_settlement", {})
+                            cancellation_receipt = self._job_dir(info["job_id"]) / "supervised-anomaly-cancel.json"
+                            outcome = "canceled" if settled.get("outcome") == "canceled" or cancellation_receipt.exists() else "failed"
+                            settlement = settle_recovery_exit(self._orders, self.jobs_dir, info["job_id"], outcome=outcome)
+                            expected["anomaly_search_recovery_settlement"] = settlement
+                            info["anomaly_search_recovery_settlement"] = settlement
+                            canceled_exit_verified = outcome == "canceled"
+                        except Exception:
+                            logging.getLogger(__name__).warning(
+                                "Transformer orphan %s lacks verified exit settlement; retaining fence",
+                                info["job_id"], exc_info=True)
+                info["status"] = JobStatus.CANCELED if canceled_exit_verified else JobStatus.FAILED
                 info["finished_at"] = _beijing_now()
-                info["error"] = "服务重启前被中断（孤儿任务，无 worker 接管）"
+                info["error"] = None if canceled_exit_verified else "服务重启前被中断（孤儿任务，无 worker 接管）"
+                from dsnnml.service.restart_stop_fence import FIELD, uses_dedicated_authority
+                record = self._orders.get_run_with_order(info["job_id"])
+                if not uses_dedicated_authority((record or {}).get("order") or {}):
+                    # A conservative negative fence, NOT a fabricated stop
+                    # receipt. Persist atomically with orphan reconciliation.
+                    info[FIELD] = {"reason": "service_restart", "observed_status": orphan_status}
+                if canceled_exit_verified:
+                    info["cancel_safe_point"] = ("service_restart_unlaunched" if pod_unlaunched_cancellation
+                                                 else "service_restart_verified_exit")
                 try:
-                    self._persist(info)
+                    self._persist_orphan(info, expected=expected,
+                        quarantine=orphan_status == JobStatus.CANCELING or canceled_exit_verified)
                 except (OSError, ValueError):
                     continue
 
@@ -262,6 +410,24 @@ class JobManager:
         # SQLite owns run state. A missing/unwritable compatibility directory
         # must not prevent admission failures or restart recovery from persisting.
         self._orders.upsert_run(info)
+        self._write_status_snapshot(info)
+
+    def _persist_orphan(self, info, *, expected, quarantine=False):
+        """Do not overwrite a newer owner observation or quarantine its files."""
+        with self._orders._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            record = self._orders._run_with_order(connection, info["job_id"])
+            if record is None or record["run"] != expected:
+                return False
+            if quarantine:
+                info["artifact_quarantine"] = self._quarantine_final_artifacts(
+                    info["job_id"], reason=str(info.get("cancel_reason") or ""),
+                    safe_point="service_restart_recovery")
+            self._orders._upsert_run(connection, info)
+            self._write_status_snapshot(info)
+            return True
+
+    def _write_status_snapshot(self, info):
         path = self._status_path(info["job_id"])
         temporary = path.with_name(f".status-{uuid.uuid4().hex}.tmp")
         try:
@@ -283,6 +449,34 @@ class JobManager:
             return dict(info)
 
     # ── 提交 ────────────────────────────────────────────────────
+    def _control_runtime_available(self):
+        return (os.name == "nt" and self._execution_mode == "thread"
+                and type(self._runner) is DefaultJobRunner
+                and self._runner._enable_node_processes
+                and self._runner._cnn_control_config is self._cnn_control_config)
+
+    def cnn_control_capability(self):
+        """Runtime discovery only; every request still needs current qualification."""
+        available = self._cnn_control_config is not None and self._control_runtime_available()
+        if available:
+            try:
+                self._cnn_control_config.sources()
+            except (OSError, ValueError):
+                available = False
+        return {"contract": "cnn-training-control-v1", "submission_supported": available,
+                "component": "CNNFieldEncoder", "devices": ["cpu"], "delivery_formats": ["onnx"],
+                "qualification_authority": "service_maintainer", "retry_supported": available,
+                "retraining_supported": available,
+                "description_zh": "独立CNN学习率控制；支持标记仅表示服务配置及运行模式可用。失败恢复须提供非空幂等键，逐次复验资格、检查点及同根剩余预算；预检不是执行许可。重新训练使用独立Run/预算，不继承权重或进度。"}
+
+    def _check_control_admission(self, order, device):
+        if order is not None and "training_control" in order:
+            from dsnnml.service.cnn_control_config import inspect_configured_order_control
+
+            inspect_configured_order_control(order, device=device, config=self._cnn_control_config)
+            if not self._control_runtime_available():
+                raise ValueError("CNN control requires Windows thread manager with configured isolated DefaultJobRunner")
+
     def _build_submission_info(
         self,
         *,
@@ -293,9 +487,22 @@ class JobManager:
         lineage: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Freeze the complete run snapshot before durable admission."""
+        from dsnnml.service.cnn_parallel_admission import validate_parallel_order
+
+        self._check_control_admission(production_order, device)
+        if production_order is not None and "training_control" in production_order and lineage:
+            raise ValueError("CNN control recovery admission is not enabled")
+
+        validate_parallel_order(production_order, device)
+        ensure_candidate_device((production_order or {}).get("recipe_snapshot"), device)
         device = self._compute_devices.resolve(device)
         job_id = job_id or uuid.uuid4().hex[:12]
         self._validate_production_order(production_order)
+        return self._new_submission_info(device=device, job_id=job_id, delivery_options=delivery_options,
+            production_order=production_order, lineage=lineage)
+
+    def _new_submission_info(self, *, device, job_id, delivery_options, production_order, lineage=None):
+        """Common Run fields after the caller's path-specific admission checks."""
         lineage = dict(lineage or {})
         return {
             "job_id": job_id,
@@ -366,6 +573,16 @@ class JobManager:
                 )
                 self._futures[job_id] = future
             except Exception as exc:
+                if info.get("internal_execution_contract") in _TPE_CONTRACTS:
+                    self._futures.pop(job_id, None)
+                    self._cancel_tokens.pop(job_id, None)
+                    self._jobs[job_id] = self._orders.get_run(job_id) or info
+                    raise  # TPE queue coordination owns any later status change.
+                self._close_control_unreserved(job_id, reason="queue_rejected")
+                self._close_pod_unlaunched(job_id, reason="queue_rejected")
+                if info.get("anomaly_search_recovery"):
+                    from dsnnml.service.anomaly_search_dispatch import transition_dispatch
+                    transition_dispatch(self._orders, job_id, start=False, reason="queue_rejected")
                 info.update(
                     status=JobStatus.FAILED,
                     finished_at=_beijing_now(),
@@ -401,8 +618,15 @@ class JobManager:
             if token is None:
                 raise JobNotCancelableError(f"job has no live cancellation token: {job_id}")
             future = self._futures.get(job_id)
+            if info.get("internal_execution_contract") in _TPE_CONTRACTS:
+                from dsnnml.service.tpe_manager import cancel_owned_locked
+
+                return cancel_owned_locked(self, job_id, token, future, reason)
             token.request(reason)
             immediate = bool(status == JobStatus.PENDING and future is not None and future.cancel())
+            if immediate and info.get("anomaly_search_recovery"):
+                from dsnnml.service.anomaly_search_dispatch import transition_dispatch
+                transition_dispatch(self._orders, job_id, start=False, reason="queued_cancellation")
             if immediate:
                 info.update(
                     status=JobStatus.CANCELING,
@@ -440,9 +664,28 @@ class JobManager:
         The dedicated lock closes the small race between reserving an
         idempotency key and creating the corresponding job.
         """
+        from dsnnml.service.cnn_parallel_admission import validate_parallel_order
+
+        self._check_control_admission(order, device)
+        if "training_control" in order and dict(delivery_options or {}) != order.get("delivery_options", {}):
+            raise ValueError("CNN control delivery options differ from frozen order")
+        nodes = order.get("recipe_snapshot", {}).get("nodes", [])
+        if any(node.get("component") == "TransformerAnomalyDetector" and "hpo" in node.get("parameters", {})
+               for node in nodes):
+            if device != "cpu" or dict(delivery_options or {}) != order.get("delivery_options", {}):
+                raise ValueError("Transformer search requires explicit CPU and consistent delivery options")
+            return self._submit_anomaly_search(order, idempotency_key=idempotency_key)
+        validate_parallel_order(order, device)
+        ensure_candidate_device(order.get("recipe_snapshot"), device)
+        profile = self._validate_production_order(order)
+        from dsnnml.domain.initialization import validate_initialization_device
+
+        validate_initialization_device(profile, order, device)
         device = self._compute_devices.resolve(device)
-        self._validate_production_order(order)
         normalized_delivery_options = dict(delivery_options or {})
+        from dsnnml.service.cnn_temporal_admission import validate_cnn_temporal_order
+
+        validate_cnn_temporal_order(profile, order, device, normalized_delivery_options)
         fingerprint = self._orders.request_fingerprint(
             order,
             device=device,
@@ -472,20 +715,95 @@ class JobManager:
                         "Order references a missing current Run; historical repair is unsupported"
                     )
                 return existing, order_id, True
+            from dsnnml.service.pod_dispatch_authority import pending_gate
+            pod_gate = pending_gate(initial_run, order, self.jobs_dir)
+            if pod_gate is not None:
+                initial_run = {**initial_run, "pod_dispatch_gate": pod_gate}
             info = self._enqueue_run(initial_run, order, reserved=True)
             return info, order_id, False
 
-    @staticmethod
-    def _validate_production_order(production_order: dict[str, Any] | None) -> None:
+    def validate_production_order_submission(
+        self,
+        *,
+        order: dict[str, Any],
+        device: str = "cpu",
+        delivery_options: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
+    ) -> tuple[Any, str]:
+        """Run submission admission checks without reserving or dispatching a Run.
+
+        File-content validation remains the caller's responsibility because it
+        returns a richer per-binding report.  This method deliberately stops
+        before request fingerprinting, repository access and queue mutation.
+        """
+        from dsnnml.domain.initialization import validate_initialization_device
+        from dsnnml.service.cnn_parallel_admission import validate_parallel_order
+        from dsnnml.service.cnn_temporal_admission import validate_cnn_temporal_order
+
+        self._check_control_admission(order, device)
+        normalized_options = dict(delivery_options or {})
+        if "training_control" in order and normalized_options != order.get("delivery_options", {}):
+            raise ValueError("CNN control delivery options differ from frozen order")
+
+        nodes = order.get("recipe_snapshot", {}).get("nodes", [])
+        anomaly_search = any(
+            node.get("component") == "TransformerAnomalyDetector"
+            and "hpo" in node.get("parameters", {})
+            for node in nodes
+        )
+        if anomaly_search:
+            from dsnnml.service.anomaly_search_lifecycle import require_runtime
+
+            if (
+                not isinstance(idempotency_key, str)
+                or not idempotency_key.strip()
+                or len(idempotency_key) > 128
+            ):
+                raise ValueError("Transformer search submission requires bounded idempotency key")
+            if (
+                device != "cpu"
+                or order.get("requested_delivery_format") != "onnx"
+                or normalized_options
+                not in ({}, {"onnx_simplify": True, "fmu_readiness_check": True})
+            ):
+                raise ValueError(
+                    "Transformer search submission requires standalone CPU/ONNX search without delivery overrides"
+                )
+            require_runtime(self, nodes[0].get("node_id"))
+
+        validate_parallel_order(order, device)
+        ensure_candidate_device(order.get("recipe_snapshot"), device)
+        profile = self._validate_production_order(order)
+        validate_initialization_device(profile, order, device)
+        resolved_device = self._compute_devices.resolve(device)
+        validate_cnn_temporal_order(profile, order, resolved_device, normalized_options)
+        return profile, resolved_device
+
+    def _validate_production_order(self, production_order: dict[str, Any] | None):
         if not production_order:
             raise ValueError("a complete production order is required")
+        from dsnnml.domain.cnn_temporal_graph import normalize_cnn_temporal_recipe
         from dsnnml.domain.execution import GraphExecutionProfile
         from dsnnml.domain.initialization import validate_initialization
         from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
 
-        graph = ModelGraph.from_dict(production_order["recipe_snapshot"])
+        graph = ModelGraph.from_dict(normalize_cnn_temporal_recipe(production_order["recipe_snapshot"]))
         profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+        from dsnnml.domain.anomaly_search import require_public_search_ready
+
+        require_public_search_ready(graph)
+        from dsnnml.domain.pod_projection_order import validate_pod_projection_order
+
+        validate_pod_projection_order(profile, production_order)
+        from dsnnml.domain.pod_identification_order import validate_pod_identification_order
+
+        validate_pod_identification_order(profile, production_order)
         validate_initialization(profile, production_order)
+        if production_order.get("initialization_policy") == "import_onnx":
+            from dsnnml.service.onnx_initialization_store import inspect_registered_order
+
+            inspect_registered_order(self.jobs_dir, profile, production_order)
+        return profile
 
     def _prepare_retry(
         self,
@@ -493,16 +811,30 @@ class JobManager:
         *,
         idempotency_key: str | None = None,
         reason: str = "",
+        admission_checks: dict[str, Any] | None = None,
+        parallel_guards: list | None = None,
     ) -> tuple[dict[str, Any], bool, dict[str, Any] | None]:
         """Read and validate admission state without enqueuing or reserving a run."""
         source = self.get(source_job_id)
         if source is None:
             raise KeyError(source_job_id)
+        if source.get("internal_execution_contract") == "cnn-seeded-tpe-order-v1":
+            raise JobNotRetryableError("多种子TPE恢复须经专用来源与累计预算准入；通用重试入口尚未开放。")
+        if source.get("internal_execution_contract") == "cnn-multi-objective-tpe-order-v1":
+            raise JobNotRetryableError("多目标TPE恢复须经专用来源与累计预算准入；通用重试入口不支持该合同。")
         if source.get("status") != JobStatus.FAILED:
             raise JobNotRetryableError(
                 "only failed jobs can be retried; "
                 f"{source_job_id} is {source.get('status', 'unknown')}"
             )
+
+        from dsnnml.service.joint_candidate_admission import is_joint_order
+
+        authority = self._orders.get_run_with_order(source_job_id)
+        if "training_control" in ((authority or {}).get("order") or {}):
+            raise JobNotRetryableError("CNN control recovery admission is not enabled")
+        if is_joint_order((authority or {}).get("order"), candidate=True):
+            raise JointCandidateNotAvailableError("Joint候选公开提交与重试尚未开放；内部文件检查不授予运行许可。")
 
         fingerprint_payload = {
             "source_job_id": source_job_id,
@@ -531,6 +863,8 @@ class JobManager:
         else:
             retry_job_id = uuid.uuid4().hex[:12]
 
+        from dsnnml.service.onnx_process_authority import applies, require_stopped
+
         order: dict[str, Any] = {}
         order_id = str(source.get("order_id") or "")
         if order_id:
@@ -539,6 +873,20 @@ class JobManager:
                 order = dict(record["order"])
             else:
                 raise FileNotFoundError("Current production order snapshot is missing")
+
+        if applies(order):
+            require_stopped(self._orders, source_job_id, order)
+            if admission_checks is not None:
+                admission_checks["onnx_stopped_lineage"] = True
+        from dsnnml.service.restart_stop_fence import require_unfenced
+        from dsnnml.service import ordinary_process_authority as ordinary
+        guard = require_unfenced(self._orders, source_job_id, order,
+            require_authority=ordinary.supported_runner(self._runner) and source.get("device") == "cpu")
+        if guard is not None:
+            if parallel_guards is not None:
+                parallel_guards.append(guard)
+            if admission_checks is not None:
+                admission_checks["ordinary_recorded_processes_stopped"] = True
 
         try:
             source_attempt = int(source.get("attempt") or 1)
@@ -558,29 +906,219 @@ class JobManager:
                 "retry_request_fingerprint": fingerprint,
             },
         )
+        from dsnnml.service.cnn_search_admission import inspect_hpo_retry
+
+        try:
+            nodes = order.get("recipe_snapshot", {}).get("nodes", [])
+            parallel = (len(nodes) == 1 and nodes[0].get("component") == "CNNFieldEncoder"
+                and nodes[0].get("parameters", {}).get("hpo", {}).get("workers", 1) == 2)
+            if parallel:
+                from dsnnml.service.cnn_parallel_recovery import prepare_parallel_retry_admission
+                from dsnnml.service.cnn_search_preview import preview_hpo_numerical
+
+                guard = prepare_parallel_retry_admission(self._orders, self.jobs_dir, source_job_id, order)
+                hpo = {"sources": guard["sources"], "plan": guard["plan"]}
+                preview_hpo_numerical(self._orders, self.jobs_dir, source_job_id, hpo, parallel=True)
+                guard["recheck"]()
+                if parallel_guards is not None:
+                    parallel_guards.append(guard)
+            else:
+                hpo = inspect_hpo_retry(self._orders, self.jobs_dir, source_job_id, order)
+            if hpo is not None and not parallel:
+                from dsnnml.service.cnn_search_preview import preview_hpo_numerical
+
+                preview_hpo_numerical(self._orders, self.jobs_dir, source_job_id, hpo)
+                if hpo.get('tree_exit_status') == 'observed_empty_linux_subreaper':
+                    from dsnnml.service.linux_search_lineage import prepare
+                    linux_guard = prepare(self._orders, self.jobs_dir, source_job_id)
+                    if parallel_guards is not None:
+                        parallel_guards.append(linux_guard)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            raise HpoRecoveryNotReadyError(
+                "HPO恢复来源、监督凭据、检查点、数值状态或剩余预算未通过检查；未创建新任务。"
+            ) from exc
+        if hpo is not None and admission_checks is not None:
+            admission_checks.update(hpo_supervised_files=True, hpo_numerical=True)
+            if parallel:
+                admission_checks["hpo_parallel"] = True
+        from dsnnml.service.pod_retry_admission import prepare as prepare_pod_retry
+
+        pod = prepare_pod_retry(self._orders, self.jobs_dir, source_job_id, order)
+        if pod is not None:
+            if parallel_guards is not None:
+                parallel_guards.append(pod)
+            if admission_checks is not None:
+                admission_checks["pod_stopped_lineage"] = True
         return info, False, order
 
     def retry(self, source_job_id: str, *, idempotency_key: str | None = None,
               reason: str = "") -> tuple[dict[str, Any], bool]:
         """Prepare and enqueue under one lock, preserving idempotent admission."""
+        from dsnnml.service.anomaly_preview_process import PreviewOwnershipUnknown
+
+        source = self._orders.get_run_with_order(source_job_id)
+        if "training_control" in ((source or {}).get("order") or {}):
+            try:
+                return self._retry_controlled_cnn(source_job_id, idempotency_key=idempotency_key, reason=reason)
+            except OrderConflictError:
+                raise
+            except (ValueError, OSError, TimeoutError, PreviewOwnershipUnknown) as exc:
+                raise ControlRecoveryNotReadyError(
+                    "受控CNN恢复未通过幂等键、运行配置、来源、资格、检查点或剩余预算检查；未获准派发。") from exc
+        nodes = (source or {}).get("order", {}).get("recipe_snapshot", {}).get("nodes", [])
+        if len(nodes) == 1 and nodes[0].get("component") == "TransformerAnomalyDetector" and "hpo" in nodes[0].get("parameters", {}):
+            try:
+                return self._retry_anomaly_search(source_job_id, idempotency_key=idempotency_key, reason=reason)
+            except OrderConflictError:
+                raise
+            except (ValueError, OSError, TimeoutError, PreviewOwnershipUnknown) as exc:
+                raise HpoRecoveryNotReadyError(
+                    "Transformer搜索恢复未通过运行配置、来源证据、数值检查或剩余预算校验；未获准派发。") from exc
         with self._retry_lock:
+            parallel_guards = []
             info, replayed, order = self._prepare_retry(
                 source_job_id, idempotency_key=idempotency_key, reason=reason,
+                parallel_guards=parallel_guards,
             )
             if replayed:
                 return info, True
+            from dsnnml.service.cnn_temporal_admission import require_cnn_temporal_retry_checkpoint
+
+            components = {n.get("component") for n in (order or {}).get("recipe_snapshot", {}).get("nodes", [])}
+            if components == {"CNNFieldEncoder", "LSTMBlackbox"}:
+                try:
+                    training = next(n["parameters"] for n in order["recipe_snapshot"]["nodes"]
+                                    if n.get("component") == "LSTMBlackbox")
+                    require_cnn_temporal_retry_checkpoint(self._job_dir(source_job_id), training=training)
+                except ValueError as exc:
+                    raise JobNotRetryableError(str(exc)) from exc
+            if parallel_guards:
+                guard = parallel_guards[0]
+                guard["recheck"]()
+                info, replayed = self._orders.reserve_retry(source=guard["records"][0], initial_run=info,
+                    authority_observations=tuple(guard["records"][1:]), pod_recovery=guard.get("pod_recovery"),
+                    ordinary_recovery=guard.get("ordinary_recovery"), linux_search_recovery=guard.get('linux_search_recovery'))
+                if replayed:
+                    return info, True
+                return self._enqueue_run(info, order, reserved=True), False
             return self._enqueue_run(info, order), False
 
     def validate_retry(self, source_job_id: str, *, idempotency_key: str | None = None,
                        reason: str = "") -> dict[str, Any]:
-        """Read-only admission preview; never inspect or import checkpoint files."""
+        """Read-only admission; HPO numerical inspection runs in a timed process."""
         from dsnnml.service.retry_validation import retry_admission_report
 
         with self._retry_lock:
+            from dsnnml.service.anomaly_retry_report import retry_report
+            source = self._orders.get_run_with_order(source_job_id)
+            if "training_control" in ((source or {}).get("order") or {}):
+                from dsnnml.service.cnn_control_lifecycle import report
+
+                return report(self, source_job_id, idempotency_key=idempotency_key, reason=reason)
+            search_report = retry_report(self._orders, source_job_id)
+            if search_report is not None:
+                return search_report
+            checks = {}
             return retry_admission_report(
                 source_job_id,
-                lambda: self._prepare_retry(source_job_id, idempotency_key=idempotency_key, reason=reason),
+                lambda: self._prepare_retry(source_job_id, idempotency_key=idempotency_key,
+                                            reason=reason, admission_checks=checks),
+                checks=checks,
             )
+
+    def joint_parent_authority_guard(self, parent):
+        from dsnnml.service.joint_candidate_admission import joint_parent_authority_guard
+
+        return joint_parent_authority_guard(self._orders, self.jobs_dir, parent)
+
+    def sac_parent_validation(self, job_id):
+        """Read-only numerical preview for SAC; None preserves other paths."""
+        from dsnnml.service.sac_candidate_api import parent_report
+
+        return parent_report(self._orders, self.jobs_dir, job_id)
+
+    def sac_candidate_validation(self, job_id, request):
+        from dsnnml.service.sac_candidate_api import candidate_report
+        from dsnnml.service.sac_runtime_preview import (
+            probe_sac_spawn_runtime,
+            supports_sac_spawn_preview,
+        )
+
+        probe = probe_sac_spawn_runtime if supports_sac_spawn_preview(self) else None
+        return candidate_report(self._orders, self.jobs_dir, job_id, request, runtime_probe=probe)
+
+    def _inspect_joint_candidate_retry(self, source_job_id):
+        """Internal observation only; no registration, queueing or authorization."""
+        from dsnnml.service.joint_candidate_admission import inspect_joint_candidate_retry
+
+        with self._retry_lock:
+            return inspect_joint_candidate_retry(self._orders, self.jobs_dir, source_job_id)
+
+    def _retry_anomaly_search(self, source_job_id, *, idempotency_key, reason=""):
+        """Dedicated search lifecycle shared by public retry and internal tests."""
+        from dsnnml.service.anomaly_search_lifecycle import retry
+        with self._retry_lock:
+            return retry(self, source_job_id, idempotency_key=idempotency_key, reason=reason)
+
+    def _retry_controlled_cnn(self, source_job_id, *, idempotency_key, reason=""):
+        """Dedicated controlled recovery lifecycle shared with HTTP retry."""
+        from dsnnml.service.cnn_control_lifecycle import retry
+
+        with self._retry_lock:
+            return retry(self, source_job_id, idempotency_key=idempotency_key, reason=reason)
+
+    def _close_control_unreserved(self, job_id, *, reason):
+        """Best effort closure never replaces the original failure or refunds work."""
+        try:
+            from dsnnml.service.cnn_control_dispatch_gate import close_unreserved
+
+            close_unreserved(self._orders, job_id, reason=reason)
+        except Exception:
+            logging.getLogger(__name__).exception("CNN control unreserved closure failed for %s", job_id)
+
+    def _close_pod_unlaunched(self, job_id, *, reason):
+        try:
+            from dsnnml.service.pod_dispatch_authority import close_unlaunched
+            close_unlaunched(self._orders, job_id, reason=reason)
+        except Exception:
+            _LOGGER.exception("POD unlaunched closure failed for %s; retaining unknown state", job_id)
+
+    def _submit_anomaly_search(self, order, *, idempotency_key):
+        """Internal new-search admission; public production-order gate stays closed."""
+        from dsnnml.service.anomaly_search_lifecycle import submit
+        with self._order_submit_lock:
+            return submit(self, order, idempotency_key=idempotency_key)
+
+    def _submit_joint_candidate_order(self, order, *, idempotency_key=None):
+        """Dedicated HTTP lifecycle; general incremental graph admission stays closed."""
+        from dsnnml.service.joint_candidate_lifecycle import submit
+
+        with self._order_submit_lock:
+            return submit(self, order, idempotency_key=idempotency_key)
+
+    def _submit_sac_candidate(self, parent_id, request, *, idempotency_key):
+        from dsnnml.service.sac_candidate_lifecycle import submit
+
+        with self._retry_lock:
+            return submit(self, parent_id, request, idempotency_key=idempotency_key)
+
+    def _retry_sac_candidate(self, source_id, *, idempotency_key, reason=""):
+        from dsnnml.service.sac_candidate_lifecycle import retry
+
+        with self._retry_lock:
+            return retry(self, source_id, idempotency_key=idempotency_key, reason=reason)
+
+    def _retry_joint_candidate_order(self, source_job_id, *, idempotency_key=None, reason=""):
+        from dsnnml.service.joint_candidate_lifecycle import retry
+
+        with self._retry_lock:
+            return retry(self, source_job_id, idempotency_key=idempotency_key, reason=reason)
+
+    def _restart_joint_candidate_order(self, source_job_id, body):
+        from dsnnml.service.joint_candidate_restart import restart
+
+        with self._order_submit_lock:
+            return restart(self, source_job_id, body)
 
     # ── 后台执行 ────────────────────────────────────────────────
     def _run(
@@ -593,8 +1131,38 @@ class JobManager:
         cancellation_token: CancellationToken,
     ) -> None:
         canceled_before_start = False
+        registered = self._orders.get_run(job_id)
+        if registered and registered.get("internal_execution_contract") in _TPE_CONTRACTS:
+            from dsnnml.service.tpe_manager import execute_owned
+
+            execute_owned(self, job_id, cancellation_token)
+            return
         with self._lock:
             info = self._jobs[job_id]
+            from dsnnml.service.pod_launch_authority import _component as pod_component
+            pod_worker = pod_component(production_order) is not None
+            if pod_worker:
+                from dsnnml.service.pod_dispatch_authority import enter_worker
+                entered = enter_worker(self._orders, job_id, start=not cancellation_token.is_requested,
+                                       started_at=_beijing_now())
+                if entered is None:
+                    # A late callback cannot resurrect a closed/terminal Run,
+                    # nor alter another invocation that already claimed it.
+                    current = self._orders.get_run(job_id)
+                    if current and current.get("status") in (JobStatus.FAILED, JobStatus.CANCELED, JobStatus.SUCCEEDED):
+                        info.clear()
+                        info.update(current)
+                        self._futures.pop(job_id, None)
+                        self._cancel_tokens.pop(job_id, None)
+                    return
+                info.update(entered)
+            if info.get("anomaly_search_recovery"):
+                from dsnnml.service.anomaly_search_dispatch import transition_dispatch
+                if not transition_dispatch(self._orders, job_id, start=not cancellation_token.is_requested,
+                                           reason="canceled_before_start"):
+                    self._futures.pop(job_id, None)
+                    self._cancel_tokens.pop(job_id, None)
+                    return
             if cancellation_token.is_requested:
                 info.update(
                     status=JobStatus.CANCELING,
@@ -607,7 +1175,10 @@ class JobManager:
                     status=JobStatus.RUNNING,
                     started_at=_beijing_now(),
                 )
-            self._persist(info)
+            if pod_worker:
+                self._write_status_snapshot(info)  # enter_worker already committed authority
+            else:
+                self._persist(info)
         if canceled_before_start:
             self._finalize_canceled(
                 job_id,
@@ -631,6 +1202,7 @@ class JobManager:
                 # Internal lifecycle ownership, never a production-order option.
                 # Epoch checkpoints must survive stage/card/final-state writes.
                 "defer_anomaly_checkpoint_cleanup": True,
+                "order_repository": self._orders,
                 "defer_cnn_checkpoint_cleanup": True,
                 "production_order": production_order,
                 "model_graph": production_order.get("recipe_snapshot"),
@@ -658,7 +1230,16 @@ class JobManager:
         )
         succeeded_persisted = False
         try:
-            summary = self._invoke_runner(ctx)
+            if info.get("internal_execution_contract") == "joint-candidate-lifecycle-v1":
+                from dsnnml.service.joint_candidate_lifecycle import execute
+
+                summary = execute(self, ctx)
+            elif info.get("internal_execution_contract") == "sac-candidate-order-v1":
+                from dsnnml.service.sac_candidate_lifecycle import execute
+
+                summary = execute(self, ctx)
+            else:
+                summary = self._invoke_runner(ctx)
             if cancellation_token.is_requested:
                 self._finalize_canceled(
                     job_id,
@@ -678,14 +1259,24 @@ class JobManager:
                     # Raising here releases the lock before artifact quarantine.
                     cancellation_token.raise_if_requested("acceptance_complete")
                     info = self._jobs[job_id]
+                    # Preserve completed computation evidence if the terminal
+                    # write fails; failure closure must not discard summaries
+                    # used to audit recovery. Only the terminal status waits.
                     info.update(
-                        status=JobStatus.SUCCEEDED,
-                        finished_at=_beijing_now(),
                         summary=summary,
                         acceptance_status=acceptance["status"],
                         acceptance=acceptance,
                     )
-                    self._persist(info)
+                    completed = dict(info)
+                    completed.update(
+                        status=JobStatus.SUCCEEDED,
+                        finished_at=_beijing_now(),
+                    )
+                    # Do not publish an in-memory terminal state before its
+                    # durable write succeeds. Failure cleanup releases this
+                    # lock, so get()/list() may run before FAILED is persisted.
+                    self._persist(completed)
+                    info.update(completed)
                     succeeded_persisted = True
         except IsolatedRunnerError as exc:
             safe_point = (
@@ -721,6 +1312,22 @@ class JobManager:
                     safe_point="runner_exception",
                 )
             else:
+                if info.get("anomaly_search_recovery"):
+                    # Failures before entering the node executor must also
+                    # retire an unused start permission. A node_started gate
+                    # is deliberately left fenced without supervisor evidence.
+                    try:
+                        from dsnnml.service.anomaly_search_dispatch import transition_node_start
+                        transition_node_start(self._orders, job_id, start=False)
+                    except Exception:
+                        logging.getLogger(__name__).exception(
+                            "Transformer prelaunch cleanup failed for %s; original error: %s", job_id, exc)
+                self._close_control_unreserved(job_id, reason="prelaunch_failed")
+                self._close_pod_unlaunched(job_id, reason="prelaunch_failed")
+                quarantine = None
+                if info.get("internal_execution_contract") == "sac-candidate-order-v1":
+                    quarantine = self._quarantine_final_artifacts(job_id, reason=str(exc),
+                                                                 safe_point="sac_candidate_failure")
                 with self._lock:
                     info = self._jobs[job_id]
                     info.update(
@@ -728,6 +1335,8 @@ class JobManager:
                         finished_at=_beijing_now(),
                         error=f"{type(exc).__name__}: {exc}",
                     )
+                    if quarantine is not None:
+                        info["artifact_quarantine"] = quarantine
                     self._persist(info)
         finally:
             # Cleanup is outside the failure-to-FAILED transition above. Once
@@ -749,6 +1358,12 @@ class JobManager:
     ) -> None:
         """Clean only this successful recipe's deferred epochs, never source Runs."""
         try:
+            from dsnnml.domain.cnn_temporal_retention import requires_cnn_temporal_retention
+
+            if requires_cnn_temporal_retention(recipe):
+                # Skip this deferred cleanup for composite Runs, even if a
+                # future worker writes CNN checkpoints in the generic namespace.
+                return
             if not isinstance(recipe, dict) or not isinstance(recipe.get("nodes"), list):
                 return
             temporal = {node.get("component") for node in recipe["nodes"] if isinstance(node, dict)} == {"PODReducer", "LSTMBlackbox", "PODDecoder"}
@@ -757,8 +1372,17 @@ class JobManager:
                 for node in recipe["nodes"]
                 if isinstance(node, dict)
                 and isinstance(node.get("component"), str)
-                and (node["component"] in {"TransformerAnomalyDetector", "CNNFieldEncoder"}
-                     or ((node["component"] == "GNNTopologyModel" or (temporal and node["component"] == "LSTMBlackbox"))
+                and (node["component"] in {"TransformerAnomalyDetector", "CNNFieldEncoder", "ModalTruncationCompensator"}
+                     or (node["component"] == "LSTMBlackbox"
+                         and (temporal or {item.get("component") for item in recipe["nodes"]} <= {"LSTMBlackbox", "PINNConstraint"})
+                         and type(node.get("parameters", {}).get("checkpoint_interval_batches")) is int
+                         and node["parameters"]["checkpoint_interval_batches"] > 0)
+                     or node["component"] == "SACAgent"
+                     or node["component"] == "GNNTopologyModel"
+                     or (node["component"] == "JointTemporalField"
+                         and type(node.get("parameters", {}).get("checkpoint_interval_batches")) is int
+                         and node["parameters"]["checkpoint_interval_batches"] > 0)
+                     or ((node["component"] in {"GNNTopologyModel", "FieldSurrogate"} or (temporal and node["component"] == "LSTMBlackbox"))
                          and isinstance(node.get("parameters"), dict) and "incremental" in node["parameters"]))
                 and isinstance(node.get("node_id"), str)
                 and node["node_id"]
@@ -768,7 +1392,11 @@ class JobManager:
             job_root = self._job_dir(job_id).resolve(strict=True)
             if job_root.parent != self.jobs_dir.resolve() or job_root.name != job_id:
                 raise ValueError("checkpoint cleanup Run is outside jobs directory")
-            root = job_root / "checkpoints" / "in_progress"
+            # Field candidates use a distinct schema and progress namespace.
+            field_candidate = any(component == "FieldSurrogate" for component, _ in owned_nodes)
+            root = job_root / "checkpoints" / ("field_candidate_in_progress" if field_candidate else "in_progress")
+            if {component for component, _ in owned_nodes} == {"ModalTruncationCompensator"}:
+                root = job_root / "modal" / "in_progress"
             if not root.exists():
                 return
             if root.resolve(strict=True) != root or not root.is_dir():
@@ -836,9 +1464,41 @@ class JobManager:
             )
 
     def _invoke_runner(self, context: JobContext) -> dict[str, Any]:
-        if self._execution_mode == "thread":
-            return self._runner(context) or {}
-        return self._invoke_isolated_runner(context)
+        from dsnnml.service import onnx_process_authority, pod_launch_authority, ordinary_process_authority as ordinary
+        from dsnnml.service.pod_retry_admission import require_dispatch
+
+        require_dispatch(self._orders, self.jobs_dir, context.job_id)
+        order = context.extra.get("production_order") or {}
+        record = self._orders.get_run_with_order(context.job_id)
+        source_id = record["run"].get("source_job_id") if record else None
+        enrolled = ordinary.supported_runner(self._runner) and record is not None and record["run"].get("device") == "cpu" and ordinary.applies(order)
+        if source_id:
+            from dsnnml.service.restart_stop_fence import require_unfenced
+            require_unfenced(self._orders, source_id, order, require_authority=enrolled)
+            if enrolled:
+                ordinary.require_dispatch(self._orders, context.job_id)
+            onnx_process_authority.require_stopped(self._orders, source_id, order)
+        ordinary_token = ordinary.begin(self._orders, context.job_id, order, self._execution_mode) if enrolled else None
+        if ordinary_token is not None:
+            context.extra["ordinary_launch_token"] = ordinary_token
+        onnx_token = onnx_process_authority.begin(self._orders, context.job_id, order, self._execution_mode)
+        if onnx_token is not None:
+            context.extra["onnx_launch_token"] = onnx_token
+        token = pod_launch_authority.begin(self._orders, context.job_id,
+            context.extra.get("production_order") or {}, context.job_dir, self._execution_mode)
+        if token is not None:
+            context.extra["pod_launch_token"] = token
+        try:
+            if self._execution_mode == "thread":
+                return self._runner(context) or {}
+            return self._invoke_isolated_runner(context)
+        finally:
+            if ordinary_token is not None:
+                ordinary.returned(ordinary_token)
+            if onnx_token is not None:
+                onnx_process_authority.returned(onnx_token)
+            if token is not None:
+                pod_launch_authority.returned(token)
 
     def _apply_acceptance(
         self,
@@ -873,6 +1533,8 @@ class JobManager:
     def _invoke_isolated_runner(
         self,
         context: JobContext,
+        *,
+        runner=None,
     ) -> dict[str, Any]:
         if self._mp_context is None:
             raise IsolatedRunnerError("process context is not configured")
@@ -882,16 +1544,31 @@ class JobManager:
         response_path = Path(response_directory.name) / "response.json"
         request_id = uuid.uuid4().hex
         child_context = replace(context, cancellation_token=None)
+        nodes = (context.extra.get("model_graph") or {}).get("nodes", [])
+        require_containment = (len(nodes) == 1
+                               and nodes[0].get("component") in {"PODProjection", "PODIdentification"})
+        # Serial CPU search needs both links: service -> Run -> node. Killing
+        # a known direct process does not establish Linux tree-stop authority.
+        require_containment = require_containment or (
+            context.device == "cpu" and len(nodes) == 1
+            and nodes[0].get("component") == "CNNFieldEncoder"
+            and isinstance(nodes[0].get("parameters", {}).get("hpo"), dict)
+            and nodes[0]["parameters"]["hpo"].get("workers", 1) == 1)
+        from dsnnml.service import onnx_process_authority, ordinary_process_authority as ordinary
+
+        onnx_token = context.extra.get("onnx_launch_token")
+        ordinary_token = context.extra.get("ordinary_launch_token")
+        require_containment = require_containment or onnx_token is not None or ordinary_token is not None
         process = self._mp_context.Process(
             target=_isolated_runner_entry,
             args=(
-                self._runner,
+                self._runner if runner is None else runner,
                 child_context,
                 cancel_event,
                 start_event,
                 str(response_path),
                 request_id,
-            ),
+            ) + ((os.getpid(),) if require_containment else ()),
             name=f"dsnnml-job-{context.job_id}",
             daemon=False,
         )
@@ -901,17 +1578,36 @@ class JobManager:
         hard_timeout = False
         windows_job_handle: int | None = None
         containment_error = ""
+        pod_token = context.extra.get("pod_launch_token")
+        pod_gate_release_attempted = False
         try:
             try:
+                if pod_token is not None:
+                    from dsnnml.service import pod_launch_authority
+                    pod_launch_authority.prepare(pod_token, "run")
+                if onnx_token is not None:
+                    onnx_process_authority.prepare(onnx_token, "run")
+                if ordinary_token is not None:
+                    ordinary.prepare(ordinary_token, "run")
                 process.start()
                 if os.name == "nt":
                     (
                         windows_job_handle,
                         containment_error,
                     ) = self._create_windows_job(process)
+                    if require_containment and windows_job_handle is None:
+                        raise IsolatedRunnerError("Run could not establish parent-death containment")
+                if pod_token is not None:
+                    pod_launch_authority.bind(pod_token, "run", process.pid)
+                if onnx_token is not None:
+                    onnx_process_authority.bind(onnx_token, "run", process.pid)
+                if ordinary_token is not None:
+                    ordinary.bind(ordinary_token, "run", "run", process.pid)
+                pod_gate_release_attempted = True
                 start_event.set()
             except Exception as exc:
-                start_event.set()
+                if not require_containment:
+                    start_event.set()
                 raise IsolatedRunnerError(
                     f"failed to start isolated runner: {type(exc).__name__}: {exc}"
                 ) from exc
@@ -1002,6 +1698,10 @@ class JobManager:
                     or result.get("request_id") != request_id):
                 raise IsolatedRunnerError("isolated runner response identity is invalid")
             status = result.get("status")
+            # Preserve a cooperative child's exact safe point. For other
+            # responses, the owner cancellation signal wins a response race.
+            if status != "canceled" and context.cancellation_token is not None:
+                context.cancellation_token.raise_if_requested("isolated_runner_complete")
             if status == "succeeded":
                 summary = result.get("summary")
                 if not isinstance(summary, dict):
@@ -1030,6 +1730,16 @@ class JobManager:
                     context.job_id,
                     process_termination=termination,
                 )
+            if pod_token is not None and not pod_gate_release_attempted:
+                try:
+                    pod_launch_authority.abort_before_release(pod_token, "run", process)
+                except Exception as evidence_error:
+                    _LOGGER.warning("Could not record gated POD Run abort for %s: %s", context.job_id, evidence_error)
+            if ordinary_token is not None and process.pid is not None:
+                try:
+                    ordinary.stopped(ordinary_token, "run", "run", process)
+                except Exception as evidence_error:
+                    _LOGGER.warning("Ordinary Run stop remains unverified: %s", evidence_error)
             if windows_job_handle is not None:
                 self._close_windows_job(windows_job_handle)
             response_directory.cleanup()
@@ -1072,6 +1782,11 @@ class JobManager:
         reason: str,
         safe_point: str,
     ) -> dict[str, Any]:
+        if self._jobs[job_id].get("anomaly_search_recovery"):
+            from dsnnml.service.anomaly_search_dispatch import transition_node_start
+            transition_node_start(self._orders, job_id, start=False)
+        self._close_control_unreserved(job_id, reason="canceled")
+        self._close_pod_unlaunched(job_id, reason="canceled")
         quarantine = self._quarantine_final_artifacts(
             job_id,
             reason=reason,
@@ -1115,6 +1830,7 @@ class JobManager:
             Path("auxiliary/onnx"),
             Path("bundle"),
             Path("fmu"),
+            Path("sac"),
         )
         entries: list[dict[str, Any]] = []
         complete = True
@@ -1208,16 +1924,28 @@ class JobManager:
             return None
         with self._lock:
             if job_id in self._jobs:
+                if self._jobs[job_id].get("internal_execution_contract") in _TPE_CONTRACTS:
+                    return self._orders.get_run(job_id)
                 return dict(self._jobs[job_id])
         persisted = self._orders.get_run(job_id)
         if persisted is not None:
             return persisted
         return None
 
+    def runtime_observation(self, job_id: str):
+        """Separate HTTP projection; never add observations to persisted Runs."""
+        from dsnnml.service.tpe_manager import observe_owned_locked
+
+        with self._lock:
+            return observe_owned_locked(self, job_id)
+
     def list(self) -> list[dict[str, Any]]:
         seen = {info["job_id"]: info for info in self._orders.list_runs() if "job_id" in info}
         with self._lock:
             seen.update({k: dict(v) for k, v in self._jobs.items()})
+            for job_id, info in self._jobs.items():
+                if info.get("internal_execution_contract") in _TPE_CONTRACTS:
+                    seen[job_id] = self._orders.get_run(job_id) or info
         return sorted(
             seen.values(),
             key=lambda item: _timestamp_sort_key(item.get("submitted_at")),
@@ -1235,10 +1963,56 @@ class JobManager:
         return out
 
     def get_card(self, job_id: str) -> Optional[dict[str, Any]]:
+        info = self.get(job_id)
+        if info and info.get("internal_execution_contract") in _TPE_CONTRACTS:
+            from dsnnml.service.tpe_manager import load_owned_completion
+
+            if info.get("status") != "succeeded":
+                return None
+            return load_owned_completion(self._orders, self.jobs_dir, job_id)["evidence"]["final_card"]
         p = self.card_path(job_id)
         if not p.exists():
             return None
         return json.loads(p.read_text(encoding="utf-8"))
+
+    def open_verified_tpe_model(self, job_id: str):
+        """Return a private verified byte stream; caller must close it."""
+        import tempfile
+
+        from dsnnml.service.cnn_search_evidence import _regular_file
+        from dsnnml.service.tpe_manager import load_owned_completion
+
+        info = self.get(job_id)
+        if (not info or info.get("internal_execution_contract") not in _TPE_CONTRACTS
+                or info.get("status") != "succeeded"):
+            raise ValueError("verified TPE download requires committed success")
+        stream = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+        try:
+            digest, size = hashlib.sha256(), 0
+            with _regular_file(self.model_path(job_id)).open("rb") as source:
+                while True:
+                    block = source.read(1024 * 1024)
+                    if not block:
+                        break
+                    size += len(block)
+                    if size > 1024 ** 3:
+                        raise ValueError("TPE model exceeds publication byte bounds")
+                    digest.update(block)
+                    stream.write(block)
+            completed = load_owned_completion(self._orders, self.jobs_dir, job_id)
+            final = completed["run"]
+            field = "tpe_publication"
+            if final.get("internal_execution_contract") == "cnn-seeded-tpe-order-v1":
+                field = "tpe_seed_publication" if final.get("source_job_id") else "tpe_seed_root_publication"
+            artifact = final[field]["artifacts"]["model"]
+            if (not size or artifact["path"] != "onnx/blackbox_step.onnx"
+                    or digest.hexdigest() != artifact["sha256"] or self._orders.get_run(job_id) != final):
+                raise ValueError("TPE download bytes differ from committed publication")
+            stream.seek(0)
+            return stream
+        except BaseException:
+            stream.close()
+            raise
 
     def validate_checkpoint_files(self, job_id: str) -> dict[str, Any]:
         from dsnnml.service.checkpoint_validation import checkpoint_validation_report
@@ -1250,6 +2024,62 @@ class JobManager:
         return checkpoint_validation_report(
             info, record["order"] if record else {}, self._job_dir(job_id),
         )
+
+    def inspect_run_references(self, job_id: str) -> dict[str, Any]:
+        from dsnnml.service.run_references import run_reference_report
+
+        if self.get(job_id) is None:
+            raise KeyError(job_id)
+        return run_reference_report(job_id, self._orders.db_path)
+
+    def preview_modal_cleanup(self, job_id: str) -> dict[str, Any]:
+        """Explain modal retention blockers; never enumerate deletion targets."""
+        from dsnnml.domain.cleanup_preview import cleanup_preview
+
+        info = self.get(job_id)
+        if info is None:
+            raise KeyError(job_id)
+        record = self._orders.get(info.get("order_id", ""))
+        nodes = (record or {}).get("order", {}).get("recipe_snapshot", {}).get("nodes")
+        if (not isinstance(nodes, list) or len(nodes) != 1
+                or not isinstance(nodes[0], dict)
+                or nodes[0].get("component") != "ModalTruncationCompensator"):
+            raise ValueError("仅独立模态补偿Run支持此预演。")
+        result = cleanup_preview(info, self.validate_checkpoint_files(job_id),
+                                 self.inspect_run_references(job_id))
+        result["description_zh"] = (
+            "模态恢复点只读保留预演：失败Run保留供直接重试；取消Run不可retry。"
+            "成功后服务仅尝试清理本Run恢复点，不清来源Run或推理交付。"
+            "通用TTL不覆盖modal/in_progress；本接口不清理任何文件。")
+        result["blockers"].append({"code": "MODAL_RETENTION_NOT_RELEASED",
+            "description_zh": "未定义失败/取消Run的到期释放和引用隔离合同，恢复点默认保留。",
+            "scopes": ["modal/in_progress", "source_run", "dataset_artifact"]})
+        return result
+
+    def preview_cnn_temporal_cleanup(self, job_id: str) -> dict[str, Any]:
+        from dsnnml.service.cnn_temporal_cleanup import preview
+
+        if self.get(job_id) is None:
+            raise KeyError(job_id)
+        return preview(job_id, self._job_dir(job_id), self._orders.db_path)
+
+    def validate_cnn_temporal_artifacts(self, job_id: str) -> dict[str, Any]:
+        from dsnnml.service.cnn_temporal_artifacts import cnn_temporal_artifact_report
+
+        info = self.get(job_id)
+        if info is None:
+            raise KeyError(job_id)
+        record = self._orders.get(info.get("order_id", ""))
+        def source_lookup(source_id):
+            source = self.get(source_id)
+            saved = self._orders.get(source.get("order_id", "")) if source else None
+            return source, saved["order"] if saved else None
+        return cnn_temporal_artifact_report(info, record["order"] if record else {}, self._job_dir(job_id), source_lookup)
+
+    def validate_cnn_temporal_semantics(self, job_id: str) -> dict[str, Any]:
+        from dsnnml.service.cnn_temporal_semantics_process import inspect_run
+
+        return inspect_run(self, job_id)
 
     def require_order_snapshot(self, job_id: str) -> dict[str, Any]:
         """Authoritative immutable source; no fallback to local historical JSON."""

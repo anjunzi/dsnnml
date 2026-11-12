@@ -2,6 +2,8 @@ import math
 
 import pytest
 
+from dsnnml.training.metric_validity import build_validity, variable_evidence
+
 from dsnnml.service.acceptance import (
     AcceptanceCriteriaError,
     acceptance_metric_catalog,
@@ -15,6 +17,12 @@ def rule(metric="r2", threshold=0.9, operator="gte", **changes):
     return {"criterion_id": metric, "metric": metric, "operator": operator,
             "threshold": threshold, "scope": "end_to_end", "unit": "1",
             "required": True, **changes}
+
+
+def qualified_summary(r2, name="value", **metrics):
+    # Explicit nondegenerate scalar fixture for threshold-engine tests.
+    return {"r2": r2, "summary": {"r2": r2}, "per_variable": {name: {"r2": r2, **metrics}},
+            "metric_validity": build_validity({name: variable_evidence(3, 0, False, True)})}
 
 
 def test_empty_criteria_are_not_requested_and_not_publishable():
@@ -52,7 +60,7 @@ def test_anomaly_metrics_are_dimensionless_end_to_end_only(metric, operator):
 def test_known_criteria_pass_with_explicit_results():
     result = evaluate_acceptance(
         [rule(criterion_id="r2_min"), rule("relative_l2", 0.2, "lte")],
-        {"r2": 0.91, "relative_l2": 0.19},
+        {**qualified_summary(.91), "relative_l2": 0.19},
     )
 
     assert result["status"] == "passed"
@@ -75,7 +83,7 @@ def test_known_criteria_pass_with_explicit_results():
 
 
 def test_threshold_failure_uses_stable_error_code():
-    result = evaluate_acceptance([rule(threshold=0.95)], {"r2": 0.91})
+    result = evaluate_acceptance([rule(threshold=0.95)], qualified_summary(.91))
 
     assert result["status"] == "failed"
     assert result["publishable"] is False
@@ -86,7 +94,7 @@ def test_threshold_failure_uses_stable_error_code():
 
 def test_missing_or_nonfinite_metric_is_an_evaluation_error():
     missing = evaluate_acceptance([rule("relative_l2", 0.1, "lte")], {})
-    invalid = evaluate_acceptance([rule()], {"r2": math.nan})
+    invalid = evaluate_acceptance([rule()], qualified_summary(math.nan))
 
     assert missing["status"] == "error"
     assert missing["criteria"][0]["reason"] == "metric_unavailable"
@@ -100,6 +108,7 @@ def test_metric_can_be_resolved_from_model_card():
         [rule("holdout_field_r2", 0.8), rule("mass_residual", 0.02, "lte")],
         {},
         {
+            "evaluation": qualified_summary(.85),
             "extra": {"holdout_field_r2": 0.85},
             "physics": {
                 "conservation_residual": {"mass_residual": 0.01},
@@ -140,11 +149,7 @@ def test_v2_scoped_physical_metric_and_optional_warning_are_explicit():
             "dataset_version": "holdout-v3",
         },
         {
-            "evaluation": {
-                "per_variable": {
-                    "outlet_temperature": {"rmse": 2.5},
-                }
-            }
+            "evaluation": qualified_summary(.95, "outlet_temperature", rmse=2.5)
         },
         variable_units={"outlet_temperature": "K"},
     )

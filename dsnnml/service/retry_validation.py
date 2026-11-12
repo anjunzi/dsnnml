@@ -3,9 +3,16 @@
 import sqlite3
 
 
-def retry_admission_report(job_id, prepare):
+def retry_admission_report(job_id, prepare, *, checks=None):
     from dsnnml.service.compute_device import ComputeDeviceError
-    from dsnnml.service.job_manager import JobNotRetryableError
+    from dsnnml.service.job_manager import (
+        HpoRecoveryNotReadyError,
+        JobNotRetryableError,
+        JointCandidateNotAvailableError,
+        OnnxRecoveryNotReadyError,
+        PODRecoveryNotReadyError,
+        RecoveryStopUnverifiedError,
+    )
     from dsnnml.service.order_repository import OrderConflictError
 
     report = {"schema_version": "1.0", "job_id": job_id, "check_scope": "retry_admission",
@@ -21,6 +28,36 @@ def retry_admission_report(job_id, prepare):
         report["checked"] = ["failed_source", "idempotency"] if replayed else [
             "failed_source", "idempotency", "order_snapshot", "device_admission", "production_graph",
         ]
+        if not replayed and (checks or {}).get("pod_stopped_lineage"):
+            report["checked"].extend(["pod_source_authority", "pod_stopped_lineage", "pod_launch_records"])
+            report["pending_checks"] = ["data_artifacts", "completed_stage_integrity", "runtime_compatibility",
+                                        "device_capacity", "execution_recheck", "actual_recovery"]
+        if not replayed and (checks or {}).get("onnx_stopped_lineage"):
+            report["checked"].extend(["onnx_source_authority", "onnx_stopped_lineage", "onnx_launch_records"])
+            report["pending_checks"].append("execution_recheck")
+        if not replayed and (checks or {}).get("ordinary_recorded_processes_stopped"):
+            report["checked"].extend(["ordinary_source_authority", "ordinary_launch_records",
+                                      "ordinary_recorded_processes_stopped"])
+            report["pending_checks"].append("execution_recheck")
+        if not replayed and (checks or {}).get("hpo_supervised_files"):
+            report["checkpoint_eligibility"] = "not_fully_evaluated"
+            report["checked"].extend(["hpo_source_authority", "owned_tree_exit",
+                                      "checkpoint_integrity",
+                                      "parallel_journal_checkpoint_binding" if (checks or {}).get("hpo_parallel")
+                                      else "checkpoint_commit_window", "remaining_budget"])
+            report["pending_checks"] = ["search_identity", "numerical_restore", "data_artifacts",
+                                        "runtime_compatibility", "device_capacity", "execution_recheck",
+                                        "actual_recovery"]
+            if (checks or {}).get("hpo_numerical"):
+                report["checked"].extend(["search_identity", "data_artifacts", "checkpoint_numerical_state"])
+                report["pending_checks"] = ["runtime_compatibility", "device_capacity", "execution_recheck",
+                                            "actual_recovery"]
+    except HpoRecoveryNotReadyError as exc:
+        code, message = exc.code, str(exc)
+    except (PODRecoveryNotReadyError, OnnxRecoveryNotReadyError, RecoveryStopUnverifiedError) as exc:
+        code, message = exc.code, str(exc)
+    except JointCandidateNotAvailableError:
+        code, message = "JOINT_CANDIDATE_NOT_AVAILABLE", "Joint候选公开提交与重试尚未开放；文件预检不是运行许可。"
     except JobNotRetryableError:
         code, message = "JOB_NOT_RETRYABLE", "仅失败任务可原样重试；成功、取消或运行中任务不可直接重试。"
     except OrderConflictError:

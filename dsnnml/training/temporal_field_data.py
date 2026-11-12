@@ -9,9 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
+from dsnnml.domain.temporal_geometry import MAX_TEMPORAL_BYTES
 from dsnnml.training.temporal_windows import TemporalWindowPlan, plan_temporal_splits
-
-MAX_TEMPORAL_BYTES = 64 * 1024 * 1024
 
 
 @dataclass(frozen=True)

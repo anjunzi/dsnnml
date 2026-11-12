@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from dsnnml._paths import io_path, plain_path
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
 
@@ -23,6 +24,14 @@ _TRAINING_CONTRACT = "cnn-grid-epoch-v2"
 
 
 def _training_contract(parameters):
+    if "ewc" in parameters.get("incremental", {}):
+        return "cnn-ewc-batch-v1" if parameters.get("checkpoint_interval_batches", 0) else "cnn-ewc-epoch-v1"
+    if "transfer" in parameters.get("incremental", {}):
+        return "cnn-transfer-batch-v1" if parameters.get("checkpoint_interval_batches", 0) else "cnn-transfer-epoch-v1"
+    if "update_policy" in parameters.get("incremental", {}):
+        return "cnn-selected-batch-v1" if parameters.get("checkpoint_interval_batches", 0) else "cnn-selected-epoch-v1"
+    if "component_definition" in parameters:
+        return "cnn-designed-batch-v1" if parameters.get("checkpoint_interval_batches", 0) else "cnn-designed-epoch-v1"
     return "cnn-grid-batch-v1" if parameters.get("checkpoint_interval_batches", 0) else _TRAINING_CONTRACT
 
 
@@ -32,7 +41,7 @@ class _PublicationRollbackError(RuntimeError):
 
 @contextmanager
 def _staging_directory(workspace: Path):
-    directory = Path(tempfile.mkdtemp(prefix=".cnn-delivery-", dir=workspace))
+    directory = plain_path(tempfile.mkdtemp(prefix=".cnn-delivery-", dir=io_path(workspace)))
     preserve = False
     try:
         yield directory
@@ -42,7 +51,7 @@ def _staging_directory(workspace: Path):
     finally:
         if not preserve:
             try:
-                shutil.rmtree(directory)
+                shutil.rmtree(io_path(directory))
             except OSError as error:
                 # Cleanup cannot invalidate an already published delivery or
                 # hide the original training/export failure.
@@ -55,18 +64,28 @@ def _cancel(context: NodeExecutionContext, point: str) -> None:
 
 
 def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
+    from dsnnml.domain.cnn_architecture import validate_cnn_design_parameters
+    from dsnnml.domain.cnn_geometry import AXIS_FIELDS, spatial_dimension, spatial_shape
+
     defaults = {
         "channels": [16, 32], "kernel_size": 3, "epochs": 20,
         "batch_size": 16, "lr": 0.001, "seed": 42,
     }
-    required = {"input_variables", "output_variables", "grid_height", "grid_width"}
+    required = {"input_variables", "output_variables", *AXIS_FIELDS[spatial_dimension(context.parameters)]}
     raw = context.parameters
-    unknown = set(raw) - set(defaults) - required - {"checkpoint_interval_batches", "incremental"}
+    unknown = set(raw) - set(defaults) - required - {"checkpoint_interval_batches", "incremental", "component_definition"}
     if unknown:
         raise ValueError(f"unknown CNN parameters: {sorted(unknown)}")
     if required - set(raw):
         raise ValueError(f"CNN requires parameters: {sorted(required - set(raw))}")
+    definition = validate_cnn_design_parameters(raw)
+    spatial_shape(raw)
+    if definition is not None:
+        defaults.pop("channels")
+        defaults.pop("kernel_size")
     parameters = {**defaults, **raw}
+    if definition is not None:
+        parameters["component_definition"] = definition
     if "incremental" in parameters:
         from dsnnml.domain.incremental import validate_incremental
 
@@ -86,21 +105,22 @@ def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
         if len(set(names)) != len(names):
             raise ValueError(f"{name} must contain unique variable names")
         parameters[name] = names
-    for name in ("grid_height", "grid_width", "kernel_size", "epochs", "batch_size", "seed"):
+    for name in (*AXIS_FIELDS[spatial_dimension(parameters)], "epochs", "batch_size", "seed") + (() if definition else ("kernel_size",)):
         value = parameters[name]
         minimum = 0 if name == "seed" else (2 if name.startswith("grid_") else 1)
         if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
             raise ValueError(f"{name} must be an integer >= {minimum}")
     if parameters["seed"] >= 2**32:
         raise ValueError("seed must be smaller than 2**32")
-    if parameters["kernel_size"] % 2 != 1:
-        raise ValueError("kernel_size must be odd to preserve grid dimensions")
-    channels = parameters["channels"]
-    if not isinstance(channels, list) or not channels or any(
-        isinstance(item, bool) or not isinstance(item, int) or item < 1 for item in channels
-    ):
-        raise ValueError("channels must be a non-empty list of positive integers")
-    parameters["channels"] = list(channels)
+    if definition is None:
+        if parameters["kernel_size"] % 2 != 1:
+            raise ValueError("kernel_size must be odd to preserve grid dimensions")
+        channels = parameters["channels"]
+        if not isinstance(channels, list) or not channels or any(
+            isinstance(item, bool) or not isinstance(item, int) or item < 1 for item in channels
+        ):
+            raise ValueError("channels must be a non-empty list of positive integers")
+        parameters["channels"] = list(channels)
     lr = parameters["lr"]
     if isinstance(lr, bool) or not isinstance(lr, (int, float)) or not math.isfinite(lr) or lr <= 0:
         raise ValueError("lr must be a finite positive number")
@@ -110,7 +130,7 @@ def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
 
 def _sha256(path: Path, context: NodeExecutionContext) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
+    with io_path(path).open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             _cancel(context, "cnn_artifact_hash")
             digest.update(chunk)
@@ -118,13 +138,24 @@ def _sha256(path: Path, context: NodeExecutionContext) -> str:
 
 
 def _training_fingerprint(context, parameters, dataset_sha256):
-    encoded = json.dumps({
+    from dsnnml.service.cnn_onnx_initialization import initialization_plan
+
+    identity = {
         "training_contract": _training_contract(parameters),
         "execution_fingerprint": context.execution_fingerprint,
         "parameters": parameters,
         "dataset_sha256": dataset_sha256,
-    }, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    }
+    imported = initialization_plan(context)
+    if imported is not None:
+        identity["onnx_initialization_sha256"] = imported["initialization_sha256"]
+    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def _controlled_training_fingerprint(training, control):
+    return hashlib.sha256(json.dumps({"training": training, "control": control},
+        sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
 
 
 def _cpu_state(value):
@@ -142,7 +173,8 @@ def _cpu_state(value):
     return value
 
 
-def _validate_epoch_state(payload, model, optimizer, normalization, parameters, train_count, device):
+def _validate_epoch_state(payload, model, optimizer, normalization, parameters, train_count, device, update_plan=None,
+                          ewc=None, ewc_evidence=None, *, control_initial=None, control_identity=None):
     """Validate every persisted training state before mutating live resources."""
     import torch
 
@@ -155,9 +187,30 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
         "data_loader_generator_state", *normalization,
     }
     batch_mode = bool(parameters.get("checkpoint_interval_batches", 0))
+    controlled = control_initial is not None
+    control_state = None
+    expected_contract = _training_contract(parameters)
+    if controlled:
+        from dsnnml.training.cnn_control_history import validate_control_history
+
+        if (batch_mode or "incremental" in parameters or device.type != "cpu"
+                or control_initial.epochs != parameters["epochs"] or control_initial.current != parameters["lr"]):
+            raise ValueError("unsupported controlled CNN recovery configuration")
+        required.update({"control_snapshot", "control_decision"})
+        expected_contract = "cnn-controlled-epoch-v1"
+        control_state = validate_control_history(payload, control_initial, control_identity)
+    elif control_identity is not None:
+        raise ValueError("control identity requires initial plan")
+    if "ewc" in parameters.get("incremental", {}):
+        from dsnnml.service.cnn_ewc import validate_ewc_restore
+
+        required.update({"ewc_state", "ewc_evidence"})
+        if ewc is None:
+            raise ValueError("CNN EWC checkpoint requires prepared parent importance")
+        validate_ewc_restore(payload, ewc, ewc_evidence)
     if batch_mode:
         required.update({"batch_progress", "completed_batches"})
-    if set(payload) != required or payload["training_contract"] != _training_contract(parameters):
+    if set(payload) != required or payload["training_contract"] != expected_contract:
         raise ValueError("invalid CNN checkpoint fields or training contract")
     epoch = payload["completed_epoch"]
     total_epochs = payload["total_epochs"]
@@ -186,11 +239,12 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
     for number, record in enumerate(history, start=1):
         if (
             not isinstance(record, dict)
-            or set(record) != {"epoch", "train_loss", "val_loss", "lr"}
+            or set(record) != {"epoch", "train_loss", "val_loss", "lr"}.union(
+                {"lr_next", "control_outcome"} if controlled else set())
             or type(record["epoch"]) is not int or record["epoch"] != number
             or not nonnegative_number(record["train_loss"])
             or not nonnegative_number(record["val_loss"])
-            or type(record["lr"]) not in (int, float) or record["lr"] != parameters["lr"]
+            or type(record["lr"]) not in (int, float) or (not controlled and record["lr"] != parameters["lr"])
         ):
             raise ValueError("invalid CNN epoch history")
     best = min(history, key=lambda record: record["val_loss"]) if history else {"epoch": 0, "val_loss": float("inf")}
@@ -213,6 +267,8 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
         if not tensor_matches(actual, expected) or not torch.equal(actual, expected):
             raise ValueError("CNN normalization does not match training data")
     expected_state = model.state_dict()
+    frozen_state = set() if update_plan is None else set(
+        update_plan["frozen_parameter_names"] + update_plan["frozen_buffer_names"])
     batches = math.ceil(train_count / parameters["batch_size"])
     for key, state_epoch in (("model_state_dict", epoch), ("best_state_dict", best["epoch"])):
         state = payload[key]
@@ -229,7 +285,9 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
                 raise ValueError("invalid CNN model tensor")
             if name.endswith("running_var") and (actual < 0).any():
                 raise ValueError("invalid CNN batch normalization variance")
-            if name.endswith("num_batches_tracked") and actual.item() != expected_steps:
+            if name in frozen_state and not torch.equal(actual, expected.detach().cpu()):
+                raise ValueError("frozen CNN parameter or buffer differs from parent")
+            if name.endswith("num_batches_tracked") and name not in frozen_state and actual.item() != expected_steps:
                 raise ValueError("invalid CNN batch normalization step")
             if state_epoch == epoch and not partial_batches and not torch.equal(actual, payload["model_state_dict"][name]):
                 raise ValueError("best CNN state differs from its final epoch")
@@ -238,7 +296,10 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
     if not isinstance(saved_optimizer, dict) or set(saved_optimizer) != {"state", "param_groups"}:
         raise ValueError("invalid CNN Adam state")
     groups = saved_optimizer["param_groups"]
-    if not isinstance(groups, list) or groups != optimizer.state_dict()["param_groups"]:
+    expected_groups = optimizer.state_dict()["param_groups"]
+    if controlled:
+        expected_groups = [{**group, "lr": control_state.current} for group in expected_groups]
+    if not isinstance(groups, list) or groups != expected_groups:
         raise ValueError("CNN Adam settings do not match parameters")
     states = saved_optimizer["state"]
     identifiers = groups[0]["params"]
@@ -247,7 +308,7 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
         or any(type(identifier) is not int for identifier in states)
     ):
         raise ValueError("incomplete CNN Adam state")
-    for identifier, parameter in zip(identifiers, model.parameters()):
+    for identifier, parameter in zip(identifiers, optimizer.param_groups[0]["params"]):
         state = states[identifier]
         if not isinstance(state, dict) or set(state) != {"step", "exp_avg", "exp_avg_sq"}:
             raise ValueError("invalid CNN Adam moments")
@@ -277,7 +338,7 @@ def _validate_epoch_state(payload, model, optimizer, normalization, parameters, 
     return epoch, [dict(record) for record in history], best["epoch"], best["val_loss"]
 
 
-def _resume_payload(store, runtime, *, local_only=False):
+def _resume_payload(store, runtime, *, local_only=False, strict_source=False):
     """Prefer this Run, then its explicit source, then verified indexed epochs."""
     source_run_id = runtime.metadata.get("resume_source_run_id") or ""
     source_workspace = runtime.sibling_workspace(source_run_id) if source_run_id else None
@@ -287,6 +348,25 @@ def _resume_payload(store, runtime, *, local_only=False):
         payload, local_status = store.load(store.root)
         if payload is not None:
             return payload, local_status, runtime.run_id
+        if strict_source:
+            if local_status != "manifest_not_found":
+                raise ValueError("CNN local checkpoint rejected: " + local_status)
+            if source_workspace is None:
+                return None, local_status, ""
+            source_pin = runtime.metadata.get("control_source_manifest_sha256")
+            def check_source_pin():
+                if source_pin is not None:
+                    from dsnnml.service.cnn_search_exit_evidence import _read
+
+                    pointer = source_workspace / "checkpoints/in_progress" / store.manifest_path.name
+                    if type(source_pin) is not str or hashlib.sha256(_read(pointer, 65536)).hexdigest() != source_pin:
+                        raise ValueError("controlled CNN source checkpoint pointer changed")
+            check_source_pin()
+            payload, status = store.load(source_workspace / "checkpoints" / "in_progress")
+            check_source_pin()
+            if payload is None:
+                raise ValueError("CNN direct source checkpoint rejected: " + status)
+            return payload, status, source_run_id
         if local_only:
             return None, local_status, ""
         restored = store.restore(
@@ -298,6 +378,8 @@ def _resume_payload(store, runtime, *, local_only=False):
             status = local_status
         return restored.payload, status, restored.source_job_id
     except (OSError, ValueError, TypeError, RuntimeError, EOFError, pickle.UnpicklingError):
+        if strict_source:
+            raise
         return None, "checkpoint_load_failed", ""
 
 
@@ -306,17 +388,17 @@ def _publish(staged: list[tuple[Path, Path]], context: NodeExecutionContext) -> 
     touched = []
     _cancel(context, "cnn_before_publish")
     for _source, destination in staged:
-        if destination.exists() and not destination.is_file():
+        if io_path(destination).exists() and not io_path(destination).is_file():
             raise ValueError(f"CNN output target must be a regular file: {destination.name}")
     try:
         for number, (source, destination) in enumerate(staged):
             _cancel(context, "cnn_publish")
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            backup = source.parent / f"backup-{number}" if destination.exists() else None
+            io_path(destination.parent).mkdir(parents=True, exist_ok=True)
+            backup = source.parent / f"backup-{number}" if io_path(destination).exists() else None
             if backup is not None:
-                os.replace(destination, backup)
+                os.replace(io_path(destination), io_path(backup))
             touched.append((destination, backup))
-            os.replace(source, destination)
+            os.replace(io_path(source), io_path(destination))
         _cancel(context, "cnn_after_publish")
     except BaseException as error:
         # Do not check cancellation during rollback: restoration must finish.
@@ -324,9 +406,9 @@ def _publish(staged: list[tuple[Path, Path]], context: NodeExecutionContext) -> 
         for destination, backup in reversed(touched):
             try:
                 if backup is not None:
-                    os.replace(backup, destination)
+                    os.replace(io_path(backup), io_path(destination))
                 else:
-                    destination.unlink(missing_ok=True)
+                    io_path(destination).unlink(missing_ok=True)
             except OSError as restore_error:
                 unrestored.append({
                     "destination": str(destination), "backup": str(backup) if backup else None,
@@ -335,7 +417,7 @@ def _publish(staged: list[tuple[Path, Path]], context: NodeExecutionContext) -> 
         if unrestored:
             recovery = staged[0][0].parent / "recovery.json"
             try:
-                recovery.write_text(json.dumps({
+                io_path(recovery).write_text(json.dumps({
                     "publication_error": str(error), "unrestored_files": unrestored,
                 }, ensure_ascii=False, indent=2), encoding="utf-8")
             except OSError:
@@ -350,8 +432,32 @@ def _publish(staged: list[tuple[Path, Path]], context: NodeExecutionContext) -> 
 
 
 def execute_cnn_field(context: NodeExecutionContext, *, _selection_only=False, _require_completed=False,
-                      _required_progress=None, _checkpoint_observer=None) -> NodeExecutionResult:
+                      _required_progress=None, _checkpoint_observer=None, _controller=None,
+                      _inspect_progress=None) -> NodeExecutionResult:
     """Train one CNN regression head with durable completed-epoch recovery."""
+    from dsnnml.service.cnn_onnx_initialization import initialization_plan
+
+    if _inspect_progress is not None:
+        if (not isinstance(_inspect_progress, tuple) or len(_inspect_progress) != 2
+                or any(type(value) is not int or value < 0 for value in _inspect_progress)
+                or not any(_inspect_progress) or _selection_only or _require_completed
+                or _required_progress is not None or _checkpoint_observer is not None or _controller is not None
+                or context.runtime is None or context.runtime.device != "cpu"
+                or set(context.runtime.metadata) - {"defer_cnn_checkpoint_cleanup"}
+                or {"hpo", "incremental"}.intersection(context.parameters)):
+            raise ValueError("unsupported internal CNN progress inspection")
+        _required_progress = _inspect_progress
+    if _controller is not None:
+        from dsnnml.service.cnn_control import CNNControlSession
+
+        if type(_controller) is not CNNControlSession or _selection_only or _require_completed or _required_progress is not None:
+            raise ValueError("unsupported internal CNN controller execution mode")
+        _controller.validate_context(context, _parameters(context))
+    initialization_plan(context)  # Validate before routing HPO/temporal or reading training data.
+    if context.runtime is not None and context.runtime.metadata.get("execution_shape") == "cnn_temporal_v1":
+        from dsnnml.service.cnn_temporal_execution import execute_cnn_temporal_node
+
+        return execute_cnn_temporal_node(context)
     import torch
 
     from dsnnml.training.cnn_data import open_cnn_dataset
@@ -362,10 +468,13 @@ def execute_cnn_field(context: NodeExecutionContext, *, _selection_only=False, _
         raise ValueError("CNNFieldEncoder requires node runtime resources")
     if set(context.inputs) != {"training_data"}:
         raise ValueError("CNNFieldEncoder requires exactly one training_data input")
-    overrides = context.runtime.metadata.get("overrides")
-    if overrides is not None and (not isinstance(overrides, dict) or overrides):
+    if "overrides" in context.runtime.metadata:
         raise ValueError("CNN runtime overrides are unsupported; use recipe parameters")
     if "hpo" in context.parameters:
+        if context.parameters["hpo"].get("workers", 1) == 2:
+            from dsnnml.service.cnn_parallel_pipeline import execute_parallel_search
+
+            return execute_parallel_search(context, max_workers=2)
         from dsnnml.service.cnn_search_execution import execute_cnn_search
 
         return execute_cnn_search(context)
@@ -383,6 +492,8 @@ def execute_cnn_field(context: NodeExecutionContext, *, _selection_only=False, _
     if artifact.checksum and artifact.checksum.split(":")[-1].lower() != dataset_sha256:
         raise ValueError("CNN training_data checksum mismatch")
     device = torch.device(context.runtime.device)
+    if "ewc" in parameters.get("incremental", {}) and device.type != "cpu":
+        raise ValueError("CNN EWC currently requires explicit CPU execution")
     if device.type not in {"cpu", "cuda"}:
         raise ValueError("CNN training supports only cpu or cuda")
     cuda_index = None
@@ -398,6 +509,22 @@ def execute_cnn_field(context: NodeExecutionContext, *, _selection_only=False, _
         cancellation_check=lambda: _cancel(context, "cnn_read_chunk"),
     ) as data, torch.random.fork_rng(devices=[] if cuda_index is None else [cuda_index]):
         _cancel(context, "cnn_after_read")
+        from dsnnml.domain.cnn_sample_provenance import (
+            check_candidate_samples,
+            validate_dataset_rows,
+        )
+
+        validate_dataset_rows(artifact, data)
+        assessment = parameters.get("incremental", {}).get("assessment")
+        if assessment is not None:
+            evidence = check_candidate_samples(assessment, artifact)
+            if evidence["status"] == "declared_ids_disjoint":
+                from dsnnml.service.candidate_assessment import open_assessment_dataset
+
+                for reference in assessment.values():
+                    with open_assessment_dataset(reference, parameters, workspace=context.runtime.local_workspace(),
+                            check=lambda point: _cancel(context, point)):
+                        pass  # Opt-in row evidence must fail before model/optimizer creation.
         # torch.manual_seed would also reseed unrelated CUDA devices.
         torch.random.default_generator.manual_seed(parameters["seed"])
         if cuda_index is not None:
@@ -413,24 +540,33 @@ def execute_cnn_field(context: NodeExecutionContext, *, _selection_only=False, _
                                         checkpoint_observer=_checkpoint_observer)
         return _execute_dataset(context, parameters, data, device, dataset_sha256, selection_only=_selection_only,
                                 require_completed=_require_completed, required_progress=_required_progress,
-                                checkpoint_observer=_checkpoint_observer)
+                                checkpoint_observer=_checkpoint_observer, controller=_controller,
+                                inspect_progress=_inspect_progress is not None)
 
 
 def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selection_only=False, require_completed=False,
-                     required_progress=None, checkpoint_observer=None):
+                     required_progress=None, checkpoint_observer=None, controller=None, inspect_progress=False):
     import numpy as np
     import onnxruntime as ort
     import torch
     from torch.utils.data import DataLoader
 
-    from dsnnml.models.cnn_field import CNNFieldConfig, CNNFieldEncoder
+    from dsnnml.domain.cnn_geometry import check_activation_budget, layout
+    from dsnnml.models.cnn_designed import build_cnn_model
     from dsnnml.service.checkpoint_index import CheckpointIndex
+    from dsnnml.training.cnn_update import apply_cnn_update_plan, cnn_training_mode
     from dsnnml.training.logger import TrainingLogger
     from dsnnml.training.resume_checkpoint import RunCheckpointStore
     from dsnnml.training.streaming_regression import RegressionAccumulator
 
+    def check_training(point):
+        _cancel(context, point)
+        if controller is not None:
+            controller.check_budget()
+
     runtime = context.runtime
     workspace = runtime.local_workspace()
+    check_activation_budget(parameters, data.spatial_shape)
     artifact = context.inputs["training_data"]
     dataset_version = artifact.metadata.get("dataset_version", artifact.version)
     dataset_version = dataset_version if isinstance(dataset_version, str) else ""
@@ -439,23 +575,43 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
         "test": len(data.test_grids),
     }
 
-    input_mean, input_scale, output_mean, output_scale = (
-        torch.from_numpy(values) for values in data.training_statistics(
-            cancellation_check=lambda: _cancel(context, "cnn_statistics_chunk"),
+    from dsnnml.service.cnn_onnx_initialization import initialize_model
+
+    model = build_cnn_model(parameters).to(device)
+    imported = initialize_model(context, model)
+    if imported is None:
+        input_mean, input_scale, output_mean, output_scale = (
+            torch.from_numpy(values) for values in data.training_statistics(
+                cancellation_check=lambda: check_training("cnn_statistics_chunk"),
+            )
         )
-    )
-    config = CNNFieldConfig(
-        in_channels=data.in_channels, n_outputs=data.n_outputs,
-        channels=parameters["channels"], kernel_size=parameters["kernel_size"],
-    )
-    model = CNNFieldEncoder(config).to(device)
+    else:
+        (input_mean, input_scale, output_mean, output_scale), import_identity = imported
+    config = model.config
     lineage = None
+    update_plan = None
     if "incremental" in parameters:
         from dsnnml.service.cnn_incremental import load_parent
 
         inherited, lineage = load_parent(context, parameters, model, dataset_sha256)
         input_mean, input_scale, output_mean, output_scale = inherited
-    optimizer = torch.optim.Adam(model.parameters(), lr=parameters["lr"])
+        update_plan = lineage.get("update_plan")
+    apply_cnn_update_plan(model, update_plan)
+    ewc, ewc_evidence = None, None
+    if "ewc" in parameters.get("incremental", {}):
+        from dsnnml.service.cnn_ewc import prepare_context_ewc
+
+        ewc, ewc_evidence = prepare_context_ewc(context, parameters, model, dataset_sha256)
+        lineage["ewc"] = ewc_evidence
+    optimizer = torch.optim.Adam((p for p in model.parameters() if p.requires_grad), lr=parameters["lr"])
+    # An explicit retry is a promise to resume that Run, not permission to
+    # discover another source or silently initialize a replacement model.
+    # New orders without a declared source retain their existing policy.
+    strict_resume = (
+        bool(runtime.metadata.get("resume_source_run_id"))
+        or "component_definition" in parameters
+        or update_plan is not None or ewc is not None or controller is not None
+    )
     generator = torch.Generator().manual_seed(parameters["seed"])
     class TrainingPairs:
         def __len__(self):
@@ -470,8 +626,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
         TrainingPairs(),
         batch_size=parameters["batch_size"], shuffle=True, generator=generator,
     )
-    channel_mean = input_mean.to(device).reshape(1, -1, 1, 1)
-    channel_scale = input_scale.to(device).reshape(1, -1, 1, 1)
+    channel_mean = input_mean.to(device).reshape(1, -1, *([1] * len(data.spatial_shape)))
+    channel_scale = input_scale.to(device).reshape(1, -1, *([1] * len(data.spatial_shape)))
     target_mean, target_scale = output_mean.to(device), output_scale.to(device)
 
     def normalized(batch_x, batch_y):
@@ -488,18 +644,28 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
     best_epoch, best_val = 0, float("inf")
     completed_epoch = 0
     fingerprint = _training_fingerprint(context, parameters, dataset_sha256)
+    training_contract = _training_contract(parameters)
+    if controller is not None:
+        training_contract = "cnn-controlled-epoch-v1"
+        fingerprint = _controlled_training_fingerprint(fingerprint, controller.fingerprint)
     normalization_state = {
         "input_mean": input_mean, "input_scale": input_scale,
         "output_mean": output_mean, "output_scale": output_scale,
     }
+    if inspect_progress and not io_path(workspace / "checkpoints" / "in_progress").is_dir():
+        raise ValueError("CNN progress inspection requires an existing checkpoint directory")
     resume_store = RunCheckpointStore(
         workspace / "checkpoints" / "in_progress", component=context.component,
         node_id=context.node_id, execution_fingerprint=context.execution_fingerprint,
-        run_id=runtime.run_id, checkpoint_index=CheckpointIndex(workspace.parent),
+        run_id=runtime.run_id, checkpoint_index=None if inspect_progress else CheckpointIndex(workspace.parent),
     )
     resume_payload, resume_status, resume_source_job_id = _resume_payload(
-        resume_store, runtime, local_only=require_completed or required_progress is not None)
+        resume_store, runtime, local_only=require_completed or required_progress is not None or controller is not None,
+        strict_source=strict_resume)
     if resume_payload is not None:
+        if controller is None and ("control_snapshot" in resume_payload
+                                   or resume_payload.get("training_contract") == "cnn-controlled-epoch-v1"):
+            raise ValueError("controlled CNN checkpoint requires its controller; fresh fallback is forbidden")
         if (
             resume_payload.get("training_fingerprint") != fingerprint
             or resume_payload.get("dataset_sha256") != dataset_sha256
@@ -518,7 +684,10 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             try:
                 completed_epoch, history, best_epoch, best_val = _validate_epoch_state(
                     resume_payload, model, optimizer, normalization_state, parameters,
-                    split_sizes["train"], device,
+                    split_sizes["train"], device, update_plan=update_plan,
+                    ewc=ewc, ewc_evidence=ewc_evidence,
+                    control_initial=controller.initial if controller is not None else None,
+                    control_identity=controller.identity if controller is not None else None,
                 )
                 model.load_state_dict(resume_payload["model_state_dict"])
                 optimizer.load_state_dict(resume_payload["optimizer_state_dict"])
@@ -528,7 +697,9 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
                     torch.cuda.set_rng_state(resume_payload["cuda_rng_state"], device)
                 best_state = _cpu_state(resume_payload["best_state_dict"])
                 batch_progress = _cpu_state(resume_payload.get("batch_progress"))
-            except (KeyError, TypeError, ValueError, RuntimeError, AttributeError, IndexError):
+            except (KeyError, TypeError, ValueError, RuntimeError, AttributeError, IndexError) as exc:
+                if strict_resume:
+                    raise ValueError("CNN checkpoint state invalid; fresh fallback is forbidden") from exc
                 # Any partially applied state must disappear before fresh training.
                 model.load_state_dict(initial_model)
                 optimizer = torch.optim.Adam(model.parameters(), lr=parameters["lr"])
@@ -540,8 +711,12 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
                 best_epoch, best_val = 0, float("inf")
                 batch_progress = None
                 resume_status = "checkpoint_state_invalid"
+        if strict_resume and resume_status != "restored":
+            raise ValueError("CNN checkpoint rejected: " + resume_status)
     if completed_epoch == 0 and batch_progress is None:
         resume_source_job_id = ""
+    if controller is not None:
+        controller.attach(optimizer, resume_payload if resume_status == "restored" else None)
     if require_completed and completed_epoch != parameters["epochs"]:
         raise ValueError("selected CNN candidate requires its verified final epoch; retraining is forbidden")
     resume_info = {
@@ -553,10 +728,20 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
     if required_progress is not None and (
             resume_status != "restored" or required_progress != (completed_epoch, resume_info.get("resumed_from_batch", 0))):
         raise ValueError("HPO candidate requires its verified training progress; retraining is forbidden")
+    if inspect_progress:
+        check_training("cnn_progress_inspection_complete")
+        return NodeExecutionResult(outputs={"completed_epoch": completed_epoch,
+            "completed_batches": resume_info.get("resumed_from_batch", 0), "total_epochs": parameters["epochs"],
+            "best_epoch": best_epoch, "best_val_loss": best_val if completed_epoch else None,
+            "trainable_parameter_count": sum(p.numel() for p in model.parameters() if p.requires_grad),
+            "dataset_sha256": dataset_sha256, "training_fingerprint": fingerprint,
+            "training_performed": False, "recovery_authorized": False})
 
-    def save_progress(epoch, progress=None):
+    def save_progress(epoch, progress=None, *, new_epoch=False):
+        if controller is not None:
+            check_training("cnn_control_before_checkpoint")
         payload = {
-            "total_epochs": parameters["epochs"], "training_contract": _training_contract(parameters),
+            "total_epochs": parameters["epochs"], "training_contract": training_contract,
             "training_fingerprint": fingerprint, "dataset_sha256": dataset_sha256,
             "training_device_type": device.type, "training_device_index": device.index,
             "parameters": parameters, "model_state_dict": _cpu_state(model.state_dict()),
@@ -568,7 +753,14 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             "data_loader_generator_state": generator.get_state(),
             **_cpu_state(normalization_state),
         }
-        if batch_interval:
+        if ewc is not None:
+            payload["ewc_state"] = ewc.state_dict()
+            payload["ewc_evidence"] = ewc_evidence
+        if controller is not None:
+            payload["completed_epoch"] = epoch
+            controller.save_progress(payload, lambda candidate: resume_store.save(candidate, completed_epoch=epoch),
+                                     history, token=context.cancellation_token, new_epoch=new_epoch)
+        elif batch_interval:
             payload["batch_progress"] = _cpu_state(progress)
             resume_store.save(payload, completed_epoch=epoch,
                 completed_batches=math.ceil(progress["cursor"] / parameters["batch_size"]) if progress else 0)
@@ -586,7 +778,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             yield (torch.from_numpy(np.array(data.train_grids[indices], copy=True)),
                    torch.from_numpy(np.array(data.train_targets[indices], copy=True)))
 
-    _cancel(context, "cnn_before_training")
+    check_training("cnn_before_training")
     with TrainingLogger(
         workspace / "events.jsonl", job_id=runtime.run_id, subject_id=runtime.run_id,
         mode="a",
@@ -607,20 +799,25 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             # new batch or final-only export fails and source retention expires.
             save_progress(completed_epoch, batch_progress)
         for epoch in range(completed_epoch + 1, parameters["epochs"] + 1):
-            model.train()
+            cnn_training_mode(model, update_plan)
             if batch_interval and batch_progress is None:
                 from dsnnml.training.cnn_batch_progress import start_epoch
 
                 batch_progress = start_epoch(generator, split_sizes["train"])
             train_total = batch_progress["train_total"] if batch_progress else 0.0
             for batch_x, batch_y in training_batches():
-                _cancel(context, "cnn_train_batch")
+                check_training("cnn_train_batch")
                 x, y = normalized(batch_x, batch_y)
                 optimizer.zero_grad()
                 loss = torch.nn.functional.mse_loss(model(x), y)
+                if ewc is not None:
+                    loss = loss + ewc.penalty()
                 if not torch.isfinite(loss):
                     raise ValueError("CNN training loss became non-finite")
                 loss.backward()
+                if controller is not None:
+                    controller.capture_gradient(model)
+                    check_training("cnn_control_before_optimizer_step")
                 optimizer.step()
                 train_total += float(loss.detach()) * len(batch_x)
                 if batch_interval:
@@ -629,13 +826,13 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
                     batch_number = math.ceil(batch_progress["cursor"] / parameters["batch_size"])
                     if batch_number % batch_interval == 0 or batch_progress["cursor"] == split_sizes["train"]:
                         save_progress(epoch - 1, batch_progress)
-                        _cancel(context, "cnn_batch_checkpoint_complete")
-                _cancel(context, "cnn_after_train_batch")
+                        check_training("cnn_batch_checkpoint_complete")
+                check_training("cnn_after_train_batch")
             model.eval()
             validation_total = 0.0
             with torch.no_grad():
                 for start in range(0, split_sizes["validation"], parameters["batch_size"]):
-                    _cancel(context, "cnn_validation_batch")
+                    check_training("cnn_validation_batch")
                     stop = start + parameters["batch_size"]
                     batch_x = torch.from_numpy(np.array(data.validation_grids[start:stop], copy=True))
                     batch_y = torch.from_numpy(np.array(data.validation_targets[start:stop], copy=True))
@@ -647,16 +844,18 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             validation_loss = validation_total / split_sizes["validation"]
             record = {
                 "epoch": epoch, "train_loss": train_total / split_sizes["train"],
-                "val_loss": validation_loss, "lr": parameters["lr"],
+                "val_loss": validation_loss, "lr": optimizer.param_groups[0]["lr"] if controller is not None else parameters["lr"],
             }
+            if controller is not None:
+                record.update(lr_next=record["lr"], control_outcome="not_due")
             history.append(record)
             if validation_loss < best_val:
                 best_epoch, best_val = epoch, validation_loss
                 best_state = _cpu_state(model.state_dict())
-            save_progress(epoch)
+            save_progress(epoch, new_epoch=True)
             batch_progress = None
             log.epoch(record)
-            _cancel(context, "cnn_epoch_complete")
+            check_training("cnn_epoch_complete")
         log.run_end(
             best_epoch=best_epoch, best_val_loss=best_val,
             resume_supported=True, **resume_info,
@@ -667,24 +866,25 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
         # Search candidates must never export or evaluate test targets. The
         # final epoch remains durable so only the selected candidate is delivered.
         return NodeExecutionResult(metrics={"best_val_loss": best_val},
-            outputs={"best_epoch": best_epoch, "best_val_loss": best_val})
+            outputs={"best_epoch": best_epoch, "best_val_loss": best_val,
+                     "trainable_parameter_count": sum(p.numel() for p in model.parameters() if p.requires_grad)})
 
     class PhysicalGridRegressor(torch.nn.Module):
         def __init__(self):
             super().__init__()
             self.regressor = model
-            self.register_buffer("input_mean", input_mean.reshape(1, -1, 1, 1))
-            self.register_buffer("input_scale", input_scale.reshape(1, -1, 1, 1))
+            self.register_buffer("input_mean", input_mean.reshape(1, -1, *([1] * len(data.spatial_shape))))
+            self.register_buffer("input_scale", input_scale.reshape(1, -1, *([1] * len(data.spatial_shape))))
             self.register_buffer("output_mean", output_mean)
             self.register_buffer("output_scale", output_scale)
 
         def forward(self, grids):
-            grids = grids.reshape(-1, data.in_channels, data.grid_height, data.grid_width)
+            grids = grids.reshape(-1, data.in_channels, *data.spatial_shape)
             normalized_grids = (grids - self.input_mean) / self.input_scale
             return self.regressor(normalized_grids) * self.output_scale + self.output_mean
 
     export_model = PhysicalGridRegressor().eval()
-    flat_width = data.in_channels * data.grid_height * data.grid_width
+    flat_width = data.in_channels * math.prod(data.spatial_shape)
     model_path = runtime.workspace_path("onnx/blackbox_step.onnx")
     checkpoint_path = runtime.workspace_path("cnn/cnn_field.pt")
     report_path = runtime.workspace_path("cnn/report.json")
@@ -694,13 +894,13 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
         temporary_model = staging / "model.onnx"
         _cancel(context, "cnn_before_export")
         torch.onnx.export(
-            export_model, torch.zeros(1, flat_width), str(temporary_model),
+            export_model, torch.zeros(1, flat_width), str(io_path(temporary_model)),
             input_names=["grids"], output_names=["predictions"],
             dynamic_axes={"grids": {0: "batch"}, "predictions": {0: "batch"}},
             opset_version=17,
         )
         _cancel(context, "cnn_after_export")
-        session = ort.InferenceSession(str(temporary_model), providers=["CPUExecutionProvider"])
+        session = ort.InferenceSession(str(io_path(temporary_model)), providers=["CPUExecutionProvider"])
         accumulator = RegressionAccumulator(parameters["output_variables"])
         for start in range(0, split_sizes["test"], parameters["batch_size"]):
             _cancel(context, "cnn_test_batch")
@@ -730,7 +930,7 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             "applied": True, "source": "train_grids_and_train_targets_only", "std_ddof": 0,
             "input_mean": input_mean.tolist(), "input_scale": input_scale.tolist(),
             "output_mean": output_mean.tolist(), "output_scale": output_scale.tolist(),
-            "input_axes": ["sample", "row", "column"], "output_axes": ["sample"],
+            "input_axes": ["sample"] + {1: ["position"], 2: ["row", "column"], 3: ["depth", "row", "column"]}[len(data.spatial_shape)], "output_axes": ["sample"],
             "near_zero_rule": "population std < 1e-6 uses scale=1",
         }
         training = {
@@ -749,14 +949,29 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             training["training_contract"] = _training_contract(parameters)
         if lineage is not None:
             training["incremental"] = lineage
+        if ewc is not None:
+            training["loss"] = "standardized_target_mse_plus_ewc_penalty"
+            training["ewc"] = ewc_evidence
+        if imported is not None:
+            training["initialization"] = import_identity
+        if strict_resume:
+            training["training_contract"] = training_contract
+            training["resume_device_policy"] = "identical configuration and device; invalid direct-source state is rejected, never fresh fallback"
+        if controller is not None:
+            training["controller"] = controller.fingerprint
+            training["controller_scope"] = "internal same-run CPU epoch control; qualification supplied by caller"
         evaluation = {
             "source": "test_grids_only", "target_source": "test_targets",
             "runtime": "onnxruntime_cpu", "sample_count": split_sizes["test"],
             "dataset_version": dataset_version, "scope": "end_to_end",
             "metrics_accumulation": "float64",
             "summary": metrics, "per_variable": measured.per_variable,
+            "metric_validity": measured.metric_validity,
             "onnx_parity": {"rtol": 1e-4, "atol": 1e-5, "passed": True},
         }
+        from dsnnml.training.evaluation_contract import regression_evaluation
+
+        evaluation = regression_evaluation(evaluation)
         assessment = None
         if lineage is not None and "assessment" in parameters["incremental"]:
             from dsnnml.service.candidate_assessment import assess_candidate
@@ -777,8 +992,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             "artifacts": {"onnx_step_model": str(model_path), "checkpoint": str(checkpoint_path),
                           "report": str(report_path), "event_log": str(workspace / "events.jsonl")},
             "extra": {
-                "delivery_type": "grid_regression_model", "flatten_order": "NCHW_C_order",
-                "input_shape": [None, data.in_channels, data.grid_height, data.grid_width],
+                "delivery_type": "grid_regression_model", "flatten_order": layout(len(data.spatial_shape)),
+                "input_shape": [None, data.in_channels, *data.spatial_shape],
                 "onnx_input_shape": [None, flat_width], "onnx_output_shape": [None, data.n_outputs],
                 "dynamic_axes": ["batch"], "dataset_sha256": dataset_sha256,
                 "limitations": [
@@ -790,6 +1005,8 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
                 ],
             },
         }
+        if "component_definition" in parameters:
+            card["extra"]["component_definition"] = parameters["component_definition"]
         torch.save({
             "schema_version": "1.0", "kind": "inference_snapshot", "resume_supported": False,
             "component": context.component, "node_id": context.node_id,
@@ -798,19 +1015,19 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
             "input_mean": input_mean, "input_scale": input_scale,
             "output_mean": output_mean, "output_scale": output_scale,
             "best_epoch": best_epoch, "best_val_loss": best_val, "dataset_sha256": dataset_sha256,
-        }, staging / "checkpoint.pt")
+        }, io_path(staging / "checkpoint.pt"))
         report = {"schema_version": "1.0", "component": context.component,
                   "source_artifact": artifact.to_dict(), "parameters": parameters,
                   "normalization": normalization, "training": training, "evaluation": evaluation}
         for name, content in (("report.json", report), ("base-card.json", card), ("card.json", card)):
-            (staging / name).write_text(
+            io_path(staging / name).write_text(
                 json.dumps(content, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8",
             )
         output = ArtifactRef(
             artifact_id=f"{runtime.run_id}:{context.node_id}:predictions", uri=model_path.as_uri(),
             kind="model", format="onnx", checksum=f"sha256:{_sha256(temporary_model, context)}",
             version="1.0", metadata={"component": context.component, "input_dim": flat_width,
-                                     "output_dim": data.n_outputs, "flatten_order": "NCHW_C_order"},
+                                     "output_dim": data.n_outputs, "flatten_order": layout(len(data.spatial_shape))},
         )
         output.validate()
         summary = {

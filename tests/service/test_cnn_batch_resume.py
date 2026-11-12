@@ -10,6 +10,7 @@ from tests.service.test_cnn_resume import (
     _data,
     _Interrupt,
     _interrupted,
+    _reject_without_updates,
     _same_training,
     _store,
 )
@@ -60,7 +61,8 @@ def test_two_retries_own_progress_and_preserve_previous_best(tmp_path):
 
 
 @pytest.mark.parametrize("fault", ["cursor", "permutation", "loss", "rng", "count", "adam", "best"])
-def test_corrupt_batch_state_is_rejected_without_contamination(tmp_path, fault):
+@pytest.mark.parametrize("explicit", [True, False])
+def test_corrupt_batch_state_is_rejected_without_contamination(tmp_path, monkeypatch, fault, explicit):
     data = _data(tmp_path / "data.npz")
     expected = execute_cnn_field(context(tmp_path / "baseline", data))
     source = context(tmp_path / "source", data)
@@ -81,7 +83,10 @@ def test_corrupt_batch_state_is_rejected_without_contamination(tmp_path, fault):
     elif fault == "best":
         payload["best_state_dict"] = payload["model_state_dict"]
     _store(source).save(payload, completed_epoch=0, completed_batches=payload["completed_batches"])
-    result = execute_cnn_field(context(tmp_path / "target", data, source="source"))
+    if explicit:
+        _reject_without_updates(context(tmp_path / "target", data, source="source"), monkeypatch)
+        return
+    result = execute_cnn_field(context(tmp_path / "source", data))
     assert result.outputs["summary"]["resumed_from_batch"] == 0
     assert result.outputs["summary"]["resume_status"] == "checkpoint_state_invalid"
     _same_training(expected, result)
@@ -123,11 +128,15 @@ def test_final_batch_policy_checkpoint_retries_export_without_training(tmp_path)
     _same_training(expected, result)
 
 
-def test_epoch_policy_remains_default_and_not_reused_by_batch_policy(tmp_path):
+@pytest.mark.parametrize("explicit", [True, False])
+def test_epoch_policy_remains_default_and_not_reused_by_batch_policy(tmp_path, monkeypatch, explicit):
     data = _data(tmp_path / "data.npz")
     source = _context(tmp_path / "source", data)
     _interrupted(source)
-    result = execute_cnn_field(context(tmp_path / "target", data, source="source"))
+    if explicit:
+        _reject_without_updates(context(tmp_path / "target", data, source="source"), monkeypatch)
+        return
+    result = execute_cnn_field(context(tmp_path / "target", data))
     assert result.outputs["summary"]["resume_status"] == "checkpoint_training_fingerprint_mismatch"
     assert result.outputs["summary"]["resumed_from_batch"] == 0
 

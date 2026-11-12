@@ -561,6 +561,16 @@ class RemoteExecutionRepository:
                 service_identity=service_identity,
             )
             row = self._get_attempt_row(connection, status.execution_id, status.attempt)
+            # Replays may disclose the current status and cancellation; authorize
+            # the attempt owner before considering any previously accepted body.
+            if str(row["assigned_worker_id"]) != reporting_worker_id:
+                raise RemoteWorkerAuthorizationError(
+                    "remote attempt is not assigned to the reporting Worker"
+                )
+            if status.worker_id and status.worker_id != reporting_worker_id:
+                raise RemoteWorkerAuthorizationError(
+                    "remote status worker_id does not match the authenticated Worker"
+                )
             task = RemoteNodeTask.from_json(row["task_json"])
             validate_remote_status_for_task(task, status)
 
@@ -578,16 +588,6 @@ class RemoteExecutionRepository:
                     )
                 self._observe_replay("status")
                 return self._attempt_record(connection, row)
-
-            assigned_worker_id = str(row["assigned_worker_id"])
-            if assigned_worker_id != reporting_worker_id:
-                raise RemoteWorkerAuthorizationError(
-                    "remote attempt is not assigned to the reporting Worker"
-                )
-            if status.worker_id and status.worker_id != reporting_worker_id:
-                raise RemoteWorkerAuthorizationError(
-                    "remote status worker_id does not match the authenticated Worker"
-                )
 
             previous = RemoteNodeStatus.from_json(row["latest_status_json"])
             validate_remote_status_progression(previous, status)

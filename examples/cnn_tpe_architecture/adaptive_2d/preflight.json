@@ -1,0 +1,709 @@
+{
+  "order": {
+    "order_id": "cnn-tpe-architecture-2d-adaptive",
+    "name": "CNN完整架构候选最小验收",
+    "device": "cpu",
+    "requested_delivery_format": "onnx",
+    "delivery_options": {},
+    "recipe_snapshot": {
+      "graph_id": "cnn-tpe-architecture-demo",
+      "name": "CNN架构候选搜索",
+      "training_mode": "staged",
+      "output_node": "cnn",
+      "nodes": [
+        {
+          "node_id": "cnn",
+          "component": "CNNFieldEncoder",
+          "kind": "neural_network",
+          "trainable": true,
+          "input_ports": [
+            "training_data"
+          ],
+          "output_ports": [
+            "predictions"
+          ],
+          "parameters": {
+            "component_definition": {
+              "schema_version": "1.0",
+              "component_id": "custom:cnn2d-demo",
+              "component_version": "1",
+              "display_name": "二维CNN",
+              "base_component": "CNNFieldEncoder",
+              "architecture": {
+                "contract": "cnn-sequential-v1",
+                "spatial_dimension": 2,
+                "global_pool": "avg",
+                "blocks": [
+                  {
+                    "out_channels": 4,
+                    "kernel_size": [
+                      3,
+                      3
+                    ],
+                    "batch_norm": true,
+                    "activation": "relu"
+                  },
+                  {
+                    "out_channels": 6,
+                    "kernel_size": 1,
+                    "batch_norm": false,
+                    "activation": "tanh"
+                  }
+                ],
+                "head": {
+                  "hidden_dims": [
+                    5
+                  ],
+                  "activation": "relu",
+                  "dropout": 0.2
+                }
+              },
+              "definition_sha256": "c2eb9671eabe01487354488010472263cfb6a6af609fa59a4cfdc96010c4684e"
+            },
+            "input_variables": [
+              "temperature",
+              "pressure"
+            ],
+            "output_variables": [
+              "mean_temperature",
+              "mean_pressure"
+            ],
+            "grid_height": 3,
+            "grid_width": 4,
+            "epochs": 1,
+            "batch_size": 4,
+            "lr": 0.001,
+            "seed": 31,
+            "hpo": {
+              "sampler": "tpe",
+              "search_space": {
+                "component_definition": [
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "1",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 4,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "c2eb9671eabe01487354488010472263cfb6a6af609fa59a4cfdc96010c4684e"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "2",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 6,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "da60d4ccf54e4753373fafba0494cf9c6945ca2a386dcc96d55b04c053657d51"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "3",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 8,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "1fbe851f775c14b5f8142b148b0d932ca17727ac97119b6507baa6b7aa3f21a7"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "4",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 10,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "f2dc3d25315f828f9c3ca528d689b7b1fe317f2281ebfd86790c506a6a85ee45"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "5",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 12,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "65c97c144f348fb3e885473d9f8edeb6c4fdc0b1d3206e2ac26a29f69f6e72ab"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "6",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 14,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "d083528aa1dcb7833df5b7396e996fbe7d345974653a7743ccb6c18e4986c65f"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "7",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 16,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "0880068537f2e5a437ffb3a850d33c1cae072eae5f060851e40ef3c500505013"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "8",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 18,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "683ab1aea9dfeee628eb9f720a20607bf0db96cb915cab77910bb7054a467ba6"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "9",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 20,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "39ce8a86c5bc3ea0850c3c0a4ae50ed64b5cffc1ed428f5bd6727c3ec73f082d"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "10",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 22,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "b9e5148e786753b223c2c349891dd3da85a4b7489a310be6ba932d1c90d44d66"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "11",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 24,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "5bf22bec1b37c9f5e34d941c4c703e8e1c58a7c6f0bcd1a305791165237ada8c"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "12",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 26,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "226f5cf1423d8099aec78e8cc3496ffec707eb07f90762e1d5c4ce0587d10b58"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "13",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 28,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "943cad04cf1bfecfcdad3600df191cdd214cd686800daeb356e9eafd9d470447"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "14",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 30,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "1b0280a1fbad181f3dc490a7f141fc389f1ec1fa68db0d15fdc864122ad4dae2"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "15",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 32,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "f464efc23e1ca8e2f790b54d0e016c19fb20ad8fd56a1b01f2363f3665404887"
+                  },
+                  {
+                    "schema_version": "1.0",
+                    "component_id": "custom:cnn2d-demo",
+                    "component_version": "16",
+                    "display_name": "二维CNN",
+                    "base_component": "CNNFieldEncoder",
+                    "architecture": {
+                      "contract": "cnn-sequential-v1",
+                      "spatial_dimension": 2,
+                      "global_pool": "avg",
+                      "blocks": [
+                        {
+                          "out_channels": 34,
+                          "kernel_size": [
+                            3,
+                            3
+                          ],
+                          "batch_norm": true,
+                          "activation": "relu"
+                        },
+                        {
+                          "out_channels": 6,
+                          "kernel_size": 1,
+                          "batch_norm": false,
+                          "activation": "tanh"
+                        }
+                      ],
+                      "head": {
+                        "hidden_dims": [
+                          5
+                        ],
+                        "activation": "relu",
+                        "dropout": 0.2
+                      }
+                    },
+                    "definition_sha256": "909265f149cfac8cfe199465c0d2f9a7054328fd2b2a69046a97c6a6bd5be2cc"
+                  }
+                ]
+              },
+              "max_trials": 3,
+              "startup_trials": 2,
+              "max_suggestions": 64,
+              "max_reserved_epochs": 8,
+              "timeout_seconds": 300,
+              "seed": 7
+            }
+          }
+        }
+      ],
+      "edges": []
+    },
+    "data_bindings": {
+      "cnn.training_data": {
+        "artifact_id": "cnn-tpe-architecture-demo",
+        "uri": "file:///C:/Users/anjun/Desktop/dsnnml/examples/cnn_tpe_architecture/adaptive_2d/grid_supervised.npz",
+        "kind": "dataset",
+        "format": "npz",
+        "checksum": "sha256:65284ff7bc4c3e3c6eccefe4ae2b84d0da2a64f1dfa80b0a095a6b41d696773f",
+        "version": "synthetic-1",
+        "metadata": {
+          "contract_id": "grid-supervised-v1",
+          "input_variables": [
+            "temperature",
+            "pressure"
+          ],
+          "output_variables": [
+            "mean_temperature",
+            "mean_pressure"
+          ]
+        }
+      }
+    }
+  }
+}

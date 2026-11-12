@@ -13,7 +13,7 @@ import torch
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.gnn_incremental import field_candidate_nodes, field_candidate_physics
 from dsnnml.domain.model_graph import ModelGraph
-from dsnnml.models.gnn_topology import GNNTopologyConfig, GNNTopologyModel
+from dsnnml.models.gnn_topology import GNNTopologyModel
 from dsnnml.service.candidate_parent import _read_file
 from dsnnml.service.gnn_candidate_runtime import open_prepared_gnn_candidate
 from dsnnml.service.gnn_incremental import gnn_candidate_lineage, load_gnn_parent
@@ -70,6 +70,8 @@ def _result(context, path, payload, port, version, *, native=None):
         descriptor.update({key: copy.deepcopy(payload[key]) for key in ("dataset_fingerprint", "best_epoch", "best_val_loss",
                           "history", "coeff_mse_reduction", "resumed_from_epoch", "resume_status", "resume_source_job_id")})
         descriptor["native_snapshot_schema"] = "1.0"
+        if "checkpoint_interval_batches" in payload:
+            descriptor.update({key: payload[key] for key in ("checkpoint_interval_batches", "resumed_from_batch")})
         metrics = {"best_epoch": payload["best_epoch"], "best_val_loss": payload["best_val_loss"]}
     artifacts = {"checkpoint": str(path)}
     if native is not None:
@@ -118,18 +120,30 @@ def execute_candidate_gnn(context):
                 or upstream.get("candidate_id") != value["candidate_id"] or upstream.get("dataset_fingerprint") != identity):
             raise ValueError("candidate POD stage identity mismatch")
         pod = {key: upstream.get(key) for key in ("config", "state_dict", "fit_report")}
+        if "component_definition" in upstream:
+            pod["component_definition"] = upstream["component_definition"]
+        from dsnnml.domain.pod_identity import validate_pod_identity
+
+        validate_pod_identity(pod, expected_definition=parent["pod"].get("component_definition"))
         validate_gnn_pod(pod, parent["pod"]["config"], inference_state=parent["state_dict"], check=lambda: _check(context, "gnn_candidate_pod"))
         if (json.dumps(pod["fit_report"], sort_keys=True) != json.dumps(parent["pod"]["fit_report"], sort_keys=True)
                 or not torch.equal(pod["state_dict"]["explained_var"], parent["pod"]["state_dict"]["explained_var"])):
             raise ValueError("candidate POD report does not belong to parent")
         with torch.random.fork_rng(devices=[]):
-            model = GNNTopologyModel(GNNTopologyConfig(**parent["config"])).to(runtime.device)
+            from dsnnml.models.gnn_designed import gnn_config_from_snapshot
+
+            if "component_definition" in parameters and torch.device(runtime.device).type != "cpu":
+                raise ValueError("custom GNN first version requires CPU")
+            model = GNNTopologyModel(gnn_config_from_snapshot(parent["config"])).to(runtime.device)
         pod_payload, lineage = load_gnn_parent(root, parameters["incremental"], model, identity,
                                                physics=physics,
                                                check=lambda: _check(context, "gnn_candidate_parent_tensor"))
         store = RunCheckpointStore(runtime.workspace_path("checkpoints/in_progress"), component=context.component,
                                    node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id)
         saved, status = store.load(store.root)
+        interval = parameters["checkpoint_interval_batches"]
+        if interval and saved is None and (store.manifest_path.exists() or store.manifest_path.is_symlink()):
+            raise ValueError("candidate local checkpoint failed integrity validation: " + status)
         source_id = runtime.metadata.get("resume_source_run_id") or ""
         used_source = runtime.run_id if saved is not None else ""
         if saved is None and status != "manifest_not_found":
@@ -141,7 +155,7 @@ def execute_candidate_gnn(context):
             if (status == "source_missing" and not source_progress.exists()
                     and not source_progress.is_symlink() and source_progress.resolve() == source_progress.absolute()):
                 status = "manifest_not_found"
-            if saved is None and status != "manifest_not_found":
+            if saved is None and (interval or status != "manifest_not_found"):
                 raise ValueError("candidate source checkpoint failed integrity validation: " + status)
             used_source = source_id if saved is not None else ""
         if saved is not None and (not isinstance(saved.get("candidate_state"), dict)
@@ -149,24 +163,32 @@ def execute_candidate_gnn(context):
             raise ValueError("candidate epoch envelope disagrees with training state")
         budget = {key: parameters[key] for key in ("epochs", "batch_size", "lr", "seed")}
         budget["patience"] = parameters["early_stopping_patience"]
+        if interval and saved is not None and saved.get("completed_batches") != saved["candidate_state"].get("completed_batches"):
+            raise ValueError("candidate batch envelope disagrees with training state")
         with TrainingLogger(runtime.workspace_path("events.jsonl"), job_id=runtime.run_id, subject_id=context.envelope.graph_id,
                             context={"stage_id": context.stage_id, "node_id": context.node_id, "component": context.component}, mode="a") as log:
             log.run_start(**budget, device=runtime.device, model="GNNTopologyModel+PINN" if physics is not None else "GNNTopologyModel",
                           physics_contract=parent.get("physics_contract"), pod_policy="frozen_parent_basis_and_mean",
                           num_params=sum(p.numel() for p in model.parameters()), output_variables=parameters["field_variables"])
+            def persist_batch(payload):
+                store.save({"candidate_state": payload}, completed_epoch=payload["completed_epoch"],
+                           **({"completed_batches": payload["completed_batches"]} if interval else {}))
             def persist(payload):
-                store.save({"candidate_state": payload}, completed_epoch=payload["completed_epoch"])
+                persist_batch(payload)
                 log.epoch(payload["history"][-1])
             fitted = fit_gnn_candidate(model, data, budget, lineage, candidate_id=value["candidate_id"],
                                        physics_contract=parent.get("physics_contract"),
                                        resume=saved["candidate_state"] if saved is not None else None,
-                                       check=lambda point: _check(context, point), on_epoch=persist)
+                                       check=lambda point: _check(context, point), on_epoch=persist,
+                                       checkpoint_interval_batches=interval, on_batch=persist_batch if interval else None)
             if fitted.resumed_from_epoch and used_source != runtime.run_id and not store.manifest_path.exists():
                 # Final/early-stopped recovery emits no new epoch callback. Own a
                 # validated copy before delivery, so retry-of-retry can continue.
-                store.save({"candidate_state": saved["candidate_state"]}, completed_epoch=fitted.completed_epoch)
+                persist_batch(saved["candidate_state"])
             log.run_end(best_epoch=fitted.best_epoch, best_val_loss=fitted.best_val_loss, stopped_early=fitted.stopped_early,
-                        resumed_from_epoch=fitted.resumed_from_epoch)
+                        resumed_from_epoch=fitted.resumed_from_epoch,
+                        **({"resumed_from_batch": fitted.resumed_from_batch} if interval else {}))
+        resumed = bool(fitted.resumed_from_epoch or fitted.resumed_from_batch)
         history = fitted.history
         payload = {"schema_version": "2.0", "component": context.component, "node_id": context.node_id,
                    "candidate_id": value["candidate_id"], "incremental": lineage, "config": copy.deepcopy(vars(model.config)),
@@ -175,8 +197,10 @@ def execute_candidate_gnn(context):
                    "best_epoch": fitted.best_epoch, "best_val_loss": fitted.best_val_loss, "history": history,
                    "stopped_early": fitted.stopped_early, "completed_epoch": fitted.completed_epoch,
                    "coeff_mse_reduction": history[0]["train_loss"] / max(history[-1]["train_loss"], 1e-12),
-                   "resumed_from_epoch": fitted.resumed_from_epoch, "resume_status": "restored" if fitted.resumed_from_epoch else "not_requested",
-                   "resume_source_job_id": used_source if fitted.resumed_from_epoch else "", "pod": pod_payload}
+                   "resumed_from_epoch": fitted.resumed_from_epoch, "resume_status": "restored" if resumed else "not_requested",
+                   "resume_source_job_id": used_source if resumed else "", "pod": pod_payload}
+        if interval:
+            payload.update(checkpoint_interval_batches=interval, resumed_from_batch=fitted.resumed_from_batch)
         path = runtime.workspace_path(f"checkpoints/{context.node_id}-gnn.pt")
         _save(path, payload, context)
         native = runtime.workspace_path("gnn/gnn_field.pt")
@@ -235,6 +259,9 @@ def execute_candidate_decoder(context):
                 or checkpoint.get("dataset_fingerprint") != identity or checkpoint.get("config") != parent["config"]):
             raise ValueError("candidate GNN stage identity mismatch")
         pod = checkpoint.get("pod")
+        from dsnnml.domain.pod_identity import validate_pod_identity
+
+        validate_pod_identity(pod, expected_definition=parent["pod"].get("component_definition"))
         validate_gnn_pod(pod, parent["pod"]["config"], inference_state=parent["state_dict"],
                          check=lambda: _check(context, "gnn_candidate_decoder_pod"))
         if (json.dumps(pod["fit_report"], sort_keys=True) != json.dumps(parent["pod"]["fit_report"], sort_keys=True)
@@ -275,6 +302,10 @@ def execute_candidate_decoder(context):
         card["training"]["incremental"] = copy.deepcopy(lineage)
         card["training"].update(batch_size=parameters["batch_size"], seed=parameters["seed"],
                                 stopped_early=checkpoint["stopped_early"], epochs_run=checkpoint["completed_epoch"])
+        if parameters["checkpoint_interval_batches"]:
+            for key in ("checkpoint_interval_batches", "resumed_from_batch", "resumed_from_epoch", "resume_status", "resume_source_job_id"):
+                card["training"][key] = checkpoint[key]
+                result.outputs["summary"][key] = checkpoint[key]
         result.outputs["summary"]["incremental"] = copy.deepcopy(lineage)
         if assessment is not None:
             card["evaluation"]["candidate_assessment"] = assessment

@@ -56,3 +56,36 @@ def test_windows_bundle_rejects_incomplete_wheelhouse(tmp_path):
 
     with pytest.raises(ValueError, match="exactly 47 wheels"):
         build_windows_bundle(ROOT, wheelhouse, base_image, tmp_path / "bad.zip")
+
+
+@pytest.mark.parametrize("target", ["README.md", "design/new.zip", "tests/nested/new.zip"])
+def test_windows_bundle_rejects_source_output_before_reading_inputs(tmp_path, target):
+    root = tmp_path / "source"
+    root.mkdir()
+    readme = root / "README.md"
+    readme.write_bytes(b"preserve source")
+    with pytest.raises(ValueError, match="outside release input"):
+        build_windows_bundle(root, tmp_path / "missing-wheels",
+                             tmp_path / "missing-image.tar", root / target)
+    assert readme.read_bytes() == b"preserve source"
+    assert not (root / "design").exists()
+    assert not (root / "tests").exists()
+
+
+@pytest.mark.parametrize("target", ["wheelhouse", "wheel", "manifest", "future", "image"])
+def test_windows_bundle_preserves_external_inputs(tmp_path, target):
+    root = tmp_path / "source"
+    root.mkdir()
+    wheelhouse = tmp_path / "wheelhouse"
+    _fake_wheelhouse(wheelhouse)
+    image = tmp_path / "image.tar"
+    image.write_bytes(b"preserve image")
+    before = {path.name: path.read_bytes() for path in wheelhouse.iterdir()}
+    outputs = {"wheelhouse": wheelhouse,
+               "wheel": wheelhouse / "package_00-1.0-py3-none-any.whl",
+               "manifest": wheelhouse / "wheelhouse-manifest.json",
+               "future": wheelhouse / "nested" / "new.zip", "image": image}
+    with pytest.raises(ValueError, match="wheelhouse input|base-image input"):
+        build_windows_bundle(root, wheelhouse, image, outputs[target])
+    assert image.read_bytes() == b"preserve image"
+    assert {path.name: path.read_bytes() for path in wheelhouse.iterdir()} == before

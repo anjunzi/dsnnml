@@ -102,6 +102,8 @@ def _request(
     node = recipe["nodes"][0]
     if component in {"PODReducer", "DMDReducer"}:
         node["parameters"].update({"n_modes": 2, "columns": None})
+        if component == "DMDReducer":
+            node["parameters"]["dt"] = 0.1  # Matches _snapshot_frame's synthetic cadence.
         input_port = "snapshots"
     else:
         node["parameters"].update(
@@ -126,6 +128,13 @@ def _request(
 
 
 def generate(output_dir: Path, snapshot_rows: int, states: int, seed: int) -> dict[str, Path]:
+    # Validate the complete request before overwriting either shared input.
+    if type(snapshot_rows) is not int or snapshot_rows < 6:
+        raise ValueError("snapshot rows must be at least 6 for DMD train/holdout fitting")
+    if type(states) is not int or states < 5:
+        raise ValueError("LTI states must be at least 5 so order=4 is a true reduction")
+    if type(seed) is not int or seed < 0:
+        raise ValueError("seed must be a nonnegative integer")
     output_dir.mkdir(parents=True, exist_ok=True)
     snapshots_path = output_dir / "snapshots_minimal.parquet"
     lti_path = output_dir / "lti_system_minimal.npz"

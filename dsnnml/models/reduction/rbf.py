@@ -69,10 +69,18 @@ def _loocv_error(phi: torch.Tensor, samples: torch.Tensor, ridge: float) -> floa
     phi: (S,S) RBF 矩阵；samples: (M,S) M 组源点观测值。返回标量 LOOCV 误差。
     """
     inv = torch.linalg.inv(_regularize(phi, ridge))
-    inv_diag = torch.diagonal(inv).clamp(min=1e-12)        # (S,)
+    # Multiquadric matrices are not positive definite: negative inverse
+    # diagonals are valid. Clamping them to a positive epsilon corrupts LOO
+    # residuals and can select the wrong shape parameter.
+    inv_diag = torch.diagonal(inv)                         # (S,)
+    if not torch.isfinite(inv).all() or (inv_diag == 0).any():
+        raise ValueError("LOOCV inverse diagonal must be finite and nonzero")
     w = samples @ inv.t()                                  # (M,S) 每组的权重
     err = w / inv_diag                                     # (M,S) 逐点 LOO 误差
-    return float(err.pow(2).mean().sqrt())
+    score = err.pow(2).mean().sqrt()
+    if not torch.isfinite(score):
+        raise ValueError("LOOCV error must be finite")
+    return float(score)
 
 
 class RBFLifter(nn.Module):

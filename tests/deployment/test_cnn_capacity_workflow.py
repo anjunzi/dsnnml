@@ -123,6 +123,31 @@ def test_linux_observed_rss_is_not_windows_commit():
     assert workflow.evaluate_case(case, {"max_windows_job_commit_bytes": 100})["status"] == "failed"
 
 
+@pytest.mark.parametrize("platform,wrong_limit", [
+    ("windows", "max_linux_observed_rss_bytes"),
+    ("linux", "max_windows_job_commit_bytes"),
+])
+def test_foreign_platform_metric_cannot_satisfy_limit(platform, wrong_limit):
+    case = successful_case()
+    case["resource_platform"] = platform
+    case["resources"]["max_sampled_rss_sum_bytes"] = 1
+    case["resources"]["final"]["observed_live_processes"] = 0
+    result = workflow.evaluate_case(case, {wrong_limit: 1000})
+    assert result["status"] == "failed"
+    assert result["checks"][0]["observed"] is None
+    assert wrong_limit in result["violations"]
+
+
+@pytest.mark.parametrize("platform", [None, "darwin", "", "Windows"])
+def test_unknown_platform_cannot_pass_with_linux_shaped_evidence(platform):
+    case = successful_case()
+    case["resource_platform"] = platform
+    case["resources"]["final"]["observed_live_processes"] = 0
+    result = workflow.evaluate_case(case, {})
+    assert result["status"] == "failed"
+    assert "unsupported_resource_platform" in result["violations"]
+
+
 def test_overlap_required_only_for_two_slots():
     case = successful_case()
     case["api"]["confirmed_run_overlap_seconds"] = 0

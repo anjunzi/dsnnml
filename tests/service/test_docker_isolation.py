@@ -6,6 +6,7 @@ from typing import Sequence
 
 import pytest
 
+from dsnnml.service import docker_isolation_cli
 from dsnnml.service.docker_isolation import (
     DockerCommandResult,
     DockerIsolationConfig,
@@ -234,3 +235,18 @@ def test_evidence_writer_refuses_overwrite(tmp_path: Path):
     assert json.loads(path.read_text(encoding="utf-8")) == payload
     with pytest.raises(FileExistsError, match="overwrite"):
         write_new_json(path, payload)
+
+
+@pytest.mark.parametrize("option", ["apply", "output"])
+def test_cli_rejects_incomplete_apply_before_constructing_isolation(tmp_path, monkeypatch, option):
+    def forbidden(*args, **kwargs):
+        pytest.fail("invalid apply arguments must not load config or construct isolation")
+
+    monkeypatch.setattr(docker_isolation_cli, "load_docker_isolation_config", forbidden)
+    monkeypatch.setattr(docker_isolation_cli, "DockerWorkerIsolation", forbidden)
+    arguments = ["--config", str(tmp_path / "absent.json"),
+                 "--worker-id", "worker-01", "isolate"]
+    arguments += ["--apply"] if option == "apply" else ["--output", str(tmp_path / "proof.json")]
+    with pytest.raises(ValueError, match="must be provided together"):
+        docker_isolation_cli.main(arguments)
+    assert not (tmp_path / "proof.json").exists()

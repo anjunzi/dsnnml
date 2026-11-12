@@ -133,6 +133,18 @@ def test_actual_worker_hard_exit_records_evidence_but_retry_stays_closed(tmp_pat
     assert state["active_checkpoint"]["checkpoint_pointer"]["manifest"]["completed_batches"] == 1
     assert receipt["elapsed_seconds_upper_bound"] >= state["elapsed_seconds_observed"]
     assert receipt["journal_sha256"] == hashlib.sha256(state_path.read_bytes()).hexdigest()
+    from dsnnml.service.cnn_search_exit_evidence import inspect_supervised_exit
+
+    inspected = inspect_supervised_exit(request_for(ctx), receipt_path.parent)
+    assert inspected["evidence_status"] == "verified" and inspected["recovery_authorized"] is False
+    assert inspected["elapsed_seconds_upper_bound"] == (
+        state["prior_elapsed_seconds"] + receipt["elapsed_seconds_upper_bound"])
+    assert inspected["reserved_epochs"] == state["reserved_epochs"]
+    if os.name == "nt":
+        assert receipt["schema_version"] == "1.1"
+        assert inspected["tree_exit_status"] == "observed_empty_owned_job"
+        assert receipt["tree_observation"]["active_processes"] == 0
+        assert receipt_path.with_name("supervised-request.json").read_bytes() == request_for(ctx).to_json().encode("utf-8")
     with pytest.raises(ValueError, match="without a terminal budget record"):
         execute_cnn_field(context(tmp_path / "retry", data, "source", batch=True))
 
@@ -140,7 +152,7 @@ def test_actual_worker_hard_exit_records_evidence_but_retry_stays_closed(tmp_pat
 def test_receipt_failure_preserves_worker_exit_error(tmp_path, monkeypatch):
     import dsnnml.service.cnn_search_supervision as supervision
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise OSError("injected evidence write failure")
 
     monkeypatch.setattr(supervision, "record_abnormal_exit", fail)

@@ -1,5 +1,7 @@
 # FieldSurrogate 最小全链路测试数据集
 
+2026-10-24更新：按[统一准备入口](../README.md)复制到新目录并重建本机请求；已有数值数据保持不变。下述生成器可能覆盖同名文件，验证器会真实训练，不是只读检查。FieldSurrogate在产品层属于固定组合模板，不是任意自定义内部网络。
+
 本数据用于验证固定组合场代理的真实生产链：
 
 `NPZ → ArtifactRef → FieldSurrogate(POD+LSTM+RBF) → 训练/评估 → 模型卡 → ONNX`
@@ -11,7 +13,7 @@
 
 - `field_surrogate_training_minimal.npz`：14 条合成时序样本；
 - `dataset_manifest.json`：声明数据契约 `temporal-field-surrogate-v1`，并记录数组形状、摘要、切分、窗口和限制；
-- `production_order.local.json`：带当前机器 `file://` URI 和 SHA-256 的可提交生产单。
+- `production_order.local.json`：带生成位置URI和摘要的参考请求；先物化后提交。
 
 NPZ 包含 `conditions/coarse_fields/dense_fields/coarse_coords/dense_coords` 五个必需数组：3 个
 工况变量、4 个粗网格点、9 个稠密网格点和 1 个场变量。采用 `seq_len=2` 后，70%/15%/15%

@@ -104,7 +104,8 @@ def test_assessment_does_not_use_train_or_validation_targets(comparison, tmp_pat
     assert before["datasets"]["retention_data"]["comparison"] == after["datasets"]["retention_data"]["comparison"]
 
 
-def test_candidate_api_assesses_without_changing_parent_or_model_selection(tmp_path):
+@pytest.mark.parametrize("sample_provenance", [False, True])
+def test_candidate_api_assesses_without_changing_parent_or_model_selection(tmp_path, sample_provenance):
     data = tmp_path / "parent.npz"
     _dataset(data)
     with np.load(data) as archive:
@@ -114,6 +115,16 @@ def test_candidate_api_assesses_without_changing_parent_or_model_selection(tmp_p
     new = ArtifactRef.from_local_file("new", tmp_path / "candidate.npz", kind="dataset", format="npz").to_dict()
     body = _request(data)
     parameters = body["recipe_snapshot"]["nodes"][0]["parameters"]
+
+    def declarations(prefix, path):
+        with np.load(path) as source:
+            return {"contract_id": "cnn-sample-provenance-v1", "namespace": "http-synthetic",
+                "splits": {split: {"sample_ids": [prefix + split + str(i) for i in range(len(source[split + "_grids"]))],
+                                   "group_ids": [prefix + split] * len(source[split + "_grids"])}
+                           for split in ("train", "validation", "test")}}
+
+    if sample_provenance:
+        new.setdefault("metadata", {})["sample_provenance"] = declarations("candidate", tmp_path / "candidate.npz")
 
     def ref(path):
         return ArtifactRef.from_local_file(path.stem, path, kind="dataset", format="npz", metadata={
@@ -133,6 +144,15 @@ def test_candidate_api_assesses_without_changing_parent_or_model_selection(tmp_p
         assert parent_check.json()["observed_hashes"]["model_sha256"] == hashlib.sha256(parent_bytes).hexdigest()
         request = {"artifact": new, "reason": "synthetic", "epochs": 1,
                    "assessment": {"retention_data": ref(data), "adaptation_data": ref(tmp_path / "candidate.npz")}}
+        if sample_provenance:
+            for role, reference in request["assessment"].items():
+                path = data if role == "retention_data" else tmp_path / "candidate.npz"
+                reference["metadata"]["sample_provenance"] = declarations(role, path)
+            bad = copy.deepcopy(request)
+            bad["assessment"]["retention_data"]["metadata"]["sample_provenance"]["splits"]["test"]["group_ids"][0] = "candidatetrain"
+            rejected = client.post(f"/jobs/{parent}/candidates/validate", json=bad)
+            assert rejected.status_code == 200 and not rejected.json()["eligible"]
+            assert len(client.get("/jobs").json()["jobs"]) == 1
         count_before = len(client.get("/jobs").json()["jobs"])
         preview = client.post(f"/jobs/{parent}/candidates/validate", json=request)
         assert preview.status_code == 200, preview.text
@@ -148,6 +168,8 @@ def test_candidate_api_assesses_without_changing_parent_or_model_selection(tmp_p
         status = _wait(client, child)
         assert status["status"] == "succeeded", status
         report = status["summary"]["candidate_assessment"]
+        assert report["sample_separation"]["status"] == ("declared_ids_disjoint" if sample_provenance else "not_provided")
+        assert report["sample_separation"]["source_independence_verified"] is False
         assert report["model_sha256"]["parent"] == hashlib.sha256(parent_bytes).hexdigest()
         card = client.get(f"/jobs/{child}/card").json()
         assert card["evaluation"]["candidate_assessment"] == report

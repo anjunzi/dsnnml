@@ -18,6 +18,10 @@ from urllib.parse import urlsplit
 from packaging.tags import sys_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 
+from dsnnml.service.wheel_archive import verify_archive
+from dsnnml.service.wheelhouse_profiles import profile_locks, extend_with_profiles
+from dsnnml.service.wheel_dependencies import verify_dependency_closure
+
 BUILD_TOOL_REQUIREMENTS = ("pip==25.0.1", "setuptools==75.3.2", "wheel==0.45.1")
 PYTORCH_REQUIREMENT = "torch==2.4.1"
 PYTORCH_WHEEL_VERSION = "2.4.1+cpu"
@@ -32,18 +36,21 @@ def prepare_wheelhouse(
     lock_file: Path,
     index_url: str,
     pytorch_cpu_index_url: str,
+    features: Sequence[str] = (),
 ) -> Dict[str, Any]:
     """Download exact binary wheels and write a verified, credential-free manifest."""
     require_linux_cpython38()
     require_empty_directory(output_dir)
     validate_index_url(index_url, "general package index")
     validate_index_url(pytorch_cpu_index_url, "PyTorch CPU package index")
-    expected = expected_distributions(lock_file)
+    selected, locks = profile_locks(lock_file, features)
+    expected = expected_distributions(lock_file, features=selected)
 
     _download(
         output_dir,
         index_url,
-        ["--requirement", str(lock_file), *BUILD_TOOL_REQUIREMENTS],
+        ["--requirement", str(lock_file), *BUILD_TOOL_REQUIREMENTS,
+         *[arg for path in locks for arg in ("--requirement", str(path))]],
     )
     _download(output_dir, pytorch_cpu_index_url, [PYTORCH_REQUIREMENT])
 
@@ -51,12 +58,14 @@ def prepare_wheelhouse(
         output_dir=output_dir,
         lock_file=lock_file,
         expected=expected,
+        features=selected,
     )
     write_new_manifest(output_dir / MANIFEST_NAME, manifest)
     return manifest
 
 
-def verify_wheelhouse(*, wheelhouse_dir: Path, lock_file: Path) -> Dict[str, Any]:
+def verify_wheelhouse(*, wheelhouse_dir: Path, lock_file: Path,
+                     features: Sequence[str] = ()) -> Dict[str, Any]:
     """Recompute and compare every field of an existing wheelhouse manifest."""
     require_linux_cpython38()
     manifest_path = wheelhouse_dir / MANIFEST_NAME
@@ -81,7 +90,8 @@ def verify_wheelhouse(*, wheelhouse_dir: Path, lock_file: Path) -> Dict[str, Any
     rebuilt = build_wheelhouse_manifest(
         output_dir=wheelhouse_dir,
         lock_file=lock_file,
-        expected=expected_distributions(lock_file),
+        expected=expected_distributions(lock_file, features=features),
+        features=features,
         generated_at=generated_at,
         allowed_non_wheel_names=(MANIFEST_NAME,),
     )
@@ -144,7 +154,7 @@ def parse_lock_file(path: Path) -> Dict[str, str]:
     return requirements
 
 
-def expected_distributions(lock_file: Path) -> Dict[str, str]:
+def expected_distributions(lock_file: Path, *, features: Sequence[str] = ()) -> Dict[str, str]:
     expected = parse_lock_file(lock_file)
     for requirement in BUILD_TOOL_REQUIREMENTS:
         match = _PINNED_REQUIREMENT.fullmatch(requirement)
@@ -156,7 +166,8 @@ def expected_distributions(lock_file: Path) -> Dict[str, str]:
     if "torch" in expected:
         raise ValueError("PyTorch must not be duplicated in runtime lock")
     expected["torch"] = PYTORCH_WHEEL_VERSION
-    return expected
+    _selected, locks = profile_locks(lock_file, features)
+    return extend_with_profiles(expected, locks)
 
 
 def build_wheelhouse_manifest(
@@ -166,13 +177,18 @@ def build_wheelhouse_manifest(
     expected: Mapping[str, str],
     generated_at: Optional[str] = None,
     allowed_non_wheel_names: Sequence[str] = (),
+    features: Sequence[str] = (),
 ) -> Dict[str, Any]:
-    files = _inspect_wheels(output_dir, expected, allowed_non_wheel_names)
+    selected, locks = profile_locks(lock_file, features)
+    if selected and dict(expected) != expected_distributions(lock_file, features=selected):
+        raise ValueError("profile expectations must match bound locks")
+    files = _inspect_wheels(output_dir, expected, allowed_non_wheel_names,
+                           check_dependencies=bool(selected))
     aggregate = hashlib.sha256()
     for item in files:
         aggregate.update(f"{item['sha256']}  {item['filename']}\n".encode())
-    return {
-        "schema_version": "1.0",
+    manifest = {
+        "schema_version": "1.1" if selected else "1.0",
         "generated_at": generated_at or datetime.now(timezone.utc).isoformat(),
         "complete": True,
         "target": {
@@ -194,12 +210,18 @@ def build_wheelhouse_manifest(
         "aggregate_sha256": f"sha256:{aggregate.hexdigest()}",
         "files": files,
     }
+    if selected:
+        manifest["inputs"].update(features=selected, feature_locks=[
+            {"logical_path": "deployment/docker/" + path.name, "sha256": file_sha256(path)}
+            for path in locks])
+    return manifest
 
 
 def _inspect_wheels(
     output_dir: Path,
     expected: Mapping[str, str],
     allowed_non_wheel_names: Sequence[str] = (),
+    *, check_dependencies: bool = False,
 ) -> List[Dict[str, Any]]:
     allowed = set(allowed_non_wheel_names)
     entries = [path for path in output_dir.iterdir() if path.name not in allowed]
@@ -212,13 +234,16 @@ def _inspect_wheels(
         raise ValueError(f"wheelhouse contains non-wheel entries: {sorted(unexpected)}")
 
     found: Dict[str, Tuple[str, Path]] = {}
+    # Tag probing can import platform compatibility helpers; it is invariant
+    # across files in this verification, but must not be cached across calls.
+    compatible_tags = frozenset(sys_tags()) if entries else frozenset()
     for path in entries:
         try:
             distribution, version, _build, tags = parse_wheel_filename(path.name)
         except ValueError as exc:
             raise ValueError(f"invalid wheel filename: {path.name}") from exc
         name = canonicalize_name(distribution)
-        if not tags.intersection(sys_tags()):
+        if not tags.intersection(compatible_tags):
             raise ValueError(f"wheel is incompatible with the current interpreter: {path.name}")
         if name in found:
             raise ValueError(f"wheelhouse contains duplicate distribution: {name}")
@@ -238,7 +263,9 @@ def _inspect_wheels(
         )
 
     files = []
+    metadata = {}
     for name, (version, path) in found.items():
+        metadata[name] = verify_archive(path, name, version)
         files.append(
             {
                 "distribution": name,
@@ -248,6 +275,8 @@ def _inspect_wheels(
                 "sha256": file_sha256(path),
             }
         )
+    if check_dependencies:
+        verify_dependency_closure(metadata, expected, python_version=platform.python_version())
     return sorted(files, key=lambda item: item["filename"].lower())
 
 
@@ -258,6 +287,7 @@ def _download(output_dir: Path, index_url: str, requirements: Sequence[str]) -> 
         "pip",
         "download",
         "--disable-pip-version-check",
+        "--no-cache-dir",
         "--only-binary=:all:",
         "--no-deps",
         "--dest",
@@ -266,7 +296,13 @@ def _download(output_dir: Path, index_url: str, requirements: Sequence[str]) -> 
         index_url,
         *requirements,
     ]
-    subprocess.run(command, check=True)
+    # PIP_EXTRA_INDEX_URL/PIP_FIND_LINKS and host config files can silently
+    # broaden the explicit source. Isolate only this child; retain proxies and
+    # ordinary OS settings without mutating the caller's environment.
+    environment = {key: value for key, value in os.environ.items()
+                   if not key.upper().startswith("PIP_")}
+    environment["PIP_CONFIG_FILE"] = os.devnull
+    subprocess.run(command, check=True, env=environment)
 
 
 def file_sha256(path: Path) -> str:

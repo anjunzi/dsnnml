@@ -1,6 +1,6 @@
 # 独立 LSTM 候选模型接入说明
 
-更新：2026-09-21；0.1.16 源码增量。仅算法服务接口，不要求外部团队读写算法数据库或检查点。
+更新：2026-11-02；0.1.16 源码增量。已对齐受控自定义LSTM＋固定PINN和batch恢复合同；当前资料包的实际验收范围以[演进计划](算法服务演进计划.md)为准，历史通过不转移资格。仅算法服务接口，不要求外部团队读写算法数据库或检查点。
 
 ## 范围
 
@@ -9,10 +9,16 @@
 新建 AdamW；网络结构、变量顺序、窗口长度/步长、切分比例、变量映射及单位不变。
 可修改新增数据、epochs、batch_size、lr、seed、device、reason 及可选 assessment。
 
-不支持 LSTM+PINN、同网格组合、attention 候选、HPO、任意外部 ONNX 或缺少原生快照的历史模型。
+预置或受控自定义LSTM可附单个固定PINN节点，候选仅显式CPU，冻结父图/组件定义/方程/正权重/变量及单位；质量规则当前仅输入诊断，必须伴随输出相关规则。预检与训练不跳过未知或缺变量规则。规则范围及验收见[LSTM-PINN规划](LSTM-PINN候选训练接入规划.md)。attention候选、动态物理权重、任意PDE、HPO、任意外部ONNX或缺少原生快照的历史模型仍不支持；同网格组合另按[POD-LSTM指南](POD-LSTM派生同网格组合接入指南.md)，不由本单网络合同推导。
 不做历史快照迁移，不部分匹配加载，不修改父模型，不自动上线。完整边界见[原生快照](LSTM原生训练快照说明.md)。
 
 ## 调用顺序
+
+物理结果展示：`card.physics.constraint_details`与`summary.constraint_details`说明实际公式形式、是否纳入训练惩罚、是否依赖预测值及中文局限。与`constraint_residuals`一起呈现，不能只看energy_conservation等名称推断为严格守恒。字段表见[LSTM-PINN规划](LSTM-PINN候选训练接入规划.md)。
+
+2026-11-10更新：所有独立LSTM候选的显式失败retry均要求直接来源有有效进度；无PINN候选不在缺失、损坏、身份/数据不符时重新从父权重开始。工作区另补安装前的张量有限值/类型、优化器、调度及选优一致性检查，拒绝摘要正确但内容含NaN等坏状态；普通epoch不要求随机数快照。物理候选另核对exact_cpu_state；沿父启用checkpoint_interval_batches时支持完整持久batch边界。无有效进度时，需从原成功父任务显式重新创建候选，不能宣称续训。只有无显式来源的新建普通订单保留既有可选恢复策略；fresh另以生产单身份隔离其它订单，见[原生快照说明](LSTM原生训练快照说明.md)。CLOSE163含前期来源修复且已有129项/平台记录，但不含本次深层校验；本次工作区双平台各158项通过，待进入新候选验收，不能混用通过数。历史精确epoch结果不承诺跨版本/GPU/并发确定性，旧检查点不自动迁移。
+
+例如`POST /jobs/{failed_candidate_id}/retry`请求`{"reason":"继续有效的直接来源进度"}`，返回202仅表示受理。后端继续轮询`GET /jobs/{new_job_id}`；若`status=failed`且错误含`required resume rejected`，前端显示恢复被拒绝及具体原因，不显示“已续训”，不自动改发新训练。成功时以`summary.resumed_from_epoch`、`summary.resumed_from_batch`和`summary.resume_source_job_id`展示实际进度与来源；`POST /model-graphs/validate`的恢复声明不授具体检查点资格。
 
 1. `POST /model-graphs/validate` 读取图级 fine_tune 能力，不能用组件名代替。
 2. `GET /jobs/{parent_id}/candidate-parent-validation` 只检查成功状态和文件前提；eligible 不是完整资格。
@@ -22,6 +28,16 @@
 
 预检采用现有单并发、45 秒子进程，不训练、不执行 ONNX、不创建任务、不预留设备。
 检查通过不能证明设备容量、真实精度、数据独立性或发布批准，正式运行仍会校验文件和快照。
+
+后端/前端不要把以下三层结果合并成一个“模型合格”标记：
+
+| 返回位置 | 可展示含义 | 不能据此展示 |
+|---|---|---|
+| `candidate-parent-validation`：`eligible=true`、`parent_eligibility=not_fully_evaluated` | 父状态与文件前提通过 | 完整候选资格已通过 |
+| `candidates/validate`：`assessment_status=files_validated` | 所提供评估文件通过预检，尚未计算配对指标 | 评估完成、候选未退化 |
+| 新Run的`status=succeeded`及`candidate_assessment` | 候选运行成功，按报告展示实际固定测试窗口指标 | 已批准上线、真实业务全面达标 |
+
+151批两平台CPU/HTTP实测包含：同一数据重新压缩导致文件摘要改变，但窗口内容未变，预检仍以`CANDIDATE_SNAPSHOT_INVALID`拒绝；旧场景评估引用摘要错误返回`CANDIDATE_RETENTION_DATA_INVALID`。这些为预检返回的`issues[].code`，不是HTTP状态码；前端同时保留说明文字，后端不能自动换数据或删除assessment绕过拒绝。实际验收与设备限制见[演进计划](算法服务演进计划.md)。
 
 ## 请求参数
 
@@ -80,11 +96,45 @@ summary.candidate_assessment 和 card.evaluation.candidate_assessment 中：
 预检 assessment_files 的 sample_unit=window_step、test_windows 为窗口数，test_samples 为窗口步观测数。
 files_validated 只代表文件通过，不能在页面上显示“评估已完成”或“无退化”。
 
+### 指标方向与展示示例
+
+下面只是`summary.candidate_assessment.datasets.retention_data.comparison.thrust`的解释性片段，不是某次真实Run的返回值；`thrust`替换为实际输出变量名，另一份adaptation_data使用相同字段：
+
+```json
+{
+  "parent_rmse": 2.0,
+  "candidate_rmse": 2.5,
+  "rmse_increase": 0.5,
+  "rmse_gain": -0.5,
+  "relative_rmse_increase": 0.25,
+  "observed_regression": true,
+  "statistical_significance_assessed": false
+}
+```
+
+`rmse_increase=候选RMSE−父RMSE`，正值表示误差增加；`rmse_gain`为其相反数，正值表示改善，不能把两个字段用同一种颜色方向展示。示例相对增幅0.25可显示为25%，不是0.25%；父RMSE为0或计算结果不有限时，该字段为`null`，显示“无法计算相对增幅”，不替换成0。`observed_regression`仅依据本次固定测试窗口的误差差值是否大于0，不使用业务容差或显著性检验；结果相等时为false，也不表示已证明不存在总体退化。误差保留各输出原单位，相对增幅无量纲，不将不同单位输出直接相加。
+
+150批在Windows/Linux Python3.8分别通过25项配对评估与数据检查：选定形状下ONNX逐窗运行的父/子RMSE与独立Torch窗口计算一致，刻意增加候选输出偏置能报告退化；相同模型与只修改非测试段不改变对应指标。读取期间变更、超限、错误合同/变量/窗口及取消均按既有检查拒绝。不是完整状态逐张量一致性、来源独立性或真实业务精度认证；实际回执见[演进计划](算法服务演进计划.md)。
+
 ## 失败、重训与团队分工
 
-新候选不读取其他订单的训练进度。失败后使用原 retry 接口，有效直接来源 epoch 检查点可恢复；
-核对原配置、父快照摘要及当前窗口身份，实际进度以 resumed_from_epoch/resume_status 为准。
-不承诺任意算子恢复、batch 恢复或跨设备逐位一致；训练完成后导出/评估失败可能需要重新执行训练。
+新候选不读取其他订单的训练进度。失败后使用原retry接口，按该路径的epoch或batch合同核对原配置、父快照摘要及当前窗口身份；实际进度以resumed_from_epoch、resumed_from_batch、resume_status和resume_source_job_id为准。
+
+启用batch恢复时，在父训练配方的网络节点parameters设置`checkpoint_interval_batches`（例如1），明确`device=cpu`；候选继承该固定设置，不能在候选请求中新增该字段或借用同网格组合字段覆盖。完整持久batch是恢复边界，失败发生在未保存区间时可重放该区间，不承诺任意算子恢复或跨设备逐位一致。有效完成/早停检查点可跳过优化器更新，继续评估/导出/交付；不能由“最后一个epoch日志存在”推断完整交付恢复资格。未启用batch的普通可选恢复不据此获得相同保证。
+
+### retry受理与执行结果示例
+
+以下是请求流程，`FAILED_RUN_ID`和`RETRY_RUN_ID`分别替换为真实失败来源及本次202返回的job_id，不是可复制的任务身份：
+
+```bash
+curl -i -X POST "${BASE_URL}/jobs/${FAILED_RUN_ID}/retry" \
+  -H "Content-Type: application/json" \
+  -d '{"reason":"恢复原失败任务"}'
+curl -i "${BASE_URL}/jobs/${RETRY_RUN_ID}"
+```
+
+`202`仅表示受理，不等于恢复成功。物理候选的检查点损坏、丢失、指纹/数值状态/数据或父配方不符，可能在202之后由执行校验使新Run进入`failed`，没有优化器更新；此时`GET /jobs/{id}/model`返回409。前端保留失败原因，不能自动改为fresh或显示“续训成功”。只有`status=succeeded`后再读取模型卡、实际恢复起点和模型；状态轮询不能替代检查点证明。参数/设备/物理配方准入失败还可能直接422而不创建Run，不能把全部拒绝都处理成异步失败。
+
 取消任务不直接 retry；改变配置/数据要新候选。候选的 `/retrain` 会移除 incremental，建立不继承权重的 fresh 新单。
 
 算法服务提供校验、训练、评估、报告和 ONNX；外部后端提供权限、不可变数据物化、业务版本映射、幂等键及审批；

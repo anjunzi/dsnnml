@@ -1,10 +1,9 @@
-"""Version-pinned FieldSurrogate candidate inputs, internal preparation only."""
+"""Shared version-pinned FieldSurrogate data for preparation and file preview."""
 
 import hashlib
-import re
 from contextlib import contextmanager
 
-from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.domain.candidate_assessment import validate_assessment_artifact
 from dsnnml.training.field_candidate_data import load_field_candidate_data
 from dsnnml.training.field_candidate_identity import MAX_FIELD_BYTES
 
@@ -32,18 +31,14 @@ def open_field_candidate_data(value, *, sequence_length, stride, condition_varia
     Pin before/after load and after successful use; no download or file writes.
     Parent spatial/weight eligibility must still be established by the caller.
     """
+    check("field_candidate_data_metadata")
     if not isinstance(value, dict):
         raise ValueError("field candidate requires an ArtifactRef object")
-    ref = ArtifactRef.from_value(value)
-    metadata = ref.metadata
-    if (ref.kind != "dataset" or ref.format != "npz" or not isinstance(ref.checksum, str)
-            or re.fullmatch(r"sha256:[0-9a-fA-F]{64}", ref.checksum) is None
-            or metadata.get("contract_id") != "temporal-field-surrogate-v1"
-            or not isinstance(metadata.get("dataset_version"), str) or not metadata["dataset_version"]
-            or metadata["dataset_version"].strip() != metadata["dataset_version"]
-            or metadata.get("condition_variables") != list(condition_variables)
-            or metadata.get("field_variables") != list(field_variables)):
-        raise ValueError("field candidate requires fixed version/checksum and ordered variable metadata")
+    try:
+        ref = validate_assessment_artifact(value, {"condition_variables": list(condition_variables),
+            "field_variables": list(field_variables)}, "FieldSurrogate")
+    except ValueError as exc:
+        raise ValueError("field candidate requires fixed version/checksum and ordered variable metadata") from exc
     path = ref.local_path(verify_checksum=False)
     if path is None or not path.is_file() or path.stat().st_size > MAX_FIELD_BYTES:
         raise ValueError("field candidate requires bounded local data")

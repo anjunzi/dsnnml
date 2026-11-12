@@ -94,8 +94,140 @@ class TestOptunaBackend:
         )
         assert res.best_value < 0.02
 
+    def test_real_backend_preserves_mixed_directions_and_parameter_ownership(self):
+        pytest.importorskip("optuna")
+        directions = ["minimize", "maximize"]
+        space = {"x": ("int", 1, 5), "scale": ("float", 0.01, 1, {"log": True}),
+                 "activation": ("categorical", ["relu", "tanh"])}
+
+        def objective(params):
+            value = params["x"] + params["scale"]
+            params["x"] = 999
+            directions[:] = ["maximize", "minimize"]
+            return value, value
+
+        result = optimize(objective, space, sampler="optuna", n_trials=12,
+                          directions=directions, seed=7)
+        assert result.directions == ["minimize", "maximize"]
+        assert result.best_params is None and result.best_value is None
+        assert len(result.trials) == len(result.pareto_front) == 12
+        for trial in result.trials:
+            assert 1 <= trial.params["x"] <= 5
+            assert 0.01 <= trial.params["scale"] <= 1
+            assert trial.params["activation"] in ("relu", "tanh")
+            value = trial.params["x"] + trial.params["scale"]
+            assert trial.values == (value, value)
+
+    @pytest.mark.parametrize("out", [(1,), (float("nan"), 1), (True, 1)])
+    def test_real_backend_rejects_invalid_evidence_without_next_trial(self, out):
+        pytest.importorskip("optuna")
+        calls = []
+
+        def objective(params):
+            calls.append(params)
+            return out
+
+        with pytest.raises(ValueError, match="objective values"):
+            optimize(objective, {"x": ("int", 1, 2)}, sampler="optuna",
+                     directions=["minimize", "maximize"], n_trials=3)
+        assert len(calls) == 1
+
+    @pytest.mark.parametrize("stop", ["timeout", "cancel"])
+    def test_real_backend_propagates_budget_failure_without_next_trial(self, monkeypatch, stop):
+        pytest.importorskip("optuna")
+        import dsnnml.training.hpo as module
+
+        clock, calls = [0.], []
+        monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+
+        class Token:
+            def raise_if_requested(self, point):
+                assert point == "hpo_objective_boundary"
+                if stop == "cancel" and calls:
+                    raise RuntimeError("test cancellation")
+
+        def objective(params):
+            calls.append(params)
+            if stop == "timeout":
+                clock[0] = 2.
+            return 0.
+
+        error, message = ((TimeoutError, "cooperative") if stop == "timeout"
+                          else (RuntimeError, "test cancellation"))
+        with pytest.raises(error, match=message):
+            optimize(objective, {"x": ("int", 1, 2)}, sampler="optuna",
+                     n_trials=3, timeout_seconds=1, cancellation_token=Token())
+        assert len(calls) == 1
+
 
 class TestValidation:
+    @pytest.mark.parametrize("sampler", ["random", "optuna"])
+    @pytest.mark.parametrize("space", [
+        {}, [], {" ": ("float", 0, 1)}, {"x": ()}, {"x": ("float", 2, 1)},
+        {"x": ("float", 0, 1, {"log": True})}, {"x": ("float", 1, 2, {"log": "yes"})},
+        {"x": ("float", 0, float("inf"))}, {"x": ("int", True, 2)}, {"x": ("int", 0., 2)},
+        {"x": ("categorical", [])}, {"x": ("categorical", [1, 1.])},
+        {"x": ("categorical", [[1]])}, {"x": ("unknown", [1])},
+    ])
+    def test_shared_space_rejected_before_backend_or_objective(self, sampler, space, monkeypatch):
+        import dsnnml.training.hpo as module
+        def forbidden(*args, **kwargs):
+            pytest.fail("invalid search reached backend/objective")
+        monkeypatch.setattr(module, "_optimize_optuna", forbidden)
+        with pytest.raises(ValueError):
+            optimize(forbidden, space, sampler=sampler, n_trials=1)
+
+    @pytest.mark.parametrize("seed", [True, -1, 2**32, 1.5])
+    def test_seed_rejected_before_objective(self, seed):
+        with pytest.raises(ValueError, match="seed"):
+            optimize(lambda _: pytest.fail("invalid seed executed objective"),
+                     {"x": ("float", 0, 1)}, seed=seed)
+
+    def test_objective_cannot_rewrite_trial_parameters_or_later_space(self):
+        space = {"x": ("categorical", [1, 2])}
+        def objective(params):
+            value = params["x"]
+            params["x"] = 999
+            space["x"][1][:] = [777]
+            return value
+        result = optimize(objective, space, n_trials=3)
+        assert all(trial.params["x"] in (1, 2) and trial.values == (trial.params["x"],)
+                   for trial in result.trials)
+
+    @pytest.mark.parametrize("kwargs", [
+        {"n_trials": 0}, {"n_trials": True}, {"n_trials": 1.5},
+        {"directions": []}, {"directions": "minimize"},
+        {"directions": ["min"]}, {"sampler": "typo"},
+    ])
+    def test_invalid_configuration_never_calls_objective(self, kwargs):
+        def forbidden(params):
+            pytest.fail("invalid configuration executed objective")
+        with pytest.raises(ValueError):
+            optimize(forbidden, {"x": ("float", 0, 1)}, **kwargs)
+
+    @pytest.mark.parametrize("out", [
+        (1,), (1, 2, 3), (float("nan"), 1), (1, float("inf")),
+        (True, 1), ("1", 2), (None, 1),
+    ])
+    def test_invalid_multiobjective_evidence_stops_search(self, out):
+        calls = []
+        def objective(params):
+            calls.append(params)
+            return out
+        with pytest.raises(ValueError, match="objective values"):
+            optimize(objective, {"x": ("float", 0, 1)}, n_trials=2,
+                     directions=["minimize", "maximize"])
+        assert len(calls) == 1
+
+    def test_mixed_directions_preserve_tradeoff_and_owned_directions(self):
+        directions = ["minimize", "maximize"]
+        result = optimize(lambda p: (p["x"], p["x"]),
+                          {"x": ("float", 0, 1)}, n_trials=3,
+                          directions=directions)
+        directions[0] = "maximize"
+        assert result.directions == ["minimize", "maximize"]
+        assert len(result.pareto_front) == 3
+
     def test_unknown_param_type_raises(self):
         with pytest.raises(ValueError, match="未知超参类型"):
             optimize(lambda p: p["x"], {"x": ("weird", 0, 1)}, n_trials=1)

@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "component": "SACAgent",
+  "mode": "policy",
+  "parameters": {"hidden": 8},
+  "task_dimensions": {"batch": "B", "state_dim": 2, "action_dim": 1}
+}

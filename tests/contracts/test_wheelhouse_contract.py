@@ -7,6 +7,7 @@ import pytest
 
 from dsnnml.service import wheelhouse
 from tests.contracts.test_file_contracts import _validate
+from tests.service.test_wheel_archive import write_wheel
 
 
 def test_wheelhouse_schema_is_strict_and_fixed_to_current_delivery_set():
@@ -35,9 +36,8 @@ def test_generated_wheelhouse_manifest_matches_public_contract(
     lock_file = root / "deployment" / "docker" / "requirements-service-py38.lock"
     expected = wheelhouse.expected_distributions(lock_file)
     for name, version in expected.items():
-        (tmp_path / f"{name.replace('-', '_')}-{version}-py3-none-any.whl").write_bytes(
-            f"{name}=={version}\n".encode()
-        )
+        write_wheel(tmp_path / f"{name.replace('-', '_')}-{version}-py3-none-any.whl",
+                    name, version)
     monkeypatch.setattr(wheelhouse.platform, "python_version", lambda: "3.8.20")
     manifest = wheelhouse.build_wheelhouse_manifest(
         output_dir=tmp_path,

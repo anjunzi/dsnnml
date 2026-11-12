@@ -9,10 +9,15 @@ from typing import Dict, Iterable, List
 
 ROOT_FILES = (
     ".dockerignore",
+    ".gitattributes",
     ".gitignore",
     "README.md",
+    "CONTEXT.md",
+    "CODEX_RECONCILIATION.md",
+    "EXTERNAL_INTEGRATION_TASKS.md",
     "pyproject.toml",
     "requirements-py38.txt",
+    "requirements-cuda-py38.txt",
     "requirements.txt",
     "组件开发台账.md",
 )
@@ -22,6 +27,7 @@ ROOT_DIRS = (
     "deployment",
     "design",
     "dsnnml",
+    "examples",
     "sample_data",
     "scripts",
     "tests",
@@ -63,9 +69,50 @@ def _zip_info(name: str) -> zipfile.ZipInfo:
     return info
 
 
+def validate_output_path(root: Path, output: Path) -> None:
+    """Reject existing and future outputs inside the source input selection."""
+    root = root.resolve()
+    output = output.resolve()
+    # Reject future input paths too, not just already-existing collected files.
+    # Otherwise the first build silently adds its own archive to the source tree.
+    if (output in {root / name for name in ROOT_FILES}
+            or any(output == root / name or root / name in output.parents for name in ROOT_DIRS)):
+        raise ValueError("output archive must be outside release input paths")
+
+
+def _validate_reference_catalog(payloads) -> None:
+    """Bind offline reference hashes to the exact bytes about to be archived.
+
+    This is an identity guard, not runtime/schema or release approval. Minimal
+    source fixtures without the optional reference page remain supported.
+    """
+    sources = dict(payloads)
+    raw = sources.get("design/prototype/component-catalog.js")
+    if raw is None:
+        return
+    try:
+        value = json.loads(raw.decode("utf-8").split("const catalog = ", 1)[1]
+                           .split("; if(typeof module", 1)[0])
+        items = value["items"]
+        if not isinstance(items, list) or not items:
+            raise ValueError("empty reference catalog")
+        references = [(value["source"], value["source_sha256"])]
+        references.extend((item["source_path"], item["source_sha256"]) for item in items)
+        for name, expected in references:
+            if (not isinstance(name, str) or not name.startswith("dsnnml/")
+                    or name not in sources or not isinstance(expected, str)
+                    or hashlib.sha256(sources[name]).hexdigest() != expected):
+                raise ValueError("reference catalog source identity differs")
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        raise ValueError(
+            "reference catalog does not match release source bytes; "
+            "regenerate and review before building") from error
+
+
 def build_bundle(root: Path, output: Path) -> Dict[str, object]:
     root = root.resolve()
     output = output.resolve()
+    validate_output_path(root, output)
     files = collect_files(root)
     if output in files:
         raise ValueError("output archive must not be part of the release input")
@@ -78,6 +125,7 @@ def build_bundle(root: Path, output: Path) -> Dict[str, object]:
         payloads.append((relative, data))
         entries.append({"path": relative, "size": len(data), "sha256": _sha256(data)})
 
+    _validate_reference_catalog(payloads)
     manifest = {
         "schema_version": "1.0",
         "artifact_kind": "dsnnml_source_release",

@@ -44,7 +44,7 @@ def _field(phases: np.ndarray, coordinates: np.ndarray) -> np.ndarray:
 
 
 def generate(output_dir: Path, fit_samples: int = 6) -> dict[str, Path]:
-    if fit_samples < 2:
+    if type(fit_samples) is not int or fit_samples < 2:
         raise ValueError("fit_samples must be at least 2")
     output_dir.mkdir(parents=True, exist_ok=True)
     dataset_path = output_dir / "rbf_reconstruction_minimal.npz"

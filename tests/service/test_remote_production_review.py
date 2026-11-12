@@ -79,6 +79,32 @@ def test_invalid_production_source_leaves_no_final_outputs(tmp_path: Path):
     assert not list(tmp_path.glob(".target-evidence-review-*.json"))
 
 
+def test_tampered_attachment_leaves_no_sealed_outputs(tmp_path: Path):
+    preflight, fault_gate, plan, _, records = _inputs(tmp_path)
+    attachment = tmp_path / "observation.txt"
+    attachment.write_text("original observation", encoding="utf-8")
+    payload = json.loads(records[0].read_text(encoding="utf-8"))
+    payload["attachments"] = [{"path": attachment.name, "sha256": file_sha256(attachment)}]
+    _write(records[0], payload)
+    attachment.write_text("modified observation", encoding="utf-8")
+    manifest_output = tmp_path / "target-evidence.json"
+    gate_output = tmp_path / "production-gate.json"
+
+    with pytest.raises(ValueError, match="attachment sha256 mismatch"):
+        seal_remote_production_review(
+            plan=plan,
+            preflight_path=preflight,
+            fault_gate_path=fault_gate,
+            record_paths=records,
+            manifest_output=manifest_output,
+            gate_output=gate_output,
+        )
+
+    assert not manifest_output.exists()
+    assert not gate_output.exists()
+    assert not list(tmp_path.glob(".target-evidence-review-*.json"))
+
+
 def test_review_requires_one_output_bundle_and_refuses_overwrite(tmp_path: Path):
     preflight, fault_gate, plan, _, records = _inputs(tmp_path)
     other = tmp_path / "other"

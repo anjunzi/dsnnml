@@ -68,7 +68,15 @@ class JobContext:
 def build_production_node_runner(component: str) -> FunctionNodeRunner:
     """Build the picklable one-component registry used by child processes."""
     """Build a spawn-safe registry containing only one production handler."""
-    if component == "PODReducer":
+    if component == "PODIdentification":
+        from dsnnml.service.pod_identification_node import execute_pod_identification
+
+        handler = execute_pod_identification
+    elif component == "PODProjection":
+        from dsnnml.service.pod_projection_node import execute_pod_projection
+
+        handler = execute_pod_projection
+    elif component == "PODReducer":
         from dsnnml.service.gnn_execution import execute_pod_component
 
         handler = execute_pod_component
@@ -101,9 +109,13 @@ def build_production_node_runner(component: str) -> FunctionNodeRunner:
 
         handler = execute_rbf_lifter
     elif component == "TransformerAnomalyDetector":
-        from dsnnml.service.anomaly_execution import execute_transformer_anomaly
+        from dsnnml.service.anomaly_search_admission import execute_transformer_node
 
-        handler = execute_transformer_anomaly
+        handler = execute_transformer_node
+    elif component == "ModalTruncationCompensator":
+        from dsnnml.service.modal_execution import execute_modal_compensator
+
+        handler = execute_modal_compensator
     elif component == "SACAgent":
         from dsnnml.service.sac_execution import execute_sac
 
@@ -153,7 +165,9 @@ class DefaultJobRunner:
         node_adapters: NodeExecutionAdapterRegistry | None = None,
         executor_policy: NodeExecutorPolicy | None = None,
         execution_backends: NodeExecutionBackendRegistry | None = None,
+        cnn_control_config=None,
     ):
+        self._cnn_control_config = cnn_control_config
         if node_adapters is None:
             from dsnnml.service.graph_field_adapters import (
                 build_graph_field_adapter_registry,
@@ -169,6 +183,8 @@ class DefaultJobRunner:
                 "LSTMBlackbox",
                 "FieldSurrogate",
                 "PODReducer",
+                "PODProjection",
+                "PODIdentification",
                 "DMDReducer",
                 "KrylovReducer",
                 "BalancedTruncationReducer",
@@ -176,6 +192,7 @@ class DefaultJobRunner:
                 "PODDecoder",
                 "RBFLifter",
                 "TransformerAnomalyDetector",
+                "ModalTruncationCompensator",
                 "CNNFieldEncoder",
                 "JointTemporalField",
                 "SACAgent",
@@ -187,15 +204,9 @@ class DefaultJobRunner:
         )
 
     def __call__(self, ctx: JobContext) -> dict[str, Any]:
-        import json
-
         from dsnnml.domain.artifacts import (
             ArtifactBindingSet,
             GraphArtifactFlow,
-        )
-        from dsnnml.domain.delivery import (
-            delivery_capability_for_profile,
-            evaluate_run_delivery,
         )
         from dsnnml.domain.execution import (
             ExecutionShape,
@@ -211,6 +222,8 @@ class DefaultJobRunner:
         )
 
         self._check_cancellation(ctx, "runner_start")
+        if "training_control" in (ctx.extra.get("production_order") or {}) and self._cnn_control_config is None:
+            raise ValueError("CNN control production runner is not enabled; cannot use ordinary training")
         submitted_graph = ctx.extra.get("model_graph")
         cfg = None
 
@@ -232,11 +245,26 @@ class DefaultJobRunner:
                 "use training_mode=staged"
             )
         profile = GraphExecutionProfile.compile(graph, plan)
-        order = ctx.extra.get("production_order") or {}
-        from dsnnml.domain.initialization import execution_config_digest, validate_initialization
+        if profile.shape is ExecutionShape.CNN_TEMPORAL:
+            from dsnnml.service.cnn_temporal_job import run_cnn_temporal_job
+            from dsnnml.service.node_execution_backend import InlineNodeExecutionBackend
 
+            backend = None if self._enable_node_processes else InlineNodeExecutionBackend(self._node_runners)
+            return run_cnn_temporal_job(ctx, backend=backend)
+        order = ctx.extra.get("production_order") or {}
+        from dsnnml.domain.initialization import (
+            execution_config_digest,
+            validate_initialization,
+            validate_initialization_device,
+        )
+
+        validate_initialization_device(profile, order, ctx.device)
         ctx.extra["config_digest"] = execution_config_digest(profile, order)
         initialization_policy = validate_initialization(profile, order)
+        if initialization_policy == "import_onnx":
+            from dsnnml.service.onnx_initialization_store import inspect_registered_order
+
+            inspect_registered_order(ctx.job_dir.parent, profile, order)
         artifact_bindings = ArtifactBindingSet.from_raw(
             graph,
             dict(order.get("data_bindings") or {}),
@@ -275,42 +303,15 @@ class DefaultJobRunner:
             summary = self._run_stateless_onnx_node(ctx, "RBFLifter")
         elif profile.shape is ExecutionShape.ANOMALY_DETECTION:
             summary = self._run_stateless_onnx_node(ctx, "TransformerAnomalyDetector")
+        elif profile.shape is ExecutionShape.MODAL_COMPENSATION:
+            summary = self._run_stateless_onnx_node(ctx, "ModalTruncationCompensator")
         elif profile.shape is ExecutionShape.GRID_REGRESSION:
             summary = self._run_stateless_onnx_node(ctx, "CNNFieldEncoder")
         else:
             summary = self._run_primary_blackbox(cfg, ctx)
-        self._check_cancellation(ctx, "execution_complete")
+        from dsnnml.service.run_delivery import finalize_run_delivery
 
-        contract = {
-            "contract_version": "1.0",
-            "output_asset_count": 1,
-            "execution_shape": profile.shape.value,
-            "model_graph": graph.to_dict(),
-            "execution_plan": plan.to_dict(),
-            "initialization_policy": initialization_policy,
-            "initialization_scope": "production_order" if initialization_policy == "fresh" else "runtime_policy",
-        }
-        delivery_capability = delivery_capability_for_profile(profile)
-        delivery_status = evaluate_run_delivery(
-            delivery_capability,
-            requested_format=order.get("requested_delivery_format"),
-            model_path=ctx.model_path,
-            bundle_path=ctx.job_dir / "bundle" / "reduction_bundle.zip",
-            summary=summary,
-        )
-        contract["delivery_capability"] = delivery_status
-        if order.get("configuration_source") is not None:
-            contract["configuration_source"] = order["configuration_source"]
-        summary["delivery_capability"] = delivery_status
-        summary.update(contract)
-        if ctx.card_path.exists():
-            card = json.loads(ctx.card_path.read_text(encoding="utf-8"))
-            card["model_contract"] = contract
-            ctx.card_path.write_text(
-                json.dumps(card, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-        return summary
+        return finalize_run_delivery(ctx, profile, summary, initialization_policy)
 
     @staticmethod
     def _check_cancellation(ctx: JobContext, safe_point: str) -> None:
@@ -329,6 +330,17 @@ class DefaultJobRunner:
         runtime_metadata: dict[str, Any] | None = None,
     ) -> NodeExecutionResult:
         self._check_cancellation(ctx, f"before_stage:{component}")
+        if "training_control" in (ctx.extra.get("production_order") or {}):
+            from dsnnml.service.cnn_control_dispatch import execute_controlled_cnn_stage
+
+            if component != "CNNFieldEncoder" or payload is not None or not self._enable_node_processes:
+                raise ValueError("CNN control requires an isolated standalone CNN stage")
+            result = execute_controlled_cnn_stage(ctx, self._cnn_control_config)
+            artifact_flow = ctx.extra.get("artifact_flow")
+            if artifact_flow is not None:
+                artifact_flow.publish(result.node_id, result.output_artifacts)
+            self._check_cancellation(ctx, "after_stage:CNNFieldEncoder")
+            return result
         node_id = node_id or profile.node_id(component)
         if node_id is None:
             raise ValueError(f"component is not present in execution profile: {component}")
@@ -339,6 +351,12 @@ class DefaultJobRunner:
             else ctx.extra["artifact_bindings"].for_node(node_id)
         )
         execution_parameters = dict(ctx.delivery_options)
+        if component == "PODIdentification":
+            execution_parameters["__pod_identification_contract__"] = "1.0"
+            execution_parameters["__pod_identification_order__"] = ctx.extra["production_order"]["order_id"]
+        if component == "PODProjection":
+            execution_parameters["__pod_projection_reuse_contract__"] = "1.0"
+            execution_parameters["__pod_projection_order__"] = ctx.extra["production_order"]["order_id"]
         requested_format = (ctx.extra.get("production_order") or {}).get(
             "requested_delivery_format"
         )
@@ -349,9 +367,37 @@ class DefaultJobRunner:
             runtime_metadata = {**dict(runtime_metadata or {}), "requested_delivery_format": "fmu"}
         if profile.shape.value == "same_grid_temporal_v1":
             execution_parameters["__temporal_artifact_contract__"] = "2.0"
+            if any("component_definition" in node.parameters for node in profile.graph.nodes):
+                execution_parameters["__temporal_definition_contract__"] = "1.0"
             if runtime_metadata and "temporal_candidate" in runtime_metadata:
                 execution_parameters["__temporal_candidate_contract__"] = "1.0"
                 execution_parameters["__temporal_candidate_order__"] = runtime_metadata["temporal_candidate"]["candidate_id"]
+            elif runtime_metadata and "temporal_training_id" in runtime_metadata:
+                execution_parameters["__temporal_ordinary_epoch_contract__"] = "1.0"
+                execution_parameters["__temporal_ordinary_order__"] = runtime_metadata["temporal_training_id"]
+        if component == "JointTemporalField" and runtime_metadata and "joint_candidate" in runtime_metadata:
+            from dsnnml.service.joint_candidate_runtime import joint_candidate_order_identity
+
+            owned, source, digest, parameters = joint_candidate_order_identity(ctx.extra.get("production_order"))
+            if (owned.graph.to_dict() != profile.graph.to_dict() or digest != ctx.extra["config_digest"]
+                    or inputs != {"training_data": source} or "joint_training_id" in runtime_metadata
+                    or runtime_metadata["joint_candidate"] != {
+                        "candidate_id": parameters["__joint_candidate_order__"],
+                        "recipe": ctx.extra["production_order"]["recipe_snapshot"]}):
+                raise ValueError("joint candidate stage disagrees with its immutable order")
+            execution_parameters.update(parameters)
+        elif component == "JointTemporalField" and runtime_metadata and "joint_training_id" in runtime_metadata:
+            execution_parameters["__joint_epoch_contract__"] = "1.0"
+            execution_parameters["__joint_epoch_order__"] = runtime_metadata["joint_training_id"]
+        if component == "SACAgent" and runtime_metadata and "sac_training_id" in runtime_metadata:
+            execution_parameters["__sac_episode_contract__"] = "1.0"
+            execution_parameters["__sac_episode_order__"] = runtime_metadata["sac_training_id"]
+        if component == "FieldSurrogate":
+            from dsnnml.domain.field_incremental import field_execution_parameters
+
+            order = ctx.extra["production_order"]
+            candidate_id = order["order_id"] if "incremental" in profile.graph.nodes[0].parameters else None
+            execution_parameters.update(field_execution_parameters(ctx.delivery_options, candidate_id))
         if profile.graph_native_explicit_field and component in {
             "PODReducer",
             "GNNTopologyModel",
@@ -359,6 +405,9 @@ class DefaultJobRunner:
         }:
             # GNN inference snapshots and actual array/split identity are required.
             execution_parameters["__graph_artifact_contract__"] = "5.0"
+            pod_node = next(node for node in profile.graph.nodes if node.component == "PODReducer")
+            if "component_definition" in pod_node.parameters:
+                execution_parameters["__derived_pod_identity_contract__"] = "1.0"
             if runtime_metadata and "gnn_candidate" in runtime_metadata:
                 execution_parameters["__gnn_candidate_contract__"] = "1.0"
                 execution_parameters["__gnn_candidate_order__"] = runtime_metadata["gnn_candidate"]["candidate_id"]
@@ -376,10 +425,6 @@ class DefaultJobRunner:
                     ctx.extra.get("defer_anomaly_checkpoint_cleanup") is True
                 ),
             }
-        if component == "FieldSurrogate":
-            # Batched validation changes floating-point reduction order and
-            # may affect best-epoch selection; do not mix old epoch history.
-            execution_parameters["__field_surrogate_execution_contract__"] = "2.0"
         if component == "CNNFieldEncoder":
             # Bounded two-pass moments change floating-point reduction order.
             # Do not reuse pre-streaming stage/epoch histories after upgrade.
@@ -414,6 +459,9 @@ class DefaultJobRunner:
             process_isolation_enabled=self._enable_node_processes,
             has_local_payload=payload is not None,
         )
+        if "ordinary_launch_token" in ctx.extra and executor_selection.executor.value != "node_process":
+            from dsnnml.service import ordinary_process_authority
+            ordinary_process_authority.untracked(ctx.extra["ordinary_launch_token"])
         request = NodeExecutionRequest(
             request_id=f"{ctx.job_id}:{envelope.stage_id}:{envelope.node_id}",
             envelope=envelope,
@@ -424,16 +472,41 @@ class DefaultJobRunner:
                 metadata={
                     **dict(runtime_metadata or {}),
                     "executor": executor_selection.executor.value,
+                    **({"ordinary_launch_token": ctx.extra["ordinary_launch_token"]}
+                       if "ordinary_launch_token" in ctx.extra else {}),
+                    **({"onnx_launch_token": ctx.extra["onnx_launch_token"]}
+                       if component == "CNNFieldEncoder" and "onnx_launch_token" in ctx.extra else {}),
+                    **({"pod_launch_token": ctx.extra["pod_launch_token"]}
+                       if component in {"PODProjection", "PODIdentification"}
+                       and "pod_launch_token" in ctx.extra else {}),
                 },
             ),
         )
-        result = self._execution_backends.execute(
-            executor_selection.executor,
-            request,
-            observer=ctx.extra["stage_manifests"],
-            payload=payload,
-            cancellation_token=ctx.cancellation_token,
-        )
+        anomaly_search = component == "TransformerAnomalyDetector" and "hpo" in envelope.parameters
+        if anomaly_search:
+            from dsnnml.service.anomaly_search_admission import (
+                execute_supervised_anomaly_new,
+                execute_supervised_anomaly_recovery,
+            )
+            from dsnnml.service.node_runner import NodeExecutionContext
+
+            repository = ctx.extra.get("order_repository")
+            if repository is None or payload is not None or executor_selection.executor.value != "node_process":
+                raise ValueError("Transformer search recovery requires service repository and isolated execution")
+            active = NodeExecutionContext(component=component, node_id=node_id, stage_id=envelope.stage_id,
+                inputs=inputs, execution_fingerprint=fingerprint, envelope=envelope, runtime=request.runtime,
+                request_id=request.request_id, cancellation_token=ctx.cancellation_token)
+            execute_search = (execute_supervised_anomaly_recovery if request.runtime.metadata.get("resume_source_run_id")
+                              else execute_supervised_anomaly_new)
+            result = execute_search(repository, ctx.job_dir.parent, active, observer=ctx.extra["stage_manifests"])
+        else:
+            result = self._execution_backends.execute(
+                executor_selection.executor,
+                request,
+                observer=ctx.extra["stage_manifests"],
+                payload=payload,
+                cancellation_token=ctx.cancellation_token,
+            )
         if artifact_flow is not None:
             artifact_flow.publish(node_id, result.output_artifacts)
         self._check_cancellation(ctx, f"after_stage:{component}")
@@ -533,13 +606,21 @@ class DefaultJobRunner:
                     f"{node.node_id} ({component})"
                 ) from exc
 
+            runtime_metadata = spec.runtime_metadata
+            if component == "GNNTopologyModel" and resume_source_job_id:
+                from dsnnml.service.pretraining_retry import upstream_failure_precluded_node
+
+                if upstream_failure_precluded_node(_resume_source_root, profile, node.node_id):
+                    runtime_metadata = dict(runtime_metadata or {})
+                    runtime_metadata["resume_source_run_id"] = ""
+
             result = self._execute_registered_node(
                 profile,
                 component,
                 ctx,
                 node_id=node.node_id,
                 dependency_artifacts=spec.dependency_artifacts,
-                runtime_metadata=spec.runtime_metadata,
+                runtime_metadata=runtime_metadata,
             )
             completion = self._node_adapters.complete(
                 adapter_context,
@@ -588,6 +669,7 @@ class DefaultJobRunner:
         import json
         import shutil
 
+        from dsnnml.domain.temporal_design import temporal_graph_definitions
         from dsnnml.service.dag_executor import StagedDagExecutor
 
         profile = ctx.extra["execution_profile"]
@@ -597,6 +679,13 @@ class DefaultJobRunner:
         results = []
 
         candidate_metadata = {}
+        network = next(node for node in profile.graph.nodes if node.component == "LSTMBlackbox")
+        order = ctx.extra.get("production_order") or {}
+        if (not any("incremental" in node.parameters for node in profile.graph.nodes)
+                and str(ctx.device) == "cpu" and network.parameters.get("epochs", 4) <= 256
+                and network.parameters.get("batch_size", 8) <= 1024 and order.get("order_id")):
+            resume_id, _ = self._resume_source(ctx)
+            candidate_metadata = {"temporal_training_id": order["order_id"], "resume_source_run_id": resume_id}
         if any("incremental" in node.parameters for node in profile.graph.nodes):
             from dsnnml.service.temporal_candidate_runtime import open_prepared_temporal_candidate
 
@@ -615,16 +704,24 @@ class DefaultJobRunner:
                                   "resume_source_run_id": resume_id}
 
         def execute(node, completed):
+            runtime_metadata = candidate_metadata
+            if node.component == "LSTMBlackbox" and candidate_metadata.get("resume_source_run_id"):
+                from dsnnml.service.pretraining_retry import upstream_failure_precluded_node
+
+                _, resume_root = self._resume_source(ctx)
+                if upstream_failure_precluded_node(resume_root, profile, node.node_id):
+                    runtime_metadata = dict(candidate_metadata, resume_source_run_id="")
             result = self._execute_registered_node(
                 profile,
                 node.component,
                 ctx,
                 node_id=node.node_id,
                 runtime_metadata={
-                    **candidate_metadata,
+                    **runtime_metadata,
                     "execution_shape": profile.shape.value,
                     "source_artifact": source.to_dict(),
                     "data_parameters": dict(profile.graph.metadata["temporal_data"]),
+                    "component_definitions": temporal_graph_definitions(profile.graph),
                     "model_relative_path": model_relative,
                 },
             )
@@ -676,6 +773,7 @@ class DefaultJobRunner:
                 "delivery_options": dict(ctx.delivery_options),
                 "model_path": model_relative_path,
                 "resume_source_run_id": resume_source_job_id,
+                "production_order": ctx.extra["production_order"],
             },
         )
         return dict(result.outputs["summary"])
@@ -721,6 +819,27 @@ class DefaultJobRunner:
         summary["bundle"] = str(expected["bundle"])
         return summary
 
+    def _run_joint_candidate_order(self, ctx: JobContext) -> dict[str, Any]:
+        """Internal order-to-node integration; public __call__ admission stays closed.
+
+        Do not expose a request flag to enter here. JobManager authority, retry
+        admission and HTTP submission must be implemented before routing orders.
+        """
+        from dsnnml.domain.artifacts import GraphArtifactFlow
+        from dsnnml.service.joint_candidate_runtime import prepare_joint_candidate_runtime
+        from dsnnml.service.run_delivery import finalize_run_delivery
+
+        prepared = prepare_joint_candidate_runtime(ctx)
+        if ctx.model_path is None:
+            ctx.model_path = ctx.job_dir / "onnx/blackbox_step.onnx"
+        ctx.extra.update(execution_profile=prepared.profile, config_digest=prepared.config_digest,
+            artifact_bindings=prepared.bindings,
+            artifact_flow=GraphArtifactFlow(prepared.profile.graph, prepared.bindings),
+            stage_manifests=StageManifestStore(ctx.job_dir / "stages"))
+        result = self._execute_registered_node(prepared.profile, "JointTemporalField", ctx,
+            runtime_metadata=prepared.metadata)
+        return finalize_run_delivery(ctx, prepared.profile, dict(result.outputs["summary"]), "runtime_policy")
+
     def _run_stateless_onnx_node(self, ctx: JobContext, component: str) -> dict[str, Any]:
         """Execute and restore the delivery of a standalone stateless ONNX node."""
         import json
@@ -728,9 +847,25 @@ class DefaultJobRunner:
 
         profile = ctx.extra["execution_profile"]
         runtime_metadata = None
-        if component in {"TransformerAnomalyDetector", "CNNFieldEncoder"}:
+        if component in {"TransformerAnomalyDetector", "CNNFieldEncoder", "ModalTruncationCompensator"}:
             resume_source_job_id, _resume_source_root = self._resume_source(ctx)
             runtime_metadata = {"resume_source_run_id": resume_source_job_id}
+            if component == "CNNFieldEncoder" and (ctx.extra.get("production_order") or {}).get("initialization_policy") == "import_onnx":
+                from copy import deepcopy
+
+                runtime_metadata["onnx_initialization_order"] = deepcopy(ctx.extra["production_order"])
+        if component == "JointTemporalField" and str(ctx.device) == "cpu":
+            order = ctx.extra.get("production_order") or {}
+            if order.get("order_id"):
+                resume_source_job_id, _ = self._resume_source(ctx)
+                runtime_metadata = {"resume_source_run_id": resume_source_job_id, "joint_training_id": order["order_id"]}
+        if component == "SACAgent" and ("component_definition" in profile.graph.nodes[0].parameters
+                or (str(ctx.device) == "cpu" and (ctx.extra.get("production_order") or {}).get("order_id"))):
+            order = ctx.extra.get("production_order") or {}
+            if str(ctx.device) != "cpu" or not order.get("order_id"):
+                raise ValueError("SAC recovery requires an owned CPU order")
+            resume_source_job_id, _ = self._resume_source(ctx)
+            runtime_metadata = {"resume_source_run_id": resume_source_job_id, "sac_training_id": order["order_id"]}
         result = self._execute_registered_node(
             profile,
             component,
@@ -836,6 +971,7 @@ class DefaultJobRunner:
             },
             "pod_n_modes": snapshot.n_modes,
             "pod_energy_threshold": snapshot.energy_threshold,
+            **({"pod_component_definition": snapshot.pod_definition} if snapshot.pod_definition is not None else {}),
             "lr": snapshot.lr,
             "patience": snapshot.patience,
             "job_id": ctx.job_id,

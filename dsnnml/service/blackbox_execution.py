@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from dsnnml.domain.artifacts import ArtifactBindingSet
+from dsnnml.domain.blackbox_rules import blackbox_graph_rule_spec
 from dsnnml.domain.execution import GraphExecutionProfile
-from dsnnml.domain.model_graph import ComponentKind
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.training.config import (
     DataPipelineConfig,
@@ -92,42 +92,8 @@ def _pinn_config(
     profile: GraphExecutionProfile,
     target_node_id: str,
 ) -> PINNTrainConfig | None:
-    constraints = [
-        node
-        for node in profile.graph.nodes
-        if (
-            node.kind is ComponentKind.PHYSICS_CONSTRAINT
-            and str(node.parameters.get("target_node")) == target_node_id
-        )
-    ]
-    if not constraints:
-        return None
-
-    equations: list[str] = []
-    weights: list[float] = []
-    for node in constraints:
-        raw_equations = node.parameters.get("equations", [])
-        if not isinstance(raw_equations, list) or not all(
-            isinstance(equation, str) and equation.strip() for equation in raw_equations
-        ):
-            raise ValueError(f"constraint {node.node_id} equations must be a list of strings")
-        equations.extend(equation.strip() for equation in raw_equations)
-        weights.append(
-            _finite_float(
-                node.parameters,
-                "lambda_pde",
-                0.1,
-                minimum=0.0,
-            )
-        )
-    if len({round(weight, 15) for weight in weights}) > 1:
-        raise ValueError("blackbox constraint nodes must use the same lambda_pde")
-    unique_equations = list(dict.fromkeys(equations))
-    return PINNTrainConfig(
-        enabled=bool(unique_equations),
-        equations=unique_equations,
-        lambda_pde=weights[0],
-    )
+    spec = blackbox_graph_rule_spec(profile.graph, target_node_id)
+    return PINNTrainConfig(**spec) if spec is not None else None
 
 
 def build_graph_native_blackbox_config(
@@ -142,6 +108,13 @@ def build_graph_native_blackbox_config(
         raise ValueError("LSTMBlackbox graph-native contract is incomplete")
     node = next(node for node in profile.graph.nodes if node.component == "LSTMBlackbox")
     parameters = dict(node.parameters)
+    definition = None
+    if "component_definition" in parameters:
+        from dsnnml.domain.lstm_architecture import lstm_definition_for_parameters
+
+        definition = lstm_definition_for_parameters(parameters)
+        parameters.update(hidden_dims=definition["architecture"]["hidden_dims"],
+                          dropout=definition["architecture"]["dropout"])
     inputs = artifact_bindings.for_node(node.node_id)
     if set(inputs) != {"training_data"}:
         raise ValueError("LSTMBlackbox requires exactly one training_data input")
@@ -231,12 +204,26 @@ def build_graph_native_blackbox_config(
         "dropout": dropout,
         "seed": seed,
     }
+    interval = parameters.get("checkpoint_interval_batches", 0)
+    if type(interval) is not int or interval < 0:
+        raise ValueError("checkpoint_interval_batches must be a nonnegative integer")
+    if interval:
+        from dsnnml.domain.lstm_incremental import lstm_candidate_node
+
+        lstm_candidate_node(profile.graph)
+        model_parameters["checkpoint_interval_batches"] = interval
+    if definition is not None:
+        for name in ("hidden_dims", "dropout", "attention_heads"):
+            model_parameters.pop(name)
+        model_parameters["component_definition"] = definition
     if "incremental" in parameters:
         from dsnnml.domain.incremental import validate_incremental
+        from dsnnml.domain.lstm_incremental import lstm_candidate_node
 
+        lstm_candidate_node(profile.graph)
         validate_incremental(parameters["incremental"], parameters, "LSTMBlackbox")
-        if len(profile.graph.nodes) != 1 or epochs > 256 or batch_size > 1024 or lr > 1:
-            raise ValueError("LSTM incremental requires a standalone model, epochs<=256, batch_size<=1024 and lr<=1")
+        if epochs > 256 or batch_size > 1024 or lr > 1:
+            raise ValueError("LSTM incremental requires epochs<=256, batch_size<=1024 and lr<=1")
         model_parameters["incremental"] = parameters["incremental"]
     return TrainingConfig(
         subject_id=profile.graph.graph_id,
@@ -309,6 +296,20 @@ def build_graph_native_blackbox_config(
     )
 
 
+def blackbox_constraints(cfg, input_variables, output_variables):
+    """One physics resolution rule shared by preflight and actual training."""
+    from dsnnml.training.constraint_registry import (
+        build_blackbox_constraints,
+        build_candidate_blackbox_constraints,
+    )
+
+    parameters = cfg.model.primary.config or {}
+    strict_physics = cfg.model.pinn is not None and any(
+        key in parameters for key in ("incremental", "component_definition"))
+    builder = build_candidate_blackbox_constraints if strict_physics else build_blackbox_constraints
+    return builder(cfg.model.pinn, input_variables=input_variables, output_variables=output_variables)
+
+
 def blackbox_preprocessing(cfg, parquet_config, constraint_bundle):
     return {
         "seq_len": parquet_config.seq_len, "stride": parquet_config.stride,
@@ -325,6 +326,10 @@ def blackbox_preprocessing(cfg, parquet_config, constraint_bundle):
 
 def execute_graph_native_blackbox(context):
     """Train and deliver a graph-native LSTM from a JSON config snapshot."""
+    if context.runtime is not None and context.runtime.metadata.get("execution_shape") == "cnn_temporal_v1":
+        from dsnnml.service.cnn_temporal_execution import execute_cnn_temporal_node
+
+        return execute_cnn_temporal_node(context)
     if (
         context.runtime is not None
         and context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1"
@@ -342,7 +347,6 @@ def execute_graph_native_blackbox(context):
         build_trainer_config,
     )
     from dsnnml.training.config import training_config_from_snapshot
-    from dsnnml.training.constraint_registry import build_blackbox_constraints
     from dsnnml.training.logger import TrainingLogger
     from dsnnml.training.metrics import compute_metrics
     from dsnnml.training.parquet_data import make_parquet_loaders
@@ -356,10 +360,22 @@ def execute_graph_native_blackbox(context):
     metadata = runtime.metadata
     if metadata.get("execution_shape") != "graph_native_blackbox":
         raise ValueError("graph-native LSTM execution shape is invalid")
+    if "overrides" in metadata:
+        raise ValueError("LSTM runtime overrides are unsupported; use recipe parameters")
     snapshot = metadata.get("training_config")
     if not isinstance(snapshot, dict):
         raise ValueError("graph-native LSTM training config must be an object")
     cfg = training_config_from_snapshot(snapshot)
+    interval = cfg.model.primary.config.get("checkpoint_interval_batches", 0)
+    if type(interval) is not int or interval < 0:
+        raise ValueError("invalid LSTM checkpoint_interval_batches")
+    if interval and runtime.device != "cpu":
+        raise ValueError("LSTM batch recovery requires explicit CPU execution")
+    if ("incremental" in (cfg.model.primary.config or {})
+            and cfg.model.pinn is not None and runtime.device != "cpu"):
+        raise ValueError("LSTM physics candidates require explicit CPU execution")
+    if "component_definition" in (cfg.model.primary.config or {}) and runtime.device != "cpu":
+        raise ValueError("custom LSTM execution is CPU-only")
     delivery_options = metadata.get("delivery_options") or {}
 
     inputs = context.inputs
@@ -409,13 +425,14 @@ def execute_graph_native_blackbox(context):
     torch.manual_seed(seed)
     statistics = build_model(cfg).compute_normalization_stats(train_loader)
     model = build_model(cfg, statistics).to(runtime.device)
+    if interval:
+        from torch.utils.data import DataLoader
+
+        train_loader = DataLoader(train_loader.dataset, batch_size=parquet_config.batch_size,
+                                  shuffle=True, generator=torch.Generator().manual_seed(seed))
     input_variables = [variable.name for variable in cfg.model.primary.input_spec.variables]
     output_variables = [variable.name for variable in cfg.model.primary.output_spec.variables]
-    constraint_bundle = build_blackbox_constraints(
-        cfg.model.pinn,
-        input_variables=input_variables,
-        output_variables=output_variables,
-    )
+    constraint_bundle = blackbox_constraints(cfg, input_variables, output_variables)
     preprocessing = blackbox_preprocessing(cfg, parquet_config, constraint_bundle)
     lineage = None
     if incremental is not None:
@@ -440,16 +457,18 @@ def execute_graph_native_blackbox(context):
         return data_loss
 
     trainer_config = build_trainer_config(cfg, device=runtime.device)
+    resume_source_run_id = str(metadata.get("resume_source_run_id") or "")
     resume_store = RunCheckpointStore(
         runtime.workspace_path("checkpoints/in_progress"),
         component=context.component,
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id,
-        # Candidates may resume their explicit retry source, never another order's progress.
-        checkpoint_index=CheckpointIndex(runtime.local_workspace().parent) if incremental is None else None,
+        # Explicit retries must not replace an invalid direct source with an
+        # unrelated order. Keep optional lookup only for ordinary new orders.
+        checkpoint_index=(CheckpointIndex(runtime.local_workspace().parent)
+                          if incremental is None and not interval and not resume_source_run_id else None),
     )
-    resume_source_run_id = str(metadata.get("resume_source_run_id") or "")
     resume_source = None
     if resume_source_run_id:
         resume_source = runtime.sibling_workspace(resume_source_run_id)
@@ -477,6 +496,10 @@ def execute_graph_native_blackbox(context):
             ),
             resume_source_job_id=resume_source_run_id,
             data_fingerprint=dataset_fingerprint,
+            require_resume=bool(resume_source_run_id),
+            exact_cpu_resume=bool(interval or (incremental is not None and cfg.model.pinn is not None)),
+            checkpoint_interval_batches=interval,
+            defer_checkpoint_cleanup=bool(interval),
         )
 
     token = context.cancellation_token
@@ -499,6 +522,9 @@ def execute_graph_native_blackbox(context):
         output_variables,
     )
     physics_residuals = {}
+    from dsnnml.training.constraint_registry import blackbox_constraint_details
+
+    physics_details = blackbox_constraint_details(constraint_bundle)
     if constraint_bundle.diagnostic_constraints:
         with torch.no_grad():
             physics_residuals = constraint_bundle.diagnostics(
@@ -587,6 +613,7 @@ def execute_graph_native_blackbox(context):
             "pinn_lambda": constraint_bundle.weight,
             "pinn_equations": constraint_bundle.equations,
             "constraint_residuals": physics_residuals,
+            "constraint_details": physics_details,
             "constraint_warnings": constraint_bundle.warnings,
         },
         extra={
@@ -601,6 +628,9 @@ def execute_graph_native_blackbox(context):
     )
     if lineage is not None:
         card.training["incremental"] = lineage
+    if interval:
+        card.training.update(checkpoint_interval_batches=interval, resume_granularity="completed_batch",
+                             resumed_from_batch=training_result.resumed_from_batch)
     if assessment is not None:
         card.evaluation["candidate_assessment"] = assessment
     generator.save(card, runtime.workspace_path("card.json"))
@@ -615,6 +645,7 @@ def execute_graph_native_blackbox(context):
         "fmu_p99_us": (fmu_report or {}).get("p99_us"),
         "pinn_enabled": constraint_bundle.enabled,
         "pinn_equations": constraint_bundle.equations,
+        "constraint_details": physics_details,
         "constraint_residuals": physics_residuals,
         "constraint_warnings": constraint_bundle.warnings,
         "stage_results": stage_results,
@@ -622,6 +653,8 @@ def execute_graph_native_blackbox(context):
         "resume_status": training_result.resume_status,
         "resume_source_job_id": training_result.resume_source_job_id,
     }
+    if interval:
+        summary["resumed_from_batch"] = training_result.resumed_from_batch
     if lineage is not None:
         summary["incremental"] = lineage
     if assessment is not None:

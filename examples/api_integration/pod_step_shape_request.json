@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "component": "PODProjection",
+  "mode": "step",
+  "parameters": {"sample_period_seconds": 0.1},
+  "task_dimensions": {"states": 3, "pod_modes": 2, "inputs": 1, "outputs": 2, "batch": "B"}
+}

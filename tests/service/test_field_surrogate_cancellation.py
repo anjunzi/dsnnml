@@ -32,7 +32,7 @@ def _dataset(path):
     return path
 
 
-def _context(workspace, data, *, token=None, export=False, epochs=2):
+def _context(workspace, data, *, token=None, epochs=2):
     workspace.mkdir(parents=True, exist_ok=True)
     return NodeExecutionContext(
         component="FieldSurrogate", node_id="surrogate", stage_id="stage-1",
@@ -43,7 +43,7 @@ def _context(workspace, data, *, token=None, export=False, epochs=2):
             "epochs": epochs, "batch_size": 4, "dropout": 0.0,
         }},
         runtime=NodeRuntimeResources.from_local_workspace(
-            workspace.name, workspace, metadata={"overrides": {"export_onnx": export}},
+            workspace.name, workspace,
         ),
         cancellation_token=token,
     )
@@ -107,7 +107,7 @@ def test_validation_can_be_canceled_between_window_batches(tmp_path):
 ])
 def test_canceled_execution_never_publishes_a_card_or_partial_onnx(tmp_path, point):
     data = _dataset(tmp_path / "fields.npz")
-    context = _context(tmp_path / "run", data, token=_CancelAt(point), export=True, epochs=1)
+    context = _context(tmp_path / "run", data, token=_CancelAt(point), epochs=1)
     with pytest.raises(CancellationRequested, match=point):
         execute_field_surrogate(context)
     workspace = context.runtime.local_workspace()
@@ -147,7 +147,7 @@ def test_canceled_export_preserves_existing_delivery_and_removes_only_its_tempor
     data = _dataset(tmp_path / "fields.npz")
     context = _context(
         tmp_path / "run", data, token=_CancelAt("field_surrogate_after_export"),
-        export=True, epochs=1,
+        epochs=1,
     )
     workspace = context.runtime.local_workspace()
     destination = workspace / "onnx" / "field_surrogate_step.onnx"

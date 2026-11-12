@@ -64,7 +64,10 @@ def evaluate_case(case, limits):
         violations.append("training_or_delivery_failed")
     if resources.get("status") != "complete":
         violations.append("resource_sampling_incomplete")
-    field = "active_processes" if case["resource_platform"] == "windows" else "observed_live_processes"
+    resource_platform = case.get("resource_platform")
+    if resource_platform not in {"windows", "linux"}:
+        violations.append("unsupported_resource_platform")
+    field = "active_processes" if resource_platform == "windows" else "observed_live_processes"
     active = final.get(field)
     if type(active) is not int or active != 0:
         violations.append("final_observed_processes_not_zero_or_missing")
@@ -73,8 +76,12 @@ def evaluate_case(case, limits):
         violations.append("gpu_sampling_incomplete")
     readings = {
         "max_case_seconds": case.get("wall_seconds"),
-        "max_windows_job_commit_bytes": final.get("job_peak_commit_bytes"),
-        "max_linux_observed_rss_bytes": resources.get("max_sampled_rss_sum_bytes"),
+        "max_windows_job_commit_bytes": (
+            final.get("job_peak_commit_bytes") if resource_platform == "windows" else None
+        ),
+        "max_linux_observed_rss_bytes": (
+            resources.get("max_sampled_rss_sum_bytes") if resource_platform == "linux" else None
+        ),
     }
     checks = []
     for name, limit in limits.items():

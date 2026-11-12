@@ -1,0 +1,264 @@
+"""Audit shipped samples or materialize a fresh local request pack. Never train."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import shutil
+import tempfile
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLES = ROOT / "sample_data"
+LEGACY_CONTRACTS = {
+    "minimal_lstm_blackbox": "timeseries-supervised-v1",
+    "minimal_field_chain": "annulus-field-pairs-v1",
+    "minimal_field_surrogate": "temporal-field-surrogate-v1",
+    "minimal_rbf_reconstruction": "rbf-interpolation-v1",
+}
+
+
+def _json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(value, stream, ensure_ascii=False, indent=2, allow_nan=False)
+        stream.write("\n")
+
+
+def _local_asset(group, artifact):
+    # Historical absolute locations are hints only. Resolve strictly inside this
+    # sample group and verify the ORIGINAL digest before any copy or URI rewrite.
+    parsed = urlsplit(artifact["uri"])
+    if parsed.scheme != "file" or parsed.netloc or parsed.query or parsed.fragment:
+        raise ValueError("sample artifact must be a local file URI")
+    name = unquote(parsed.path.rsplit("/", 1)[-1])
+    if not name or name in {".", ".."} or "/" in name or "\\" in name:
+        raise ValueError("invalid sample artifact filename")
+    path = group / name
+    if path.resolve(strict=True).parent != group.resolve(strict=True) or path.is_symlink():
+        raise ValueError("sample artifact redirected outside its group")
+    if not path.is_file() or path.stat().st_size > 64 * 1024 * 1024:
+        raise ValueError("sample artifact is not a bounded regular file")
+    digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != artifact.get("checksum"):
+        raise ValueError("sample checksum differs: " + str(path))
+    return path
+
+
+def _contract(group, artifact):
+    name = artifact.get("metadata", {}).get("contract_id")
+    if name:
+        return name
+    if group.name == "minimal_reduction_rom":
+        return "continuous-lti-v1" if artifact["format"] == "npz" else "field-snapshots-v1"
+    return LEGACY_CONTRACTS[group.name]
+
+
+def _parameters(order, binding, contract):
+    nodes = order["recipe_snapshot"]["nodes"]
+    node = next(node for node in nodes if node["node_id"] == binding.split(".")[0])
+    if contract == "annulus-field-pairs-v1":
+        node = next(node for node in nodes if node["component"] == "GNNTopologyModel")
+    elif contract == "same-grid-temporal-v1":
+        from dsnnml.domain.temporal_graph import DATA_PARAMETERS
+
+        if node["component"] == "JointTemporalField":
+            return {key: copy.deepcopy(value) for key, value in node["parameters"].items() if key in DATA_PARAMETERS}
+        return copy.deepcopy(order["recipe_snapshot"]["metadata"]["temporal_data"])
+    params = copy.deepcopy(node.get("parameters", {}))
+    if contract in {"field-snapshots-v1", "continuous-lti-v1"}:
+        params["component"] = node["component"]
+    return params
+
+
+def collect(source=SAMPLES):
+    """Resolve and verify every shipped order and standalone validation request."""
+    from dsnnml.domain.execution import GraphExecutionProfile
+    from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
+    from dsnnml.service.dataset_validation import validate_dataset_artifact
+    from dsnnml.service.schemas import ProductionOrderSubmit
+
+    source = Path(source).resolve(strict=True)
+    entries = []
+    for path in sorted(source.glob("minimal_*/production_order*.json")):
+        if path.parent.resolve().parent != source or path.is_symlink():
+            raise ValueError("sample order redirected")
+        order = _json(path)
+        checks, assets = [], {}
+        for binding, artifact in order["data_bindings"].items():
+            asset = _local_asset(path.parent, artifact)
+            assets[binding] = asset
+            artifact["uri"] = asset.as_uri()
+            contract = _contract(path.parent, artifact)
+            artifact.setdefault("metadata", {})["contract_id"] = contract
+            request = {"contract_id": contract, "artifact": artifact,
+                       "parameters": _parameters(order, binding, contract)}
+            report = validate_dataset_artifact(**{"contract_id": contract,
+                "artifact_value": artifact, "parameters": request["parameters"]}).to_dict()
+            if not report["valid"]:
+                raise ValueError(f"invalid sample {path.name}/{binding}: {report}")
+            checks.append({"binding": binding, "request": request, "report": report})
+        ProductionOrderSubmit.model_validate(order)
+        graph = ModelGraph.from_dict(order["recipe_snapshot"])
+        profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
+        if order.get("device") != "cpu":
+            raise ValueError("shipped sample must explicitly use CPU")
+        entries.append({"path": path, "kind": "production_order", "body": order,
+                        "assets": assets, "checks": checks, "execution_shape": profile.shape.value})
+    for pattern in ("minimal_*/validation_request.json", "minimal_*/temporal_validation.json"):
+        for path in sorted(source.glob(pattern)):
+            if path.parent.resolve().parent != source or path.is_symlink():
+                raise ValueError("sample validation request redirected")
+            body = _json(path)
+            artifact = body["artifact"]
+            asset = _local_asset(path.parent, artifact)
+            artifact["uri"] = asset.as_uri()
+            contract = _contract(path.parent, artifact)
+            body["contract_id"] = contract
+            report = validate_dataset_artifact(contract, artifact, body["parameters"]).to_dict()
+            if not report["valid"]:
+                raise ValueError(f"invalid preflight sample {path}: {report}")
+            entries.append({"path": path, "kind": "dataset_preflight", "body": body,
+                "assets": {"artifact": asset}, "checks": [{"binding": "artifact", "request": body, "report": report}]})
+    if not entries:
+        raise ValueError("no sample requests found")
+    return entries
+
+
+def _generated_samples(staging):
+    from examples.pod_identification_preflight.prepare_request import build_request as identify
+    from examples.pod_projection_preflight.prepare_request import build_request as project
+    from scripts.generate_cnn_temporal_sample import generate
+
+    project(staging / "minimal_pod_projection", order_filename="production_order.json")
+    identify(staging / "minimal_pod_identification", order_filename="production_order.json")
+    generate(staging / "minimal_cnn_temporal_2d", height=8, width=8)
+    return collect(staging)
+
+
+def prepare(output_dir, source=SAMPLES):
+    """No overwrites. Preserve data bytes; rebase references and scope request keys."""
+    root = Path(output_dir).absolute()
+    if root.exists():
+        raise FileExistsError("choose a new output directory; existing samples are never overwritten")
+    entries = collect(source)
+    if Path(source).resolve() != SAMPLES.resolve():
+        catalog_path = Path(source) / "sample_catalog.json"
+        workflows = _json(catalog_path).get("source_dependent_workflows", []) if catalog_path.is_file() else []
+        if workflows:
+            if workflows != _source_workflows():
+                raise ValueError("unsupported source workflow catalog")
+            for workflow in workflows:
+                for key in ("parent_order", "source_validation_request", "definition_validation_request"):
+                    path = Path(source) / workflow[key]
+                    if path.is_symlink() or not path.is_file() or Path(source).resolve() not in path.resolve().parents:
+                        raise ValueError("missing or redirected source workflow file")
+            definition = _json(Path(source) / "cnn-temporal-lstm-definition-request.json")
+            expected = {"definition": _json(ROOT / "examples/cnn_temporal_preflight/lstm_component_draft.json")}
+            if definition != expected:
+                raise ValueError("source workflow definition differs; explicitly rebuild for this version")
+        return _materialize(root, entries, include_workflows=bool(workflows))
+    with tempfile.TemporaryDirectory(prefix="dsnnml-sample-inputs-") as staging:
+        return _materialize(root, entries + _generated_samples(Path(staging)), include_workflows=True)
+
+
+def _materialize(root, entries, *, include_workflows=False):
+    from dsnnml.service.dataset_validation import validate_dataset_artifact
+
+    root.mkdir(parents=True, exist_ok=False)
+    root = root.resolve(strict=True)
+    catalog = {"schema_version": "1.0", "synthetic": True, "training_executed": False,
+               "validation_scope": "local dataset preflight, production request schema and graph compilation",
+               "projection_identity_computed": include_workflows,
+               "samples": []}
+    for entry in entries:
+        group = root / entry["path"].parent.name
+        group.mkdir(exist_ok=True)
+        body = copy.deepcopy(entry["body"])
+        for binding, asset in entry["assets"].items():
+            target = group / asset.name
+            if not target.exists():
+                shutil.copyfile(asset, target)
+            artifact = body["data_bindings"][binding] if entry["kind"] == "production_order" else body["artifact"]
+            if "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest() != artifact["checksum"]:
+                raise ValueError("copied sample changed; partial output retained for inspection")
+            artifact["uri"] = target.as_uri()
+        if entry["kind"] == "production_order":
+            # Hash the complete rebased request, not just data: parameter changes
+            # must not accidentally reuse a prior sample's idempotency key.
+            body.pop("idempotency_key", None)
+            digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+            body["idempotency_key"] = "sample-" + digest[:40]
+            _write(group / ("graph-validation." + entry["path"].stem + ".json"), {"graph": body["recipe_snapshot"]})
+            for node in body["recipe_snapshot"]["nodes"]:
+                definition = node.get("parameters", {}).get("component_definition")
+                if definition:
+                    _write(group / ("component-validation." + entry["path"].stem + "." + node["node_id"] + ".json"),
+                           {"definition": definition})
+        _write(group / entry["path"].name, body)
+        if (include_workflows and entry["kind"] == "dataset_preflight"
+                and body["contract_id"] == "cnn-grid-sequence-v1"
+                and group.name in {"minimal_cnn_1d", "minimal_cnn_temporal_2d", "minimal_cnn_3d"}):
+            # Dataset validation and Run-bound source validation have distinct schemas.
+            _write(group / "cnn-source-validation.json",
+                   {key: body[key] for key in ("artifact", "parameters")})
+        reports = []
+        for check in entry["checks"]:
+            binding = check["binding"]
+            request = copy.deepcopy(check["request"])
+            request["artifact"] = body["data_bindings"][binding] if entry["kind"] == "production_order" else body["artifact"]
+            name = "dataset-validation." + entry["path"].stem + "." + binding + ".json"
+            _write(group / name, request)
+            report = validate_dataset_artifact(request["contract_id"], request["artifact"], request["parameters"]).to_dict()
+            if not report["valid"]:
+                raise ValueError("copied sample failed validation; partial output retained for inspection")
+            reports.append({"binding": binding, "request_file": name, "report": report})
+        catalog["samples"].append({"file": (group / entry["path"].name).relative_to(root).as_posix(),
+            "kind": entry["kind"], "execution_shape": entry.get("execution_shape"),
+            "components": [node["component"] for node in body["recipe_snapshot"]["nodes"]]
+            if entry["kind"] == "production_order" else [], "validation": reports})
+    if include_workflows:
+        draft = ROOT / "examples/cnn_temporal_preflight/lstm_component_draft.json"
+        _write(root / "cnn-temporal-lstm-definition-request.json", {"definition": _json(draft)})
+        catalog["source_dependent_workflows"] = _source_workflows()
+    _write(root / "sample_catalog.json", catalog)
+    return catalog
+
+
+def _source_workflows():
+    return [
+            {"component_chain": ["CNNFieldEncoder", "LSTMBlackbox"], "spatial_dimension": dimension,
+             "parent_order": parent, "source_validation_request": temporal,
+             "definition_validation_request": "cnn-temporal-lstm-definition-request.json",
+             "requires_successful_source_run": True, "delivery_format": "onnx"}
+            for dimension, parent, temporal in (
+                (1, "minimal_cnn_1d/production_order.json", "minimal_cnn_1d/cnn-source-validation.json"),
+                (2, "minimal_cnn_field/production_order.local.json", "minimal_cnn_temporal_2d/cnn-source-validation.json"),
+                (3, "minimal_cnn_3d/production_order.json", "minimal_cnn_3d/cnn-source-validation.json"),
+            )
+    ]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true", help="Read-only source audit; no output or job")
+    mode.add_argument("--output-dir", type=Path, help="New directory on the algorithm service host")
+    parser.add_argument("--source", type=Path, default=SAMPLES, help="Shipped samples or an unpacked prepared data pack")
+    args = parser.parse_args()
+    entries = collect(args.source) if args.check else prepare(args.output_dir, source=args.source)["samples"]
+    print(json.dumps({"scope": "shipped_files_only" if args.check else "materialized_pack",
+                      "production_orders": sum(x["kind"] == "production_order" for x in entries),
+                      "preflight_only": sum(x["kind"] == "dataset_preflight" for x in entries),
+                      "training_executed": False, "valid": True}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

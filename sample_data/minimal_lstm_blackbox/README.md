@@ -1,5 +1,9 @@
 # LSTMBlackbox 最小全链路测试数据集
 
+2026-11-10澄清：本样例训练参数统一位于`recipe_snapshot.nodes[].parameters`，默认batch_size=4；不再接受旧`overrides`字段。历史`outputs/minimal-lstm-blackbox-j`包含曾被覆盖为1的运行记录，不应据此判断当前训练配置或推理批大小，也不要覆盖历史文件。当前ONNX状态布局为`[1,batch,hidden_dim]`。新模型卡逐变量展示误差，跨量纲汇总只在`diagnostics.raw_aggregate`供诊断；SFC等小量纲R²不再加入固定epsilon。旧模型卡分数不会自动更新，详见[API接入说明](../../design/API接入总规范.md)。
+
+2026-10-24更新：优先按[统一准备入口](../README.md)复制到新目录并更新本机URI、校验原摘要；不需重新生成数值数据。下述生成器可覆盖同名文件，验证脚本会真实训练。保存的自定义结构、微调和失败恢复需额外对应合同，基础样例不等于这些模式全覆盖。
+
 当前发布候选与目标 Ubuntu 使用方式见
 [项目当前状态与交付基线](../../design/项目当前状态与交付基线.md)。本数据仅验证链路，不替代真实数据验收。
 
@@ -14,7 +18,7 @@
 
 - `lstm_training_minimal.parquet`：27 行连续时序数据，行顺序即时间顺序。
 - `dataset_manifest.json`：声明数据契约 `timeseries-supervised-v1`，并记录变量、字段范围、摘要、切分、滑窗和限制。
-- `production_order.local.json`：包含当前机器绝对 `file://` URI 和 SHA-256，可直接提交。
+- `production_order.local.json`：参考请求；包含生成机器的URI，物化后再提交。
 
 数据包含 7 个输入变量 `N1/N2/Wf/P3/T3/P_inlet/T_inlet` 和 3 个输出变量 `F/SFC/T4`。
 使用 `seq_len=4`、`stride=4`，按 70%/15%/15% 先切分再滑窗：

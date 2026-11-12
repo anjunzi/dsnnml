@@ -112,7 +112,7 @@ def test_api_two_runs_have_independent_artifacts(tmp_path):
             card = client.get(f"/jobs/{job_id}/card").json()
             assert card["job_id"] == job_id
             assert card["model_contract"]["execution_shape"] == "same_grid_temporal_v1"
-            assert card["training"]["resume_supported"] is False
+            assert card["training"]["resume_supported"] is True
             # Exercise the controlled reader against real process-produced stage
             # manifests, not only handcrafted locator fixtures. Public candidate
             # admission for this recipe remains closed.

@@ -18,6 +18,7 @@ from pathlib import Path
 
 import torch
 
+from dsnnml.domain.temporal_design import bind_temporal_definitions, model_temporal_definitions
 from dsnnml.models.reduction import PODReducer, PODReducerConfig
 from dsnnml.models.temporal_field import TemporalFieldPredictor
 from dsnnml.training.temporal_field_data import _names
@@ -32,6 +33,7 @@ MAX_ARTIFACT_BYTES = 128 * 1024 * 1024
 MAX_MODEL_ELEMENTS = 8_000_000
 _SCHEMA = "same-grid-temporal-final-v2"
 _JOINT_SCHEMA = "joint-temporal-final-v1"
+JOINT_CANDIDATE_SCHEMA = "joint-temporal-candidate-final-v1"
 _PROJECTION_SCHEMA = "same-grid-temporal-projection-v1"
 
 
@@ -61,6 +63,9 @@ def _final_payload(fit, *, node_id, execution_fingerprint):
     }
     if hasattr(model, "decoder_hidden"):
         payload.update(schema=_JOINT_SCHEMA, decoder_hidden=model.decoder_hidden)
+    definitions = model_temporal_definitions(model)
+    if definitions:
+        payload["component_definitions"] = definitions
     return payload
 
 
@@ -71,12 +76,16 @@ def save_temporal_field(fit, path, *, node_id, execution_fingerprint, data=None)
         from dsnnml.training.temporal_candidate_identity import temporal_training_evidence
 
         evidence = temporal_training_evidence(data)
-        if (fit.source_identity != evidence["source_identity"]
-                or tuple(data.field_variables) != fit.field_variables or tuple(data.point_ids) != fit.point_ids
-                or data.plans["train"].sequence_length != fit.model.sequence_length
-                or not math.isclose(float(data.times[1] - data.times[0]), fit.time_step, rel_tol=1e-6)):
-            raise ValueError("temporal training evidence does not match fitted model source")
-        payload["training_evidence"] = evidence
+    else:
+        from dsnnml.training.joint_candidate_identity import joint_training_evidence
+
+        evidence = joint_training_evidence(data)
+    if (fit.source_identity != evidence["source_identity"]
+            or tuple(data.field_variables) != fit.field_variables or tuple(data.point_ids) != fit.point_ids
+            or data.plans["train"].sequence_length != fit.model.sequence_length
+            or not math.isclose(float(data.times[1] - data.times[0]), fit.time_step, rel_tol=1e-6)):
+        raise ValueError("temporal training evidence does not match fitted model source")
+    payload["training_evidence"] = evidence
     # Validate the same structure that a separate worker will consume before
     # publishing anything. Model construction preserves the caller's RNG state.
     _restore(payload, node_id=node_id, execution_fingerprint=execution_fingerprint)
@@ -140,6 +149,10 @@ def load_temporal_field_model(path, *, sha256, node_id, execution_fingerprint):
     """
     _identity(node_id, execution_fingerprint)
     payload = _load_payload(path, sha256)
+    if isinstance(payload, dict) and payload.get("schema") == JOINT_CANDIDATE_SCHEMA:
+        from dsnnml.service.joint_snapshot import validate_joint_snapshot
+
+        return validate_joint_snapshot(payload, node_id=node_id, execution_fingerprint=execution_fingerprint)
     return _restore(payload, node_id=node_id, execution_fingerprint=execution_fingerprint)
 
 
@@ -169,6 +182,8 @@ def save_temporal_projection(projection, data, path, *, node_id, execution_finge
         "n_modes": projection.pod.config.n_modes, "report": projection.report,
         "state_dict": {key: value.detach().cpu().clone() for key, value in projection.pod.state_dict().items()},
     }
+    if hasattr(projection.pod, "component_definition"):
+        payload["component_definition"] = projection.pod.component_definition
     _restore_projection(payload, data, node_id=node_id, execution_fingerprint=execution_fingerprint)
     return _save_payload(payload, path)
 
@@ -208,14 +223,20 @@ def _restore_projection(payload, data, *, node_id, execution_fingerprint):
         raise ValueError("invalid temporal projection report")
     pod = PODReducer(PODReducerConfig(dimension, rank, list(data.field_variables)))
     pod.load_state_dict(state, strict=True)
+    if "component_definition" in payload:
+        from dsnnml.domain.pod_identity import validate_pod_identity
+
+        pod.component_definition = validate_pod_identity({"config": vars(pod.config),
+            "component_definition": payload["component_definition"]})
     if basis_identity(pod, field_variables=data.field_variables, point_ids=data.point_ids) != payload.get("basis_identity"):
         raise ValueError("temporal projection basis identity mismatch")
     return TemporalProjection(pod, report, payload["source_identity"], payload["basis_identity"])
 
 
 def _restore(payload, *, node_id, execution_fingerprint):
-    if not isinstance(payload, dict) or payload.get("schema") not in {_SCHEMA, _JOINT_SCHEMA}:
+    if not isinstance(payload, dict) or payload.get("schema") not in (_SCHEMA, _JOINT_SCHEMA, JOINT_CANDIDATE_SCHEMA):
         raise ValueError("unsupported temporal final artifact schema")
+    joint = payload["schema"] in {_JOINT_SCHEMA, JOINT_CANDIDATE_SCHEMA}
     if payload.get("node_id") != node_id or payload.get("execution_fingerprint") != execution_fingerprint:
         raise ValueError("temporal final artifact execution identity mismatch")
     variables = _names(payload.get("field_variables"), "field_variables")
@@ -235,7 +256,7 @@ def _restore(payload, *, node_id, execution_fingerprint):
         elements += 4 * size * (previous + size + 2)
         previous = size
     elements += previous * rank + rank
-    if payload["schema"] == _JOINT_SCHEMA:
+    if joint:
         decoder_hidden = payload.get("decoder_hidden")
         if type(decoder_hidden) is not int or not 1 <= decoder_hidden <= 256:
             raise ValueError("invalid joint decoder dimensions")
@@ -259,7 +280,7 @@ def _restore(payload, *, node_id, execution_fingerprint):
     with torch.random.fork_rng(devices=[]):
         pod = PODReducer(PODReducerConfig(field_dim, rank, list(variables)))
         model_type, extra = TemporalFieldPredictor, {}
-        if payload["schema"] == _JOINT_SCHEMA:
+        if joint:
             from dsnnml.models.joint_temporal import JointTemporalField
 
             model_type, extra = JointTemporalField, {"decoder_hidden": decoder_hidden}
@@ -270,6 +291,10 @@ def _restore(payload, *, node_id, execution_fingerprint):
     if set(state) != set(expected) or any(state[name].shape != expected[name].shape for name in expected):
         raise ValueError("temporal artifact tensor keys or dimensions mismatch")
     model.load_state_dict(state, strict=True)
+    if "component_definitions" in payload:
+        if payload["schema"] != _SCHEMA:
+            raise ValueError("derived definitions are not supported by joint temporal models")
+        bind_temporal_definitions(model, payload["component_definitions"])
     if hasattr(model, "field_scale") and not (model.field_scale > 0).all():
         raise ValueError("joint field scale must be positive")
     for prefix in ("input", "output"):
@@ -304,5 +329,18 @@ def _restore(payload, *, node_id, execution_fingerprint):
 
         validate_temporal_training_evidence(payload.get("training_evidence"),
                                              source_identity=source_identity, sequence_length=sequence)
+    elif "training_evidence" in payload or payload["schema"] == JOINT_CANDIDATE_SCHEMA:
+        # Evidence-less existing Joint inference files remain inference-only;
+        # the strict candidate validator explicitly rejects them.
+        from dsnnml.training.joint_candidate_identity import (
+            FROZEN_NORMALIZATION,
+            validate_joint_training_evidence,
+        )
+
+        validate_joint_training_evidence(payload.get("training_evidence"),
+            source_identity=source_identity, sequence_length=sequence)
+        inherited = payload["training_evidence"]["normalization_policy"] == FROZEN_NORMALIZATION
+        if inherited != (payload["schema"] == JOINT_CANDIDATE_SCHEMA):
+            raise ValueError("joint final schema must match ordinary or inherited training evidence")
     return TemporalFieldFit(model.eval(), history, best_epoch, payload["basis_identity"], report,
                             variables, points, float(payload["time_step"]), source_identity)

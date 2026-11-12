@@ -34,6 +34,7 @@ class GnnCandidateFit:
     completed_epoch: int
     stopped_early: bool
     resumed_from_epoch: int = 0
+    resumed_from_batch: int = 0
 
 
 def _cpu(value):
@@ -49,7 +50,8 @@ def _cpu(value):
 
 
 def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=None,
-                      physics_contract=None, check=lambda point: None, on_epoch=None):
+                      physics_contract=None, check=lambda point: None, on_epoch=None,
+                      checkpoint_interval_batches=0, on_batch=None):
     """Fit only train batches, select by validation coefficient MSE, freeze POD.
 
     Epoch callback receives an independent CPU progress snapshot after a complete
@@ -59,6 +61,9 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
     RNG isolation is for sequential/process callers, not concurrent Torch threads.
     Optional physics evidence must come from the admitted parent snapshot; this
     function verifies rule consistency, not parent ownership or eligibility.
+    Positive checkpoint_interval_batches enables CPU complete-update snapshots
+    via on_batch; on_epoch remains complete epochs only. Both callbacks must
+    persist independent snapshots, propagating failures to the caller.
     """
     if not isinstance(parameters, dict):
         raise ValueError("GNN candidate training parameters must be an object")
@@ -89,6 +94,11 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
     if data.conditions.shape[1] != model.config.cond_dim or data.fields.shape[1] != model.field_dim:
         raise ValueError("GNN candidate arrays do not match the prepared model")
     device = next(model.parameters()).device
+    interval = checkpoint_interval_batches
+    if type(interval) is not int or interval < 0:
+        raise ValueError("invalid GNN candidate checkpoint interval")
+    if interval and (device.type != "cpu" or not callable(on_batch) or not callable(on_epoch)):
+        raise ValueError("GNN candidate batch recovery requires CPU and both persistence callbacks")
     if device.type not in {"cpu", "cuda"}:
         raise ValueError("GNN candidate training requires CPU or CUDA")
     devices = [] if device.type == "cpu" else [device.index]
@@ -110,14 +120,19 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
         history, best_state, best_epoch, best_val = [], None, 0, float("inf")
         completed_epoch = 0
+        resumed_batch, progress, physics_total = 0, None, 0.
         if resume is not None:
             from dsnnml.training.gnn_candidate_resume import validate_resume
 
             validate_resume(resume, model, optimizer, budget, lineage, identity, candidate_id,
-                            len(data.train), device, physics_contract=physics_contract, check=check)
+                            len(data.train), device, physics_contract=physics_contract, check=check,
+                            batch_interval=interval)
             model.load_state_dict(resume["model_state_dict"])
             optimizer.load_state_dict(resume["optimizer_state_dict"])
             scheduler.load_state_dict(resume["scheduler_state_dict"])
+            if interval and getattr(optimizer.step, "_wrapped_by_lr_sched", False):
+                # Validated Adam steps prove an update occurred before scheduler.step.
+                optimizer._opt_called = True
             generator.set_state(resume["data_loader_generator_state"])
             torch.set_rng_state(resume["torch_rng_state"])
             if devices:
@@ -125,17 +140,49 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
             history = copy.deepcopy(resume["history"])
             best_state = _cpu(resume["best_state_dict"])
             best_epoch, best_val, completed_epoch = resume["best_epoch"], resume["best_val_loss"], resume["completed_epoch"]
+            if interval:
+                resumed_batch = resume["completed_batches"]
+                progress = _cpu(resume["batch_progress"])
+                physics_total = resume["physics_total"]
+
+        def snapshot(completed, partial=None):
+            version = ("2.1" if physics is not None else "2.0") if interval else ("1.1" if physics is not None else "1.0")
+            payload = {"gnn_candidate_epoch_version": version, "candidate_id": candidate_id,
+                       **({"physics_contract": copy.deepcopy(physics_contract)} if physics is not None else {}),
+                       "completed_epoch": completed, "training_parameters": dict(budget),
+                       "training_device": str(device), "model_config": copy.deepcopy(vars(model.config)),
+                       "dataset_fingerprint": dict(identity), "lineage": copy.deepcopy(lineage),
+                       "model_state_dict": _cpu(model.state_dict()), "best_state_dict": _cpu(best_state),
+                       "optimizer_state_dict": _cpu(optimizer.state_dict()), "scheduler_state_dict": _cpu(scheduler.state_dict()),
+                       "history": copy.deepcopy(history), "best_epoch": best_epoch, "best_val_loss": best_val,
+                       "torch_rng_state": torch.get_rng_state().clone(), "data_loader_generator_state": generator.get_state().clone(),
+                       "cuda_rng_state": torch.cuda.get_rng_state(device).clone() if devices else None}
+            if interval:
+                payload.update(checkpoint_interval_batches=interval, batch_progress=_cpu(partial),
+                               completed_batches=math.ceil(partial["cursor"] / batch_size) if partial else 0,
+                               physics_total=physics_total if partial else 0.)
+            return payload
+
         finished = completed_epoch > 0 and completed_epoch - best_epoch >= budget["patience"]
         epoch = completed_epoch
         for epoch in range(completed_epoch + 1, (completed_epoch if finished else epochs) + 1):
             totals = {}
-            physics_total = 0.
+            if progress is None:
+                physics_total = 0.
             for split, indices in (("train", data.train), ("validation", data.validation)):
                 training = split == "train"
                 model.train(training)
-                order = indices[torch.randperm(len(indices), generator=generator).numpy()] if training else indices
-                total = 0.
-                for start in range(0, len(order), batch_size):
+                start_at, total = 0, 0.
+                if training and interval:
+                    from dsnnml.training.cnn_batch_progress import start_epoch
+
+                    if progress is None:
+                        progress = start_epoch(generator, len(indices))
+                    order = indices[progress["permutation"].numpy()]
+                    start_at, total = progress["cursor"], progress["train_total"]
+                else:
+                    order = indices[torch.randperm(len(indices), generator=generator).numpy()] if training else indices
+                for start in range(start_at, len(order), batch_size):
                     check("gnn_candidate_" + split + "_batch")
                     selected = order[start:start + batch_size]
                     conditions = torch.from_numpy(np.array(data.conditions[selected], copy=True)).to(device)
@@ -160,6 +207,10 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
                                 raise ValueError("nonfinite or missing GNN candidate gradients")
                             optimizer.step()
                     total += float(data_loss.detach()) * len(selected)
+                    if training and interval:
+                        progress.update(cursor=start + len(selected), train_total=total)
+                        if math.ceil(progress["cursor"] / batch_size) % interval == 0 or progress["cursor"] == len(order):
+                            on_batch(snapshot(epoch - 1, progress))
                     check("gnn_candidate_" + split + "_batch_complete")
                 totals[split] = total / len(order)
                 if not math.isfinite(totals[split]):
@@ -178,19 +229,11 @@ def fit_gnn_candidate(model, data, parameters, lineage, *, candidate_id, resume=
             if any(not torch.equal(getattr(model, key), value) for key, value in initial_pod.items()):
                 raise ValueError("GNN candidate changed its frozen POD")
             if on_epoch is not None:
-                on_epoch({"gnn_candidate_epoch_version": "1.1" if physics is not None else "1.0", "candidate_id": candidate_id,
-                          **({"physics_contract": copy.deepcopy(physics_contract)} if physics is not None else {}),
-                          "completed_epoch": epoch, "training_parameters": dict(budget),
-                          "training_device": str(device), "model_config": copy.deepcopy(vars(model.config)),
-                          "dataset_fingerprint": dict(identity), "lineage": copy.deepcopy(lineage),
-                          "model_state_dict": _cpu(model.state_dict()), "best_state_dict": _cpu(best_state),
-                          "optimizer_state_dict": _cpu(optimizer.state_dict()), "scheduler_state_dict": _cpu(scheduler.state_dict()),
-                          "history": copy.deepcopy(history), "best_epoch": best_epoch, "best_val_loss": best_val,
-                          "torch_rng_state": torch.get_rng_state().clone(), "data_loader_generator_state": generator.get_state().clone(),
-                          "cuda_rng_state": torch.cuda.get_rng_state(device).clone() if devices else None})
+                on_epoch(snapshot(epoch))
+            progress = None
             check("gnn_candidate_epoch_complete")
             if epoch - best_epoch >= budget["patience"]:
                 break
         model.load_state_dict(best_state)
         model.eval()
-    return GnnCandidateFit(history, best_epoch, best_val, epoch, epoch < epochs, completed_epoch)
+    return GnnCandidateFit(history, best_epoch, best_val, epoch, epoch < epochs, completed_epoch, resumed_batch)

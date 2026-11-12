@@ -6,37 +6,42 @@ def validate_lstm_candidate(parent, order_path, recipe, hashes, body, report, wo
 
     from dsnnml.domain.artifacts import ArtifactBindingSet
     from dsnnml.domain.execution import GraphExecutionProfile
+    from dsnnml.domain.lstm_incremental import lstm_candidate_node
     from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
     from dsnnml.service.blackbox_execution import (
+        blackbox_constraints,
         blackbox_preprocessing,
         build_graph_native_blackbox_config,
     )
     from dsnnml.service.candidate_validation import _issue
-    from dsnnml.service.compute_device import ComputeDeviceError, ComputeDeviceRuntime
+    from dsnnml.service.compute_device import (
+        ComputeDeviceError,
+        ComputeDeviceRuntime,
+        ensure_candidate_device,
+    )
     from dsnnml.service.lstm_candidate_data import open_lstm_candidate_data
     from dsnnml.service.lstm_incremental import validate_lstm_parent
     from dsnnml.service.lstm_snapshot import model_configuration
     from dsnnml.service.parent_snapshot import read_pinned_snapshot
     from dsnnml.training.builder import build_model, build_parquet_config
-    from dsnnml.training.constraint_registry import build_blackbox_constraints
 
     code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选配方不满足独立 LSTM 的固定结构和参数规则。"
     try:
         graph = ModelGraph.from_dict(recipe)
         profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
-        node = graph.nodes[0]
+        node = lstm_candidate_node(graph)
         bindings = ArtifactBindingSet.from_raw(graph, {node.node_id + ".training_data": body["artifact"]})
         cfg = build_graph_native_blackbox_config(profile, bindings, job_id="preview", job_dir=workspace)
         report["checked"].append("candidate_configuration")
         code, message = "CANDIDATE_DEVICE_CHECK_FAILED", "设备探测未正常完成，未判定设备资格通过。"
         devices = ComputeDeviceRuntime()
+        ensure_candidate_device(recipe, body["device"] or parent.get("device", "cpu"))
         device = devices.resolve(body["device"] or parent.get("device", "cpu"))
         devices.ensure_execution_shape(device, profile.shape.value)
         report["resolved_device"] = device
         report["checked"].append("device_availability")
         data_config = build_parquet_config(cfg)
-        constraints = build_blackbox_constraints(cfg.model.pinn, input_variables=data_config.input_variables,
-                                                output_variables=data_config.output_variables)
+        constraints = blackbox_constraints(cfg, data_config.input_variables, data_config.output_variables)
         preprocessing = blackbox_preprocessing(cfg, data_config, constraints)
         code, message = "CANDIDATE_DATASET_INVALID", "新增数据须为摘要固定、版本和变量顺序明确的本地时序 Parquet，且窗口规模符合预算。"
         with open_lstm_candidate_data(body["artifact"], data_config) as (ref, _loaders, fingerprint):

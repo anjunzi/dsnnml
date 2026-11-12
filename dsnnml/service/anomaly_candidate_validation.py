@@ -13,7 +13,11 @@ def validate_anomaly_candidate(parent, order_path, recipe, body, report, workspa
     from dsnnml.service.anomaly_execution import _parameters, build_anomaly_model_config
     from dsnnml.service.anomaly_incremental import validate_anomaly_parent
     from dsnnml.service.candidate_validation import _issue
-    from dsnnml.service.compute_device import ComputeDeviceError, ComputeDeviceRuntime
+    from dsnnml.service.compute_device import (
+        ComputeDeviceError,
+        ComputeDeviceRuntime,
+        ensure_candidate_device,
+    )
     from dsnnml.service.parent_snapshot import read_pinned_snapshot
 
     code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选配方不满足独立 Transformer 固定结构和参数规则。"
@@ -24,6 +28,7 @@ def validate_anomaly_candidate(parent, order_path, recipe, body, report, workspa
         report["checked"].append("candidate_configuration")
         code, message = "CANDIDATE_DEVICE_CHECK_FAILED", "设备探测未正常完成，未判定通过。"
         devices = ComputeDeviceRuntime()
+        ensure_candidate_device(recipe, body["device"] or parent.get("device", "cpu"))
         device = devices.resolve(body["device"] or parent.get("device", "cpu"))
         devices.ensure_execution_shape(device, profile.shape.value)
         report["resolved_device"] = device

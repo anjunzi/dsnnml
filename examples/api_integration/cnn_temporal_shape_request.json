@@ -1,0 +1,103 @@
+{
+  "graph": {
+    "graph_id": "frozen-cnn-shape",
+    "name": "Frozen CNN sequence",
+    "training_mode": "staged",
+    "output_node": "lstm",
+    "metadata": {
+      "cnn_temporal_data": {
+        "input_variables": [
+          "temperature",
+          "pressure"
+        ],
+        "target_variables": [
+          "next_a",
+          "next_b"
+        ],
+        "spatial_dimension": 2,
+        "sequence_length": 2,
+        "sample_period_seconds": 0.1,
+        "grid_height": 3,
+        "grid_width": 4
+      }
+    },
+    "nodes": [
+      {
+        "node_id": "cnn",
+        "component": "CNNFieldEncoder",
+        "kind": "neural_network",
+        "trainable": false,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "features"
+        ],
+        "parameters": {
+          "source_job_id": "source-cnn",
+          "expected_source_identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      {
+        "node_id": "lstm",
+        "component": "LSTMBlackbox",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "features"
+        ],
+        "output_ports": [
+          "predictions"
+        ],
+        "parameters": {
+          "hidden_dims": [
+            4,
+            3
+          ],
+          "dropout": 0.2,
+          "epochs": 2
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source_node": "cnn",
+        "source_port": "features",
+        "target_node": "lstm",
+        "target_port": "features"
+      }
+    ]
+  },
+  "task_dimensions": {
+    "batch": 3
+  },
+  "input_shapes": {
+    "cnn.training_data.times": [
+      18
+    ]
+  },
+  "source_models": {
+    "cnn": {
+      "source_job_id": "source-cnn",
+      "source_identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "structure": {
+        "input_variables": [
+          "temperature",
+          "pressure"
+        ],
+        "output_variables": [
+          "old_a",
+          "old_b",
+          "old_c"
+        ],
+        "grid_height": 3,
+        "grid_width": 4,
+        "channels": [
+          4,
+          6
+        ],
+        "kernel_size": 3
+      }
+    }
+  }
+}

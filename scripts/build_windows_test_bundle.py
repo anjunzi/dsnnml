@@ -11,7 +11,7 @@ from typing import Dict, Iterable, List, Tuple
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.build_release_bundle import FIXED_ZIP_TIME, collect_files
+from scripts.build_release_bundle import FIXED_ZIP_TIME, collect_files, validate_output_path
 
 
 def _sha256(data: bytes) -> str:
@@ -45,6 +45,11 @@ def build_windows_bundle(
     wheelhouse = wheelhouse.resolve()
     base_image_archive = base_image_archive.resolve()
     output = output.resolve()
+    validate_output_path(root, output)
+    if output == wheelhouse or wheelhouse in output.parents:
+        raise ValueError("output archive must be outside wheelhouse input paths")
+    if output == base_image_archive:
+        raise ValueError("output archive must not overwrite the base-image input")
     payloads: List[Tuple[str, bytes, int]] = []
 
     if not base_image_archive.is_file():

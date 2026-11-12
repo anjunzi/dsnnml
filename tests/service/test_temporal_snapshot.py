@@ -31,6 +31,40 @@ def validate(payload, **kwargs):
     return validate_temporal_snapshot(payload, node_id="lstm", execution_fingerprint=FP, **kwargs)
 
 
+@pytest.mark.parametrize("problem", [None, "digest", "architecture", "rank", "partial"])
+def test_derived_definitions_bound_to_actual_snapshot(valid_payload, problem):
+    from dsnnml.domain.algorithm_definition import validate_algorithm_definition
+    from dsnnml.domain.lstm_architecture import validate_lstm_definition
+    from dsnnml.domain.temporal_design import model_temporal_definitions
+    from tests.service.test_temporal_design_plan import recipe
+
+    payload = deepcopy(valid_payload)
+    definitions = {n["component"]: n["parameters"]["component_definition"]
+                   for n in recipe()["nodes"] if "component_definition" in n["parameters"]}
+    lstm = definitions["LSTMBlackbox"]
+    lstm["architecture"].update(hidden_dims=[4], dropout=payload["dropout"])
+    lstm.pop("definition_sha256")
+    definitions["LSTMBlackbox"] = validate_lstm_definition(lstm, require_digest=False)
+    if problem == "digest":
+        definitions["LSTMBlackbox"]["definition_sha256"] = "0" * 64
+    elif problem == "architecture":
+        lstm["architecture"]["hidden_dims"] = [8]
+        definitions["LSTMBlackbox"] = validate_lstm_definition(lstm, require_digest=False)
+    elif problem == "rank":
+        pod = definitions["PODReducer"]
+        pod["configuration"]["n_modes"] = 1
+        pod.pop("definition_sha256")
+        definitions["PODReducer"] = validate_algorithm_definition(pod, require_digest=False)
+    elif problem == "partial":
+        del definitions["LSTMBlackbox"]
+    payload["component_definitions"] = definitions
+    if problem:
+        with pytest.raises(ValueError):
+            validate(payload)
+    else:
+        assert model_temporal_definitions(validate(payload).model) == definitions
+
+
 def test_restores_fresh_cpu_model_without_rng_or_payload_mutation(valid_payload):
     before = torch.get_rng_state().clone()
     original = deepcopy(valid_payload)

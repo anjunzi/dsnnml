@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "component_id": "custom:cnn1d-demo",
+  "component_version": "1",
+  "display_name": "一维CNN",
+  "base_component": "CNNFieldEncoder",
+  "architecture": {
+    "contract": "cnn-sequential-v1",
+    "spatial_dimension": 1,
+    "global_pool": "avg",
+    "blocks": [
+      {
+        "out_channels": 4,
+        "kernel_size": [
+          3
+        ],
+        "batch_norm": true,
+        "activation": "relu"
+      },
+      {
+        "out_channels": 6,
+        "kernel_size": 1,
+        "batch_norm": false,
+        "activation": "tanh"
+      }
+    ],
+    "head": {
+      "hidden_dims": [
+        5
+      ],
+      "activation": "relu",
+      "dropout": 0.2
+    }
+  },
+  "definition_sha256": "8c5375f781fd86b59cf0e5ad9f0ff95707d64c2c5c14ea3c41a66fc4cdc27d50"
+}

@@ -8,6 +8,13 @@
 分层：引擎是机制组件（可独立测）；gRPC/REST 只是传输壳。Runtime 侧按 proto 契约调用。
 """
 
-from .engine import EngineError, InferenceEngine, ModelInfo, SessionInfo
+from .engine import (
+    EngineConflictError,
+    EngineError,
+    InferenceEngine,
+    ModelInfo,
+    SessionInfo,
+    StepResult,
+)
 
-__all__ = ["InferenceEngine", "ModelInfo", "SessionInfo", "EngineError"]
+__all__ = ["InferenceEngine", "ModelInfo", "SessionInfo", "StepResult", "EngineError", "EngineConflictError"]

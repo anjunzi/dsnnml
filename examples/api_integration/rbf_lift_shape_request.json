@@ -1,0 +1,5 @@
+{
+  "component": "RBFLifter", "mode": "forward",
+  "parameters": {"c": null, "ridge": 0.000001},
+  "task_dimensions": {"batch": "B", "source_points": 3, "target_points": 5, "coordinate_dim": 1}
+}

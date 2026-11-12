@@ -19,6 +19,7 @@ class SearchJournal:
         self.component = context.component
         self.node_id = context.node_id
         self.candidates = plan_cnn_search(context.parameters)
+        self.require_parameter_count = "multi_objective" in context.parameters["hpo"]
         self.state = {"schema_version": "1.2", "kind": "cnn_search_progress",
                       "run_id": context.runtime.run_id, "node_id": context.node_id,
                       "execution_fingerprint": context.execution_fingerprint,
@@ -53,7 +54,8 @@ class SearchJournal:
             raise ValueError("HPO completed candidate count exceeds plan")
         if Path(trial_root).absolute() != (self.attempt / f"trial-{number:03d}").absolute():
             raise ValueError("HPO candidate directory does not match plan")
-        validate_trial_record(record, number, self.candidates[number - 1])
+        validate_trial_record(record, number, self.candidates[number - 1],
+                              require_parameter_count=self.require_parameter_count)
         snapshot = checkpoint_snapshot(self.attempt, number, self.component, self.node_id,
                                        self.candidates[number - 1].get("epochs", 20),
                                        cancellation_token=cancellation_token)
@@ -79,7 +81,8 @@ class SearchJournal:
         if len(self.state["trials"]) != len(self.candidates):
             raise ValueError("HPO search has incomplete candidates")
         for number, (record, parameters) in enumerate(zip(self.state["trials"], self.candidates), 1):
-            validate_trial_record(record, number, parameters)
+            validate_trial_record(record, number, parameters,
+                                  require_parameter_count=self.require_parameter_count)
             checkpoint_snapshot(self.attempt, number, self.component, self.node_id,
                                 parameters.get("epochs", 20), expected=record["checkpoint_pointer"],
                                 cancellation_token=cancellation_token)

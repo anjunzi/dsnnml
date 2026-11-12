@@ -1,0 +1,640 @@
+{
+  "schema_version": "1.0",
+  "audit_batch": "BASE-04r",
+  "date": "2026-10-09",
+  "scope": "tests/service/test_anomaly_*.py",
+  "evidence_source": "CODEX_RECONCILIATION.md BASE-04l through BASE-04q; actual tool results recorded per batch",
+  "environment": {
+    "python": "3.8.10",
+    "path": ".artifact-work/base03ap-clean-env",
+    "preparation": "BASE-03aq reversible DLL preparation; BASE-04a fixed FMU dependencies",
+    "wheel_sha256": "47f510df22fb58ce5ddfee78dce6b49347c656e6c3769bfa865928e648a80d6d",
+    "algorithm_files_verified": 505,
+    "last_algorithm_identity_verification": "BASE-04q"
+  },
+  "inventory": {
+    "file_count": 691,
+    "test_definitions": 3458,
+    "sha256": "fe3cd1bfa7313c9865467be983643e4e73ca69be6f76d710f0efdd8132bda28e"
+  },
+  "limitations": [
+    "This is a curated index of recorded actual runs, not a new test run or raw JUnit report.",
+    "Filename matching alone does not prove execution; statuses are assigned after checking batch records.",
+    "No whole-repository, GPU, production, real-business or host-power-loss approval.",
+    "Current digest covers test_*.py only, not helpers, scripts, JavaScript or dependencies.",
+    "Do not sum historical or grouped pass counts as unique whole-repository coverage.",
+    "Revalidate hashes and scope after edits; code coverage percentage is not measured."
+  ],
+  "files": [
+    {
+      "path": "tests/service/test_anomaly_api.py",
+      "sha256": "145a44a8687e405485abb40996675c93d1fe4f58f3e2b205723e148387d719d1",
+      "batches": [
+        "BASE-04q"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_batch_api.py",
+      "sha256": "bd15c7ab8e935bc48a8a1905dff5c94368dffb7cb32c929953f38acc45643887",
+      "batches": [
+        "BASE-04l"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_batch_contract.py",
+      "sha256": "3f7450ca94270e09b5198846b15d39b81b6d7bbad50fc539344406277b61e821",
+      "batches": [
+        "BASE-04l"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_batch_resume.py",
+      "sha256": "cc94cd5c8f96f2efaf6bd4aac16c148a0a2a439e91a0675744c64ee0c63b49eb",
+      "batches": [
+        "BASE-04l"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_batch_state.py",
+      "sha256": "7713f9e0e637eb819e5bf94bedaad6901eb76acf13d3897412e52f6f280f1705",
+      "batches": [
+        "BASE-04l"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_cache_version.py",
+      "sha256": "279df9e21282d2275995830e96cfc9b76bef643fa7b480721682bbabe1757e5a",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_candidate_api.py",
+      "sha256": "7c05fef0e6d9dd37264732612bd736d6345779bd9ba6666efd9637c4b8b12882",
+      "batches": [
+        "BASE-04l"
+      ],
+      "status": "cpu_selected_passed",
+      "selection": "not cuda",
+      "deselected_actual_cuda": 2
+    },
+    {
+      "path": "tests/service/test_anomaly_candidate_assessment.py",
+      "sha256": "70668d2e52451b9be25e1c2c5a085f0c93aeec208ec047dce1589ff75e87e18d",
+      "batches": [
+        "BASE-04l"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_candidate_batch.py",
+      "sha256": "41a5f033f8f897423b06efdb9064cdaa708117e18676b55855194c4fdd6d0a1d",
+      "batches": [
+        "BASE-04l"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_candidate_test_sync.py",
+      "sha256": "881ae1f85a37dce3b6bbd2b1d596af16289238db3d35a1df971901ce67e6d7ef",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_dataset_validation.py",
+      "sha256": "a0b34f3e029f585d84fc00b76cf49ef9ee418defb5a26cf0a29baee30f2f84cb",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_delivery_evidence.py",
+      "sha256": "7e68972763c6b95187e03bc97dd27f0690ab89cb29e8e4209b0a940a179eda9c",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_execution.py",
+      "sha256": "83d7097397ab49371feb1f28cb7ab6de7494c4823c7455db6f68b2fe48addbd4",
+      "batches": [
+        "BASE-04q"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_finalize_recovery.py",
+      "sha256": "45785670865a5855a22a96d5b03061500217b4e68c6c5c199a82fadb1f62e222",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_import_paths.py",
+      "sha256": "cb91aa3e1743f48637d8c494f61da33ce493280f58ad37525ccfb23d0a3df834",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_incremental.py",
+      "sha256": "8aba86e7c87573abcad6ddb4e38ca8a0df946adb8ee757a43180f72d39e4d941",
+      "batches": [
+        "BASE-04q"
+      ],
+      "status": "cpu_selected_passed",
+      "selection": "not cuda",
+      "deselected_actual_cuda": 1
+    },
+    {
+      "path": "tests/service/test_anomaly_isolated_preview.py",
+      "sha256": "f44f3c2149d969a42ed371393d48f8fdfab1a416f9d68a556ed0b13fe57ad671",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_prelaunch_failure.py",
+      "sha256": "4d046e973c678552a9dc2472329bac9671c76276b1ce29d3e290fa3666369f47",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_preview_budget.py",
+      "sha256": "3977438d172c679535d8998313c4410e13d4bfd05a7d9c64f1bef34a634d3c5c",
+      "batches": [
+        "BASE-04m"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_preview_gate.py",
+      "sha256": "4984be9b691ccc727822b59011ff067eb4bc211b6a51d9278cdcbe331184371d",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_preview_process.py",
+      "sha256": "592b4ac9162c56a73e263f2dea7f80845a784d3f3630df9066771e455c0a5d18",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_preview_receipt.py",
+      "sha256": "50ce7711c64bea0de439877cb03a9431de5452f94001a86839a667d601a28b6a",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_preview_restart.py",
+      "sha256": "1c3fbd90ffdb2a69c30259b0a8269c0c6e1b7eec86f06f67ac67e9e9231ccc3b",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_public_recovery_chain.py",
+      "sha256": "ee5e1267dde2da459f8b159b9bf2d21d19013c05fa1acea7be6a2bcd919821f2",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_public_search_gate.py",
+      "sha256": "4f054d71dbbb372d93415bc75b357e43b085eaba0a62af54de523470902fde9c",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_recovery_chain.py",
+      "sha256": "67beb7208c240874fd3661e35e7a697ff7c5c4189f87ff44e657d1b6b0b48196",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_recovery_settlement.py",
+      "sha256": "7e07c4c26cfe7275fef138f2822b1eb6064039e7e918858a7c81128300782848",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_restart_dispatch.py",
+      "sha256": "3cc1a06c79f375cac309ac420a4b7d83af1762bc16f57a5f59f2d1ba164b2afc",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_restart_root.py",
+      "sha256": "fe5d7f222eebffc7e100f6767836bcd688923e34c518370eaffac39a6cea351c",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_restart_root_cancel.py",
+      "sha256": "c0e860b3d3a523f2d258f1f18edbf45a859e28cf4fc6bc828a14c537849a4440",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_restart_stopped.py",
+      "sha256": "ea79076249d33bd9cf8f95d72a79fb8c0e62d45a383c30708507248e91634ab2",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_restart_success.py",
+      "sha256": "e781aea9fad9762247736d85acfa9a95f0b39ff38e462354691e3b781cc0bbb2",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_resume.py",
+      "sha256": "8ac8fe1857049cfb6dbc1ddf30f393dc6706eee97fb643330a4966dfe4f2fbcf",
+      "batches": [
+        "BASE-04q"
+      ],
+      "status": "cpu_selected_passed",
+      "selection": "not test_cuda_resume_restores_adam_and_rng_and_delivers_portable_model",
+      "deselected_actual_cuda": 1
+    },
+    {
+      "path": "tests/service/test_anomaly_resume_api.py",
+      "sha256": "c3cc3618e9361b4faccb597f1b8766b135876fc8acbef66eacd48a531338361e",
+      "batches": [
+        "BASE-04q"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_retry_report.py",
+      "sha256": "c8c94ca63faf57dfac234f8f940cbb99c6758d402147397edb3c162e894e3aae",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_retry_reservation.py",
+      "sha256": "07ada2682335029182d560597e666f07e255fa397c83a1cbdf3beb91373a2af6",
+      "batches": [
+        "BASE-04m"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_runtime_admission.py",
+      "sha256": "064c3f3f3f3c684e1cd0ae2681775e897658f513303dc8ee41aa6bfba3891eb5",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_admission.py",
+      "sha256": "0b788e06e5746a3105b125bf4a4530451bffc51818f60c984507fa3eab498307",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_authority.py",
+      "sha256": "59756cd1838827d0a8da7472e515af1e897a0c97ed48d8166a7051fbb1c684e7",
+      "batches": [
+        "BASE-04m"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_cancellation.py",
+      "sha256": "ab44e7327c167aafa07e31e496bf8befe1417b7809b81c575ae2b0a760c7cab4",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_candidate.py",
+      "sha256": "7b61b68e31c878f776b4f5b16f7f07df85acba614e14ab9adb94aa20dc7b6fbe",
+      "batches": [
+        "BASE-04m"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_dataset_contract.py",
+      "sha256": "7bdefc04804a3b90e096c1e1a5e3b89fa7f834a25c733ac9fb9b4698a9a1a195",
+      "batches": [
+        "BASE-04l"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_dispatch.py",
+      "sha256": "8b18037505a8172b7bb57ce229d11ee49961c1ddff67ec6d7dff87469e285267",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_evidence.py",
+      "sha256": "8bd6f13e50138e57d5dc8b873a4af637f61a48f9a97166fb0c14e63175bacd68",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_execution.py",
+      "sha256": "a2e1442be6ef686fe8e7f32e9388ab81580e63ea7e052d3d7a39e50a38004865",
+      "batches": [
+        "BASE-04m"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_import.py",
+      "sha256": "8a245ecb52b848abaa674b6ed3d72c32d87854ab2f7a04774250ee523307a11b",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_lifecycle.py",
+      "sha256": "9292b4525d8dc97ad94dc050eeea6419f4d2df2d0612527a44484b44b44ed837",
+      "batches": [
+        "BASE-04m"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_numerical.py",
+      "sha256": "ce4c0bfd57bb7016dc4559400cea946480fd5628802eac101ded0cc525b33bcf",
+      "batches": [
+        "BASE-04m"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_plan.py",
+      "sha256": "02f057601102d55bea594b65b1dd7501512e89e1436d94068e65688f9fc271d4",
+      "batches": [
+        "BASE-04l"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_preview.py",
+      "sha256": "655daf931d96d8ee3be687261f5b3556206f681cf90d66453e6064b2efa13cab",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_public_retry.py",
+      "sha256": "a4fb600ee669a36c5f7d1244124e7b2ca5c0490a725170e9ae36de7f8de2c97d",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_public_submit.py",
+      "sha256": "a5da439679cabaeb7c48a99a0780280cceaa22b1c490f2f50d8cf9248a0424dc",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_recovery_plan.py",
+      "sha256": "4ec96149895d0daf8cd2adec660863dc5d34f212b5bbb44ce875a445bb4b1996",
+      "batches": [
+        "BASE-04m"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_resume.py",
+      "sha256": "42a2b0afd65ac561d8230edd9e5058893c940e39c704d64f267d2072010959a8",
+      "batches": [
+        "BASE-04m"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_search_supervision.py",
+      "sha256": "dd62fea008a1436a72841437454f6ffc94a3e047cb526e55b79e0a34f83b8d11",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_settlement_errors.py",
+      "sha256": "99c7f5b65f6e14098454d67f00102b1097dbc6afa39068214dfee47d37fceca8",
+      "batches": [
+        "BASE-04p"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_smoke_http.py",
+      "sha256": "e1298c48bada876a1069285c9510587156ce6c015403cb98a626bed21991c3f2",
+      "batches": [
+        "BASE-04q"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_snapshot.py",
+      "sha256": "ae62a3fff2a89f57cdad622397962feec97c21f135a2483cad72fff97d6bf3fa",
+      "batches": [
+        "BASE-04q"
+      ],
+      "status": "cpu_selected_passed",
+      "selection": "not cuda",
+      "deselected_actual_cuda": 1
+    },
+    {
+      "path": "tests/service/test_anomaly_snapshot_api.py",
+      "sha256": "eb826bf8574978a70d9a4199d911042483a61a85d9accd1cb8e4bd473a38e030",
+      "batches": [
+        "BASE-04q"
+      ],
+      "status": "cpu_selected_passed",
+      "selection": "not cuda",
+      "deselected_actual_cuda": 1
+    },
+    {
+      "path": "tests/service/test_anomaly_stopped_settlement.py",
+      "sha256": "28907a58289fd8eed9c0670e53a04da5840cb07859b2b3c6c249d74159f9d659",
+      "batches": [
+        "BASE-04o"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    },
+    {
+      "path": "tests/service/test_anomaly_stopped_sources.py",
+      "sha256": "16dd39e56ce22fd2f9e7bb0e71acf0e18839f6a8cd0a0d56bfd8bedcbfb1b579",
+      "batches": [
+        "BASE-04n"
+      ],
+      "status": "full_file_passed",
+      "selection": "all cases",
+      "deselected_actual_cuda": 0
+    }
+  ]
+}

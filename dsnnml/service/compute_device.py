@@ -45,6 +45,81 @@ class ComputeDeviceError(ValueError):
         self.details = dict(details or {})
 
 
+def ensure_candidate_device(recipe, requested):
+    """Static candidate restriction before any hardware discovery."""
+    from dsnnml.domain.algorithm_definition import CONTRACTS
+
+    nodes = (recipe or {}).get("nodes", [])
+    if any(node.get("component") == "ModalTruncationCompensator" for node in nodes) and requested.strip().lower() != "cpu":
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED",
+                                 "模态截断补偿仅支持显式CPU，不探测GPU或自动降级。", requested=requested)
+    if any(node.get("component") == "SACAgent" and node.get("parameters", {}).get("checkpoint_interval_steps", 0)
+           for node in nodes) and requested.strip().lower() != "cpu":
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED", "SAC完整步恢复仅支持显式CPU，不探测GPU。", requested=requested)
+    if any(node.get("component") == "JointTemporalField"
+           and node.get("parameters", {}).get("checkpoint_interval_batches", 0)
+           for node in nodes) and requested.strip().lower() != "cpu":
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED",
+                                 "Joint批次恢复仅支持显式CPU，不探测GPU或自动降级。", requested=requested)
+    if any(node.get("component") == "GNNTopologyModel"
+           and node.get("parameters", {}).get("checkpoint_interval_batches", 0)
+           for node in nodes) and requested.strip().lower() != "cpu":
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED", "GNN候选批次恢复仅支持显式CPU，不探测GPU或自动降级。", requested=requested)
+    if any(node.get("component") == "LSTMBlackbox"
+           and node.get("parameters", {}).get("checkpoint_interval_batches", 0)
+           for node in nodes) and requested.strip().lower() != "cpu":
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED",
+                                 "LSTM批次恢复仅支持显式CPU，不探测GPU或自动降级。", requested=requested)
+    if any(node.get("component") == "TransformerAnomalyDetector"
+           and node.get("parameters", {}).get("checkpoint_interval_batches", 0)
+           for node in nodes) and requested.strip().lower() != "cpu":
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED",
+                                 "Transformer 批次恢复仅支持显式 CPU；不探测 GPU，不自动降级。",
+                                 requested=requested)
+    if any(node.get("component") in {"PODProjection", "PODIdentification"} for node in nodes) and requested.strip().lower() != "cpu":
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED", "POD投影/辨识仅支持显式CPU。", requested=requested)
+    if (any(node.get("component") == "PINNConstraint" for node in nodes)
+            and any(node.get("component") == "LSTMBlackbox" and "incremental" in node.get("parameters", {}) for node in nodes)
+            and requested.strip().lower() != "cpu"):
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED", "LSTM物理候选仅支持显式CPU，不探测GPU或自动降级。", requested=requested)
+    if any(node.get("component") == "SACAgent" and "component_definition" in node.get("parameters", {})
+           for node in (recipe or {}).get("nodes", [])) and requested.strip().lower() != "cpu":
+        value = requested.strip().lower()
+        gpu = value == "gpu" or _CUDA_PATTERN.fullmatch(value) is not None
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED" if gpu else "INVALID_COMPUTE_DEVICE",
+            "自定义 SAC 首版仅支持 CPU；不探测 GPU，不自动降级。", requested=requested)
+    if any(node.get("component") in CONTRACTS and "component_definition" in node.get("parameters", {})
+           for node in (recipe or {}).get("nodes", [])) and requested.strip().lower() != "cpu":
+        value = requested.strip().lower()
+        gpu = value == "gpu" or _CUDA_PATTERN.fullmatch(value) is not None
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED" if gpu else "INVALID_COMPUTE_DEVICE",
+            "派生算法配置首版仅支持独立 CPU 拟合，不探测 GPU 或自动降级。", requested=requested)
+    if any(node.get("component") == "GNNTopologyModel" and "component_definition" in node.get("parameters", {})
+           for node in (recipe or {}).get("nodes", [])) and requested.strip().lower() != "cpu":
+        value = requested.strip().lower()
+        gpu = value == "gpu" or _CUDA_PATTERN.fullmatch(value) is not None
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED" if gpu else "INVALID_COMPUTE_DEVICE",
+            "自定义 GNN 首版仅支持 CPU；不探测 GPU，不自动降级。", requested=requested)
+    if any(node.get("component") == "TransformerAnomalyDetector" and "component_definition" in node.get("parameters", {})
+           for node in (recipe or {}).get("nodes", [])) and requested.strip().lower() != "cpu":
+        value = requested.strip().lower()
+        gpu = value == "gpu" or _CUDA_PATTERN.fullmatch(value) is not None
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED" if gpu else "INVALID_COMPUTE_DEVICE",
+            "自定义 Transformer 首版仅支持 CPU；不探测 GPU，不自动降级。", requested=requested)
+    if any(node.get("component") == "LSTMBlackbox" and "component_definition" in node.get("parameters", {})
+           for node in (recipe or {}).get("nodes", [])) and requested.strip().lower() != "cpu":
+        value = requested.strip().lower()
+        gpu = value == "gpu" or _CUDA_PATTERN.fullmatch(value) is not None
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED" if gpu else "INVALID_COMPUTE_DEVICE",
+            "自定义 LSTM 首版仅支持 CPU；不探测 GPU，不自动降级。", requested=requested)
+    if any(node.get("component") == "FieldSurrogate" and "incremental" in node.get("parameters", {})
+           for node in (recipe or {}).get("nodes", [])) and requested.strip().lower() != "cpu":
+        value = requested.strip().lower()
+        gpu = value == "gpu" or _CUDA_PATTERN.fullmatch(value) is not None
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED" if gpu else "INVALID_COMPUTE_DEVICE",
+            "FieldSurrogate 候选训练当前仅支持 CPU；不探测 GPU，不自动降级。", requested=requested)
+
+
 class ComputeDeviceRuntime:
     """Hide PyTorch/CUDA discovery behind one admission interface."""
 

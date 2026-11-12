@@ -1,60 +1,48 @@
-# CNNFieldEncoder 最小全链路数据
+# 预置 Conv2d 最小全链路数据
 
-0.1.9 支持用生成器 `--checkpoint-interval-batches 1 --output-dir <新目录>` 创建 batch
-恢复测试生产单，数据格式不变，当前检入样例仍使用默认 epoch 策略。
-硬退出恢复与真实 HTTP 验证入口为 `scripts/verify_cnn_batch_recovery.py --output-dir <新目录>`，
-可加 `--device cuda:0`；脚本保留模拟运行证据，不操作已有生产服务。
+更新：2026-10-24。先按[总入口](../README.md)生成新目录本机请求包；仓库JSON中的file URI是生成位置，不保证其它机器能直接读取。原NPZ字节与摘要保留。
 
-本目录验证独立 `CNNFieldEncoder` 的规则网格全局向量回归：数据预检 → 生产单 → 训练/验证选择 → 留出测试 → 模型卡和 ONNX 交付。它不做逐像素场重构、分割、POD 解码或耦合运算。
+## 数据与任务
 
-0.1.5 起训练支持完整 epoch 续训，无需改变本数据集或生产单格式。失败 Run 使用既有 retry，
-已取消 Run 需新建生产单；只有同数据、参数和设备的检查点才会恢复。模型卡记录实际恢复轮数和来源，
-普通冒烟首次运行不制造中断，不能单凭成功结果证明发生过续训。详细规则见接入指南。
+独立 `CNNFieldEncoder` 规则网格全局向量回归：数据预检 → 生产提交 → 训练/验证选优 → 留出评估 → 模型卡和ONNX。
+不做逐像素场重构、分割、POD解码或耦合计算。
 
-## 文件和数据
+| 切分 | 网格 | 目标 |
+|---|---|---|
+| 训练 | train_grids=(24,2,8,8) | train_targets=(24,2) |
+| 验证 | validation_grids=(8,2,8,8) | validation_targets=(8,2) |
+| 测试 | test_grids=(8,2,8,8) | test_targets=(8,2) |
 
-- `cnn_grids_minimal.npz`：`grid-supervised-v1` 合同，精确六个数组。
-- `dataset_manifest.json`：形状、物理单位、目标公式、数据摘要和合成来源声明。
-- `production_order.local.json`：CPU、2 个 epoch、`channels=[4,8]` 的冒烟生产请求。
-- `validation_report.json`：本地重新生成时的实际预检结果，不代替平台发布审核。
+`grid-supervised-v1` 精确六数组；轴序sample/channel/height/width，高=y、宽=x。通道依次为temperature(K)、pressure(Pa)，
+目标为各自空间均值mean_temperature(K)、mean_pressure(Pa)。三组独立生成；训练拟合归一化，验证选择权重，测试不参与选优。
 
-| 切分 | 网格数组 | 目标数组 | 职责 |
-| --- | --- | --- | --- |
-| 训练 | `train_grids=(24,2,8,8)` | `train_targets=(24,2)` | 拟合归一化与模型 |
-| 验证 | `validation_grids=(8,2,8,8)` | `validation_targets=(8,2)` | 选择最佳 epoch |
-| 测试 | `test_grids=(8,2,8,8)` | `test_targets=(8,2)` | 最终留出评估 |
+`production_order.local.json` 显式CPU、epochs=2、batch_size=8、channels=[4,8]、kernel_size=3、lr=0.001、seed=42。
+`dataset_manifest.json` 为生成说明；旧 `validation_report.json` 是历史预检快照，新入口会重新校验，不据旧时间戳声称当前验证。
 
-网格轴固定为 `sample,channel,height,width`。两个输入通道依次为 `temperature (K)`、`pressure (Pa)`；两个输出依次为 `mean_temperature (K)`、`mean_pressure (Pa)`，即各通道的空间均值。三个切分独立生成，不重复使用原始样本。网格高度是 y、宽度是 x，按合成 `[0,1]` 方向递增。
+这是预置二维CNN示例，不限制服务只能Conv2d。保存结构定义的一维、三维样例见[Conv1d](../minimal_cnn_1d/README.md)、[Conv3d](../minimal_cnn_3d/README.md)。
+内部架构设计与组件组合必须分开；本目录没有冻结CNN→LSTM组合来源。
 
-## 本机重建和 API 使用
+## 准备、预检与实际训练
 
-在仓库根目录执行（生产 Python 3.8）：
-
-```bat
-.venv38\Scripts\python.exe scripts\generate_minimal_cnn_dataset.py
+```powershell
+# 只生成数据到新目录；旧生成器允许覆盖同名文件，不要使用已有数据目录。
+& .\.venv38\Scripts\python.exe -m scripts.generate_minimal_cnn_dataset --output-dir .artifact-work\cnn2d-new
+# 以下会训练、评估、导出；http模式启动并关闭本次专用回环服务。
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_cnn_dataset.py --request .artifact-work\cnn2d-new\production_order.local.json --transport http --device cpu
 ```
 
-生产请求含本机 `file:///` URI；换机器或目录后必须重新生成，或由平台将不可变文件物化到算法服务允许的目录。生成器同时刷新摘要和验证报告。默认随机种子为 42，可通过 `--seed` 和 `--output-dir` 改变生成配置。
+`POST /datasets/validate` 的参数取该CNN节点parameters，contract_id为grid-supervised-v1；成功后检查图的production_ready，
+再按用户意图提交 `POST /production-orders`。提交返回job_id并启动Run，不需要另找一个“开始训练”接口。
+具体请求包装与轮询/下载示例见[总入口](../README.md)和[API总规范](../../design/API接入总规范.md)。
 
-预检使用 `POST /datasets/validate`，`contract_id="grid-supervised-v1"`，`artifact` 取请求的 `data_bindings["cnn.training_data"]`，`parameters` 取 `recipe_snapshot.nodes[0].parameters`。随后将完整请求提交 `POST /production-orders`，按项目 API 约定启动 Run、轮询 Job 并下载 ONNX/模型卡；详细步骤见 [CNN规则网格回归接入指南](../../design/CNN规则网格回归接入指南.md)。
+## 恢复与交付边界
 
-运行真实 HTTP 全链路冒烟（脚本启动并清理自己的本机回环服务，不依赖外部后端）：
+当前受控CNN支持完整epoch恢复；显式 `checkpoint_interval_batches>0` 可启用完整更新后的batch恢复。
+生成器支持 `--checkpoint-interval-batches 1`，但本静态样例使用默认epoch策略。
+恢复还须匹配实际来源、数据、架构、参数和设备；不能从ONNX或普通推理权重推断可续训，不能把失败恢复与重新训练/候选微调混为一谈。
+当前图级能力与预检为准，详见[CNN受控训练与恢复](../../design/CNN受控训练与恢复接入指南.md)。
+本次新训练成功不代表已执行故障恢复。
 
-```bat
-.venv38\Scripts\python.exe scripts\verify_minimal_cnn_dataset.py --transport http --device cpu
-.venv38\Scripts\python.exe scripts\verify_minimal_cnn_dataset.py --transport http --device cuda:0
-```
-
-CUDA 命令需要可用的 NVIDIA GPU、匹配驱动和 CUDA 版 PyTorch；不会在设备不可用时伪装为 GPU 成功。默认运行工作区会在脚本退出时清理；要保留训练产物可显式添加 `--jobs-dir <输出目录>`。
-
-配方 `cnn-grid-regression-v1` 只有一个 `cnn` 节点；输入端口为 `training_data`，输出端口为 `predictions`。生产必须明确提供 `input_variables`、`output_variables`、`grid_height`、`grid_width`，与数组的 C/K/H/W 一致。未提供参数的预检只能表示数据结构合格，并会告警未检查模型适配。
-
-## 格式、安全与验收边界
-
-NPZ 仅允许上述六个同名 `.npy` 成员，拒绝多余成员、重复名称和路径成员；支持 NPY 1.0/2.0 及 C/Fortran 存储顺序，不改变逻辑轴。所有数组须为有限实数且能转为有限 float32，不接受 bool、complex、字符串或 object。运行时格式标记仅为 `npz` 或 `application/x-npz`。
-
-六个成员未压缩总大小（含 NPY 头）上限为 268435456 字节（256 MiB）。0.1.6 起预检/训练使用分块解压、只读内存映射和分块统计，需要临时磁盘保存原始 NPY 及必要的 float32/C-order 转换副本；该值不代表总训练 RSS 或 GPU 显存上限。算法不自动切分、补齐、插值或重排网格。执行契约升级隔离旧 CNN 缓存和断点，但不改变本样例文件或生产单格式。
-
-`acceptance_criteria=[]` 明确表示未请求业务精度验收。最小样例只检查链路能运行，2 个 epoch 的指标不作为工程精度依据。预检无法证明真实数据的来源独立性、空间方向、物理单位或目标含义，这些需数据维护方提供证据；算法服务不维护外部数据库。
-
-ONNX 接口将每个 NCHW 网格按 C-order 展平成一行，形状为 `(batch,128)`；输出为 `(batch,2)` 的物理量向量。以实际模型卡/ONNX 的输入输出说明为准。当前仅交付 ONNX，训练权重快照不支持 epoch 断点续训；不会承诺从中恢复训练。
+ONNX将每个NCHW网格按C序展平为 `(batch,128)`，输出 `(batch,2)` 的物理量向量。
+`acceptance_criteria=[]` 不请求业务精度验收；两轮模拟指标不能批准发布。
+NPZ展开预算256MiB并非训练RSS或显存上限；临时磁盘、设备和实际输入输出以运行环境、模型卡及当前合同为准。

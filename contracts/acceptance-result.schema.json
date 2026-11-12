@@ -121,6 +121,7 @@
           "type": "boolean"
         },
         "reason": {
+          "description": "失败或不可用原因；metric_validity_missing/invalid为证据缺失或不一致，metric_invalid_constituent为汇总含无效变量，metric_constant_target/insufficient_samples/zero_targets/target_variation_unresolved为逐变量不可用；threshold_not_met为有效指标未达阈值。",
           "type": [
             "string",
             "null"

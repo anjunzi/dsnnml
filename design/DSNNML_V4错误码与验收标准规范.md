@@ -1,5 +1,7 @@
 # DSNNML V4 错误码与验收标准规范
 
+冻结候选合同记录（CLOSE239，2026-11-11）：错误/媒体/验收合同、fresh与retrain隔离原92项双平台通过（本批新增90、复用2）；400/409/422和验收未通过须按各自合同解释。未设置验收规则仍为not_requested，不可自动显示达标或批准发布。该批算法与CLOSE192冻结wheel一致；后续SAFE-01工作区增量不在旧包中。SAFE-01c新增普通重启中断恢复拒绝码`RECOVERY_STOP_UNVERIFIED`，不新增接口或请求字段；WIN01仍待审、FMU暂缓。下方历史通过数不迁移，当前证据与限制见[演进计划首节](算法服务演进计划.md)。
+
 > 当前实现、测试和目标机待验收边界见
 > [项目当前状态与交付基线](项目当前状态与交付基线.md)。
 
@@ -17,6 +19,26 @@
 6. 生产失败、验收未通过、运行成功但未发布是三个不同状态。
 
 ## 2. HTTP 错误响应 v1（已实现）
+
+Shape接口补充（2026-10-24）：`POST /model-architectures/infer-shapes`和`POST /model-graphs/infer-shapes`在结构可解析但推导失败时返回HTTP200、`valid=false`、`shape_status=unresolved`及`error_items[]`；请求外壳严格类型错误仍为HTTP422。前端必须读取valid和错误项，不能把HTTP200作为生产就绪。
+
+| 错误码 | 场景 | 前后端处理 |
+| --- | --- | --- |
+| SHAPE_PREFLIGHT_UNRESOLVED | 统一生产预检未能解释全部尺寸/来源，或仅解释搜索前结构 | 告警而非新增生产拒绝条件；展示shape_validation.unresolved_fields及内层错误，原顶层valid/submission_ready继续决定预检条件，不能据Shape放行原错误 |
+| POD_SHAPE_OBSERVATION_BUSY | 本进程已有POD尺寸观察执行中 | 位于specialized_observation.error_codes；显示忙，不排队/自动重试，不创建Run |
+| POD_SHAPE_OBSERVATION_INVALID | 专用源/基底/轨迹摘要、合同、分组、尺寸或预算检查未通过 | 不保留部分尺寸；核对节点绑定及专用合同，不能用客户端声明覆盖真实观察 |
+| SHAPE_SOURCE_OBSERVATION_MISMATCH | 冻结CNN来源专项与同次数据预检的摘要、身份、尺寸、参数或窗口不一致 | 位于shape_validation.source_evidence[].error_codes；不复用结构，完整请求重新预检，不拼接不同次观察 |
+| CNN_TEMPORAL_SOURCE_NOT_FOUND | 统一预检引用的来源Run不在本服务管理记录中 | 不允许客户端补路径；核对固定来源ID，显示Shape告警 |
+| SHAPE_GRAPH_INVALID | 原图合同、结构或输入不合法 | 按location.field定位图/节点；保留原请求供修正 |
+| SHAPE_GRAPH_UNSUPPORTED | 当前图Shape尚未覆盖该固定路径/规则 | 显示范围限制，不输出空成功图；不据此推断原生产能力被删除 |
+| SHAPE_PORT_MISMATCH | 外部端口行数或末轴与变量/拓扑不一致 | 高亮input_shapes端口/轴；不自行reshape、裁剪或广播 |
+| SHAPE_COMPONENT_UNSUPPORTED | 独立模型推导未覆盖该组件 | 显示未支持；组合模板不能误投独立模型接口 |
+| SHAPE_INPUT_INVALID | 调用模式、结构、维度或派生定义冲突 | 使用location.field显示中文说明，修改后重新推导 |
+| SHAPE_ELEMENT_BUDGET / SHAPE_PARAMETER_BUDGET / SHAPE_ATTENTION_BUDGET | 超过既有静态规划预算 | 调整配置；不代表已经发生GPU内存不足或训练失败 |
+
+图Shape例如`input_shapes.pod.snapshots[1]`表示声明场末轴，`graph.nodes[1].parameters.n_vars`表示原图对应节点参数。报告摘要不是身份认证或执行许可，正式生产仍经过统一预检和提交复验。
+
+多目标 TPE 取消拒绝补充（2026-10-24）：`POST /jobs/{job_id}/cancel` 在取消凭据或祖先/队列证据无法验证时返回 HTTP 409、`error.code=TPE_CANCELLATION_UNVERIFIED`、`retryable=false`。这不表示已取消，也不允许客户端重写凭据、自动重试或创建新任务。后端应保留原 ID 并查询现状，前端提示联系算法服务维护者核对证据；终态/无活跃所有者仍使用 `JOB_NOT_CANCELABLE`。本规则不表示公共多目标提交/恢复接口已开放。
 
 ```json
 {
@@ -64,6 +86,13 @@
 | 错误码 | HTTP | 当前状态 | 前端默认行为 |
 |---|---:|---|---|
 | `REQUEST_VALIDATION_FAILED` | 422 | 已实现 | 定位首个字段并展示全部字段错误 |
+| `COMPONENT_DEFINITION_INVALID` | 200（校验结果） | 已实现 | `POST /component-definitions/validate` 返回 valid=false、error_items；按 definition 定位并修正受控CNN字段/身份/摘要，不反复提交相同定义 |
+| `CNN_TRANSFER_INVALID` | 422（提交）/200（预检结果） | 已实现 | 显式CNN结构继承的目标定义、模块兼容/唯一性、新模块训练或BN策略不合法；预检读取eligible/issues，不能把HTTP200当通过 |
+| `CNN_FEATURE_CONTRACT_INVALID` | 200（只读预检结果） | 已实现 | 特征结构/物理轴无效或含训练、HPO、文件等非结构字段；读取valid及error_items。封装Schema非法为422；不创建任务，不授予组合资格 |
+| `CNN_TEMPORAL_DATA_INVALID` | 200（开发态数据预检结果） | 已实现 | CNN时序NPZ摘要、数组、轨迹/切分、采样或窗口参数无效；读取valid及error_items。封装Schema非法为422；有效数据仍不授予组合训练资格 |
+| `CNN_TEMPORAL_SOURCE_INVALID` | 200（来源联检结果） | 已实现 | 来源/数据/完成阶段/权重/物理轴或固定身份不符；只支持成功独立非HPO CNN，不回退加载其它文件 |
+| `CNN_TEMPORAL_SOURCE_BUSY` / `CNN_TEMPORAL_SOURCE_TIMEOUT` | 200（来源联检结果） | 已实现 | 单并发占用或45秒超时，valid=false；超时子进程被终止，可稍后重试 |
+| `CNN_TEMPORAL_SOURCE_TOO_LARGE` / `CNN_TEMPORAL_SOURCE_FAILED` | 200（来源联检结果） | 已实现 | 超过1 MiB请求上限或子进程/报告异常；未判定通过，不暴露本地路径；未知job为404、封装错误422 |
 | `COUPLING_INPUT_INVALID` | 422 | 已实现 | 定位耦合字段，修正尺寸、单位约定、数值或时间窗口；不创建 Job |
 | `COUPLING_NUMERICAL_FAILURE` | 422 | 已实现 | 数值退化，停止下游推进并检查时间/数据尺度；不直接重试相同输入 |
 | `INVALID_COMPUTE_DEVICE` | 422 | 已实现 | 定位 `device`；刷新设备目录并只提交合法设备 `id` |
@@ -74,6 +103,8 @@
 | `EXECUTION_CONFIG_REQUIRED` | 422 | 已实现 | 当前图仍依赖旧执行配置；补齐 LSTM 数据端口及输入/输出变量，或由平台后端提供存量配置快照 |
 | `JOB_CONFLICT` | 409 | 已实现 | 提示查询原任务或更换任务标识 |
 | `JOB_NOT_RETRYABLE` | 409 | 已实现 | 隐藏原样重试；成功运行引导至调参重训 |
+| `HPO_RECOVERY_NOT_READY` | 409；只读retry/validate为200/eligible=false | 已有错误码，SAFE-01c3收紧终态分支 | 搜索来源、监督回执、数值状态或累计预算未通过。串行终态无回执也拒绝；保留来源，不补造凭据、不自动新搜索。已受理后变化会使新Run失败，202不是恢复成功 |
+| `RECOVERY_STOP_UNVERIFIED` | 409；只读retry/validate为200/eligible=false | SAFE-01c/c2工作区 | 普通来源或祖先缺少持久启动绑定、实际停止未证实，或排队后凭据变化；默认CPU服务的旧无凭据失败来源也拒绝。保留原任务/部分产物并联系维护者，不补造凭据、不自动fresh/retrain。不是停止成功证明 |
 | `JOB_NOT_CANCELABLE` | 409 | 已实现 | 刷新状态；pending/running 可请求取消，canceling 禁用操作，终态隐藏入口 |
 | `JOB_ARTIFACTS_UNAVAILABLE` | 409 | 已实现 | 禁用查看/下载；等待成功，或查看失败/取消原因，不扫描任务目录 |
 | `JOB_RETRY_CONFLICT` | 409 | 已实现 | 保留原请求，提示沿用请求或更换幂等键 |

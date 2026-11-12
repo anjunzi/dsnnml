@@ -1,9 +1,9 @@
 # tests/service/test_service.py
-"""薄制御面 FastAPI 集成测试。
+"""算法服务 FastAPI 合同与生命周期集成测试。
 
-用注入的「快速 fake runner」替代真实训练（数毫秒写出 events.jsonl + card.json），
-以 TestClient 全链路验证服务面：受理→后台执行→状态流转→产物配信→SSE。
-真实训练链路另由 scripts/train_from_parquet.py 检收，本测试不触发它。
+注入模拟 runner，以 TestClient 验证受理、后台执行、状态、产物访问和 SSE；
+进程隔离用例仅启动本轮临时探针及其子进程，覆盖取消、超时与结果传输边界。
+本文件不执行真实训练；真实 DefaultJobRunner 链路见 test_service_e2e.py。
 """
 
 import hashlib
@@ -875,10 +875,14 @@ class TestProductionOrderAdmission:
             assert failed["status"] == JobStatus.FAILED
             assert replayed is True
             assert calls == []
-            retried, _ = restarted.retry(job_id)
+            # A missing directory is not a durable no-launch observation.
+            # Restart may mark failed, but cannot invent stopped authority.
+            from dsnnml.service.job_manager import RecoveryStopUnverifiedError
+            with pytest.raises(RecoveryStopUnverifiedError):
+                restarted.retry(job_id)
         finally:
             restarted.shutdown()
-        assert calls == [retried["job_id"]]
+        assert calls == []
 
     def test_job_directory_failure_still_persists_failed_run(self, tmp_path, monkeypatch):
         calls = []
@@ -1773,12 +1777,17 @@ class TestOrphanRecovery:
         canceling_card.write_text('{"partial": true}', encoding="utf-8")
         # 新进程拉起 JobManager → 应把残留运行中任务判为 failed
         mgr = JobManager(jobs_dir=jobs_dir, runner=lambda ctx: {})
-        assert mgr.get("stuck01")["status"] == JobStatus.FAILED
-        assert "中断" in mgr.get("stuck01")["error"]
-        assert mgr.get("pend01")["status"] == JobStatus.FAILED
-        assert mgr.get("canceling01")["status"] == JobStatus.FAILED
-        assert not canceling_card.exists()
-        assert (jobs_dir / "canceling01" / "_incomplete" / "final-artifacts" / "card.json").exists()
+        try:
+            assert mgr.get("stuck01")["status"] == JobStatus.FAILED
+            assert "中断" in mgr.get("stuck01")["error"]
+            assert mgr.get("pend01")["status"] == JobStatus.FAILED
+            assert mgr.get("canceling01")["status"] == JobStatus.FAILED
+            assert mgr._orders.get_run_with_order("stuck01")["order"] is None
+            assert mgr._orders.list() == []  # No fabricated order or success.
+            assert not canceling_card.exists()
+            assert (jobs_dir / "canceling01" / "_incomplete" / "final-artifacts" / "card.json").is_file()
+        finally:
+            mgr.shutdown()
 
     def test_terminal_jobs_untouched_on_restart(self, tmp_path):
         jobs_dir = tmp_path / "jobs"
@@ -1837,6 +1846,7 @@ class TestSSE:
         _wait_terminal(client, job_id)
         with client.stream("GET", f"/jobs/{job_id}/logs") as resp:
             assert resp.status_code == 200
+            assert resp.headers["content-type"].split(";")[0] == "text/event-stream"
             payload = "".join(resp.iter_text())
         assert "run_start" in payload
         assert "stream_end" in payload

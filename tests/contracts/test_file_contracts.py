@@ -157,12 +157,26 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
     }
     expected["same-grid-temporal-v1"] = ("npz", ROOT / "sample_data/minimal_same_grid_temporal/snapshots_minimal.npz")
     expected["offline-control-v1"] = ("npz", ROOT / "sample_data/minimal_sac_simulation/data.npz")
+    expected["cnn-grid-sequence-v1"] = ("npz", ROOT / "examples/cnn_temporal_preflight/grid_sequence.npz")
+    expected["modal-supervision-npz-v1"] = ("npz", ROOT / "sample_data/minimal_modal_compensation/data.npz")
+    expected["window-anomaly-search-v1"] = ("npz", ROOT / "examples/transformer_search/data.npz")
     rows = catalog["contracts"]
-    assert len(rows) == len({row["contract_id"] for row in rows}) == 10
-    assert {row["contract_id"] for row in rows} == set(expected)
+    # POD examples materialize immutable bytes in a fresh directory; the HTTP
+    # and exchange-schema test covers all five generated examples separately.
+    from dsnnml.service.pod_dataset_validation import POD_DATASET_CONTRACTS
+    catalog_ids = set(expected) | set(POD_DATASET_CONTRACTS)
+    assert len(rows) == len({row["contract_id"] for row in rows}) == len(catalog_ids)
+    assert {row["contract_id"] for row in rows} == catalog_ids
+    modal = next(row for row in rows if row["contract_id"] == "modal-supervision-npz-v1")
+    assert modal["consumers"] == ["ModalTruncationCompensator"]
+    assert set(modal["required_members"]) == {
+        "basis", "mean", "snapshots", "train_rows", "validation_rows", "holdout_rows"}
+    search = next(row for row in rows if row["contract_id"] == "window-anomaly-search-v1")
+    assert set(search["required_members"]) == {
+        "train_windows", "validation_windows", "calibration_windows", "test_windows", "test_labels"}
 
     version_schema = _load_schema("dataset-version.schema.json")
-    assert set(version_schema["properties"]["contract_id"]["enum"]) == set(expected)
+    assert set(version_schema["properties"]["contract_id"]["enum"]) == catalog_ids
     for contract_id, (format_name, sample_path) in expected.items():
         example_path = CONTRACTS / "examples" / f"dataset-version.{contract_id}.json"
         example = json.loads(example_path.read_text(encoding="utf-8"))
@@ -222,8 +236,39 @@ def test_model_card_contract_distinguishes_anomaly_and_regression_metrics():
     }
     _validate(schema, card)
     assert not _matches(schema, {**card, "architecture": "LSTMBlackbox"})
+    from dsnnml.training.evaluation_contract import regression_evaluation
+
+    assert not _matches(schema, {**card, "evaluation": regression_evaluation(card["evaluation"])})
     for invalid in ({"r2": 1, "rmse": 0, "mape": 0, "max_error": 0}, {**detection, "f1": 1.1}):
         assert not _matches(schema, {**card, "evaluation": {"summary": invalid, "per_variable": {}}})
+
+
+def test_search_version_requires_window_metadata_and_reproducible_fixture(tmp_path):
+    import numpy as np
+    import pytest
+
+    from scripts.generate_anomaly_search_fixture import generate
+
+    schema = _load_schema("dataset-version.schema.json")
+    example = json.loads((CONTRACTS / "examples/dataset-version.window-anomaly-search-v1.json").read_text("utf-8"))
+    for field in ("time_metadata", "variables"):
+        invalid = json.loads(json.dumps(example))
+        if field == "time_metadata":
+            invalid.pop(field)
+        else:
+            invalid[field].pop("inputs")
+        assert not _matches(schema, invalid)
+    result = generate(tmp_path)
+    assert result["validation"]["valid"]
+    assert {row["code"] for row in result["validation"]["findings"]} == {
+        "SEARCH_PARAMETERS_NOT_PROVIDED", "DATASET_ANOMALY_SEMANTICS_UNVERIFIED"}
+    with np.load(tmp_path / "data.npz", allow_pickle=False) as actual:
+        with np.load(ROOT / "examples/transformer_search/data.npz", allow_pickle=False) as expected:
+            assert set(actual.files) == set(expected.files)
+            for name in actual.files:
+                np.testing.assert_array_equal(actual[name], expected[name])
+    with pytest.raises(FileExistsError):
+        generate(tmp_path)
 
 
 def test_dataset_validation_report_example_matches_public_contract():

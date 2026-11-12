@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import torch
 import torch.nn as nn
@@ -24,7 +24,7 @@ import torch.nn.functional as F
 class SACConfig:
     state_dim: int
     action_dim: int
-    hidden: int = 256
+    hidden: int | None = 256
     gamma: float = 0.99
     tau: float = 0.005
     lr: float = 3e-4
@@ -32,6 +32,7 @@ class SACConfig:
     action_low: float = -1.0
     action_high: float = 1.0
     device: str = "cpu"
+    component_definition: dict | None = None
 
 
 def _mlp(in_dim: int, hidden: int, out_dim: int) -> nn.Sequential:
@@ -42,6 +43,17 @@ def _mlp(in_dim: int, hidden: int, out_dim: int) -> nn.Sequential:
     )
 
 
+def _designed_body(in_dim, widths):
+    if (not isinstance(widths, list) or not 1 <= len(widths) <= 4
+            or any(type(v) is not int or not 1 <= v <= 256 for v in widths)):
+        raise ValueError("invalid SAC hidden widths")
+    layers = []
+    for width in widths:
+        layers.extend((nn.Linear(in_dim, width), nn.ReLU()))
+        in_dim = width
+    return layers
+
+
 class SquashedGaussianActor(nn.Module):
     """策略网络：输出均值/对数标准差，重参数化采样 + tanh 压缩。"""
 
@@ -49,10 +61,14 @@ class SquashedGaussianActor(nn.Module):
 
     def __init__(self, state_dim, action_dim, hidden):
         super().__init__()
-        self.body = nn.Sequential(
-            nn.Linear(state_dim, hidden), nn.ReLU(),
-            nn.Linear(hidden, hidden), nn.ReLU(),
-        )
+        if isinstance(hidden, list):
+            self.body = nn.Sequential(*_designed_body(state_dim, hidden))
+            hidden = hidden[-1]
+        else:
+            self.body = nn.Sequential(
+                nn.Linear(state_dim, hidden), nn.ReLU(),
+                nn.Linear(hidden, hidden), nn.ReLU(),
+            )
         self.mean = nn.Linear(hidden, action_dim)
         self.log_std = nn.Linear(hidden, action_dim)
 
@@ -80,7 +96,10 @@ class QCritic(nn.Module):
 
     def __init__(self, state_dim, action_dim, hidden):
         super().__init__()
-        self.net = _mlp(state_dim + action_dim, hidden, 1)
+        if isinstance(hidden, list):
+            self.net = nn.Sequential(*_designed_body(state_dim + action_dim, hidden), nn.Linear(hidden[-1], 1))
+        else:
+            self.net = _mlp(state_dim + action_dim, hidden, 1)
 
     def forward(self, s, a):
         return self.net(torch.cat([s, a], dim=-1))
@@ -90,13 +109,24 @@ class SACAgent:
     """SAC 智能体：Actor + 双 Critic + 自动温度 + 软更新。"""
 
     def __init__(self, config: SACConfig):
+        actor_hidden = critic_hidden = config.hidden
+        if config.component_definition is not None:
+            from dsnnml.domain.sac_architecture import sac_architecture_plan
+
+            plan = sac_architecture_plan(config.component_definition, state_dim=config.state_dim, action_dim=config.action_dim)
+            if (config.hidden is not None or config.device != "cpu" or config.action_low != -1.0
+                    or config.action_high != 1.0 or config.target_entropy is not None):
+                raise ValueError("custom SAC requires hidden=None, CPU and fixed action/entropy semantics")
+            config = replace(config, component_definition=plan["definition"])
+            actor_hidden = plan["definition"]["architecture"]["actor_hidden_dims"]
+            critic_hidden = plan["definition"]["architecture"]["critic_hidden_dims"]
         self.config = config
-        sd, ad, h = config.state_dim, config.action_dim, config.hidden
-        self.actor = SquashedGaussianActor(sd, ad, h).to(config.device)
-        self.q1 = QCritic(sd, ad, h).to(config.device)
-        self.q2 = QCritic(sd, ad, h).to(config.device)
-        self.q1_t = QCritic(sd, ad, h).to(config.device)
-        self.q2_t = QCritic(sd, ad, h).to(config.device)
+        sd, ad = config.state_dim, config.action_dim
+        self.actor = SquashedGaussianActor(sd, ad, actor_hidden).to(config.device)
+        self.q1 = QCritic(sd, ad, critic_hidden).to(config.device)
+        self.q2 = QCritic(sd, ad, critic_hidden).to(config.device)
+        self.q1_t = QCritic(sd, ad, critic_hidden).to(config.device)
+        self.q2_t = QCritic(sd, ad, critic_hidden).to(config.device)
         self.q1_t.load_state_dict(self.q1.state_dict())
         self.q2_t.load_state_dict(self.q2.state_dict())
         self.target_entropy = config.target_entropy if config.target_entropy is not None else -float(ad)

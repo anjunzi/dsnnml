@@ -38,7 +38,22 @@ def test_all_declared_parameters_have_explicit_chinese_descriptions_and_unchange
                 expected["description"] = component.parameter_descriptions[name]
             if name in component.default_parameters:
                 expected["default"] = component.default_parameters[name]
-            assert without_chinese_annotations(schema) == expected
+            if component.component == "CNNFieldEncoder" and name in ("grid_length", "grid_depth", "grid_height", "grid_width"):
+                expected["minimum"] = 2
+            if component.component == "ModalTruncationCompensator":
+                expected.update({
+                    "n_low": {"minimum": 1, "maximum": 511},
+                    "hidden": {"minimum": 1, "maximum": 1024},
+                    "epochs": {"minimum": 1}, "batch_size": {"minimum": 1},
+                    "early_stopping_patience": {"minimum": 1},
+                    "seed": {"minimum": 0, "maximum": 2**32 - 1},
+                    "lr_scheduler": {"enum": ["none", "cosine"]},
+                    "lr": {"exclusiveMinimum": 0}, "grad_clip": {"exclusiveMinimum": 0},
+                    "early_stopping_min_delta": {"minimum": 0},
+                }[name])
+            # Some source contracts already carry Chinese annotations. Compare
+            # constraints on both sides, not the annotation insertion history.
+            assert without_chinese_annotations(schema) == without_chinese_annotations(expected)
 
 
 def test_localized_catalog_does_not_mutate_shared_schemas_or_defaults():

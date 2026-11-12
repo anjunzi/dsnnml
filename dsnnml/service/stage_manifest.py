@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from dsnnml._paths import io_path
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.cancellation import CancellationRequested
 from dsnnml.domain.execution import GraphExecutionProfile
@@ -34,6 +35,24 @@ def _canonical(value: Any) -> bytes:
         separators=(",", ":"),
         default=str,
     ).encode("utf-8")
+
+
+def _requires_full_training_state(context: NodeExecutionContext) -> bool:
+    if (context.component == "CNNFieldEncoder"
+            and isinstance(context.parameters.get("hpo"), dict)
+            and context.parameters["hpo"].get("workers", 1) == 1):
+        # Serial search must recheck supervisor authority and cumulative cost;
+        # a completed stage cache is not a substitute for candidate checkpoints.
+        return True
+    if context.component == "SACAgent" and (
+        "component_definition" in context.parameters
+        or (context.runtime is not None and context.runtime.metadata.get("sac_training_id"))
+    ):
+        return True
+    return context.component == "JointTemporalField" and (
+        "incremental" in context.parameters
+        or context.runtime is not None and "joint_candidate" in context.runtime.metadata
+    )
 
 
 def stage_fingerprint(
@@ -300,6 +319,10 @@ class StageManifestStore:
         result: NodeExecutionResult,
     ) -> bool:
         descriptor = result.outputs.get("stage_state")
+        if context.component == "PODProjection":
+            from dsnnml.service.pod_projection_reuse import supports as supports_projection
+
+            return supports_projection(context, result)
         from dsnnml.fmu.reuse import supports
 
         if supports(context, result):
@@ -371,7 +394,9 @@ class StageManifestStore:
             safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", artifact_name)
             suffix = "".join(source_path.suffixes)
             destination = destination_dir / f"{safe_name}{suffix}"
-            temp = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
+            # Only the random atomic-copy suffix may exceed Windows MAX_PATH.
+            # Keep the final artifact path/URI plain; extend filesystem IO only.
+            temp = io_path(destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp"))
             try:
                 shutil.copyfile(source_path, temp)
                 if temp.stat().st_size != expected.get("size_bytes") or self._sha256(
@@ -399,6 +424,10 @@ class StageManifestStore:
 
             rebind_imported_card(Path(imported_artifacts["base_card"]), replacements,
                                  context.runtime.run_id, self.root.parent, self._rewrite_paths)
+        if context.component == "PODProjection":
+            from dsnnml.service.pod_projection_reuse import rebind_card
+
+            rebind_card(imported_artifacts, replacements, context.runtime.run_id, self._rewrite_paths)
         if context.cancellation_token is not None:
             context.cancellation_token.raise_if_requested("lineage_before_commit")
         imported_integrity = self._artifact_integrity(imported_artifacts)
@@ -458,7 +487,27 @@ class StageManifestStore:
         context: NodeExecutionContext,
     ) -> NodeExecutionResult | None:
         path = self._path(context)
+        if context.component == "PODIdentification":
+            # Every retry revalidates all pinned inputs and rebuilds. Completed
+            # stage reuse needs its own provenance rebind/validation contract.
+            self._cache_miss_reasons[path] = "pod_identification_rebuild_required"
+            return None
+        if context.component == "PODProjection":
+            from dsnnml.service.pod_projection_reuse import verify_inputs
+
+            verify_inputs(context)
+        if _requires_full_training_state(context):
+            # Completed stages must not bypass owned epoch/episode validation.
+            # Final-budget recovery republishes without optimizer updates.
+            # Neither local, direct-source nor global stage imports apply here.
+            self._cache_miss_reasons[path] = (
+                "cnn_search_requires_supervised_recovery" if context.component == "CNNFieldEncoder"
+                else "sac_requires_owned_episode_execution" if context.component == "SACAgent"
+                else "joint_candidate_requires_owned_epoch_execution")
+            return None
         result, reason = self._restore_from_path(context, path)
+        if result is not None and context.component == "PODProjection" and not self._lineage_state_is_supported(context, result):
+            result, reason = None, "pod_projection_state_not_supported"
         if result is not None:
             return result
 
@@ -490,7 +539,7 @@ class StageManifestStore:
                     f"lineage_source_import_failed:{source_job_id}:{type(exc).__name__}"
                 )
 
-        if self._checkpoint_index is not None:
+        if self._checkpoint_index is not None and context.component != "PODProjection":
             current_job_id = self.root.parent.name
             checked_source_ids.add(current_job_id)
             candidates = self._checkpoint_index.candidates(
@@ -618,7 +667,8 @@ class StageManifestStore:
         integrity = self._artifact_integrity(artifacts)
         output_artifacts = self._output_artifacts_snapshot(result.output_artifacts)
         outputs = self._json_snapshot(result.outputs)
-        cache_reusable = bool(artifacts and integrity and outputs)
+        cache_reusable = (bool(artifacts and integrity and outputs) and not _requires_full_training_state(context)
+                          and context.component != "PODIdentification")
         manifest.update(
             {
                 "status": "succeeded",

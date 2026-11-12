@@ -107,6 +107,10 @@ def test_standalone_rbf_runs_through_production_api(tmp_path):
 
         card = client.get(f"/jobs/{reference['job_id']}/card").json()
         assert card["architecture"] == "RBFLifter"
+        assert card["evaluation"]["metric_validity"]["per_variable"]
+        assert card["evaluation"]["metric_contract"] == "regression-evaluation-v2"
+        assert "rmse" not in card["evaluation"]["summary"]
+        assert card["evaluation"]["per_variable"]
         assert card["model_contract"]["execution_shape"] == "reconstruction"
         assert card["extra"]["source_points"] == 9
         assert card["extra"]["target_points"] == 25

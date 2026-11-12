@@ -295,6 +295,47 @@ def test_long_poll_returns_204_after_bounded_wait(tmp_path):
     assert response.headers["x-request-id"]
 
 
+def test_same_pool_worker_cannot_read_report_or_ack_another_workers_attempt(tmp_path):
+    repository = RemoteExecutionRepository(tmp_path)
+    task = _task()
+    repository.enqueue_task(task)
+    other_worker = "worker-a-02"
+    with _trusted_client(repository) as client:
+        _register(client)
+        assert client.put(f"/internal/remote/v1/workers/{other_worker}", json=_registration()).status_code == 200
+        assert client.post("/internal/remote/v1/claims:poll", json=_claim_body()).status_code == 200
+        cancel = RemoteNodeCancelRequest(cancel_id="owner-cancel", execution_id=task.execution_id,
+            idempotency_key=task.idempotency_key, attempt=task.attempt, reason="owner cancellation",
+            requested_at=datetime.now(timezone.utc).isoformat())
+        repository.request_cancel(cancel)
+        before = repository.get_attempt(task.execution_id, task.attempt)
+        path = f"/internal/remote/v1/attempts/{task.execution_id}/{task.attempt}"
+        response = client.get(path, params={"worker_id": other_worker})
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "REMOTE_ATTEMPT_FORBIDDEN"
+        status = replace(_running_status(task), worker_id=other_worker)
+        response = client.put(path + "/status", params={"worker_id": other_worker}, json=status.to_dict())
+        assert response.status_code == 403, response.text
+        assert response.json()["error"]["code"] == "REMOTE_WORKER_FORBIDDEN"
+        response = client.put("/internal/remote/v1/cancellations/owner-cancel:ack", json={"worker_id": other_worker})
+        assert response.status_code == 403, response.text
+        assert response.json()["error"]["code"] == "REMOTE_WORKER_FORBIDDEN"
+        assert repository.get_attempt(task.execution_id, task.attempt) == before
+        owner_status = _running_status(task).to_dict()
+        assert client.put(path + "/status", params={"worker_id": WORKER_ID},
+                          json=owner_status).status_code == 200
+        before_replay = repository.get_attempt(task.execution_id, task.attempt)
+        response = client.put(path + "/status", params={"worker_id": other_worker},
+                              json=owner_status)
+        assert response.status_code == 403, response.text
+        assert response.json()["error"]["code"] == "REMOTE_WORKER_FORBIDDEN"
+        assert repository.get_attempt(task.execution_id, task.attempt) == before_replay
+        assert client.put(path + "/status", params={"worker_id": WORKER_ID},
+                          json=owner_status).status_code == 200
+        assert client.put("/internal/remote/v1/cancellations/owner-cancel:ack",
+                          json={"worker_id": WORKER_ID}).status_code == 200
+
+
 def test_metrics_require_an_explicit_observer_identity_and_have_bounded_labels(tmp_path):
     metrics = RemoteControlMetrics(
         server_certificate_not_after="2026-09-01T00:00:00Z",

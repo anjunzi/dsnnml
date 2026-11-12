@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "component": "BalancedTruncationReducer",
+  "mode": "reduce",
+  "parameters": {"order": 2},
+  "task_dimensions": {"states": 4, "inputs": 2, "outputs": 3}
+}

@@ -349,6 +349,37 @@ def test_status_is_idempotent_and_same_sequence_body_conflict_is_rejected(tmp_pa
         )
 
 
+@pytest.mark.parametrize("terminal", [False, True])
+def test_status_replay_requires_attempt_owner_even_after_lease_or_terminal(tmp_path, terminal):
+    repository = RemoteExecutionRepository(tmp_path)
+    repository.enqueue_task(_task(), enqueued_at=T0)
+    _register(repository)
+    _register(repository, "worker-02")
+    _claim(repository)
+    running = _running()
+    repository.record_worker_status(running, reporting_worker_id="worker-01",
+                                    service_identity=IDENTITY,
+                                    received_at=T0 + timedelta(seconds=1))
+    if terminal:
+        repository.record_worker_status(_succeeded(), reporting_worker_id="worker-01",
+                                        service_identity=IDENTITY,
+                                        received_at=T0 + timedelta(seconds=2))
+    before = repository.get_attempt(_task().execution_id, 1)
+    events = repository.list_statuses(_task().execution_id, 1)
+    outbox = repository.list_pending_outbox()
+    for body in (running, replace(running, worker_id="worker-02")):
+        with pytest.raises(RemoteWorkerAuthorizationError, match="not assigned"):
+            repository.record_worker_status(body, reporting_worker_id="worker-02",
+                                            service_identity=IDENTITY,
+                                            received_at=T0 + timedelta(seconds=60))
+    replay = repository.record_worker_status(running, reporting_worker_id="worker-01",
+                                           service_identity=IDENTITY,
+                                           received_at=T0 + timedelta(seconds=60))
+    assert replay == before
+    assert repository.list_statuses(_task().execution_id, 1) == events
+    assert repository.list_pending_outbox() == outbox
+
+
 def test_status_rejects_wrong_worker_expired_claim_and_untrusted_lease(tmp_path):
     repository = RemoteExecutionRepository(tmp_path)
     repository.enqueue_task(_task(), enqueued_at=T0)

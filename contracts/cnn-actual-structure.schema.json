@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DSNNML CNN实际结构静态交付描述（非请求合同）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "definition_role", "component", "node_contract", "request_contract", "verification", "source_commit", "source_paths", "description_zh", "production_defaults", "library_default_channels", "symbols", "modules", "absent_modules", "parameter_mapping", "interfaces", "state", "parameter_count_example", "limitations_zh"],
+  "properties": {
+    "$schema": {"const": "cnn-actual-structure.schema.json"},
+    "schema_version": {"const": "1.0"},
+    "definition_role": {"const": "actual"},
+    "component": {"const": "CNNFieldEncoder"},
+    "node_contract": {"const": "standalone_supervised_grid_regression"},
+    "request_contract": {"const": false},
+    "verification": {"const": "source_static_only"},
+    "source_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "source_paths": {"$ref": "#/$defs/nonemptyStrings"},
+    "description_zh": {"type": "string", "minLength": 1},
+    "production_defaults": {
+      "type": "object", "additionalProperties": false,
+      "required": ["channels", "kernel_size", "epochs", "batch_size", "lr", "seed"],
+      "properties": {"channels": {"$ref": "#/$defs/widths"}, "kernel_size": {"const": 3}, "epochs": {"const": 20}, "batch_size": {"const": 16}, "lr": {"const": 0.001}, "seed": {"const": 42}}
+    },
+    "library_default_channels": {"const": [64, 128, 256]},
+    "symbols": {"$ref": "#/$defs/stringMap"},
+    "modules": {"type": "array", "minItems": 6, "maxItems": 6, "items": {"$ref": "#/$defs/module"}},
+    "absent_modules": {"const": ["Dropout", "MaxPool2d", "hidden_fully_connected", "output_activation"]},
+    "parameter_mapping": {"$ref": "#/$defs/stringMap"},
+    "interfaces": {
+      "type": "object", "additionalProperties": false,
+      "required": ["network_input", "network_output", "delivery_input", "delivery_output", "flatten_order", "dynamic_axes", "normalization_embedded"],
+      "properties": {"network_input": {"const": "(B,C,H,W)"}, "network_output": {"const": "(B,K)"}, "delivery_input": {"const": "(B,C*H*W)"}, "delivery_output": {"const": "(B,K)"}, "flatten_order": {"const": "NCHW_C_order"}, "dynamic_axes": {"const": ["batch"]}, "normalization_embedded": {"const": true}}
+    },
+    "state": {
+      "type": "object", "additionalProperties": false,
+      "required": ["native_parameter_prefixes", "export_parameter_prefix", "normalization_fields", "candidate_update_scope", "candidate_normalization", "candidate_bn", "partial_weight_loading"],
+      "properties": {"native_parameter_prefixes": {"const": ["conv.", "head."]}, "export_parameter_prefix": {"const": "regressor."}, "normalization_fields": {"const": ["input_mean", "input_scale", "output_mean", "output_scale"]}, "candidate_update_scope": {"const": "default_all_parameters_or_explicit_selection"}, "candidate_normalization": {"const": "frozen_parent"}, "candidate_bn": {"const": "default_update_or_explicit_freeze_update_selected"}, "partial_weight_loading": {"const": true}}
+    },
+    "parameter_count_example": {
+      "type": "object", "additionalProperties": false,
+      "required": ["in_channels", "channels", "kernel_size", "n_outputs", "trainable_parameters", "bn_buffer_elements"],
+      "properties": {"in_channels": {"type": "integer", "minimum": 1}, "channels": {"$ref": "#/$defs/widths"}, "kernel_size": {"type": "integer", "minimum": 1}, "n_outputs": {"type": "integer", "minimum": 1}, "trainable_parameters": {"type": "integer", "minimum": 1}, "bn_buffer_elements": {"type": "integer", "minimum": 1}}
+    },
+    "limitations_zh": {"$ref": "#/$defs/nonemptyStrings"}
+  },
+  "$defs": {
+    "nonemptyStrings": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "widths": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+    "stringMap": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string", "minLength": 1}},
+    "module": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "type", "repeat", "input", "output", "parameters", "buffers", "description_zh"],
+      "properties": {"id": {"type": "string", "minLength": 1}, "type": {"enum": ["Conv2d", "BatchNorm2d", "ReLU", "AdaptiveAvgPool2d", "Tensor.flatten", "Linear"]}, "repeat": {"enum": ["per_channel_block", "once"]}, "input": {"type": "string", "minLength": 1}, "output": {"type": "string", "minLength": 1}, "parameters": {"type": "array", "items": {"type": "string"}}, "buffers": {"type": "array", "items": {"type": "string"}}, "description_zh": {"type": "string", "minLength": 1}}
+    }
+  }
+}

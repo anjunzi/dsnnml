@@ -21,15 +21,32 @@ EXPECTED_METHODS = [
     ("CloseSession", "SessionRef", "Ack"),
     ("GetStats", "SessionRef", "SessionStats"),
     ("Predict", "PredictRequest", "PredictResponse"),
+    ("GetSession", "SessionRef", "SessionInfo"),
+    ("SwitchSession", "SwitchSessionRequest", "SessionInfo"),
+    ("RollbackSession", "RollbackSessionRequest", "SessionInfo"),
+    ("CreateTransition", "CreateTransitionRequest", "TransitionInfo"),
+    ("GetTransition", "TransitionRef", "TransitionInfo"),
+    ("StepTransition", "TransitionStepRequest", "TransitionStepResponse"),
+    ("CloseTransition", "TransitionRef", "Ack"),
 ]
 
 EXPECTED_FIELDS = {
+    "TransitionModelRef": [("model_id", 1), ("model_sha256", 2), ("input_names", 3),
+                           ("input_units", 4), ("output_names", 5), ("output_units", 6)],
+    "TransitionWindow": [("t_start", 1), ("t_end", 2), ("smoothness", 3)],
+    "CreateTransitionRequest": [("high", 1), ("low", 2), ("window", 3), ("initial_state_policy", 4)],
+    "TransitionRef": [("transition_id", 1)],
+    "TransitionInfo": [("transition_id", 1), ("high", 2), ("low", 3), ("window", 4),
+                       ("initial_state_policy", 5), ("next_step", 6), ("last_time", 7), ("closed", 8)],
+    "TransitionStepRequest": [("transition_id", 1), ("inputs", 2), ("time_value", 3), ("expected_step", 4)],
+    "TransitionStepResponse": [("outputs", 1), ("high", 2), ("low", 3), ("completed_step", 4), ("time_value", 5)],
     "Empty": [],
     "ModelInfo": [
         ("model_id", 1),
         ("kind", 2),
         ("input_dim", 3),
         ("output_dim", 4),
+        ("model_sha256", 5),
     ],
     "ModelList": [("models", 1)],
     "CreateSessionRequest": [("model_id", 1)],
@@ -39,10 +56,24 @@ EXPECTED_FIELDS = {
         ("kind", 3),
         ("input_dim", 4),
         ("output_dim", 5),
+        ("model_sha256", 6),
+        ("binding_revision", 7),
+        ("rollback_model_id", 8),
+        ("rollback_model_sha256", 9),
+    ],
+    "SwitchSessionRequest": [
+        ("session_id", 1), ("target_model_id", 2), ("expected_revision", 3),
+        ("expected_model_sha256", 4), ("target_model_sha256", 5), ("state_policy", 6),
+    ],
+    "RollbackSessionRequest": [
+        ("session_id", 1), ("expected_revision", 2),
+        ("expected_model_sha256", 3), ("state_policy", 4),
     ],
     "SessionRef": [("session_id", 1)],
-    "StepRequest": [("session_id", 1), ("inputs", 2)],
-    "StepResponse": [("outputs", 1), ("latency_us", 2)],
+    "StepRequest": [("session_id", 1), ("inputs", 2),
+                    ("expected_revision", 3), ("expected_model_sha256", 4)],
+    "StepResponse": [("outputs", 1), ("latency_us", 2),
+                     ("model_id", 3), ("model_sha256", 4), ("binding_revision", 5)],
     "PredictRequest": [("model_id", 1), ("inputs", 2), ("batch", 3)],
     "PredictResponse": [("outputs", 1), ("batch", 2), ("latency_us", 3)],
     "Ack": [("ok", 1)],
@@ -70,7 +101,7 @@ def _signature(descriptor: FileDescriptorProto):
     ]
     fields = {
         message.name: [
-            (field.name, field.number, field.label, field.type)
+            (field.name, field.number, field.label, field.type, field.proto3_optional)
             for field in message.field
         ]
         for message in descriptor.message_type

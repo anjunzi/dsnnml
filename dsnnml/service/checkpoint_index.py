@@ -9,10 +9,14 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import time
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+from dsnnml._paths import io_path
 
 _SAFE_JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _SAFE_MANIFEST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json")
@@ -26,6 +30,7 @@ _SUPPORTED_COMPONENTS = {
     "GNNTopologyModel",
 }
 _EPOCH_COMPONENTS = {
+    "JointTemporalField",
     "LSTMBlackbox",
     "GNNTopologyModel",
     "FieldSurrogate",
@@ -36,6 +41,20 @@ _EPOCH_COMPONENTS = {
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _enable_wal(connection, *, timeout_seconds=30):
+    """WAL promotion can return BUSY immediately despite SQLite busy_timeout."""
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        try:
+            connection.execute("PRAGMA journal_mode = WAL").fetchone()
+            return
+        except sqlite3.OperationalError as error:
+            remaining = deadline - time.monotonic()
+            if str(error) != "database is locked" or remaining <= 0:
+                raise
+            time.sleep(min(0.01, remaining))
 
 
 @dataclass(frozen=True)
@@ -84,19 +103,20 @@ class CheckpointIndex:
 
     def __init__(self, jobs_root: str | Path):
         self.jobs_root = Path(jobs_root).resolve()
-        self.jobs_root.mkdir(parents=True, exist_ok=True)
+        io_path(self.jobs_root).mkdir(parents=True, exist_ok=True)
         self.db_path = self.jobs_root / "checkpoint_index.sqlite3"
         self._initialize_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.db_path, timeout=30)
+        # Keep logical paths stable; only the OS-facing path needs the Windows prefix.
+        connection = sqlite3.connect(io_path(self.db_path), timeout=30)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout = 30000")
         return connection
 
     def _initialize_schema(self) -> None:
-        with self._connect() as connection:
-            connection.execute("PRAGMA journal_mode = WAL")
+        with closing(self._connect()) as connection, connection:
+            _enable_wal(connection)
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS checkpoint_index_metadata (

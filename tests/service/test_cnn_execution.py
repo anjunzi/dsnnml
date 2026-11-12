@@ -160,14 +160,15 @@ def test_metrics_use_delivered_physical_predictions_and_dataset_version(tmp_path
     arrays = _arrays()
     predicted = session.run(None, {"grids": arrays["test_grids"].reshape(6, -1)})[0]
     target = arrays["test_targets"]
+    predicted, target = predicted.astype(np.float64), target.astype(np.float64)
     error = predicted - target
     expected = {
         "r2": float(np.mean(1 - np.sum(error**2, axis=0) / (
-            np.sum((target - target.mean(axis=0))**2, axis=0) + 1e-8
+            np.sum((target - target.mean(axis=0))**2, axis=0)
         ))),
         "rmse": float(np.mean(np.sqrt(np.mean(error**2, axis=0)))),
         "mae": float(np.mean(np.abs(error))),
-        "mape": float(np.mean(np.abs(error) / (np.abs(target) + 1e-8))),
+        "mape": float(np.mean(np.abs(error) / np.where(target == 0, 1e-8, np.abs(target)))),
         "max_error": float(np.max(np.abs(error))),
         "relative_l2": float(np.linalg.norm(error.astype(np.float64))
                              / np.linalg.norm(target.astype(np.float64))),
@@ -175,7 +176,11 @@ def test_metrics_use_delivered_physical_predictions_and_dataset_version(tmp_path
     for name, value in expected.items():
         assert result.metrics[name] == pytest.approx(value, rel=1e-5, abs=1e-6)
     card = json.loads(Path(result.artifacts["base_card"]).read_text(encoding="utf-8"))
-    assert card["evaluation"]["summary"] == result.metrics
+    from dsnnml.training.evaluation_contract import internal_metric_summary
+
+    assert internal_metric_summary(card["evaluation"]) == result.metrics
+    assert "rmse" not in card["evaluation"]["summary"]
+    assert card["evaluation"]["diagnostics"]["acceptance_eligible"] is False
     assert card["evaluation"]["dataset_version"] == "external-cnn-v7"
     assert result.outputs["summary"]["dataset_version"] == "external-cnn-v7"
     assert card["evaluation"]["sample_count"] == 6
@@ -342,6 +347,7 @@ def test_publication_never_replaces_or_deletes_an_existing_directory(tmp_path):
 
 
 def test_failed_rollback_keeps_prior_card_in_a_documented_recovery_directory(tmp_path, monkeypatch):
+    from dsnnml._paths import plain_path
     from dsnnml.service.cnn_execution import execute_cnn_field
 
     context = _context(tmp_path / "run")
@@ -353,7 +359,7 @@ def test_failed_rollback_keeps_prior_card_in_a_documented_recovery_directory(tmp
     def unavailable_storage(source, destination, *args, **kwargs):
         if Path(source).name == "model.onnx":
             raise OSError("new model cannot be committed")
-        if Path(source).name.startswith("backup-") and Path(destination) == card:
+        if Path(source).name.startswith("backup-") and plain_path(destination) == card:
             raise OSError("prior card cannot be restored yet")
         return original(source, destination, *args, **kwargs)
 

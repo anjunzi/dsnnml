@@ -19,7 +19,7 @@
         "parameters": {
           "energy_threshold": 0.99,
           "n_modes": 2,
-          "dt": 1,
+          "dt": 0.1,
           "columns": null,
           "time_column": null
         }
@@ -55,7 +55,7 @@
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "bundle",
-  "idempotency_key": "minimal-dmd-840e3186d7f74983",
+  "idempotency_key": "minimal-dmd-dt01-840e3186d7f74983",
   "delivery_options": {
     "onnx_simplify": true,
     "fmu_readiness_check": true

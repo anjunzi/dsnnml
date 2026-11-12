@@ -15,6 +15,7 @@ Runtime 侧：有状态模型 CreateSession→Step(循环)→CloseSession；无�
 
 import argparse
 import logging
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -25,32 +26,70 @@ logging.basicConfig(level=logging.INFO,
 logger = logging.getLogger("serve_inference")
 
 
-def main() -> int:
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", action="append", default=[],
                     help="model_id=onnx_path，可多次")
     ap.add_argument("--port", type=int, default=50051)
-    args = ap.parse_args()
+    ap.add_argument("--host", default="[::]", help="监听地址；本机使用127.0.0.1，不提供认证/TLS")
+    ap.add_argument("--registry-dir", help="可选专用模型登记目录；重启校验加载，不恢复会话")
+    ap.add_argument("--transition-dir", help="显式双轨状态持久目录；须配registry-dir，恢复活跃双轨，不恢复普通会话")
+    args = ap.parse_args(argv)
+    if args.transition_dir and not args.registry_dir:
+        logger.error("--transition-dir 必须同时配置 --registry-dir")
+        return 2
+    if args.transition_dir:
+        transition_root, model_root = Path(args.transition_dir).resolve(), Path(args.registry_dir).resolve()
+        if transition_root == model_root or transition_root in model_root.parents or model_root in transition_root.parents:
+            logger.error("模型登记目录和双轨持久目录必须独立，不能相同或互相包含")
+            return 2
 
-    from dsnnml.inference import InferenceEngine
+    from dsnnml.inference import EngineError, InferenceEngine
     from dsnnml.inference.grpc_server import create_server
 
-    engine = InferenceEngine()
-    for spec in args.model:
-        model_id, _, path = spec.partition("=")
-        if not path or not Path(path).is_file():
-            logger.error("模型无效: %s", spec)
-            return 2
-        info = engine.register_model(model_id, path)
-        logger.info("注册 %-12s kind=%-13s in=%d out=%d",
-                    info.model_id, info.kind, info.input_dim, info.output_dim)
+    try:
+        engine = InferenceEngine(registry_dir=args.registry_dir)
+        for spec in args.model:
+            model_id, _, path = spec.partition("=")
+            if not path or not Path(path).is_file():
+                logger.error("模型无效: %s", spec)
+                return 2
+            engine.register_model(model_id, path)
+    except EngineError as exc:
+        logger.error("推理模型初始化失败: %s", exc)
+        return 2
+    for info in engine.list_models():
+        logger.info("已加载 %-12s kind=%-13s in=%d out=%d sha256=%s",
+                    info.model_id, info.kind, info.input_dim, info.output_dim, info.model_sha256)
 
-    server = create_server(engine, port=args.port)
+    try:
+        options = {"transition_dir": args.transition_dir} if args.transition_dir else {}
+        server = create_server(engine, port=args.port, host=args.host, **options)
+    except (ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
+        logger.error("推理会话或监听初始化失败: %s", exc)
+        return 2
     server.start()
-    logger.info("InferenceService 已启动 :%d（Ctrl+C 停止）", args.port)
-    server.wait_for_termination()
+    logger.info("InferenceService 已启动 %s:%d（Ctrl+C 停止）", args.host, server._port)
+    try:
+        server.wait_for_termination()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.stop(grace=0).wait(timeout=10)
     return 0
 
 
+def entrypoint(argv=None) -> int:
+    """Standalone CLI only; importing/embedding the SDK changes no host policy."""
+    from scripts.grpc_process_policy import configure_standalone_linux_grpc
+
+    try:
+        configure_standalone_linux_grpc()
+    except ValueError as exc:
+        logger.error("%s", exc)
+        return 2
+    return main(argv)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(entrypoint())

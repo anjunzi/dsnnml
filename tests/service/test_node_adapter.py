@@ -227,3 +227,53 @@ def test_graph_field_decoder_rejects_model_path_outside_workspace(tmp_path):
         build_graph_field_adapter_registry().prepare(
             NodeAdapterContext(node, profile, job_context, state)
         )
+
+
+def test_wrong_upstream_identity_rejected_before_prepare():
+    node = ComponentNode("pod", "PODReducer", ComponentKind.REDUCTION)
+    registry = NodeExecutionAdapterRegistry()
+    registry.register_component("PODReducer", FunctionNodeExecutionAdapter(
+        lambda _context: pytest.fail("invalid upstream must not reach prepare")))
+    upstream = NodeExecutionResult()
+    upstream.node_id = "another-source"
+    context = NodeAdapterContext(node, None, None, {}, {"source": upstream})
+    with pytest.raises(ValueError, match="upstream result identity"):
+        registry.prepare(context)
+    assert context.state == {}
+
+
+@pytest.mark.parametrize("field,value", [("node_id", "other"), ("component", "GNNTopologyModel")])
+def test_wrong_result_identity_rejected_before_completion(field, value):
+    node = ComponentNode("pod", "PODReducer", ComponentKind.REDUCTION)
+    registry = NodeExecutionAdapterRegistry()
+    registry.register_component("PODReducer", FunctionNodeExecutionAdapter(
+        lambda _context: NodeExecutionSpec(),
+        lambda *args: pytest.fail("invalid result must not reach completion")))
+    result = NodeExecutionResult()
+    result.node_id, result.component = "pod", "PODReducer"
+    setattr(result, field, value)
+    context = NodeAdapterContext(node, None, None, {})
+    with pytest.raises(ValueError, match="node result identity"):
+        registry.complete(context, result)
+    assert context.state == {}
+
+
+@pytest.mark.parametrize("digest", ["", "A" * 64, "a" * 63, "z" * 64, None])
+def test_bad_completed_digest_is_not_returned_as_dependency(digest):
+    node = ComponentNode("pod", "PODReducer", ComponentKind.REDUCTION)
+    result = NodeExecutionResult(outputs={
+        "stage_state": {"schema_version": "1.0", "component": "PODReducer", "checkpoint_sha256": digest}})
+    result.node_id, result.component = "pod", "PODReducer"
+    context = NodeAdapterContext(node, None, None, {})
+    with pytest.raises(ValueError, match="invalid SHA-256"):
+        build_graph_field_adapter_registry().complete(context, result)
+    assert context.state == {}
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_nonfinite_metadata_rejected_before_dispatch(value):
+    node = ComponentNode("pod", "PODReducer", ComponentKind.REDUCTION)
+    registry = NodeExecutionAdapterRegistry()
+    registry.register_component("PODReducer", _adapter({"nested": {"value": value}}))
+    with pytest.raises(ValueError, match="JSON serializable"):
+        registry.prepare(NodeAdapterContext(node, None, None, {}))

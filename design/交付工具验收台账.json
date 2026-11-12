@@ -1,0 +1,332 @@
+{
+  "schema_version": 1,
+  "linux_procfs_supplement": {
+    "batch": "BASE-04ay",
+    "environment": "existing WSL Ubuntu Python 3.8.10, standard library only",
+    "report": ".artifact-work/base04ay-linux-report.json",
+    "report_sha256": "c0d362be7d6f75fe3aa6d8079af03563008b4d0c70f420f32ea9e6c80be4b3e6",
+    "source_sha256": "f91deae72d8918af635ca02ed8857bfc53ebd95059cb78e46061c067a347ae87",
+    "harness_sha256": "0d57fdbb6805affad60dcfedafaefa1d4129e2a31bded136d0cd8db72e491501",
+    "result": "real /proc owned child sampling and exit assertions passed; one live child then zero after terminate/wait",
+    "limitation": "separate non-pytest evidence; historical Windows pytest skip is unchanged; not tree cleanup, workload capacity or Linux algorithm acceptance"
+  },
+  "as_of": "2026-10-09",
+  "scope": "All 22 current tests/deployment/test_*.py files plus service wheelhouse tests indexed, including explicit skipped/deselected cases; not full deployment acceptance",
+  "evidence": "CODEX_RECONCILIATION.md BASE-04aj; BASE-04ak; BASE-04al; BASE-04am; BASE-04an; BASE-04ao; BASE-04ap; BASE-04aq; BASE-04ar",
+  "limitations": [
+    "Windows packaging uses fake wheels and fake base image; no installation or Docker execution.",
+    "Wheelhouse bootstrap runtime gate mocked to permit metadata tests on Windows; not actual Linux bootstrap.",
+    "Source archives generated only for tests, not a final frozen release.",
+    "File hashes identify tests only; fixture/tool identities require separate evidence.",
+    "Runtime preparation tests rename only fake DLLs; system probe mocked. Native gate orchestration uses fake subprocess results; LSTM lifecycle uses fake client only.",
+    "BASE-04al Windows has one real empty Job Object query, remaining tests mock query_job; no owned child resource load or process-tree cleanup proof.",
+    "Linux accounting uses temporary fake procfs on Windows; real Linux case skipped. GPU tests fake nvidia-smi; no device query or GPU computation.",
+    "BASE-04am training probes/HTTP/GPU resource readings are mocks; real concurrent CPU matrix excluded. Dataset check creates 24/8/8 tiny synthetic samples only. Docker tests inspect text/YAML, never run Docker.",
+    "BASE-04an uses in-process temporary TestClient GET OpenAPI/jobs only; no deployed HTTP connection or training. Exact 116-path/method baseline is not field-schema or full behavior equivalence.",
+    "BASE-04ao timeout/cancel checks use fake client/clock. Cancellation requested is not terminal or cleanup proof; poll deadline excludes in-flight HTTP and separate cancellation request timeouts.",
+    "BASE-04ap uses current source for generators and their two CLI child processes, not installed-package acceptance. Tiny synthetic datasets only; no training or real source-independence proof.",
+    "BASE-04aq current source generators/CLI only, no training. New validation changes invalidate treating BASE-04s historical generator bytes as current; current tests provide replacement evidence.",
+    "BASE-04ar excludes real CPU capacity worker; remaining capacity cases assert no allocation/spawn. Evolution tests use synthetic dictionaries and helper loading only, not FMU execution."
+  ],
+  "files": [
+    {
+      "path": "tests/service/test_wheelhouse.py",
+      "sha256": "ea35fe49c419966fda22119960a7e926593dab33e789268ec91f4bc660d9fe97",
+      "batch": "BASE-04bb",
+      "selection": "whole_file",
+      "result": "16 passed; 3.01 seconds; .artifact-work/base04bb-c0e5350a/result.xml; fake wheel files and subprocess, no downloads/install"
+    },
+    {
+      "path": "tests/deployment/test_release_bundle.py",
+      "sha256": "25085b2ec0076aa027bc3a8a4f152506a7e8464873bbe4ac24ead6291f74796b",
+      "batch": "BASE-04aj",
+      "selection": "whole_file",
+      "result": "passed"
+    },
+    {
+      "path": "tests/deployment/test_windows_test_bundle.py",
+      "sha256": "978fc18dc8e31cbdeca13e26484e53cbd6b344728307e07db944535b9ef3fe52",
+      "batch": "BASE-04aj",
+      "selection": "whole_file",
+      "result": "passed"
+    },
+    {
+      "path": "tests/deployment/test_wheelhouse_bootstrap.py",
+      "sha256": "eed2eef030173e43da56c182dfa76d0138f151909ae301d02e696b907b77b3b4",
+      "batch": "BASE-04aj",
+      "selection": "whole_file",
+      "result": "passed"
+    },
+    {
+      "path": "tests/deployment/test_native_import_gate.py",
+      "sha256": "452b5b707249147fb052be57c0f2df74f4f5185467fbeacd3d16a4c9804a0873",
+      "batch": "BASE-04ak",
+      "selection": "whole_file",
+      "result": "passed"
+    },
+    {
+      "path": "tests/deployment/test_windows_runtime_preparation.py",
+      "sha256": "bfa9370a26aa22e27759aa347b99285d652716fe76f25fbe6db06e7d0d4706cb",
+      "batch": "BASE-04ak",
+      "selection": "whole_file",
+      "result": "passed"
+    },
+    {
+      "path": "tests/deployment/test_lstm_verifier_lifecycle.py",
+      "sha256": "22bae5bcbcf2032aba812d3408843031775f627e35d755681b68ec4b70709d3e",
+      "batch": "BASE-04ak",
+      "selection": "whole_file",
+      "result": "passed"
+    },
+    {
+      "path": "tests/deployment/test_windows_job_resources.py",
+      "sha256": "ff558fe463c8783668c3de4c10f3e0495b3fe0402fc5912d3808a9ab7f30651b",
+      "batch": "BASE-04al",
+      "selection": "whole_file",
+      "result": "5 passed"
+    },
+    {
+      "path": "tests/deployment/test_linux_process_resources.py",
+      "sha256": "232c42ce33039dc6696cce00599f34a26f358954c25fb99def03ea54f384a680",
+      "batch": "BASE-04al",
+      "selection": "whole_file_requested; real_linux_owned_child_reading_and_exit skipped",
+      "result": "15 passed, 1 skipped"
+    },
+    {
+      "path": "tests/deployment/test_gpu_memory_probe.py",
+      "sha256": "4a7b90174e3590432d1dcd478a29242860fd76c9082b8342d1ada1d9ba557b38",
+      "batch": "BASE-04al",
+      "selection": "whole_file",
+      "result": "29 passed"
+    },
+    {
+      "path": "tests/deployment/test_cnn_capacity_workflow.py",
+      "sha256": "789b8841f8e833d064ec2eef2ab980e9e4d986022982a3e4d2e6f2f81bfd6d96",
+      "batch": "BASE-04am",
+      "selection": "whole_file",
+      "result": "54 passed"
+    },
+    {
+      "path": "tests/deployment/test_cnn_capacity_matrix.py",
+      "sha256": "0bc88fef453a293d0984427570a5b3edcd80b44d452a6ad86d04474c46096510",
+      "batch": "BASE-04am",
+      "selection": "not test_real_cpu_concurrent_training_matrix",
+      "result": "26 passed, 1 deselected"
+    },
+    {
+      "path": "tests/deployment/test_docker_deployment.py",
+      "sha256": "c2f6064ba3ec43c5b5c034cb93bd54c0544bdf8c878dd976b1eef5d9716c0dc9",
+      "batch": "BASE-04ba",
+      "selection": "whole_file",
+      "result": "17 passed; 0.19 seconds; static text/YAML only",
+      "tag_gate_orchestration": {
+        "report": ".artifact-work/base04ba-shell-report.json",
+        "scope": "real Linux shell with mocked Python calls; tag gate exit42 prevents runtime install; not actual install/tag acceptance"
+      },
+      "previous_bootstrap_gate": {"batch": "BASE-04az", "result": "16 passed", "sha256": "b63a443efe77ebf44080a6878d3e9caa284dc5ba4c6a6529f3c77f367e6fcb81"},
+      "prior_evidence": {"batch": "BASE-04am", "result": "15 passed", "sha256": "77dd8245c770cae8528de8975df0ad837e68a97e0e402044fdf38e3adad307e1"},
+      "linux_shell_supplement": {
+        "report": ".artifact-work/base04az-shell-report.json",
+        "sha256": "61ad58a07a8a944ed3abf3578894abefe1737bff45e0b4d79a3279fc2f968cef",
+        "result": "sh syntax and missing approval/missing manifest rejection passed; pip not called; no actual install"
+      }
+    },
+    {
+      "path": "tests/deployment/test_deployed_service_smoke.py",
+      "sha256": "a7df390c8b633006081033ee779a9d4712c316f620834c533eb28fc9699fa77f",
+      "batch": "BASE-04aw",
+      "selection": "whole_file",
+      "result": "64 passed; 4.55 seconds; .artifact-work/base04aw-8333222d/result.xml; card and acceptance fake HTTP, synthetic ONNX, no deployed service or training",
+      "acceptance_gate_evidence": {
+        "batch": "BASE-04av",
+        "sha256": "a230a012a7c5a286f4ed088dd0fb75aededd1f31a527e733d3343f297d1d32d8",
+        "result": "52 passed; .artifact-work/base04av-b60e8254/result.xml"
+      },
+      "onnx_gate_evidence": {
+        "batch": "BASE-04au",
+        "sha256": "15519fe512bc90a5466fcf8ae19d59276bddf3665646b4d5025d400b29a69bb3",
+        "result": "40 passed; .artifact-work/base04au-5f47e1be/result.xml"
+      },
+      "previous_full_file": {
+        "batch": "BASE-04ao",
+        "sha256": "d66208261f8f306dc9d8ecbe799c734571705ef5f1c13107246bddccef9d5551",
+        "result": "31 passed"
+      },
+      "prior_evidence": {
+        "batch": "BASE-04an",
+        "sha256": "bb168250dc7101b8493cc841be2292dcca9e1f7d127b0c931b9309ea863261be",
+        "result": "14 passed"
+      }
+    },
+    {
+      "path": "tests/deployment/test_requirements_encoding.py",
+      "sha256": "f48a24fc8c16bb9dddccf6f0165bbd27ebcea2c115d78d4cf22df85cef171f73",
+      "batch": "BASE-04an",
+      "selection": "whole_file",
+      "result": "1 passed"
+    },
+    {
+      "path": "tests/deployment/test_test_inventory.py",
+      "sha256": "35528952de90339a8f1cb8ec898ed5a2d82e2e5f6a6260ea2db041d91263c40b",
+      "batch": "BASE-04an",
+      "selection": "whole_file",
+      "result": "3 passed"
+    },
+    {
+      "path": "tests/deployment/test_lstm_candidate_generator.py",
+      "sha256": "a048e8cf9bf902ddd4e0e4910904cbf83cb815daf329c777c6f42bf84c16b8f0",
+      "batch": "BASE-04ap",
+      "selection": "whole_file",
+      "result": "10 passed"
+    },
+    {
+      "path": "tests/deployment/test_gnn_candidate_generator.py",
+      "sha256": "94c0555a9ecb4083daffb723e614ec31734bb9af627c17e57a220f75610ecc7d",
+      "batch": "BASE-04ap",
+      "selection": "whole_file",
+      "result": "12 passed"
+    },
+    {
+      "path": "tests/deployment/test_anomaly_candidate_generator.py",
+      "sha256": "7e9930d770dfacbade3fd07289de3332fa7e26bd695af79d237ace79604ab457",
+      "batch": "BASE-04aq",
+      "selection": "whole_file",
+      "result": "7 passed"
+    },
+    {
+      "path": "tests/deployment/test_sample_data_generators.py",
+      "sha256": "87b437635c57fcf018c9a9fded34da5fd8b512b6d2986b85269f83af2efc37a7",
+      "batch": "BASE-04aq",
+      "selection": "whole_file",
+      "result": "14 passed"
+    },
+    {
+      "path": "tests/deployment/test_cnn_training_capacity.py",
+      "sha256": "8c47778dd1dea4b1b0cd04a7cf7d25ec2ff46fbb2052423b401b062be552a555",
+      "batch": "BASE-04ar",
+      "selection": "not test_cpu_capacity_probe_measures_complete_worker_and_cleans_scratch",
+      "result": "11 passed, 1 deselected"
+    },
+    {
+      "path": "tests/deployment/test_acceptance_evidence_audit.py",
+      "sha256": "8ff3decf072061e36445a70968a01d462b68fdaa40a0d2057503359fb9793f65",
+      "batch": "BASE-04ar",
+      "selection": "whole_file",
+      "result": "9 passed"
+    },
+    {
+      "path": "tests/deployment/test_installed_evolution_recovery.py",
+      "sha256": "850309a124e348978ffb5d32b099244df2e22880b40c7c1ddfffe2e65a1fa588",
+      "batch": "BASE-04ar",
+      "selection": "whole_file",
+      "result": "11 passed"
+    }
+  ],
+  "batches": [
+    {
+      "batch": "BASE-04aj",
+      "passed": 23,
+      "seconds": 7.18,
+      "directory": ".artifact-work/base04aj-bundle-f57006c3"
+    },
+    {
+      "batch": "BASE-04ak",
+      "passed": 35,
+      "seconds": 2.82,
+      "directory": ".artifact-work/base04ak-gates-f2038ce1"
+    },
+    {
+      "batch": "BASE-04al",
+      "initial": {
+        "passed": 48,
+        "skipped": 1,
+        "seconds": 0.43,
+        "directory": ".artifact-work/base04al-resources-c090536e"
+      },
+      "windows_after_new_real_test": {
+        "passed": 5,
+        "seconds": 0.06
+      },
+      "note": "Do not sum initial Windows 4 cases and rerun 5 as unique tests."
+    },
+    {
+      "batch": "BASE-04am",
+      "before_fix": {
+        "passed": 89,
+        "deselected": 1,
+        "seconds": 3.39,
+        "directory": ".artifact-work/base04am-contract-22b4cdb4"
+      },
+      "after_fix": {
+        "passed": 95,
+        "deselected": 1,
+        "seconds": 3.42,
+        "directory": ".artifact-work/base04am-fixed-35ce864c"
+      },
+      "note": "Same 89 cases repeated; not additive. Six new parameterized platform checks."
+    },
+    {
+      "batch": "BASE-04an",
+      "passed": 18,
+      "seconds": 5.19,
+      "directory": ".artifact-work/base04an-smoke-4a2b6bc5"
+    },
+    {
+      "batch": "BASE-04ao",
+      "passed": 31,
+      "seconds": 4.5,
+      "directory": ".artifact-work/base04ao-timeout-99c2257b"
+    },
+    {
+      "batch": "BASE-04ap",
+      "passed": 22,
+      "seconds": 7.91,
+      "directory": ".artifact-work/base04ap-generators-2f465d88"
+    },
+    {
+      "batch": "BASE-04aq",
+      "passed": 21,
+      "seconds": 4.93,
+      "directory": ".artifact-work/base04aq-generators-e6196666"
+    },
+    {
+      "batch": "BASE-04ar",
+      "passed": 31,
+      "deselected": 1,
+      "seconds": 1.99,
+      "directory": ".artifact-work/base04ar-tools-fc2a58c0"
+    }
+  ],
+  "native_import_check": {
+    "batch": "BASE-04ak",
+    "python": "3.8.10",
+    "environment": ".artifact-work/base03ap-clean-env",
+    "preparation": "BASE-03aq reversible DLL preparation, BASE-04a fixed dependencies",
+    "orders": [
+      [
+        "onnx"
+      ],
+      [
+        "numpy",
+        "onnx"
+      ],
+      [
+        "pandas",
+        "onnx"
+      ],
+      [
+        "pyarrow",
+        "onnx"
+      ],
+      [
+        "onnx",
+        "pandas",
+        "pyarrow"
+      ]
+    ],
+    "all_passed": true,
+    "environment_modified": false,
+    "training_performed": false,
+    "deployment_verified": false
+  }
+}

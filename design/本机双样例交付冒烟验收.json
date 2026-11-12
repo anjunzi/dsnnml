@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "batch": "BASE-04ax",
+  "date": "2026-10-09",
+  "scope": "Current source, Windows prepared Python 3.8 environment, owned loopback HTTP, two synthetic CPU orders",
+  "environment": ".artifact-work/base03ap-clean-env; BASE-03aq reversible DLL preparation and BASE-04a dependencies; not pristine",
+  "report": ".artifact-work/base04ax-8cbc84e8/report.json",
+  "report_sha256": "6180c93cbb21ec135800a1578a7c38ca820cb1533ee4063b80dbe1f3870fa682",
+  "verifier": "scripts/verify_deployed_service.py",
+  "verifier_sha256": "b0862bd2d23f6bf8a52d79827695d9151ca4474e8cc3dd457120bc86d3775bd7",
+  "harness": ".artifact-work/base04ax_verify.py",
+  "harness_sha256": "6751457113db9d623b7791dd22089aa7539596b0a7fb23be13112abcb995face",
+  "openapi_paths": 116,
+  "field": {
+    "job_id": "f4c2a518bf79",
+    "status": "succeeded",
+    "acceptance_status": "passed",
+    "node_process_stages": 3,
+    "onnx_bytes": 6630,
+    "onnx_sha256": "d8bf3a4e367c644933a259162e03fffd7d17c8845c0003e320dc8d7771ab545d"
+  },
+  "lstm": {
+    "job_id": "1584b4cb5cf3",
+    "status": "succeeded",
+    "acceptance_status": "not_requested",
+    "node_process_stages": 1,
+    "onnx_bytes": 4199,
+    "onnx_sha256": "3d6e65c662df3339b7249b193716c5a302839419bb8a307553fe3da77333a344"
+  },
+  "service_context_exited": true,
+  "service_pid": 40704,
+  "service_pid_absent_after_exit": true,
+  "warning": "Torch ONNX LSTM export warns about different batch sizes with variable length; no different-batch numerical inference performed here",
+  "limitations": [
+    "Local loopback HTTP is not Docker, Linux, remote production, business approval or a clean-install release.",
+    "Card identity/delivery fields and ONNX structure were checked, not cryptographic card-model binding or numerical tensor semantics.",
+    "No GPU, stress, deployment, dependency upgrade or commit/push. REL-01 root cause remains unresolved."
+  ]
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import math
 import ssl
 from pathlib import Path
 from typing import BinaryIO, Iterable
@@ -126,9 +127,10 @@ class HTTPSRemoteArtifactStore:
             not isinstance(timeout_seconds, (int, float))
             or isinstance(timeout_seconds, bool)
             or timeout_seconds <= 0
+            or not math.isfinite(timeout_seconds)
         ):
             client.close()
-            raise ValueError("HTTPS artifact timeout_seconds must be positive")
+            raise ValueError("HTTPS artifact timeout_seconds must be finite and positive")
         self.allowed_origins = allowed_origins
         self.timeout_seconds = float(timeout_seconds)
         self._client = client
@@ -172,7 +174,7 @@ class HTTPSRemoteArtifactStore:
     def open_reader(self, uri: str) -> BinaryIO:
         self._validate_uri(uri)
         try:
-            request = self._client.build_request("GET", uri)
+            request = self._client.build_request("GET", uri, timeout=self.timeout_seconds)
             response = self._client.send(
                 request,
                 stream=True,

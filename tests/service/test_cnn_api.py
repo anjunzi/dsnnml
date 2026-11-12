@@ -176,6 +176,7 @@ def test_cnn_api_exports_physical_predictions_and_scoped_acceptance(tmp_path):
         assert card["acceptance"] == info["acceptance"]
         model_response = client.get(f"/jobs/{job_id}/model")
         assert model_response.status_code == 200
+        assert model_response.headers["content-type"] == "application/octet-stream"
         assert "_cnn_regressor.onnx" in model_response.headers["content-disposition"]
         model = onnx.load_from_string(model_response.content)
         onnx.checker.check_model(model)
@@ -226,9 +227,8 @@ def test_cnn_capabilities_describe_required_grid_binding_and_no_fmu(tmp_path):
         assert set(component["parameter_schema"]["required"]) == {
             "input_variables",
             "output_variables",
-            "grid_height",
-            "grid_width",
         }
+        assert component["parameter_schema"]["allOf"]  # Conditional L / H,W / D,H,W requirements.
         result = client.post("/model-graphs/validate", json={"graph": _recipe()})
         assert result.status_code == 200, result.text
         profile = result.json()

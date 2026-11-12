@@ -5,7 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from pathlib import Path
+
+from dsnnml._paths import io_path, plain_path
 
 MANIFEST_LIMIT = 64 * 1024
 
@@ -21,7 +22,8 @@ def checkpoint_identity(component, node_id, execution_fingerprint):
 def read_manifest(path):
     """Bound metadata reads and reject symlink/junction redirection."""
     try:
-        if path.resolve(strict=True) != path.absolute():
+        path = io_path(path)
+        if plain_path(path.resolve(strict=True)) != plain_path(path):
             return None, "manifest_external"
         if not path.is_file():
             return None, "manifest_unreadable"
@@ -48,8 +50,8 @@ def inspect_checkpoint(source_root, component, node_id, execution_fingerprint, *
     if source_root is None:
         return None, None, "not_requested"
     try:
-        source = Path(source_root).absolute()
-        if source.resolve(strict=True) != source or not source.is_dir():
+        source = io_path(source_root)
+        if plain_path(source.resolve(strict=True)) != plain_path(source) or not source.is_dir():
             return None, None, "source_missing"
     except (OSError, ValueError, RuntimeError):
         return None, None, "source_missing"
@@ -65,7 +67,7 @@ def inspect_checkpoint(source_root, component, node_id, execution_fingerprint, *
         return None, manifest, "checkpoint_name_invalid"
     path = source / name
     try:
-        if path.resolve(strict=True) != path or not path.is_file():
+        if plain_path(path.resolve(strict=True)) != plain_path(path) or not path.is_file():
             return None, manifest, "checkpoint_missing_or_external"
         size = manifest.get("size_bytes")
         if type(size) is not int or size <= 0 or path.stat().st_size != size:
@@ -92,4 +94,4 @@ def inspect_checkpoint(source_root, component, node_id, execution_fingerprint, *
             return None, manifest, "checkpoint_digest_mismatch"
     except (OSError, ValueError, RuntimeError):
         return None, manifest, "checkpoint_unreadable"
-    return path, manifest, "files_verified"
+    return plain_path(path), manifest, "files_verified"

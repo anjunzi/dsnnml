@@ -23,6 +23,9 @@ def validate_gnn_candidate(parent, order_path, recipe, body, report):
         report["checked"].append("candidate_configuration")
         code, message = "CANDIDATE_DEVICE_CHECK_FAILED", "设备探测未正常完成，未判定通过。"
         devices = ComputeDeviceRuntime()
+        from dsnnml.service.compute_device import ensure_candidate_device
+
+        ensure_candidate_device(recipe, body["device"] or parent.get("device", "cpu"))
         device = devices.resolve(body["device"] or parent.get("device", "cpu"))
         devices.ensure_execution_shape(device, profile.shape.value)
         report["resolved_device"] = device

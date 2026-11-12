@@ -17,9 +17,13 @@ def test_packaged_dataset_catalog_matches_public_contract():
 
 def test_dataset_catalog_api_works_without_source_checkout(tmp_path):
     """An installed package must serve capabilities without repository files."""
+    import json
     import shutil
 
     project_root = Path(__file__).resolve().parents[1]
+    expected_ids = sorted(item["contract_id"] for item in json.loads(
+        (project_root / "contracts/dataset-contracts.json").read_text("utf-8")
+    )["contracts"])
     shutil.copytree(
         project_root / "dsnnml",
         tmp_path / "dsnnml",
@@ -36,7 +40,13 @@ def test_dataset_catalog_api_works_without_source_checkout(tmp_path):
                 "client = TestClient(app); "
                 "response = client.get('/capabilities/dataset-contracts'); "
                 "assert response.status_code == 200; "
-                "assert len(response.json()['contracts']) == 10; "
+                f"assert sorted(x['contract_id'] for x in response.json()['contracts']) == {expected_ids!r}; "
+                "schema = client.get('/openapi.json').json(); "
+                "assert 'post' in schema['paths']['/jobs/{job_id}/sac-candidates']; "
+                "candidate = schema['components']['schemas']['SACCandidateSubmit']; "
+                "assert candidate['additionalProperties'] is False; "
+                "assert set(candidate['required']) == {'schema_version','environment','parameters','idempotency_key'}; "
+                "assert client.get('/jobs').json()['jobs'] == []; "
                 "app.state.manager.shutdown(wait=True)"
             ),
         ],

@@ -1,0 +1,5 @@
+{
+  "component": "DMDReducer", "mode": "reconstruct",
+  "parameters": {"n_modes": 2, "energy_threshold": 0.99, "dt": 0.25},
+  "task_dimensions": {"features": 2, "fit_samples": 12}
+}

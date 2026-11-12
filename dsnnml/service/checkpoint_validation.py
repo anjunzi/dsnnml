@@ -12,8 +12,8 @@ _SLOT = threading.BoundedSemaphore(1)
 MAX_BYTES = 256 * 1024 * 1024
 MAX_ENTRIES = 128
 MAX_SECONDS = 10
-COMPONENTS = frozenset({"LSTMBlackbox", "GNNTopologyModel", "FieldSurrogate",
-                        "TransformerAnomalyDetector", "CNNFieldEncoder"})
+COMPONENTS = frozenset({"JointTemporalField", "LSTMBlackbox", "GNNTopologyModel", "FieldSurrogate",
+                        "TransformerAnomalyDetector", "CNNFieldEncoder", "SACAgent", "ModalTruncationCompensator"})
 
 
 class InspectionBudgetExceeded(Exception):
@@ -86,6 +86,8 @@ def checkpoint_validation_report(info, order, job_root):
                 raise ValueError("invalid node identity")
             if component not in COMPONENTS:
                 continue
+            if component == "SACAgent" and info.get("device", "cpu") != "cpu":
+                continue
             result = {"node_id": node_id, "component": component,
                       "status": "not_checked", "reason": "stage_identity_unavailable",
                       "description_zh": "缺少唯一可核对的原阶段身份；尚未检查恢复文件。"}
@@ -97,8 +99,12 @@ def checkpoint_validation_report(info, order, job_root):
             if stage is None or stage.get("component") != component:
                 continue
             result.update(reason="file_check_not_completed", description_zh="文件检查尚未完成，请查看整体检查问题。")
+            progress_root = job_root / "checkpoints" / ("field_candidate_in_progress"
+                if component == "FieldSurrogate" and "incremental" in node.get("parameters", {}) else "in_progress")
+            if component == "ModalTruncationCompensator":
+                progress_root = job_root / "modal" / "in_progress"
             path, _manifest, reason = inspect_checkpoint(
-                job_root / "checkpoints" / "in_progress", component, node_id,
+                progress_root, component, node_id,
                 stage["execution_fingerprint"], consume=consume,
             )
             result.update(reason=reason)

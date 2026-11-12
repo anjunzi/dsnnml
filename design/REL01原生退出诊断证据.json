@@ -1,0 +1,335 @@
+{
+  "schema_version": 2,
+  "as_of": "2026-10-30",
+  "issue": "REL-01",
+  "status": "root_cause_unresolved",
+  "separate_loopback_proxy_observation_batch50": {
+    "classification": "connection_initialization_timeout_not_native_abort",
+    "initial_junit": ".artifact-work/lib50-binding-linux-5ec5b50f2a/binding.xml",
+    "initial_junit_sha256": "bc8c8ebaa5cc0a8adab09da8be1b7cfe98e4e4ff8744bfe1ecec2a164f07aac2",
+    "initial_result": "17 passed, 11 grpc.FutureTimeoutError setup errors; exit1, no outer timeout; no final passed verification report.",
+    "minimal_baseline": ".artifact-work/lib50-connect-baseline-e99bbcd193/result.json",
+    "minimal_baseline_sha256": "7a4e94fb08f99527bb79072cbd557a8d6b72cc293994455bbc7a7c0c58b5c106",
+    "minimal_loopback_override": ".artifact-work/lib50-connect-loopback-d3442b0913/result.json",
+    "minimal_loopback_override_sha256": "a76ce12a702eb0dc09339665f1c40cf083a40a1449fe0bb28ee8d0717ee6ff9d",
+    "comparison": "Same existing single gRPC case: baseline1 setup error; child-only no_grpc_proxy=127.0.0.1,localhost1 passed. Proxy presence/matching booleans retained, not proxy URLs or credentials.",
+    "final_linux_report": ".artifact-work/lib50-binding-linux-e00947445b/verification.json",
+    "final_linux_report_sha256": "582886e4c0acf3c7db93601b8dff75611c5a0a840fdfc5fdec51dd441ffae4dd",
+    "final_result": "36 passed per platform with same final harness, no failures/errors/skips; production/SDK and host environment unchanged.",
+    "limits": "This scoped environment correction is not a native-library fix, general proxy configuration guarantee, or closure of historical REL-01."
+  },
+  "trained_candidate_reuse_batch48": {
+    "source_sha256": "3cd474e4c4fe587b7ee86bcb0ab7c36ac76ff0d5847ecf0bf60089ad1ed93c3b",
+    "wheel_sha256": "a7ad2ef56ec3bc38617a3462bd9a691d6e585c9cc4b4c62912890767f1df72d8",
+    "windows_report": ".artifact-work/lib48-trained-payload-win-bb7e8d5669/verification.json",
+    "windows_report_sha256": "01c538d0c23fa524a6e2a25abcb9f4e6b9cc733aaad95e10bf21bec5bc23395b",
+    "linux_report": ".artifact-work/lib48-trained-payload-linux-cd1ce7d7ee/verification.json",
+    "linux_report_sha256": "a62ac5716e25da5ab7fa8d1f843f2fceeebb41884e4944be31447249d655890b",
+    "result": "Both scenarios passed with four checks each, exit0; not four pytest cases. Retained preset/designed LSTM restored, exact response replayed, conflicting input rejected, continued outputs matched independent ORT and close survived second restart.",
+    "origin_observation": "87 parent modules and 13 modules per CLI, two CLI restarts per platform; candidate wheel bytes matched. Child observation is readiness-only, not continuous tracing or native dependency attestation.",
+    "source_and_context_unchanged": true,
+    "training_executed": false,
+    "installation_or_deployment": false,
+    "preserved_first_failure": ".artifact-work/lib48-trained-payload-win-3c81fe7822/verification.json: isolated child ignored PYTHONIOENCODING, UTF8 reader failed then timed out. Only temporary launcher changed to explicit -X utf8; production unchanged.",
+    "matrix_report": ".artifact-work/lib48-matrix-a96b839ae0/summary.json",
+    "matrix_sha256": "98a66f8260b50aa59a14cb1527e5c36251d4ef80bb2814bf0134050cc26442b1",
+    "limitations": [
+      "No old reports rebound; this is fresh candidate execution, not training/download/business qualification.",
+      "1115 test files inventoried; pass observations in 13 selected files do not imply complete case coverage or that remaining 1102 files were never tested.",
+      "Historical Windows native fault, arbitrary SDK fork safety, host power loss and full release remain outside this evidence."
+    ]
+  },
+  "historical_evidence": {
+    "record": "CODEX_RECONCILIATION.md B4-CNN-4b.13 (2026-09-24)",
+    "symptom": "Custom Conv2d source fixture worker exit 3221225477 / 0xC0000005 during overlapping test runs",
+    "outcome": "5 passed, 1 fixture error; later serial selection 6 passed, 60 deselected",
+    "limitations": [
+      "Record is not an original crash dump or native stack.",
+      "Exact overlapping process schedule and loaded native module set were not preserved in this record.",
+      "Temporal overlap is not proof of concurrency causation; association with REL-02 is unproven."
+    ]
+  },
+  "windows_check_20261009": {
+    "batch": "BASE-04as",
+    "test": "tests/service/test_cnn_temporal_api.py::test_public_order_real_workers_card_model_and_idempotency[custom]",
+    "python": ".artifact-work/base03ap-clean-env/Scripts/python.exe",
+    "environment": "Python3.8.10; BASE-03aq prepared runtime, BASE-04a dependencies; current source, not historical .venv38",
+    "result": "1 passed",
+    "seconds": 15.09,
+    "exit_code": 0,
+    "artifact_directory": ".artifact-work/rel01-current-7dfd309c",
+    "junit": ".artifact-work/rel01-current-7dfd309c/result.xml",
+    "scope": "Custom CNN 9/5/5 samples, one epoch; frozen CNN to LSTM 18 frames, three epochs; real owned worker and downloaded ONNX inference",
+    "faulthandler": "PYTHONFAULTHANDLER=1 for this invocation only",
+    "limitations": [
+      "No overlapping run or stress reproduction; one serial observation is not a failure-rate estimate.",
+      "Current test, source and dependencies differ from the historical run.",
+      "No crash reproduced; cannot establish root cause or regression fix."
+    ]
+  },
+  "linux_grpc_abort": {
+    "status": "approved_standalone_policy_verified_broader_impact_pending",
+    "unpacked_candidate_batch47": {
+      "date": "2026-10-30",
+      "candidate_directory": ".artifact-work/lib47-delivery-candidate-81ed086040d64682be4fa339503803a9",
+      "source_sha256": "3cd474e4c4fe587b7ee86bcb0ab7c36ac76ff0d5847ecf0bf60089ad1ed93c3b",
+      "wheel_sha256": "a7ad2ef56ec3bc38617a3462bd9a691d6e585c9cc4b4c62912890767f1df72d8",
+      "acceptance_receipt": "cpu-http-grpc-acceptance.json",
+      "acceptance_sha256": "46c382c785c07fe4a02e7142784f290060cdac7805f2240764ae29ad21230ba9",
+      "results": [
+        {"platform": "windows", "report": ".artifact-work/lib47-payload-win-316fe3be1f/verification.json", "sha256": "297cb655a0561f31624f785910b5da3b8f34f062069ebe65fea59a4575941687", "passed": 38, "skipped": 16},
+        {"platform": "linux", "report": ".artifact-work/lib47-payload-linux-1118696b1c/verification.json", "sha256": "8be25a691bd0a5f55972b1e57c5da811b444fc8b59d621e6b6f3367e1fddf4e3", "passed": 54, "skipped": 0}
+      ],
+      "scope": "Four groups: TPE description 5; entries/demos 27 (16 Linux-only); impact 14; fixed recovery 8. Parent modules from wheel payload, CLI uses candidate cwd/source support. Before/after identities equal, all groups below120s and exit0. No training/install/deployment.",
+      "limits": ["Not full-version qualification or arbitrary SDK safety; retained trained LSTM reuse is batch46 source evidence, not rebound here.", "Workspace archive contracts36 each platform, separate from candidate counts. Windows exit0 followed by ignored pyreadline3 Console.__del__ OSError0xc0000008; not diagnosed or equated to historical0xc0000005.", "Build snapshot excludes subsequently written receipt/progress prose; old failures and candidates preserved."]
+    },
+    "trained_fixture_reuse_batch46": {
+      "date": "2026-10-30",
+      "scope": "Reuse retained preset/designed LSTM outputs without training. Two live SDK steps, fresh CLI restore/replay/conflict rejection and two further steps against independent ORT, second CLI confirms close persists.",
+      "model_sha256": ["002beedda1dd6caf92de4f1c068ad772012a254a5bc2afb7e94269763a524a75", "1bf61da1723849b145043a55e4b3428afafcc26f94573fe05f9ca51572ebe183"],
+      "results": [
+        {"platform": "windows", "report": ".artifact-work/lib46-trained-win-27b5c2a313/verification.json", "sha256": "d6c9839c6fbdce340cb9a41e91204f5bac24319462ae1b912fca05912a9d01c8", "exit_code": 0, "completed_checks": 4, "before_after_equal": true},
+        {"platform": "linux", "report": ".artifact-work/lib46-trained-linux-13c9b34724/verification.json", "sha256": "2c288d1674ecf6d0f3e0fb0c3e81d7625f7526e8f2002dbf9df8a8dae93d69ae", "exit_code": 0, "completed_checks": 4, "before_after_equal": true}
+      ],
+      "candidate_gap_report": ".artifact-work/lib46-candidate-gap-c29120cb1f/verification.json",
+      "candidate_gap_sha256": "0c2b4841f49d1388629f0bed45509b0bd6beaba5119e4cd1b12d19a7a71844d3",
+      "candidate_gap": "Old wheel differs in tpe_schemas.py: nine description keyword strings, otherwise AST equal. Source archive additionally needs standalone scripts and updated tests/docs. No candidate rebuilt in this batch.",
+      "retained_failed_preparation": "Windows lib46-trained-win-5d5937c129 exited 1 before inference: WSL pytest *current symlink raises WinError1920. Harness then bounded evidence to original actual directory plus six explicit original report files; old link/files not changed. No final report fabricated.",
+      "limitations": ["Four checks per scenario, not four pytest tests; earlier Linux diagnostic successes not added to final counts.", "Local retained provenance consistency, not independent signed evidence or business approval.", "No current training/HTTP download, installation, deployment, upstream binary patch or Windows historical fault resolution."]
+    },
+    "demo_entry_followup_batch45": {
+      "date": "2026-10-30",
+      "implementation": "Both example CLIs configure approved Linux policy before lazy gRPC imports. Module import and embedded run(output) do not configure their host. No RPC, numerical or training change.",
+      "red_evidence": [
+        {"junit": ".artifact-work/lib45-demo-red.xml", "result": "switch conflict case failed as expected; exit 1, 3.18s"},
+        {"junit": ".artifact-work/lib45-transition-red.xml", "result": "transition conflict case failed as expected; exit 1, 3.59s"}
+      ],
+      "entry_and_demo_checks": [
+        {"junit": ".artifact-work/lib45-linux-final.xml", "passed": 27, "skipped": 0, "seconds": 23.09},
+        {"junit": ".artifact-work/lib45-win-final.xml", "passed": 11, "skipped": 16, "seconds": 37.10, "skip_reason": "Linux-specific policy does not apply on Windows"}
+      ],
+      "standalone_revalidation": [
+        {"platform": "windows", "report": ".artifact-work/lib44-entry-win-01b8b7692d/verification.json", "sha256": "fbd3c7768e7da938a4b7e8ea718895b8186ba7e839ad7af095a1a6405c5b3535", "passed": 8, "before_after_equal": true},
+        {"platform": "linux", "report": ".artifact-work/lib44-entry-linux-bafcdb2a50/verification.json", "sha256": "ba2db2094bc10e3e011ea1c5d5a64aff2a17f833b27479fe196477bfc62abf88", "passed": 8, "before_after_equal": true}
+      ],
+      "revalidation_naming": "Reused batch44 identity launcher, so new batch45 runs retain lib44 directory prefix; not reused old test results.",
+      "additional_impact_checks": [
+        {"junit": ".artifact-work/lib45-linux-impact.xml", "passed": 14, "warnings": 3, "seconds": 4.59},
+        {"junit": ".artifact-work/lib45-win-impact.xml", "passed": 14, "warnings": 3, "seconds": 4.09}
+      ],
+      "limitations": [
+        "All successful selections exit 0, no failures/errors. Intermediate 25-case and targeted green results are retained but not added to final counts.",
+        "Impact tests use random initialized tiny LSTM/linear exports, no training; two address checks use doubles and cancellation/loss use injected test barriers.",
+        "Previously trained LSTM full restart chain, refreshed delivery candidate and arbitrary SDK hosts are not verified by this batch.",
+        "Seven historical Linux aborts retained; separate Windows historical access violation not resolved. No install, deployment, upgrade or training."
+      ]
+    },
+    "approved_entry_policy_batch44": {
+      "date": "2026-10-30",
+      "mechanism": "Actual traces show async executor shutdown overlapping fork pre/post stop/start; approved standalone policy avoids inherited gRPC state, not an upstream binary patch.",
+      "approval": "Human approved Linux standalone service/acceptance: configure GRPC_ENABLE_FORK_SUPPORT=0 before initialization, spawn or fork+exec only, SDK host unchanged, conflicts refused.",
+      "default_trace_reports": [".artifact-work/rel01-lib44-capture-c7e0de0d3a/result.json", ".artifact-work/rel01-lib44-capture-195b2d292d/result.json"],
+      "default_trace_exit_codes": [-6, -6],
+      "matched_diagnostic": {
+        "report": ".artifact-work/rel01-lib44-capture-d1be6875fd/result.json",
+        "sha256": "e20c362b9e4858e6a06a09a254ab50a79960ce71f559494f69492e46b6087436",
+        "paired_default": "195b2d292d",
+        "context_sha256": "80462bb478f479434375b0bb4e26b4e2e0432419dcf92039e873881644c02537",
+        "difference": "Only process-local GRPC_ENABLE_FORK_SUPPORT=0; same trace, test, helper and harness.",
+        "result": "1 passed; no native assertion; zero SetThreadingAll log entries; two ShutdownAll done entries."
+      },
+      "helper_fix": "Native bind log :0 falsely matched readiness; red lib44-ready-red.xml 1 failed, explicit ready-message/nonzero-port fix gave Windows 2 passed and Linux new test 1 passed. 6b0b3289d2 remains a failed diagnostic with FutureTimeoutError, not native abort.",
+      "policy_tests": "lib44-policy-red.xml first rejection test failed as expected; lib44-policy-green.xml Linux 9 passed: conflicting values, late import, SDK host setting preserved.",
+      "standalone_acceptance": [
+        {"platform": "windows", "report": ".artifact-work/lib44-entry-win-172757b39d/verification.json", "sha256": "d2748501b0243cc81cfd7db5545de4011e4243342d9b16591c2bc455dad87bd7", "passed": 8, "failed": 0, "errors": 0, "skipped": 0, "before_after_equal": true},
+        {"platform": "linux", "report": ".artifact-work/lib44-entry-linux-bead9c7ddc/verification.json", "sha256": "d3100a975167fd78e76962d4087836bc5ea31342e47f37720513ec4d97eba6ee", "passed": 8, "failed": 0, "errors": 0, "skipped": 0, "before_after_equal": true}
+      ],
+      "other_diagnostic_reports": [".artifact-work/rel01-lib44-capture-bdf11cfab5/result.json", ".artifact-work/rel01-lib44-capture-5414f43661/result.json", ".artifact-work/rel01-lib44-capture-885c40b523/result.json"],
+      "other_diagnostics_limit": "Transport-only, explicit0 without trace and explicit0 traced runs each passed once; not additional functional coverage. Last passing trace was discarded by pytest, not used for lifecycle counts.",
+      "source_references": ["https://raw.githubusercontent.com/grpc/grpc/v1.70.0/setup.py", "https://raw.githubusercontent.com/grpc/grpc/v1.70.0/src/core/config/config_vars.cc", "https://raw.githubusercontent.com/grpc/grpc/v1.70.0/src/python/grpcio/grpc/_cython/_cygrpc/fork_posix.pyx.pxi"],
+      "limitations": [
+        "Seven actual Linux aborts across batches 41-44 retained; intentional capture selfcheck excluded.",
+        "SDK import/embedded main/plain pytest do not automatically apply the standalone Linux policy; Windows unchanged.",
+        "No dependency upgrade, installation, image rebuild, deployment or training.",
+        "Other example CLI initialization, broader gRPC impact and old candidate identities need follow-up; historical Windows access violation stays separate."
+      ]
+    },
+    "native_evidence_batch43": {
+      "date": "2026-10-30",
+      "context_sha256": "741ca75de0fd520432a2a897d7a6ed51c075ff16c70c6702c4ee2bbbf7ecbc0e",
+      "capture_selfcheck": {
+        "report": ".artifact-work/rel01-lib43-capture-33cc9864be/result.json",
+        "report_sha256": "4a375d006c904220fddda65b9a21beac0c8d095145924451225f0ac2e20fc99b",
+        "result": "Owned empty pytest child deliberately aborted (-6); supervisor preserved native stderr marker from pytest temporary FD, harness exit 0. No model or service failure."
+      },
+      "unmodified_runtime_failure": {
+        "report": ".artifact-work/rel01-lib43-capture-89f9c31c13/result.json",
+        "report_sha256": "a942721298993c55ea0c1fb8c0678502eed0bd05d4e9b1f266f59b474cb98164",
+        "exit_code": -6,
+        "preload_enabled": false,
+        "junit_created": false,
+        "retained_stderr": ".artifact-work/rel01-lib43-capture-89f9c31c13/retained-capture-1.log",
+        "retained_stderr_sha256": "973a3950d21f146626c758ef8c3a9d1c39483b06316e322a5679f6d6b8b9bef5",
+        "fatal_message": "thd.h:170 Check failed: state_ == FAILED"
+      },
+      "instrumented_native_stack": {
+        "report": ".artifact-work/rel01-lib43-capture-7006404326/result.json",
+        "report_sha256": "d042aff71240addb5822c73207511d6c73c80a8ed20970618aac50cc01a5041b",
+        "exit_code": -6,
+        "junit_created": false,
+        "retained_stderr": ".artifact-work/rel01-lib43-capture-7006404326/retained-capture-1.log",
+        "retained_stderr_sha256": "1b912b531cd6327e98bd79efb31a0ced45ca66519f7bab85cf08e68226322eb6",
+        "abort_hook_sha256": "bf6ee03adeb2539c07810c2e3ce6ffa02054cbdcad1a895d8f9c5ae26ec3f052",
+        "grpc_version": "1.70.0",
+        "native_library": "/tmp/dsnnml-opt01i6b34m-cpu/lib/python3.8/site-packages/grpc/_cython/cygrpc.cpython-38-x86_64-linux-gnu.so",
+        "native_library_sha256": "727eac9d445c03a926933b66578826acb978ea5a07f15366823d144363962e47",
+        "native_offsets": ["0x77ac02", "0x77b2ad", "0x77b309", "0x77b579", "0xe0d16", "0x314cac", "0x316833", "0x413bda", "0x413dc7", "0x59ddd7"],
+        "finding": "The captured assertion/abort call chain is in the installed cygrpc native extension. This identifies the failing library, not the complete root cause.",
+        "symbolization_limit": "Existing addr2line returns unknown source lines and distant exported C++ template symbols; those template names are not reliable function attribution. No debugger/debug symbols installed."
+      },
+      "other_observations": [
+        {"directory": ".artifact-work/rel01-lib43-capture-501083052c", "result": "pytest 1 passed in 6.04s, but observer exited 1 on /proc FD PermissionError; no final result. Read-only process inventory confirmed no matching owned pytest/CLI remained. Original report not backfilled."},
+        {"report": ".artifact-work/rel01-lib43-capture-476e1bf3a9/result.json", "result": "One abort-hook diagnostic pass; not a fix."},
+        {"report": ".artifact-work/rel01-lib43-capture-327e3a6f8e/result.json", "result": "One reduced diagnostic pass: same committed-server loss and channel close, omit subsequent CLI restart and observe one second. Does not prove fork causation or qualify restart behavior."}
+      ],
+      "harness_hardening": "Ignore transient disappearance/permission loss of owned /proc FD observations; unexpected observer failures terminate/reap only their owned process group. Native stderr preservation now proven on deliberate fatal exit.",
+      "source_references": [
+        "https://raw.githubusercontent.com/grpc/grpc/v1.70.0/src/core/util/thd.h",
+        "https://raw.githubusercontent.com/grpc/grpc/v1.70.0/src/core/lib/surface/init.cc",
+        "https://raw.githubusercontent.com/grpc/grpc/v1.70.0/src/core/lib/iomgr/fork_posix.cc"
+      ],
+      "root_cause_confirmed": false,
+      "production_code_changed": false,
+      "training_submitted": false,
+      "limitations": [
+        "Two new actual-case native aborts are separate from the intentional selfcheck; five actual-case aborts total across batches 41-43.",
+        "All completed batch43 reports match before/after context; incomplete observer report is not a passing batch.",
+        "Native offsets plus header assertion do not establish which project call or gRPC lifecycle race is responsible.",
+        "No fork flag, grpc option, dependency version, training behavior or recovery policy changed; no installation, deployment or stress testing."
+      ]
+    },
+    "bounded_diagnostics_batch42": {
+      "date": "2026-10-30",
+      "selector": "tests/inference/test_transition_commit_crash.py::test_committed_record_survives_child_exit_before_state_and_response",
+      "context_sha256": "741ca75de0fd520432a2a897d7a6ed51c075ff16c70c6702c4ee2bbbf7ecbc0e",
+      "third_abort": {
+        "report": ".artifact-work/rel01-lib42-aborttrace-3fe80e8dd5/result.json",
+        "report_sha256": "d8d994420829cb3f549fa28e2733bbfb9d730b6bae9cc5079f7403bb2221d64d",
+        "exit_code": -6,
+        "junit_created": false,
+        "before_after_context_matched": true,
+        "python_location": "Reader thread in CLI stdout; main thread already in queue.get inside running(), after Popen returned.",
+        "native_frames_obtained": false,
+        "caution": "No abort-hook marker in outer stderr is inconclusive: pytest FD capture may have held native logs lost on abrupt exit. Do not infer an external signal or a fork root cause."
+      },
+      "passing_diagnostics_not_fixes": [
+        {"report": ".artifact-work/rel01-lib42-native-6a545ccc7c/result.json", "variant": "strace signal/native-stack observation", "tests": 1},
+        {"report": ".artifact-work/rel01-lib42-signal-b706508002/result.json", "variant": "test-local signal-origin preload", "tests": 1},
+        {"report": ".artifact-work/rel01-lib42-signal-cf09d49055/result.json", "variant": "second signal-origin observation", "tests": 1},
+        {"report": ".artifact-work/rel01-lib42-uncaptured-a3c8dc1ebb/result.json", "variant": "signal observer and pytest capture disabled", "tests": 1},
+        {"report": ".artifact-work/rel01-lib42-uncaptured-fb3ff825d6/result.json", "variant": "no preload, pytest capture disabled", "tests": 1},
+        {"report": ".artifact-work/rel01-lib42-uncaptured-dc8e88f33e/result.json", "variant": "default capture, no preload; supervisor retains read-only handles to owned pytest temporary streams", "tests": 1}
+      ],
+      "incomplete_launcher": {
+        "directory": ".artifact-work/rel01-lib42-uncaptured-bc1c5b42e4",
+        "pytest_result": "1 passed in 5.47s",
+        "launcher_result": "exit 1 while formatting relative evidence path; no final result.json; fixed only for subsequent runs, old evidence not rewritten."
+      },
+      "observer_selfcheck": {
+        "directory": ".artifact-work/rel42-observer-check-7afc3bb8ba",
+        "result": "Own empty Python child deliberately sent itself SIGABRT; observer recorded matching sender/receiver, child -6 expected, harness 0. Not a DSNNML failure."
+      },
+      "changes": "Temporary diagnostic C/shared objects and launchers only in .artifact-work; no production implementation, dependency, global configuration, training or deployment changes.",
+      "root_cause_confirmed": false,
+      "limitations": [
+        "Passing probes change timing; they are not additive functional coverage or proof of a repair.",
+        "All complete reports have matching before/after source context; this is not historical loaded-native-module identity.",
+        "Retained capture handles were observed, but fatal-path log retention still needs a deliberate owned-child selfcheck before relying on it.",
+        "The actual failing run has no native stack or signal-origin evidence yet; no dependency or fork setting workaround is justified."
+      ]
+    },
+    "committed_transition_check_20261030": {
+      "selector": "tests/inference/test_transition_commit_crash.py::test_committed_record_survives_child_exit_before_state_and_response",
+      "first_directory": ".artifact-work/lib41-transactions-linux-7da1f31b38",
+      "first_exit_code": -6,
+      "first_log_sha256": "3eb96e1108299dcc75fa23db70086f06cf0f2870fad19e0d238933270f96f1b2",
+      "first_junit_created": false,
+      "first_launcher_limitation": "Stopped while reading missing JUnit after native abort; no final after/verification. Do not call this batch passed.",
+      "repeat_report": ".artifact-work/rel01-lib41-repro-398ce2ee9b/result.json",
+      "repeat_report_sha256": "c1252f94ce0011600184507717656d20c30bd0c3226947303281333ddb6c481a",
+      "repeat_exit_code": -6,
+      "repeat_native_abort_signature_seen": true,
+      "repeat_before_after_context_matched": true,
+      "repeat_cleanup_signal_sent_to_owned_group": true,
+      "context_sha256": "741ca75de0fd520432a2a897d7a6ed51c075ff16c70c6702c4ee2bbbf7ecbc0e",
+      "location": "subprocess._execute_child during running() CLI restart after committed worker termination",
+      "training_submitted": false,
+      "power_failure_simulated": false,
+      "production_code_changed": false,
+      "native_core_or_c_stack_collected": false,
+      "minimized_empty_process_report": ".artifact-work/rel01-lib41-minimal-345afc54bb/result.json",
+      "minimized_result": "One pass after replacing actual CLI restart with an empty Python child; not a fix or equivalent recovery test.",
+      "fresh_cache_report": ".artifact-work/rel01-lib41-freshcache-45863c89db/result.json",
+      "fresh_cache_report_sha256": "b2d2a4656fbdb7c6c3ff552b7a92854c9ff17400b65bc9198efb0477c3d45a39",
+      "fresh_cache_result": "One original-case pass with process-local fresh PYTHONPYCACHEPREFIX and bytecode writes disabled; does not close the two aborts.",
+      "cache_inspection": "Existing ordinary and pytest bytecode for test_registry_grpc_restart match source timestamp/size and freshly compiled executable semantics excluding filename/line metadata; stale helper bytecode is not established.",
+      "root_cause_confirmed": false,
+      "limitations": [
+        "The same Python abort location as historical Linux evidence is not proof of the same native root cause.",
+        "A single cache-path diagnostic pass also changes import timing and is not an approved runtime workaround.",
+        "No existing caches deleted, no dependency changes, no system configuration changes or deployment.",
+        "New uncommitted-window test passed independently; this failure belongs to the older committed-window regression."
+      ]
+    },
+    "historical_observation": ".artifact-work/base03e-transition-linux-abort-observation.json",
+    "historical_signature": "Fatal Python error: Aborted",
+    "historical_location": "subprocess._execute_child; tests/inference/test_registry_grpc_restart.py::running; tests/service/test_transition_lstm_grpc.py",
+    "historical_exit_code": 1,
+    "historical_junit_created": false,
+    "historical_limitations": "Terminal-derived observation only; original complete native stderr/core dump and preceding process schedule are unavailable in that record.",
+    "synthetic_check_20261028": {
+      "report": ".artifact-work/rel01-grpc-capture-20261028/result.json",
+      "result": "1 passed; exit 0; no native abort signature",
+      "training_submitted": false,
+      "scope": "Tiny ONNX models, stopped gRPC then fresh CLI while HTTP portal remains live; not the original trained test."
+    },
+    "trained_check_20261029": {
+      "report": ".artifact-work/rel01-trained-grpc-20261029/result.json",
+      "report_sha256": "7ed87e7f29e3cad2f5f882b7a5de302f1459a0f7a6ecc0a2a911064700e01b8a",
+      "selector": "tests/service/test_transition_lstm_grpc.py::test_trained_preset_and_designed_lstm_dual_grpc",
+      "result": "1 passed; no failures/errors/skips",
+      "pytest_seconds": 18.67,
+      "pytest_exit_code": 0,
+      "launcher_exit_code": 0,
+      "timed_out": false,
+      "native_abort_signature_seen": false,
+      "cleanup_signal_sent": false,
+      "context_sha256": "404da250d14730f68a1b6bc7a824c9329e517e8f1dbc97f26aa7b5658a6dce19",
+      "before_after_context_matched": true,
+      "scope": "Actual original selected test: preset and designed LSTM, two CPU fits of two epochs on 160 synthetic rows, persistent transition state and real local gRPC CLI restart.",
+      "raw_evidence": ["before.json", "after.json", "stdout.log", "stderr.log", "junit.xml", "result.json"],
+      "limitations": [
+        "Single scenario does not reproduce the preceding nine-file test-group process history or estimate failure rate.",
+        "Current source/environment differ from the first abort; no causal or fix claim.",
+        "Parent pytest stdout/stderr are retained; CLI child streams follow the existing test helper, not a full native trace.",
+        "No production code, dependency, fork mode or gRPC settings changed; no GPU, stress or deployment."
+      ]
+    }
+  },
+  "classification": {
+    "windows_access_violation": "unresolved",
+    "linux_grpc_abort": "standalone_entry_policy_verified_broader_impact_pending",
+    "same_root_cause_proven": false,
+    "relation_to_REL02_DLL_import_failure_proven": false,
+    "pyreadline_shutdown_invalid_handle": "Separate post-exit diagnostic, not evidence of the same crash."
+  },
+  "next": [
+    "Obtain original worker stderr/native stack or crash dump and exact environment if retained.",
+    "Keep import failure REL-02, invalid-handle shutdown diagnostics, and native access violation distinct.",
+    "Seven actual aborts retained with native stack and lifecycle traces; approved standalone policy passed original windows. Do not erase failures or claim arbitrary fork safety.",
+    "Review other example CLI initialization and broader gRPC impact; preserve SDK host autonomy and synchronize source/delivery identities.",
+    "The original Linux selected scenario now has captured raw streams and before/after identity; do not repeat successful serial probes as a substitute for matching failure evidence.",
+    "Before broader reproduction, specify a bounded original-group sequence and diagnostics; do not automatically run capacity/stress or change native library settings.",
+    "Continue independent delivery work; do not silently close REL-01."
+  ]
+}

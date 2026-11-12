@@ -54,11 +54,13 @@ def _field(conditions: np.ndarray, coordinates: np.ndarray) -> np.ndarray:
 
 
 def generate(output_dir: Path, samples: int, seed: int) -> dict[str, Path]:
-    if samples < 14:
+    if type(samples) is not int or samples < 14:
         raise ValueError(
             "samples must be at least 14 so the 0.70/0.15/0.15 temporal split "
             "contains seq_len=2 rows in every partition"
         )
+    if type(seed) is not int or seed < 0:
+        raise ValueError("seed must be a nonnegative integer")
     output_dir.mkdir(parents=True, exist_ok=True)
     dataset_path = output_dir / "field_surrogate_training_minimal.npz"
     manifest_path = output_dir / "dataset_manifest.json"

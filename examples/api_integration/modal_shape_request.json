@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "component": "ModalTruncationCompensator",
+  "mode": "forward",
+  "parameters": {"n_low": 1, "hidden": 4},
+  "task_dimensions": {"batch": "B", "features": 3, "pod_modes": 3}
+}

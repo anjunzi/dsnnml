@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from scripts import _windows_job_resources as resources
@@ -58,3 +60,35 @@ def test_missing_support_is_not_reported_as_zero_usage(monkeypatch, platform, ha
     monitor.finish()
     assert monitor.report()["status"] == status
     assert monitor.report()["final"] is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires real Windows Job Object")
+def test_real_empty_owned_job_can_be_queried_and_detached():
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateJobObjectW
+    create.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    create.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = [wintypes.HANDLE]
+    close.restype = wintypes.BOOL
+    handle = create(None, None)
+    assert handle, ctypes.get_last_error()
+    try:
+        monitor = resources.OwnedJobResources()
+        monitor.bind(handle)
+        monitor.finish()
+        report = monitor.report()
+        assert report["status"] == "complete", report
+        assert report["sample_count"] == 2
+        assert report["final"]["active_processes"] == 0
+        assert report["final"]["total_processes"] == 0
+        assert report["final"]["cpu_user_seconds"] == 0
+        assert report["final"]["cpu_kernel_seconds"] == 0
+        assert report["final"]["job_peak_commit_bytes"] == 0
+    finally:
+        assert close(handle), ctypes.get_last_error()
+    monitor.sample()
+    assert monitor.report() == report

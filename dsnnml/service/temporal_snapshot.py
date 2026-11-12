@@ -28,7 +28,7 @@ def validate_temporal_snapshot(payload, *, node_id, execution_fingerprint, check
     """
     check()
     _identity(node_id, execution_fingerprint)
-    if (not isinstance(payload, dict) or set(payload) != _KEYS
+    if (not isinstance(payload, dict) or not _KEYS <= set(payload) or set(payload) - _KEYS - {"component_definitions"}
             or payload.get("schema") != "same-grid-temporal-final-v2"):
         raise ValueError("invalid same-grid temporal snapshot schema or keys")
     if not isinstance(payload.get("source_identity"), str) or not re.fullmatch(

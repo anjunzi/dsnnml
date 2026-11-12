@@ -8,6 +8,8 @@ Windows 10 只是测试宿主机，不是生产准入环境。生产结论仍以
 
 ## 一键部署包
 
+维护者使用 `scripts/build_windows_test_bundle.py` 制作测试包时，`--output` 必须位于源码输入目录和 wheelhouse 之外，且不得指向基础镜像文件。工具会在读取打包内容前拒绝这些路径，包括尚不存在的源码子目录输出，防止覆盖输入或将上一次输出混入下一次打包。建议将输出放到独立制品目录；本检查不代替 wheel、镜像及目标环境验收。
+
 正式生成的压缩包采用以下结构：
 
 ```text
@@ -42,6 +44,12 @@ Set-ExecutionPolicy -Scope Process Bypass
 脚本依次完成：发布文件逐项 SHA-256 校验、Docker Linux 模式检查、基础镜像导入、47 个审核
 wheel 的断网镜像构建、API 启动、FieldSurrogate 和 LSTMBlackbox 双模型生产单测试。构建使用
 `--network=none --pull=false`，不会执行 `docker pull` 或访问包管理源。
+
+离线镜像在依赖安装及 `pip check` 后执行 `scripts/verify_native_imports.py`，
+以容器内解释器分别检查五种原生库导入顺序，每项超时20秒，失败则中止构建。
+这是Linux容器自身的导入检查，不使用Windows宿主机Python；不会修复宿主机的DLL问题。
+导入通过只证明这一项环境门禁通过，不替代模型训练、导出、恢复及目标生产环境验收。
+该接线已做源码合同检查；当前增量尚未重新构建镜像，不应引用旧包通过记录代替本版容器实测。
 
 Windows Docker named volume 初次创建时属于 root。Compose 会先运行无网络的一次性 `jobs-init`
 容器，仅把任务卷设置为 UID/GID `10001:10001` 后退出；正式 API 仍以非 root 用户运行。

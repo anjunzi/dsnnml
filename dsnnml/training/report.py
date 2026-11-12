@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from dsnnml.training.metrics import MetricResult
+from dsnnml.training.evaluation_contract import regression_evaluation
 
 SCHEMA_VERSION = "1.0"
 
@@ -72,15 +73,17 @@ class ModelCard:
 
 
 def _metrics_to_dict(m: MetricResult) -> dict[str, Any]:
-    return {
+    return regression_evaluation({
         "summary": {
             "r2": m.r2,
             "rmse": m.rmse,
+            "mae": m.mae,
             "mape": m.mape,
             "max_error": m.max_error,
         },
         "per_variable": m.per_variable,
-    }
+        "metric_validity": m.metric_validity,
+    })
 
 
 def _normalization_from_model(model) -> dict[str, Any]:

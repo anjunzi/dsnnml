@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dsnnml.training.evaluation_contract import regression_evaluation
+
 import hashlib
 import json
 import os
@@ -118,6 +120,25 @@ def execute_temporal_node(context):
     if context.envelope is None or set(context.envelope.output_ports) != expected[1]:
         raise ValueError("invalid temporal node output ports")
     parameters = context.parameters
+    from dsnnml.domain.temporal_design import bind_temporal_definitions, model_temporal_definitions
+
+    definitions = context.runtime.metadata.get("component_definitions", {})
+    if definitions:
+        if str(context.runtime.device) != "cpu":
+            raise ValueError("derived temporal composition requires CPU")
+        if context.component in {"PODReducer", "LSTMBlackbox"}:
+            if parameters.get("component_definition") != definitions.get(context.component):
+                raise ValueError("temporal runtime definition differs from node")
+            if context.component == "PODReducer":
+                from dsnnml.domain.pod_identity import resolve_field_pod_parameters
+
+                parameters = resolve_field_pod_parameters(parameters)
+            else:
+                if set(parameters) - {"component_definition", "epochs", "batch_size", "lr", "seed", "checkpoint_interval_batches"}:
+                    raise ValueError("derived temporal LSTM structure cannot be repeated")
+                parameters = dict(parameters, **{k: definitions["LSTMBlackbox"]["architecture"][k]
+                                                for k in ("hidden_dims", "dropout")})
+            parameters.pop("component_definition")
     allowed = ({"n_modes", "energy_threshold"} if context.component == "PODReducer"
                else NETWORK_PARAMETERS if context.component == "LSTMBlackbox" else set())
     if set(parameters) - allowed:
@@ -128,7 +149,15 @@ def execute_temporal_node(context):
     def check(point):
         _cancel(context, point)
     if context.component == "PODReducer":
+        if definitions:
+            from dsnnml.domain.algorithm_definition import algorithm_definition_plan
+
+            train = data.plans["train"]
+            algorithm_definition_plan(definitions["PODReducer"],
+                {"samples": train.stop - train.start, "features": data.flat_fields.shape[1]})
         projection = prepare_temporal_projection(data, **parameters, check=check)
+        if definitions:
+            projection.pod.component_definition = definitions["PODReducer"]
         path = directory / "projection.pt"
         save_temporal_projection(projection, data, path, node_id=context.node_id,
                                  execution_fingerprint=context.execution_fingerprint)
@@ -144,25 +173,46 @@ def execute_temporal_node(context):
                     execution_fingerprint=metadata.get("execution_fingerprint"))
     if context.component == "LSTMBlackbox":
         projection = load_temporal_projection(path, data, **identity)
+        if getattr(projection.pod, "component_definition", None) != definitions.get("PODReducer"):
+            raise ValueError("temporal projection definition mismatch")
         if metadata.get("basis_identity") != projection.basis_identity:
             raise ValueError("temporal upstream basis identity mismatch")
-        fit = train_temporal_coefficients(data, projection, **parameters, device=context.runtime.device, check=check)
+        if definitions:
+            from dsnnml.domain.lstm_architecture import lstm_architecture_plan
+
+            lstm_architecture_plan(definitions["LSTMBlackbox"], projection.pod.config.n_modes, projection.pod.config.n_modes)
+        progress = {}
+        if "temporal_training_id" in context.runtime.metadata:
+            from dsnnml.service.temporal_ordinary_training import train_ordinary_temporal
+
+            fit, progress = train_ordinary_temporal(context, data, projection, parameters, check)
+        else:
+            fit = train_temporal_coefficients(data, projection, **parameters, device=context.runtime.device, check=check)
+        if definitions:
+            bind_temporal_definitions(fit.model, definitions)
         path = directory / "model.pt"
         save_temporal_field(fit, path, node_id=context.node_id, execution_fingerprint=context.execution_fingerprint,
                             data=data)
         ref = _reference(context, path, data, fit.basis_identity, port="predicted_coefficients")
+        if progress:
+            from dataclasses import replace
+
+            ref = replace(ref, metadata={**ref.metadata, "ordinary_progress": progress})
         _cancel(context, "temporal_network_complete")
         return NodeExecutionResult(metrics={"best_epoch": fit.best_epoch}, artifacts={"checkpoint": str(path)},
                                    output_artifacts={"predicted_coefficients": ref}, outputs=_stage_outputs(context, ref))
     fit = load_temporal_field_model(path, **identity)
+    if model_temporal_definitions(fit.model) != definitions:
+        raise ValueError("temporal final definitions mismatch")
     if fit.source_identity != temporal_source_identity(data):
         raise ValueError("temporal model source identity mismatch")
     if metadata.get("basis_identity") != fit.basis_identity:
         raise ValueError("temporal upstream basis identity mismatch")
-    return _deliver(context, data, fit, directory)
+    return _deliver(context, data, fit, directory, ordinary_progress=metadata.get("ordinary_progress"))
 
 
-def _deliver(context, data, fit, directory, *, candidate_details=None, assessment_callback=None, evaluation_batch_size=3):
+def _deliver(context, data, fit, directory, *, candidate_details=None, assessment_callback=None, evaluation_batch_size=3,
+             ordinary_progress=None):
     import numpy as np
     import onnx
     import onnxruntime as ort
@@ -213,8 +263,8 @@ def _deliver(context, data, fit, directory, *, candidate_details=None, assessmen
             "normalization": {"applied": True, "fit_split": "train"},
             "training": {"mode": "joint" if hasattr(fit.model, "decoder_hidden") else "staged", "device": context.runtime.device, "epochs": len(fit.history), "best_epoch": fit.best_epoch,
                          "resume_supported": False},
-            "evaluation": {"summary": summary, "per_variable": metrics["per_variable"],
-                           "sample_count": metrics["sample_count"], "source": "test_snapshots_only"},
+            "evaluation": regression_evaluation({"summary": summary, "per_variable": metrics["per_variable"],
+                           "sample_count": metrics["sample_count"], "source": "test_snapshots_only"}),
             "physics": {"enabled": False}, "artifacts": {"onnx_step_model": str(model_path)},
             "extra": {"input_shape": ["batch", width], "output_shape": ["batch", fit.model.field_dim],
                       "point_ids": list(data.point_ids), "time_step": fit.time_step,
@@ -222,9 +272,17 @@ def _deliver(context, data, fit, directory, *, candidate_details=None, assessmen
     if "joint" in fit.pod_report:
         card["training"]["joint"] = fit.pod_report["joint"]
         summary["joint"] = fit.pod_report["joint"]
+    from dsnnml.domain.temporal_design import model_temporal_definitions
+
+    definitions = model_temporal_definitions(fit.model)
+    if definitions:
+        card["extra"]["component_definitions"] = definitions
+    if ordinary_progress is not None:
+        card["training"].update(ordinary_progress)
+        summary.update(ordinary_progress)
     if candidate_details is not None:
         card["normalization"] = {"applied": True, "fit_split": "parent_train",
-                                  "policy": "frozen_parent_pod_coefficient_normalization",
+                                  "policy": candidate_details["training_evidence"]["normalization_policy"],
                                   "source_identity": candidate_details["training_evidence"]["frozen_parent"]["normalization_source_identity"]}
         card["training"].update(resume_supported=True, incremental=candidate_details["lineage"],
                                  resumed_from_epoch=candidate_details["resumed_from_epoch"],
@@ -232,6 +290,9 @@ def _deliver(context, data, fit, directory, *, candidate_details=None, assessmen
         card["training"]["training_evidence"] = candidate_details["training_evidence"]
         summary.update(incremental=candidate_details["lineage"], resumed_from_epoch=candidate_details["resumed_from_epoch"],
                        resume_source_job_id=candidate_details["resume_source_job_id"])
+        for key in ("resumed_from_batch", "checkpoint_interval_batches"):
+            card["training"][key] = candidate_details.get(key, 0)
+            summary[key] = candidate_details.get(key, 0)
     if assessment_callback is not None:
         assessment = assessment_callback(model_path.read_bytes())
         summary["candidate_assessment"] = assessment

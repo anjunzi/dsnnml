@@ -1,0 +1,16 @@
+{
+  "graph_id": "pod-projection-v1",
+  "name": "固定POD连续源算子投影",
+  "training_mode": "staged",
+  "edges": [],
+  "output_node": "pod",
+  "nodes": [{
+    "node_id": "pod",
+    "component": "PODProjection",
+    "kind": "reduction",
+    "trainable": false,
+    "input_ports": ["source", "basis", "trajectory"],
+    "output_ports": ["projection"],
+    "parameters": {"sample_period_seconds": 0.25}
+  }]
+}

@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from dsnnml.service.lstm_candidate_data import open_lstm_candidate_data
 from dsnnml.service.schemas import IncrementalCandidateSubmit
 from dsnnml.training.data import INPUT_VARIABLES, OUTPUT_VARIABLES
@@ -38,3 +40,22 @@ def test_generator_standalone_cli_emits_valid_candidate_request(tmp_path):
     request = json.loads((tmp_path / "candidate_request.local.json").read_text(encoding="utf-8"))
     assert IncrementalCandidateSubmit(**request).epochs == 2
     assert b"candidate_request=" in result.stdout
+
+
+@pytest.mark.parametrize("change", [
+    {"rows": 27.0}, {"rows": "27"}, {"segments": True}, {"segments": 1.5},
+    {"seed": True}, {"seed": 2**64}, {"seed": -(2**63)-1}, {"include_candidate": 1},
+])
+def test_invalid_generator_parameters_do_not_touch_output(tmp_path, change):
+    params = {"rows": 27, "seed": 31, "segments": 6, "include_candidate": True}
+    params.update(change)
+    target = tmp_path / "new"
+    with pytest.raises(ValueError):
+        generate(target, **params)
+    assert not target.exists()
+    target.mkdir()
+    preserved = target / "lstm_training_minimal.parquet"
+    preserved.write_bytes(b"existing user data")
+    with pytest.raises(ValueError):
+        generate(target, **params)
+    assert preserved.read_bytes() == b"existing user data"

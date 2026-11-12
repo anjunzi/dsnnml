@@ -7,6 +7,7 @@ import hashlib
 import json
 import platform
 import re
+import runpy
 import sys
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -28,6 +29,11 @@ _INPUT_KEYS = {"runtime_lock", "build_tools", "pytorch"}
 _RUNTIME_LOCK_KEYS = {"logical_path", "sha256"}
 _BUILD_TOOLS = ["pip==25.0.1", "setuptools==75.3.2", "wheel==0.45.1"]
 
+# Load only this trusted source file, not dsnnml.__init__ (which imports Torch).
+# No code is loaded from the unverified wheelhouse or lock directory.
+_profiles = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                              "dsnnml/service/wheelhouse_profiles.py"))
+
 
 def file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -43,6 +49,7 @@ def verify_bootstrap(
     manifest_path: Path,
     lock_file: Path,
     expected_manifest_sha256: str,
+    features: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Verify the closed file set and hashes without importing third-party code."""
     _require_target_runtime()
@@ -55,14 +62,36 @@ def verify_bootstrap(
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict) or set(payload) != _MANIFEST_KEYS:
         raise ValueError("wheelhouse manifest contains unknown or missing fields")
-    if payload.get("schema_version") != "1.0" or payload.get("complete") is not True:
-        raise ValueError("wheelhouse manifest is not a complete v1.0 manifest")
+    selected, locks = _profiles["profile_locks"](lock_file, features)
+    version = "1.1" if selected else "1.0"
+    if payload.get("schema_version") != version or payload.get("complete") is not True:
+        raise ValueError("wheelhouse manifest is not complete or does not match selected profiles")
     _require_target(payload.get("target"))
-    _require_lock(payload.get("inputs"), lock_file)
+    inputs = payload.get("inputs")
+    expected = None
+    if selected:
+        if not isinstance(inputs, dict) or set(inputs) != _INPUT_KEYS | {"features", "feature_locks"}:
+            raise ValueError("profile inputs contain unknown or missing fields")
+        bound_locks = [{"logical_path": "deployment/docker/" + path.name,
+                        "sha256": file_sha256(path)} for path in locks]
+        if inputs["features"] != selected or inputs["feature_locks"] != bound_locks:
+            raise ValueError("profile selection or lock SHA-256 mismatch")
+        base = _profiles["read_exact_pins"](lock_file)
+        if len(base) != 43:
+            raise ValueError("profile base must contain 43 runtime pins")
+        for pin in _BUILD_TOOLS + ["torch==2.4.1+cpu"]:
+            name, pinned = pin.split("==")
+            if name in base:
+                raise ValueError("profile base duplicates build tool or torch")
+            base[name] = pinned
+        expected = _profiles["extend_with_profiles"](base, locks)
+        inputs = {key: inputs[key] for key in _INPUT_KEYS}
+    _require_lock(inputs, lock_file)
 
     files = payload.get("files")
-    if not isinstance(files, list) or payload.get("file_count") != 47 or len(files) != 47:
-        raise ValueError("wheelhouse manifest must contain exactly 47 files")
+    count = len(expected) if expected is not None else 47
+    if not isinstance(files, list) or payload.get("file_count") != count or len(files) != count:
+        raise ValueError("wheelhouse manifest must contain exactly {} files".format(count))
     expected_entries = {manifest_path.name}
     names = set()
     distributions = set()
@@ -83,6 +112,8 @@ def verify_bootstrap(
             raise ValueError("wheelhouse distribution must be non-empty")
         if not isinstance(version, str) or not version:
             raise ValueError("wheelhouse version must be non-empty")
+        if expected is not None and expected.get(distribution) != version:
+            raise ValueError("wheelhouse distribution/version does not match profile locks")
         if filename in names or distribution in distributions:
             raise ValueError("wheelhouse filenames and distributions must be unique")
         names.add(filename)
@@ -160,6 +191,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--lock-file", required=True, type=Path)
     parser.add_argument("--expected-manifest-sha256", required=True)
+    parser.add_argument("--feature", action="append", default=[], choices=tuple(_profiles["PROFILE_LOCKS"]),
+                        help="Expected optional runtime profile; repeat for distinct profiles.")
     return parser
 
 
@@ -170,6 +203,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         manifest_path=args.manifest,
         lock_file=args.lock_file,
         expected_manifest_sha256=args.expected_manifest_sha256,
+        features=args.feature,
     )
     print(
         json.dumps(

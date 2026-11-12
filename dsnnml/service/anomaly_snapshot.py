@@ -10,6 +10,8 @@ import os
 import re
 import uuid
 
+from dsnnml._paths import io_path
+
 
 def anomaly_dataset_fingerprint(data, *, check=lambda: None):
     """Hash canonical loaded arrays, separately identifying training-only values.
@@ -144,12 +146,15 @@ def save_anomaly_snapshot(path, model, sensor_variables, mean, scale, threshold,
                                "score": "standardized_whole_window_mse"},
                "dataset_fingerprint": copy.deepcopy(dataset_fingerprint)}
     validate_anomaly_snapshot(payload, config, sensor_variables, model.state_dict())
-    path.parent.mkdir(parents=True, exist_ok=True)
+    io_path(path.parent).mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        torch.save(payload, temporary)
+        # Use Python's extended-path handle: torch's native filename writer can
+        # reject a long temporary even when the final snapshot path is shorter.
+        with io_path(temporary).open("wb") as stream:
+            torch.save(payload, stream)
         check()
-        os.replace(temporary, path)
+        os.replace(io_path(temporary), io_path(path))
     finally:
-        temporary.unlink(missing_ok=True)
+        io_path(temporary).unlink(missing_ok=True)
     return path

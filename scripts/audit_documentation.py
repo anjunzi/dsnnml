@@ -1,0 +1,136 @@
+"""Inventory maintained documentation and check local Markdown/HTML links and JSON.
+
+Does not scan virtual environments, job artifacts, downloaded handoff packages or
+execute HTML/JS. Binary workbooks are inventoried, not declared visually verified.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from pathlib import Path
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parents[1]
+INDEX = ROOT / "design" / "文档清单与维护规则.md"
+SUFFIXES = {".md", ".html", ".json", ".xlsx", ".js"}
+
+
+def documents():
+    paths = set(ROOT.glob("*.md"))
+    for folder in ("design", "contracts", "deployment", "examples", "sample_data"):
+        for path in (ROOT / folder).rglob("*"):
+            if path.is_file() and path.suffix.lower() in SUFFIXES:
+                # Example data/reports/orders are contracts/fixtures, not extra prose manuals.
+                if folder in {"sample_data", "examples", "deployment"} and path.suffix != ".md":
+                    continue
+                paths.add(path)
+    paths.update((ROOT / "dsnnml").rglob("README.md"))
+    paths.add(INDEX)
+    # Path ordering is case-insensitive on Windows, but case-sensitive on POSIX.
+    # A checked-in inventory needs one host-independent repository-relative order.
+    return sorted(paths, key=lambda path: path.relative_to(ROOT).as_posix())
+
+
+def local_targets(path, content):
+    if path.suffix == ".md":
+        # Do not mistake JSON, shell examples or illustrative Markdown for links.
+        text = re.sub(r"```.*?```", "", content, flags=re.S)
+        return re.findall(r"\]\(([^)]+)\)", text)
+    if path.suffix == ".html":
+        return re.findall(r'(?:href|src)=[\"\']([^\"\']+)', content)
+    return []
+
+
+def audit(paths):
+    errors = []
+    for path in paths:
+        if not path.exists() or path.suffix == ".xlsx":
+            continue
+        content = path.read_text(encoding="utf-8-sig")
+        if path.suffix == ".json":
+            try:
+                json.loads(content)
+            except ValueError as exc:
+                errors.append((path.relative_to(ROOT).as_posix(), "invalid JSON: " + str(exc)))
+        for target in local_targets(path, content):
+            target = target.strip().strip("<>")
+            if target.startswith(("#", "http:", "https:", "mailto:", "javascript:", "data:", "file:")):
+                continue
+            target = unquote(target.split("#", 1)[0].split("?", 1)[0])
+            # Root-relative links in a reference HTML application belong to its HTTP host.
+            if not target or target.startswith("/"):
+                continue
+            if not (path.parent / target).exists():
+                errors.append((path.relative_to(ROOT).as_posix(), target))
+    return errors
+
+
+def role(path):
+    relative = path.relative_to(ROOT).as_posix()
+    if "历史" in path.stem or "20260909" in path.stem:
+        return "历史证据", "保留；不作为当前接入开关或完成状态"
+    if path.suffix == ".xlsx":
+        return "历史任务分解工作簿", "保留原表；当前分工使用外部团队任务与验收清单，非本轮状态台账"
+    if path.suffix in {".html", ".js"}:
+        return "参考原型/可视说明", "非正式前端；交互可用不证明算法可提交"
+    if relative.startswith("design/api/"):
+        return "源码生成接口参考", "由生成器更新；不得手改、不得代表部署已启用"
+    if path.suffix == ".json":
+        return "机器合同/样例", "校验JSON；与读取器、Schema和实际预检配套"
+    if relative.startswith("deployment/"):
+        return "维护者部署指南", "不等于本轮已部署或已冻结"
+    if relative.startswith(("sample_data/", "examples/")):
+        return "最小样例说明", "验链路，不保证业务精度；执行前核对副作用"
+    if "计划" in path.stem or "待确认" in path.stem or "台账" in path.stem:
+        return "开发计划/状态", "已完成需源码及当批测试证据；保留未验项"
+    return "当前规范/专题说明", "先查API总规范，再按具体算法专题；日期段落是历史进展"
+
+
+def render(paths):
+    import os
+    lines = ["# 文档清单与维护规则", "", "此清单由 `scripts.audit_documentation` 机械生成。", "",
+             "## 阅读入口与权威顺序", "",
+             "1. 对外接入先读 [API接入总规范](API接入总规范.md) 与 [团队任务清单](外部团队任务与验收清单.md)。",
+             "2. 当前部署的能力目录、OpenAPI 和真实预检决定可用范围；工作区生成快照不能代表已部署版本。",
+             "3. 单模型/固定组合/数据/恢复的精确语义查对应专题；历史批次中的未开放或通过不能覆盖新状态。",
+             "4. 当前开发状态见 [基线](项目当前状态与交付基线.md)、[待办](未完成开发与待确认清单.md)、[计划](算法服务演进计划.md)。",
+             "5. 原型、WBS与历史快照保留设计依据，不作为当前全部完成或生产批准的证明。", "",
+             "## 检查范围与限制", "",
+             "覆盖根目录 Markdown、design 全部 Markdown/HTML/JS/JSON/XLSX、contracts 文本合同，以及 deployment/examples/sample_data/dsnnml 下相关 README。",
+             "不扫描虚拟环境、运行产物、下载交接包；不执行原型JS、不跟踪远程链接、不声称完成全部HTML浏览器或工作簿视觉验收。",
+             "检查本地链接目标及JSON语法，不能替代全部正文语义、锚点、算法全链或部署验收。", "",
+             "## 维护规则", "",
+             "- 新增接口必须同时更新源码字段说明、能力门禁、示例和生成快照；不得只在历史进度段落中追加。",
+             "- 当前结论置于正文开头；大量阶段日志保留为历史，避免重复维护接口表。",
+             "- 固定配方、单模型内部结构、业务保存组件三个层次分别说明。",
+             "- 未完成或未验证项保持明确；不删除失败证据以获得干净状态。",
+             "- 本清单可重建：`python -m scripts.audit_documentation`；只检查：追加 `--check`。", "",
+             "## 文件清单", "", f"共 {len(paths)} 项（包含本索引）；分类不代表逐项功能已验收。", "",
+             "| 文件 | 用途 | 维护/使用口径 |", "|---|---|---|"]
+    for path in paths:
+        kind, guidance = role(path)
+        relative = path.relative_to(ROOT).as_posix()
+        link = Path(os.path.relpath(path, INDEX.parent)).as_posix()
+        lines.append(f"| [{relative}]({link}) | {kind} | {guidance} |")
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    paths = documents()
+    content = render(paths)
+    if not args.check:
+        with INDEX.open("w", encoding="utf-8", newline="\n") as stream:
+            stream.write(content)
+    errors = audit(paths)
+    if args.check and (not INDEX.exists() or INDEX.read_text(encoding="utf-8") != content):
+        errors.append((INDEX.relative_to(ROOT).as_posix(), "inventory stale"))
+    print(json.dumps({"files": len(paths), "errors": errors}, ensure_ascii=False, indent=2))
+    raise SystemExit(bool(errors))
+
+
+if __name__ == "__main__":
+    main()

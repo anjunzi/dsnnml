@@ -53,6 +53,15 @@ def model_configuration(model):
         "attention_heads", "seq_len", "dropout",
     )}
     result["attention_enabled"] = model.attention is not None
+    definition = getattr(model, "component_definition", None)
+    if definition is not None:
+        from dsnnml.domain.lstm_architecture import validate_lstm_definition
+
+        pinned = validate_lstm_definition(definition)
+        if (result["attention_enabled"] or result["hidden_dims"] != pinned["architecture"]["hidden_dims"]
+                or result["dropout"] != pinned["architecture"]["dropout"]):
+            raise ValueError("custom LSTM configuration differs from pinned definition")
+        result["component_definition"] = pinned
     return result
 
 

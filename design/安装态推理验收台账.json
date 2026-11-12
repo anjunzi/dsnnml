@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-10-09",
+  "scope": "tests/inference/test_*.py",
+  "environment": "Python 3.8.10 / BASE-03aq prepared isolated environment, BASE-04a fixed dependencies",
+  "evidence": "CODEX_RECONCILIATION.md BASE-04t through BASE-04w; historical run outputs, not a new rerun or machine JUnit receipt",
+  "limitations": [
+    "Synthetic CPU models only; no business accuracy, physical stability, GPU, capacity or deployment acceptance.",
+    "Four CLI-related files use in-memory launch wrappers preloading installed dsnnml; default source-tree CLI is not claimed as installed-package execution.",
+    "BASE-04u first CLI run failed due isolated-launcher log encoding; explicit -X utf8 rerun passed; preserve failure record.",
+    "Hashes identify current test files only; do not cover fixtures, scripts or installed algorithms. Algorithm 505-file identity last checked BASE-04q."
+  ],
+  "files": [
+    {
+      "path": "tests/inference/test_benchmark.py",
+      "sha256": "a8e375970d2e45449d6b1c15cd3fb683c257ba879aed4e90a1353253973f2a38",
+      "batch": "BASE-04v",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_engine.py",
+      "sha256": "7f36301fea60b7bafeb2c8994df65d730612e6a70164b383ba98553f925732e3",
+      "batch": "BASE-04w",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_grpc_server.py",
+      "sha256": "164399d5000e052772553057489d42de59ab897d572d7bf3a2148d06e6464e96",
+      "batch": "BASE-04w",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_io_contract.py",
+      "sha256": "2e2433bbc7e08cee1142465e0f9caa2fb20ee227041f96a200f0ff9862b3e46e",
+      "batch": "BASE-04v",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_model_identity.py",
+      "sha256": "53b3f11107672f2e46b817c9f737679f3a280ca958833bd7d368ce452a6cd3a7",
+      "batch": "BASE-04t",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_paired_state_recovery.py",
+      "sha256": "55b281c59998a5d999211e0a60e9a64826253f88585e9197ff304732c1d0bef1",
+      "batch": "BASE-04u",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_paired_step.py",
+      "sha256": "000d50e8473fecf35067c1d64f04ef6e5219dbf5ad2257c559e3e9b4a37feaab",
+      "batch": "BASE-04v",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_persistent_transition_grpc.py",
+      "sha256": "01300073ba3e887590bd746483143ba85d8e120fb72cace1f0952e5a1f0a5542",
+      "batch": "BASE-04u",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": true
+    },
+    {
+      "path": "tests/inference/test_persistent_transition.py",
+      "sha256": "d588de0da8c82ea3b6a2c0f2c4645ed691648a4b71e97cf8105d64894eef1b6e",
+      "batch": "BASE-04t",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_proto_contract.py",
+      "sha256": "01be6e033e574dac2ce91838bf08dd67bffe6c6c3016b1eb9265b659432c3fb6",
+      "batch": "BASE-04v",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_registry_grpc_restart.py",
+      "sha256": "23fcd98e21478a3bb4858ef84b8a476cfebbfbea0267154c972fde22153a7178",
+      "batch": "BASE-04u",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": true
+    },
+    {
+      "path": "tests/inference/test_registry.py",
+      "sha256": "4d06c6345e5d339828a31b518799fcae57d68a50ec8931f731b8c3adebc6a018",
+      "batch": "BASE-04t",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_sensitivity.py",
+      "sha256": "358b7923c11124e49413e7618ad40f7e9ab406c5e90c0bce469cf9a90483be6d",
+      "batch": "BASE-04v",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_session_switch.py",
+      "sha256": "4830004a8c6ff86561f4f5acf372f0bf74f08712a1312b578fa6c5dc2c5f0be4",
+      "batch": "BASE-04v",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_stateful_transition.py",
+      "sha256": "a78d1537ab2b125ef7d8ae3784f9f237ab025e7be8a7947224bca8c50510f95c",
+      "batch": "BASE-04t",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_switch_example.py",
+      "sha256": "39a4c5c62bbb64665a9f348b5e78c0d9f8913e9b7b61c1adede39a9ee3ddda6f",
+      "batch": "BASE-04w",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": true
+    },
+    {
+      "path": "tests/inference/test_transition_commit_crash.py",
+      "sha256": "333d44c36c3b438dfbca889ecc4eec6ed4089371d9e6209e215427863b2bfc84",
+      "batch": "BASE-04u",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": true
+    },
+    {
+      "path": "tests/inference/test_transition_example.py",
+      "sha256": "13425a2890a1f3d86193f56dd78b6ffe1da52d6648c43a149924af3a550d5dda",
+      "batch": "BASE-04v",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_transition_grpc_cancel.py",
+      "sha256": "12ff5abb0b589d98551f3f763ac1f7ec4099587b07a2d33a5e0156f6868aeb34",
+      "batch": "BASE-04u",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_transition_grpc.py",
+      "sha256": "499508e403a606ce66a50fde6fb004172e755e0c083c982b3225d82c0940a612",
+      "batch": "BASE-04u",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_transition_lost_response.py",
+      "sha256": "d4c4dd85146d91a81d419d9ddec955c6ba13e937959eddb68a4321baa004ec4e",
+      "batch": "BASE-04u",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_transition_replay.py",
+      "sha256": "ec879424c58d8312696671574801ea1eb5b7d4861ff12b542980e200c62a2d4e",
+      "batch": "BASE-04u",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_transition_sessions.py",
+      "sha256": "857e4a226a1fce0e1f1021bc3f2be685af040e6afc944b9425df879e885b524a",
+      "batch": "BASE-04u",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_transition_snapshot.py",
+      "sha256": "38a804a53efd51a93e15217e94a51df473589e69c6f343962bec2aef12023a45",
+      "batch": "BASE-04t",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_transition_store.py",
+      "sha256": "a50d3e7e12a48b8482b93e3b93828ccfe1db88e5fe230375292ef8441db9b387",
+      "batch": "BASE-04t",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    },
+    {
+      "path": "tests/inference/test_transition.py",
+      "sha256": "2b114704543805ed646b461bb5833b6696c93020f253e53ef72cb8a18d2265f9",
+      "batch": "BASE-04v",
+      "selection": "whole_file",
+      "result": "passed",
+      "launcher_override": false
+    }
+  ]
+}

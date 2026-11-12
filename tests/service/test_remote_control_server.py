@@ -380,7 +380,14 @@ def test_build_server_fixes_h11_protocol_and_supplied_context(tmp_path) -> None:
     assert server.config.ssl is context
 
 
-def test_cli_check_validates_without_creating_repository(tmp_path, capsys) -> None:
+def test_cli_check_validates_without_creating_repository(tmp_path, capsys, monkeypatch) -> None:
+    from dsnnml.service import remote_control_cli
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("--check must not create a repository, app or listener")
+
+    for name in ("RemoteExecutionRepository", "create_internal_remote_app", "build_remote_control_server"):
+        monkeypatch.setattr(remote_control_cli, name, forbidden)
     ca_path, certificate_path, key_path, _ = _write_tls_material(tmp_path)
     jobs_dir = tmp_path / "jobs"
 

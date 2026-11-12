@@ -1,9 +1,4 @@
-"""Unified one-order/one-model recipe graph.
-
-Legacy YAML files still describe primary/auxiliary tracks.  The adapter in
-this module presents them as a single model graph, allowing the API and future
-UI to move to the new contract without breaking existing training jobs.
-"""
+"""Unified one-order/one-model recipe graph, independent of business catalogs."""
 
 from __future__ import annotations
 
@@ -41,6 +36,8 @@ class ComponentNode:
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> ComponentNode:
+        if "component_definition" in raw:
+            raise ValueError("component_definition belongs in node.parameters, not on the node")
         return cls(
             node_id=str(raw["node_id"]),
             component=str(raw["component"]),

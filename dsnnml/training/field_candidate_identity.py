@@ -8,13 +8,13 @@ identities separate. The caller must pin bytes and freeze parent semantics.
 
 import hashlib
 import json
-import math
 import re
 
 import numpy as np
 
-MAX_FIELD_BYTES = 64 * 1024 * 1024
-MAX_FIELD_WINDOWS = 100_000
+from dsnnml.domain.field_geometry import MAX_FIELD_BYTES, field_sequence_plans
+from dsnnml.domain.field_geometry import MAX_FIELD_WINDOWS as MAX_FIELD_WINDOWS
+
 _ARRAYS = ("conditions", "coarse_fields", "dense_fields", "coarse_coords", "dense_coords")
 _KIND = "condition-field-windows-v1"
 
@@ -24,21 +24,34 @@ def _begin(scope, metadata):
                                      separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\0")
 
 
+def _digest(scope, metadata, values, check):
+    result = _begin(scope, metadata)
+    for name, value in values:
+        result.update(json.dumps([name, list(value.shape)], separators=(",", ":")).encode("utf-8") + b"\0")
+        batch = max(1, (4 * 1024 * 1024) // max(1, value.shape[1] * 4))
+        for start in range(0, len(value), batch):
+            check()
+            result.update(value[start:start + batch].astype("<f4", copy=False).tobytes(order="C"))
+    return result.hexdigest()
+
+
+def field_coordinate_identity(coarse, dense, *, condition_variables, field_variables, check=lambda: None):
+    """Bind ordered physical coordinates and semantic axes without field arrays."""
+    conditions, variables = _names(condition_variables, "condition_variables"), _names(field_variables, "field_variables")
+    if (any(not isinstance(value, np.ndarray) or value.ndim != 2 or value.dtype.kind != "f"
+            or value.dtype.itemsize != 4 or value.shape[0] < 2 or value.shape[1] not in (2, 3) for value in (coarse, dense))
+            or coarse.shape[1] != dense.shape[1] or coarse.nbytes + dense.nbytes > MAX_FIELD_BYTES):
+        raise ValueError("invalid canonical field coordinates")
+    check()
+    if not np.isfinite(coarse).all() or not np.isfinite(dense).all():
+        raise ValueError("field coordinates must be finite")
+    axes = {"condition_variables": conditions, "field_variables": variables,
+            "coarse_nodes": len(coarse), "dense_nodes": len(dense), "coordinate_dimensions": coarse.shape[1]}
+    return _digest("ordered_coordinates", axes, [("coarse_coords", coarse), ("dense_coords", dense)], check)
+
+
 def _plans(rows, sequence_length, stride):
-    if (type(rows) is not int or rows < 12 or type(sequence_length) is not int or sequence_length < 1
-            or type(stride) is not int or stride < 1):
-        raise ValueError("field row count and window parameters must be valid integers")
-    if rows > MAX_FIELD_BYTES // 4:
-        raise ValueError("field row count exceeds byte budget")
-    train_stop = math.floor(rows * .7)
-    validation_stop = train_stop + math.floor(rows * .15)
-    result = []
-    for name, start, stop in (("train", 0, train_stop), ("validation", train_stop, validation_stop), ("test", validation_stop, rows)):
-        count = (stop - start - sequence_length) // stride + 1
-        if count < 1 or count > MAX_FIELD_WINDOWS:
-            raise ValueError("field split must have 1..100000 complete windows")
-        result.append([name, start, stop, sequence_length, stride, count])
-    return result
+    return field_sequence_plans(rows, sequence_length, stride, max_windows=MAX_FIELD_WINDOWS)
 
 
 def _names(value, name):
@@ -85,14 +98,7 @@ def field_candidate_fingerprint(arrays, *, sequence_length, stride, condition_va
             "coarse_nodes": len(coarse), "dense_nodes": len(dense), "coordinate_dimensions": coarse.shape[1]}
 
     def digest(scope, metadata, values):
-        result = _begin(scope, metadata)
-        for name, value in values:
-            result.update(json.dumps([name, list(value.shape)], separators=(",", ":")).encode("utf-8") + b"\0")
-            batch = max(1, (4 * 1024 * 1024) // max(1, value.shape[1] * 4))
-            for start in range(0, len(value), batch):
-                check()
-                result.update(value[start:start + batch].astype("<f4", copy=False).tobytes(order="C"))
-        return result.hexdigest()
+        return _digest(scope, metadata, values, check)
 
     used = np.zeros(train_stop, dtype=np.bool_)
     for start in range(0, train_stop - sequence_length + 1, stride):

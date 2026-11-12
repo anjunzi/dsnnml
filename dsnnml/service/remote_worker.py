@@ -8,6 +8,7 @@ process, and reconciles ambiguous delivery after restart.
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
@@ -129,8 +130,9 @@ class ProductionRemoteWorkerConfig:
                 not isinstance(value, (int, float))
                 or isinstance(value, bool)
                 or value <= 0
+                or not math.isfinite(value)
             ):
-                raise ValueError(f"remote Worker {name} must be positive")
+                raise ValueError(f"remote Worker {name} must be finite and positive")
 
 
 @dataclass(frozen=True)

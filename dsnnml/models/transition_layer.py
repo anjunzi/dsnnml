@@ -6,19 +6,20 @@
     权重 w(t) 取平滑阶梯函数：cubic（doc 式 `1−3τ²+2τ³`，端点一阶导为 0，C¹）或
     quintic（`1−(6τ⁵−15τ⁴+10τ³)`，端点一、二阶导均为 0，真正 C²）。
 
-  · ModalTruncationCompensator —— 模态截断误差补偿（6.5.1）：用残差网络从低阶模态系数估计
-    被截断的高阶系数 `ε=f_ResNet(a_low)≈a_high`，恢复部分截断误差（目标 ~50%）。
+  · ModalTruncationCompensator —— 模态截断误差补偿（6.5.1）：用三层前馈网络从低阶模态系数
+    估计被截断的高阶系数；没有残差跳连。误差改善取决于数据，不保证固定恢复比例。
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
 
 
-@dataclass
+@dataclass(frozen=True)
 class SmoothTransitionConfig:
     t_start: float                          # 过渡窗口起点 t₀
     t_end: float                            # 过渡窗口终点 t₁
@@ -33,39 +34,57 @@ class SmoothTransitionLayer(nn.Module):
 
     def __init__(self, config: SmoothTransitionConfig):
         super().__init__()
-        if config.t_end <= config.t_start:
-            raise ValueError("t_end 必须 > t_start")
+        if (any(type(v) not in (int, float) or not math.isfinite(v) for v in (config.t_start, config.t_end))
+                or config.t_end <= config.t_start or not math.isfinite(config.t_end - config.t_start)):
+            raise ValueError("t_end 必须 > t_start，窗口端点及长度必须有限")
         if config.smoothness not in ("c1", "c2"):
             raise ValueError("smoothness 仅 c1/c2")
         self.config = config
 
     def weight(self, t: torch.Tensor) -> torch.Tensor:
         """过渡权重 w(t)∈[0,1]（t≤t₀→1，t≥t₁→0）。t 可为标量/张量。"""
-        t = torch.as_tensor(t, dtype=torch.float32)
-        tau = ((t - self.config.t_start) / (self.config.t_end - self.config.t_start)).clamp(0.0, 1.0)
+        t = torch.as_tensor(t)
+        if t.dtype not in (torch.float32, torch.float64) or not torch.isfinite(t).all():
+            raise ValueError("过渡时间必须为有限float32/float64")
+        # Evaluate in float64 to retain physical-window precision and avoid
+        # cancellation near the low-weight endpoint; retain caller dtype.
+        tau = ((t.double() - self.config.t_start) / (self.config.t_end - self.config.t_start)).clamp(0.0, 1.0)
         if self.config.smoothness == "c2":
-            step = 6 * tau**5 - 15 * tau**4 + 10 * tau**3   # smootherstep（C²）
+            weight = (1 - tau)**3 * (1 + 3 * tau + 6 * tau**2)
         else:
-            step = 3 * tau**2 - 2 * tau**3                  # smoothstep（C¹，doc 式）
-        return 1.0 - step
+            weight = (1 - tau)**2 * (1 + 2 * tau)
+        return weight.clamp(0, 1).to(t.dtype)
 
     def blend(self, t: torch.Tensor, y_high: torch.Tensor, y_low: torch.Tensor) -> torch.Tensor:
         """混合：y=w·y_high+(1−w)·y_low。w 由 t 决定，广播到输出末维。"""
+        if (not isinstance(y_high, torch.Tensor) or not isinstance(y_low, torch.Tensor)
+                or y_high.shape != y_low.shape or y_high.dtype != y_low.dtype
+                or y_high.device != y_low.device or y_high.dtype not in (torch.float32, torch.float64)
+                or not torch.isfinite(y_high).all() or not torch.isfinite(y_low).all()):
+            raise ValueError("两侧输出须为同形状/类型/设备的有限浮点张量，且物理语义由调用方保证")
         w = self.weight(t)
+        if w.ndim > y_high.ndim or tuple(w.shape) != tuple(y_high.shape[:w.ndim]):
+            raise ValueError("时间须为标量或与输出前导维度逐项一致，不支持隐式交叉广播")
+        w = w.to(device=y_high.device, dtype=y_high.dtype)
         while w.dim() < y_high.dim():
             w = w.unsqueeze(-1)
         return w * y_high + (1.0 - w) * y_low
 
 
 class ModalTruncationCompensator(nn.Module):
-    """模态截断误差补偿残差网络：低阶系数 → 估计高阶（被截断）系数（6.5.1）。
+    """模态截断补偿网络：低阶系数 → 估计高阶（被截断）系数（6.5.1）。
 
-    输入 a_low (r_low)，输出 â_high (r_high)。两层 MLP + 残差风格（瓶颈隐层），
-    监督目标为被 POD 截断的高阶模态真值。在线推理纯前馈、ONNX 友好。
+    输入 a_low (..., n_low)，输出 a_high (..., n_high)。两隐层GELU MLP，
+    n_high是补预测的系数数量，不是完整POD阶数。监督数据必须使用同一POD基底、
+    均值及模态顺序；本类不验证这些来源，也不执行场重建或生产训练。
+    合法尺寸均为正整数；保留net.0/2/4权重布局及纯前馈ONNX导出路径。
     """
 
     def __init__(self, n_low: int, n_high: int, hidden: int = 64):
         super().__init__()
+        for name, value in (("n_low", n_low), ("n_high", n_high), ("hidden", hidden)):
+            if type(value) is not int or value <= 0:
+                raise ValueError(name + " must be a positive integer")
         self.net = nn.Sequential(
             nn.Linear(n_low, hidden),
             nn.GELU(),

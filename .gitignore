@@ -33,6 +33,10 @@ jobs/
 checkpoints/
 .artifact-work/
 .codex-tmp/
+# Historical pytest scratch roots; keep evidence locally, never publish it.
+/tmp_h[0-9]*_*/
+# Repository-root short scratch directories used by Windows test acceptance.
+/.t[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]/
 *.log
 *.sqlite
 *.sqlite3

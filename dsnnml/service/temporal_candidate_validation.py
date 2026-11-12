@@ -9,7 +9,11 @@ def validate_temporal_candidate(parent, order_path, recipe, body, report):
     from dsnnml.domain.execution import GraphExecutionProfile
     from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
     from dsnnml.service.candidate_validation import _issue
-    from dsnnml.service.compute_device import ComputeDeviceError, ComputeDeviceRuntime
+    from dsnnml.service.compute_device import (
+        ComputeDeviceError,
+        ComputeDeviceRuntime,
+        ensure_candidate_device,
+    )
     from dsnnml.service.temporal_candidate_assessment import MAX_BATCH_ELEMENTS
     from dsnnml.service.temporal_candidate_data import open_temporal_candidate_data
     from dsnnml.service.temporal_candidate_runtime import open_prepared_temporal_candidate
@@ -21,6 +25,7 @@ def validate_temporal_candidate(parent, order_path, recipe, body, report):
         parameters = graph.metadata["temporal_data"]
         report["checked"].append("candidate_configuration")
         code, message = "CANDIDATE_DEVICE_CHECK_FAILED", "设备探测未正常完成，未判定通过。"
+        ensure_candidate_device(recipe, body["device"] or parent.get("device", "cpu"))
         devices = ComputeDeviceRuntime()
         device = devices.resolve(body["device"] or parent.get("device", "cpu"))
         devices.ensure_execution_shape(device, profile.shape.value)

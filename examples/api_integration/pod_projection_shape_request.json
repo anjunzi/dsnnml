@@ -1,0 +1,6 @@
+{
+  "component": "PODReducer",
+  "mode": "forward",
+  "parameters": {"energy_threshold": 0.99},
+  "task_dimensions": {"batch": "B", "sequence_length": "T", "features": 5, "fit_samples": 3}
+}

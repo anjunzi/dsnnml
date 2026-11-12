@@ -254,3 +254,35 @@ def close_windows_job(job_handle: int) -> None:
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CloseHandle(wintypes.HANDLE(job_handle))
+
+
+def observe_owned_windows_job_exit(process: Any, job_handle: int | None, *, allow_success=False) -> dict[str, Any] | None:
+    """Read an existing owned containment handle, never infer a tree from a PID.
+
+    Called after joining the direct child and before closing its Job Object.
+    None means no proof; no process is killed and no global PID search occurs.
+    """
+    if (os.name != "nt" or job_handle is None or process.is_alive()
+            or type(process.exitcode) is not int or (process.exitcode == 0 and not allow_success)
+            or type(process.pid) is not int or process.pid < 1):
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Accounting(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_longlong) for name in (
+            "TotalUserTime", "TotalKernelTime", "ThisPeriodTotalUserTime", "ThisPeriodTotalKernelTime")]
+        _fields_ += [(name, wintypes.DWORD) for name in (
+            "TotalPageFaultCount", "TotalProcesses", "ActiveProcesses", "TotalTerminatedProcesses")]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    query = kernel32.QueryInformationJobObject
+    query.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
+    query.restype = wintypes.BOOL
+    info = Accounting()
+    if not query(wintypes.HANDLE(job_handle), 1, ctypes.byref(info), ctypes.sizeof(info), None):
+        return None
+    if info.ActiveProcesses != 0 or info.TotalProcesses < 1:
+        return None
+    return dict(backend="windows_job_object", active_processes=0, total_processes=int(info.TotalProcesses),
+                child_pid=process.pid, supervisor_pid=os.getpid(), exitcode=process.exitcode)

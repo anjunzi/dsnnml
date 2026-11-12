@@ -7,6 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from dsnnml.domain.model_graph import ModelGraph
+from dsnnml.service.schemas import ProductionOrderSubmit
 from scripts.generate_minimal_field_surrogate_dataset import (
     generate as generate_field_surrogate,
 )
@@ -20,10 +22,25 @@ def _sha256(path) -> str:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _validate_order_contract(request):
+    """Check wire/graph shape only; this does not submit or train an order."""
+    order = ProductionOrderSubmit.model_validate(request)
+    graph = ModelGraph.from_dict(order.recipe_snapshot)
+    ports = {
+        node.node_id + "." + port
+        for node in graph.nodes
+        for port in node.input_ports
+    }
+    assert order.data_bindings
+    assert set(order.data_bindings) <= ports
+    assert order.device == "cpu"
+
+
 def test_fixed_field_surrogate_generator_writes_complete_reproducible_contract(tmp_path):
     paths = generate_field_surrogate(tmp_path, samples=14, seed=41)
     manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     request = json.loads(paths["request"].read_text(encoding="utf-8"))
+    _validate_order_contract(request)
 
     with np.load(paths["dataset"], allow_pickle=False) as payload:
         assert set(payload.files) == {
@@ -72,6 +89,7 @@ def test_reduction_rom_generator_shares_two_inputs_across_four_valid_orders(tmp_
     checksums = set()
     for key in manifest["orders"]:
         request = json.loads(paths["request_" + key].read_text(encoding="utf-8"))
+        _validate_order_contract(request)
         components.add(request["recipe_snapshot"]["nodes"][0]["component"])
         checksums.update(
             binding["checksum"] for binding in request["data_bindings"].values()
@@ -104,6 +122,7 @@ def test_rbf_generator_writes_complete_reproducible_contract(tmp_path):
     paths = generate_rbf(tmp_path, fit_samples=6)
     manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     request = json.loads(paths["request"].read_text(encoding="utf-8"))
+    _validate_order_contract(request)
 
     with np.load(paths["dataset"], allow_pickle=False) as payload:
         assert set(payload.files) == {
@@ -122,3 +141,32 @@ def test_rbf_generator_writes_complete_reproducible_contract(tmp_path):
     assert request["data_bindings"]["lifter.interpolation_data"]["checksum"] == (
         manifest["checksum"]
     )
+
+
+@pytest.mark.parametrize("generator,kwargs", [
+    (generate_field_surrogate, {"samples": 14.0, "seed": 41}),
+    (generate_field_surrogate, {"samples": 14, "seed": -1}),
+    (generate_field_surrogate, {"samples": 14, "seed": True}),
+    (generate_rbf, {"fit_samples": 6.0}),
+    (generate_rbf, {"fit_samples": "6"}),
+    (generate_reduction_rom, {"snapshot_rows": 12, "states": 4, "seed": 47}),
+    (generate_reduction_rom, {"snapshot_rows": 12, "states": 8.0, "seed": 47}),
+    (generate_reduction_rom, {"snapshot_rows": 12.0, "states": 8, "seed": 47}),
+    (generate_reduction_rom, {"snapshot_rows": 12, "states": 8, "seed": -1}),
+    (generate_reduction_rom, {"snapshot_rows": 12, "states": 8, "seed": True}),
+])
+def test_invalid_parameters_do_not_create_or_overwrite_files(tmp_path, generator, kwargs):
+    target = tmp_path / "new"
+    with pytest.raises(ValueError):
+        generator(target, **kwargs)
+    assert not target.exists()
+    target.mkdir()
+    names = ["snapshots_minimal.parquet", "lti_system_minimal.npz",
+             "field_surrogate_training_minimal.npz", "rbf_reconstruction_minimal.npz"]
+    for name in names:
+        (target / name).write_bytes(b"existing user data")
+    with pytest.raises(ValueError):
+        generator(target, **kwargs)
+    assert {path.name: path.read_bytes() for path in target.iterdir()} == {
+        name: b"existing user data" for name in names
+    }

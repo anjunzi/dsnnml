@@ -11,7 +11,8 @@ import math
 
 import numpy as np
 
-from dsnnml.training.metrics import MetricResult
+from dsnnml.training.metrics import MetricResult, r2_from_sums
+from dsnnml.training.metric_validity import build_validity, variable_evidence
 
 
 class RegressionAccumulator:
@@ -34,7 +35,7 @@ class RegressionAccumulator:
         self._count = 0
         self._state = {
             name: np.zeros(len(self._names), dtype=np.float64)
-            for name in ("mean", "m2", "sse", "absolute", "percentage", "maximum", "target_square")
+            for name in ("mean", "m2", "sse", "absolute", "percentage", "maximum", "target_square", "zero_count", "target_min", "target_max")
         }
 
     @property
@@ -64,12 +65,15 @@ class RegressionAccumulator:
                 delta = mean - old["mean"]
                 centered = actual - mean
                 state = {
+                    "zero_count": old["zero_count"] + (actual == 0).sum(axis=0),
+                    "target_min": np.minimum(old["target_min"], actual.min(axis=0)) if self._count else actual.min(axis=0),
+                    "target_max": np.maximum(old["target_max"], actual.max(axis=0)) if self._count else actual.max(axis=0),
                     "mean": old["mean"] + delta * (rows / count),
                     "m2": old["m2"] + (centered * centered).sum(axis=0)
                           + delta * delta * (self._count * rows / count),
                     "sse": old["sse"] + (error * error).sum(axis=0),
                     "absolute": old["absolute"] + absolute.sum(axis=0),
-                    "percentage": old["percentage"] + (absolute / (np.abs(actual) + 1e-8)).sum(axis=0),
+                    "percentage": old["percentage"] + (absolute / np.where(actual == 0, 1e-8, np.abs(actual))).sum(axis=0),
                     "maximum": np.maximum(old["maximum"], absolute.max(axis=0)),
                     "target_square": old["target_square"] + (actual * actual).sum(axis=0),
                 }
@@ -87,7 +91,8 @@ class RegressionAccumulator:
         try:
             with np.errstate(over="raise", invalid="raise", divide="raise"):
                 by_metric = {
-                    "r2": 1.0 - values["sse"] / (values["m2"] + 1e-8),
+                    "r2": np.array([r2_from_sums(float(sse), float(sst), self._count)
+                                    for sse, sst in zip(values["sse"], values["m2"])]),
                     "rmse": np.sqrt(values["sse"] / self._count),
                     "mae": values["absolute"] / self._count,
                     "mape": values["percentage"] / self._count,
@@ -108,4 +113,7 @@ class RegressionAccumulator:
             name: {metric: float(column[index]) for metric, column in by_metric.items()}
             for index, name in enumerate(self._names)
         }
-        return MetricResult(**summary, per_variable=per_variable), relative_l2
+        evidence = {name: variable_evidence(self._count, int(values["zero_count"][index]),
+                    bool(values["target_min"][index] == values["target_max"][index]), bool(values["m2"][index] > 0))
+                    for index, name in enumerate(self._names)}
+        return MetricResult(**summary, per_variable=per_variable, metric_validity=build_validity(evidence)), relative_l2

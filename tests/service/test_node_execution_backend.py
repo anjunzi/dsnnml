@@ -136,3 +136,16 @@ def test_backend_registry_rejects_duplicate_and_missing_backends(tmp_path):
         backends.register(InlineNodeExecutionBackend(_registry()))
     with pytest.raises(ValueError, match="is not registered"):
         backends.execute(NodeExecutorKind.NODE_PROCESS, _request(tmp_path))
+
+
+@pytest.mark.parametrize("payload", [{}, {"value": 1}])
+def test_even_empty_local_payload_is_rejected_before_factories(tmp_path, payload):
+    def forbidden(*args):
+        pytest.fail("local payload must be rejected before registry/executor construction")
+
+    backend = NodeProcessExecutionBackend(forbidden, executor_factory=forbidden)
+    request = _request(tmp_path, executor="node_process")
+    before = request.to_dict()
+    with pytest.raises(ValueError, match="cannot receive local payload"):
+        backend.execute(request, payload=payload)
+    assert request.to_dict() == before

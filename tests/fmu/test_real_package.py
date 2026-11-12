@@ -39,4 +39,7 @@ def test_fmu_requested_over_production_api(tmp_path):
         status = _wait(client, job)
         assert status["status"] == "succeeded", status
         assert "fmu" in status["summary"]["delivery_capability"]["available_formats"]
-        assert client.get(f"/jobs/{job}/fmu").status_code == 200
+        response = client.get(f"/jobs/{job}/fmu")
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/zip"
+        assert response.content.startswith(b"PK")

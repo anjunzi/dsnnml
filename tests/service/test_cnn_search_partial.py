@@ -148,6 +148,7 @@ def test_progress_write_failure_cannot_authorize_unlinked_checkpoint(tmp_path, m
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])
 def test_api_failed_retry_restores_active_candidate(tmp_path_factory, device):
+    import os
     from scripts.verify_hpo_partial import verify
     from tests.service.test_cnn_api import _dataset, _request
 
@@ -157,5 +158,10 @@ def test_api_failed_retry_restores_active_candidate(tmp_path_factory, device):
     _dataset(root / "data.npz")
     body = _request(root / "data.npz")
     body["device"] = device
+    if os.name != 'nt' or device != 'cpu':
+        with pytest.raises(ValueError, match='Windows CPU'):
+            verify(body, root)
+        assert not (root / 'jobs').exists()
+        return
     result = verify(body, root)
     assert result["resumed_candidate"]["resumed_from_batch"] > 0

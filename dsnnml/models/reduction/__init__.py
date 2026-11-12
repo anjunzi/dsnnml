@@ -22,11 +22,15 @@ from .balanced_truncation import BalancedTruncationReducer, BTFitReport
 from .dmd import DMDConfig, DMDFitReport, DMDReducer
 from .krylov import KrylovFitReport, KrylovReducer
 from .pod import PODFitReport, PODReducer, PODReducerConfig
+from .pod_identification import identify_pod_dynamics
+from .pod_projection import project_pod_lti
 from .rbf import RBFFitReport, RBFLifter, RBFLifterConfig
 from .state_space import StateSpaceConfig, StateSpaceModel, h2_relative_error
 
 __all__ = [
     "PODReducer", "PODReducerConfig", "PODFitReport",
+    "project_pod_lti",
+    "identify_pod_dynamics",
     "DMDReducer", "DMDConfig", "DMDFitReport",
     "RBFLifter", "RBFLifterConfig", "RBFFitReport",
     "StateSpaceModel", "StateSpaceConfig", "h2_relative_error",

@@ -62,7 +62,7 @@ def field_candidate_nodes(graph):
 
 
 def validate_frozen_field_recipe(parent_graph, candidate_graph):
-    """Only the new budget/seed and pinned parent reference may change.
+    """Only the new budget/seed, checkpoint interval and parent reference may change.
 
     Includes POD settings, split rules, metadata, topology, variable order and
     every decoder setting; parent candidate lineage is replaced, not accumulated.
@@ -71,7 +71,7 @@ def validate_frozen_field_recipe(parent_graph, candidate_graph):
         _, network, _ = field_candidate_nodes(graph)
         snapshot = graph.to_dict()
         node = next(node for node in snapshot["nodes"] if node["node_id"] == network.node_id)
-        for key in ("epochs", "batch_size", "lr", "seed", "incremental"):
+        for key in ("epochs", "batch_size", "lr", "seed", "incremental", "checkpoint_interval_batches"):
             node["parameters"].pop(key, None)
         return json.dumps(snapshot, sort_keys=True, allow_nan=False)
     if frozen(parent_graph) != frozen(candidate_graph):

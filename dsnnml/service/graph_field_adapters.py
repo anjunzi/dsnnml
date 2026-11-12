@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,9 @@ def _base_spec(
     context: NodeAdapterContext,
     runtime_metadata: dict[str, Any],
 ) -> NodeExecutionSpec:
+    if "pod_component_definition" in context.state:
+        runtime_metadata = {**runtime_metadata,
+                            "pod_component_definition": copy.deepcopy(context.state["pod_component_definition"])}
     if "gnn_candidate" in context.state:
         runtime_metadata = {**runtime_metadata, "gnn_candidate": context.state["gnn_candidate"]}
     return NodeExecutionSpec(

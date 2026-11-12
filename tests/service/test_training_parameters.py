@@ -9,6 +9,8 @@ from dsnnml.service.schemas import (
     JobRetryRequest,
     ProductionOrderSubmit,
     RetrainRequest,
+    SACCandidateSubmit,
+    SACCandidateValidationRequest,
 )
 from dsnnml.service.training_parameters import training_parameter_catalog
 
@@ -79,3 +81,10 @@ def test_http_catalog_matches_existing_endpoints_and_creates_no_jobs(tmp_path):
         schemas = client.get("/openapi.json").json()["components"]["schemas"]
         assert "TrainingParameterCatalog" in schemas
         assert all(field.get("description") for field in schemas["TrainingParameterCatalog"]["properties"].values())
+        assert "SACCandidateSubmit" in " ".join(result["validation_notes_zh"])
+        for suffix, model in (("", SACCandidateSubmit), ("/validate", SACCandidateValidationRequest)):
+            operation = client.get("/openapi.json").json()["paths"]["/jobs/{job_id}/sac-candidates" + suffix]["post"]
+            request_schema = operation["requestBody"]["content"]["application/json"]["schema"]
+            assert request_schema["$ref"] == "#/components/schemas/" + model.__name__
+            assert set(schemas[model.__name__]["properties"]) == set(model.model_fields)
+        assert "checkpoint_interval_steps" in schemas["SACCandidateParameters"]["properties"]

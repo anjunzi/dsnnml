@@ -11,6 +11,38 @@ from dsnnml.service.remote_artifact_store import (
 )
 
 
+@pytest.mark.parametrize("timeout", [True, 0, -1, "30", float("nan"), float("inf"), -float("inf")])
+def test_https_store_rejects_invalid_timeout_before_requests(timeout):
+    transport = httpx.MockTransport(lambda request: pytest.fail("invalid configuration must not send requests"))
+    with pytest.raises(ValueError, match="finite and positive"):
+        HTTPSRemoteArtifactStore.for_test(
+            allowed_origins=("https://objects.example",), transport=transport, timeout_seconds=timeout,
+        )
+
+
+def test_configured_timeout_applies_to_download_publish_and_collision_probe(tmp_path):
+    source = tmp_path / "model.bin"
+    source.write_bytes(b"model")
+    digest = hashlib.sha256(b"model").hexdigest()
+    methods = []
+
+    def handler(request):
+        methods.append(request.method)
+        assert request.extensions["timeout"] == dict(connect=7.25, read=7.25, write=7.25, pool=7.25)
+        if request.method == "PUT":
+            request.read()
+            return httpx.Response(412)
+        return httpx.Response(200, headers={"X-Content-SHA256": digest}, content=b"model")
+
+    with HTTPSRemoteArtifactStore.for_test(
+        allowed_origins=("https://objects.example",), transport=httpx.MockTransport(handler), timeout_seconds=7.25,
+    ) as store:
+        with store.open_reader("https://objects.example/input.bin") as reader:
+            assert reader.read() == b"model"
+        store.publish_file(source, "https://objects.example/output.bin", checksum="sha256:" + digest)
+    assert methods == ["GET", "PUT", "HEAD"]
+
+
 def test_https_store_rejects_unsafe_or_unallowlisted_origins():
     transport = httpx.MockTransport(lambda request: httpx.Response(200, content=b"ok"))
     with pytest.raises(ValueError, match="https"):

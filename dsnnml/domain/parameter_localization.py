@@ -54,6 +54,11 @@ PARAMETER_DESCRIPTIONS_ZH = {
 }
 
 _HPO_ZH = {
+    "repetitions": "可选多种子评估；覆盖节点seed，每个候选使用相同有序训练种子，交付种子事先指定。",
+    "training_seeds": "每个候选独立训练的有序种子列表，1至16个不重复uint32整数；不改变搜索顺序种子。",
+    "aggregation": "候选选优聚合：mean为平均验证损失，worst为最大验证损失，均越小越好。",
+    "delivery_seed": "选中候选的预先指定交付种子，必须属于training_seeds，不按结果挑选最好种子。",
+    "max_evaluations": "显式候选乘种子次数额度，1至256；训练仍受累计256轮和时间预算约束。",
     "search_space": "待搜索参数及其有限候选列表；仅支持 lr、batch_size、channels、kernel_size，组合数不超过 256。",
     "max_trials": "实际评估的候选数量，整数且为 1 至 16；不能超过候选组合数。",
     "timeout_seconds": "同一次搜索及其重试链累计使用的协作式时间预算，单位秒，范围 1 至 3600；包含校验、导入和交付，重试不重置；不是操作系统硬超时。",

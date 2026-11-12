@@ -105,7 +105,8 @@ class ONNXExporter:
 
         dynamic_axes: dict[str, dict[int, str]] = {}
         for name in wrapper.input_names() + wrapper.output_names():
-            dynamic_axes[name] = {0: "batch"}
+            # batch_first applies to x/y, not LSTM h/c: states are (1, B, H).
+            dynamic_axes[name] = {0 if name in {"x_t", "y_t"} else 1: "batch"}
 
         with torch.no_grad():
             torch.onnx.export(

@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "component": "TransformerAnomalyDetector",
+  "mode": "forward",
+  "parameters": {
+    "sensor_variables": ["pressure", "temperature"],
+    "d_model": 8,
+    "n_heads": 2,
+    "n_layers": 1,
+    "ffn_dim": 16,
+    "seq_len": 6,
+    "dropout": 0.1
+  },
+  "task_dimensions": {"batch": "B", "sequence_length": 6}
+}

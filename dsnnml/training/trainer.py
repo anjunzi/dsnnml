@@ -54,6 +54,7 @@ class TrainingResult:
     resumed_from_epoch: int = 0
     resume_status: str = "not_requested"
     resume_source_job_id: str = ""
+    resumed_from_batch: int = 0
 
 
 def _output_stats(model: nn.Module) -> tuple[torch.Tensor, torch.Tensor]:
@@ -81,8 +82,26 @@ class Trainer:
         resume_source_root: str | Path | None = None,
         resume_source_job_id: str = "",
         data_fingerprint: dict | None = None,
+        require_resume: bool = False,
+        exact_cpu_resume: bool = False,
+        checkpoint_interval_batches: int = 0,
+        defer_checkpoint_cleanup: bool = False,
     ) -> TrainingResult:
+        if require_resume and (resume_store is None or resume_source_root is None or not resume_source_job_id):
+            raise ValueError("required resume needs an explicit source and checkpoint store")
         cfg = self.config
+        interval = checkpoint_interval_batches
+        if type(interval) is not int or interval < 0:
+            raise ValueError("checkpoint_interval_batches must be a nonnegative integer")
+        if interval and (not exact_cpu_resume or resume_store is None or resume_store.checkpoint_index is not None):
+            raise ValueError("batch recovery requires exact CPU state and an owned store without global lookup")
+        if exact_cpu_resume or require_resume:
+            from dsnnml.training import blackbox_resume
+
+        if exact_cpu_resume:
+            blackbox_resume.contract(cfg, (train_loader, val_loader))
+            if interval:
+                blackbox_resume.batch_loader_contract(train_loader)
         model = model.to(self._device)
         out_mean, out_std = _output_stats(model)
 
@@ -118,10 +137,16 @@ class Trainer:
         patience_left = cfg.early_stopping_patience
         stopped_early = False
         resumed_from_epoch = 0
+        resumed_from_batch = 0
+        batch_progress = None
         resume_status = "not_requested"
 
         resume_payload = None
         if resume_store is not None:
+            if interval and (resume_store.manifest_path.exists() or resume_store.manifest_path.is_symlink()):
+                resume_source_root = resume_store.root
+                resume_source_job_id = resume_store.run_id
+            requested_source = resume_source_job_id
             restore = resume_store.restore(
                 resume_source_root,
                 source_job_id=resume_source_job_id,
@@ -129,20 +154,28 @@ class Trainer:
             resume_payload = restore.payload
             resume_status = restore.status
             resume_source_job_id = restore.source_job_id
+            if require_resume and restore.source_job_id != requested_source:
+                raise ValueError("required resume rejected: " + restore.status)
         if resume_payload is not None and data_fingerprint is not None and resume_payload.get("data_fingerprint") != data_fingerprint:
             resume_payload = None
             resume_status = "checkpoint_data_fingerprint_mismatch"
             resume_source_job_id = ""
+        if (require_resume or (interval and resume_source_root is not None)) and resume_payload is None:
+            raise ValueError("required resume rejected: " + resume_status)
         if resume_payload is not None:
             initial_state = {
                 key: value.detach().clone()
                 for key, value in model.state_dict().items()
             }
             try:
+                if exact_cpu_resume:
+                    blackbox_resume.validate(resume_payload, model, optimizer, cfg, (train_loader, val_loader), batch_interval=interval)
+                elif require_resume:
+                    blackbox_resume.validate_epoch_state(resume_payload, model, optimizer, cfg, (train_loader, val_loader))
                 completed_epoch = int(resume_payload["completed_epoch"])
                 restored_history = resume_payload["history"]
                 if (
-                    completed_epoch < 1
+                    completed_epoch < (0 if interval and resume_payload.get("completed_batches", 0) else 1)
                     or completed_epoch > cfg.epochs
                     or not isinstance(restored_history, list)
                     or len(restored_history) != completed_epoch
@@ -170,13 +203,26 @@ class Trainer:
                     else None
                 )
                 raw_best_state = resume_payload.get("best_state_dict")
-                if not isinstance(raw_best_state, dict):
+                if not isinstance(raw_best_state, dict) and not (interval and completed_epoch == 0 and raw_best_state is None):
                     raise ValueError("best state missing")
                 best_state = raw_best_state
                 resumed_from_epoch = completed_epoch
-                torch.save(best_state, best_path)
+                if best_state is not None:
+                    torch.save(best_state, best_path)
+                if interval:
+                    batch_progress = resume_payload.get("batch_progress")
+                    resumed_from_batch = resume_payload.get("completed_batches", 0)
+                    stopped_early = resume_payload.get("stopped_early", False)
+                    if scheduler is not None and getattr(optimizer.step, "_wrapped_by_lr_sched", False):
+                        # PyTorch does not serialize this ordering flag. Exact
+                        # validation above proves positive optimizer updates;
+                        # a restored last batch may go directly to validation
+                        # and scheduler.step without another optimizer.step.
+                        optimizer._opt_called = True
             except (KeyError, TypeError, ValueError, RuntimeError):
                 model.load_state_dict(initial_state)
+                if require_resume or exact_cpu_resume:
+                    raise ValueError("required resume rejected: checkpoint_state_invalid")
                 optimizer, scheduler = build_optimizer()
                 history = []
                 best_val = float("inf")
@@ -196,16 +242,54 @@ class Trainer:
                 resumed_from_epoch=resumed_from_epoch,
                 resume_status=resume_status,
                 resume_source_job_id=(
-                    resume_source_job_id if resumed_from_epoch else ""
+                    resume_source_job_id if resumed_from_epoch or resumed_from_batch else ""
                 ),
+                **({"resumed_from_batch": resumed_from_batch} if interval else {}),
             )
 
+        if exact_cpu_resume and (resumed_from_epoch or resumed_from_batch):
+            blackbox_resume.restore_random_state(resume_payload, (train_loader, val_loader))
+
+        def save_progress(epoch, progress=None, batches=0):
+            payload = {
+                "total_epochs": cfg.epochs, "data_fingerprint": data_fingerprint,
+                "model_state_dict": model.state_dict(), "optimizer_state_dict": optimizer.state_dict(),
+                "scheduler_state_dict": scheduler.state_dict() if scheduler is not None else None,
+                "history": history, "best_val_loss": best_val, "best_epoch": best_epoch,
+                "best_metrics": best_metrics.checkpoint_values() if best_metrics is not None else None,
+                "best_state_dict": best_state, "patience_left": patience_left,
+                **({"exact_cpu_state": blackbox_resume.capture(cfg, (train_loader, val_loader))}
+                   if exact_cpu_resume else {}),
+            }
+            if interval:
+                payload.update(batch_progress=progress, checkpoint_interval_batches=interval, stopped_early=stopped_early)
+                resume_store.save(payload, completed_epoch=epoch, completed_batches=batches)
+            else:
+                resume_store.save(payload, completed_epoch=epoch)
+
+        if interval and resume_payload is not None and (stopped_early or resumed_from_epoch == cfg.epochs):
+            save_progress(resumed_from_epoch)
         for epoch in range(resumed_from_epoch + 1, cfg.epochs + 1):
+            if interval and stopped_early:
+                break
             if cancellation_token is not None:
                 cancellation_token.raise_if_requested("trainer_epoch_start")
             model.train()
             train_loss_sum, n_batches = 0.0, 0
-            for x, y in train_loader:
+            batches = train_loader
+            if interval:
+                from dsnnml.training.cnn_batch_progress import start_epoch
+
+                if batch_progress is None:
+                    batch_progress = start_epoch(train_loader.generator, len(train_loader.dataset))
+                cursor = batch_progress["cursor"]
+                train_loss_sum = batch_progress["train_total"]
+                n_batches = (cursor + train_loader.batch_size - 1) // train_loader.batch_size
+                order = batch_progress["permutation"]
+                batches = (tuple(value[order[start:start + train_loader.batch_size]]
+                                 for value in train_loader.dataset.tensors)
+                           for start in range(cursor, len(order), train_loader.batch_size))
+            for x, y in batches:
                 if cancellation_token is not None:
                     cancellation_token.raise_if_requested(
                         "trainer_train_batch"
@@ -219,6 +303,13 @@ class Trainer:
                 optimizer.step()
                 train_loss_sum += loss.item()
                 n_batches += 1
+                if interval:
+                    batch_progress["cursor"] += len(x)
+                    batch_progress["train_total"] = train_loss_sum
+                    if n_batches % interval == 0 or batch_progress["cursor"] == len(train_loader.dataset):
+                        save_progress(epoch - 1, batch_progress, n_batches)
+                        if cancellation_token is not None:
+                            cancellation_token.raise_if_requested("trainer_batch_complete")
             train_loss = train_loss_sum / max(n_batches, 1)
 
             val_loss, val_metrics = self.evaluate(
@@ -269,40 +360,22 @@ class Trainer:
                         f"(best epoch {best_epoch}, val_loss {best_val:.4e})"
                     )
                     stopped_early = True
+                    if interval:
+                        save_progress(epoch)
                     break
 
             if resume_store is not None:
                 try:
-                    resume_store.save(
-                        {
-                            "total_epochs": cfg.epochs,
-                            "data_fingerprint": data_fingerprint,
-                            "model_state_dict": model.state_dict(),
-                            "optimizer_state_dict": optimizer.state_dict(),
-                            "scheduler_state_dict": (
-                                scheduler.state_dict()
-                                if scheduler is not None
-                                else None
-                            ),
-                            "history": history,
-                            "best_val_loss": best_val,
-                            "best_epoch": best_epoch,
-                            "best_metrics": (
-                                vars(best_metrics)
-                                if best_metrics is not None
-                                else None
-                            ),
-                            "best_state_dict": best_state,
-                            "patience_left": patience_left,
-                        },
-                        completed_epoch=epoch,
-                    )
+                    save_progress(epoch)
                 except (OSError, RuntimeError, ValueError) as exc:
+                    if interval:
+                        raise
                     logger.warning(
                         "in-progress checkpoint write failed at epoch %s: %s",
                         epoch,
                         exc,
                     )
+            batch_progress = None
 
         # 恢复 best 权重
         if cancellation_token is not None:
@@ -323,7 +396,7 @@ class Trainer:
                 stopped_early=stopped_early,
                 resumed_from_epoch=resumed_from_epoch,
             )
-        if resume_store is not None:
+        if resume_store is not None and not defer_checkpoint_cleanup:
             resume_store.clear()
 
         return TrainingResult(
@@ -335,8 +408,9 @@ class Trainer:
             resumed_from_epoch=resumed_from_epoch,
             resume_status=resume_status,
             resume_source_job_id=(
-                resume_source_job_id if resumed_from_epoch else ""
+                resume_source_job_id if resumed_from_epoch or resumed_from_batch else ""
             ),
+            resumed_from_batch=resumed_from_batch,
         )
 
     @torch.no_grad()

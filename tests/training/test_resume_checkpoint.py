@@ -331,6 +331,7 @@ def test_non_utf8_manifest_is_an_unreadable_candidate(tmp_path):
 
 @pytest.mark.parametrize("operation", ["stat", "hash"])
 def test_generation_disappearing_during_read_is_rejected(tmp_path, monkeypatch, operation):
+    from dsnnml._paths import plain_path
     source = _store(tmp_path / "source")
     generation = source.save({"value": torch.tensor(1)}, completed_epoch=1)
     original_stat = Path.stat
@@ -338,7 +339,7 @@ def test_generation_disappearing_during_read_is_rejected(tmp_path, monkeypatch, 
 
     def failing_stat(path, *args, **kwargs):
         nonlocal calls
-        if path == generation:
+        if plain_path(path) == generation:
             calls += 1
             # resolve/is_file succeed; the size lookup loses the race.
             if calls == 2:
@@ -348,7 +349,7 @@ def test_generation_disappearing_during_read_is_rejected(tmp_path, monkeypatch, 
     original_open = Path.open
 
     def failing_open(path, *args, **kwargs):
-        if path == generation:
+        if plain_path(path) == generation:
             raise PermissionError("checkpoint generation is temporarily unreadable")
         return original_open(path, *args, **kwargs)
 

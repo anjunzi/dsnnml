@@ -102,6 +102,21 @@ def _same_training(expected, actual):
     assert Path(expected.artifacts["model"]).read_bytes() == Path(actual.artifacts["model"]).read_bytes()
 
 
+def _reject_without_updates(context, monkeypatch):
+    source = context.runtime.sibling_workspace(context.runtime.metadata["resume_source_run_id"])
+    def files():
+        return {str(p.relative_to(source)): hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in source.rglob("*") if p.is_file()}
+    before = files()
+    def forbidden(*args, **kwargs):
+        pytest.fail("invalid explicit CNN retry attempted an optimizer update")
+    with monkeypatch.context() as patch:
+        patch.setattr(torch.optim.Adam, "step", forbidden)
+        with pytest.raises(ValueError, match="checkpoint"):
+            execute_cnn_field(context)
+    assert files() == before
+
+
 @pytest.mark.parametrize("source_mode", ["same_run", "explicit", "global"])
 def test_cnn_completed_epoch_resume_matches_uninterrupted_fit(tmp_path, source_mode):
     data = _data(tmp_path / "grids.npz")
@@ -205,7 +220,7 @@ def test_cnn_retry_owns_final_epoch_if_its_second_export_fails(tmp_path, monkeyp
 
 
 @pytest.mark.parametrize("change", ["parameters", "dataset", "execution_identity"])
-def test_cnn_incompatible_training_identity_never_reuses_epochs(tmp_path, change):
+def test_cnn_incompatible_training_identity_never_reuses_epochs(tmp_path, monkeypatch, change):
     data = _data(tmp_path / "grids.npz")
     source = _context(tmp_path / "interrupted", data)
     _interrupted(source)
@@ -216,19 +231,10 @@ def test_cnn_incompatible_training_identity_never_reuses_epochs(tmp_path, change
             arrays = {name: bundle[name] for name in bundle.files}
         arrays["train_grids"][0, 0, 0, 0] += 3
         np.savez_compressed(data, **arrays)
-    expected = execute_cnn_field(_context(
-        tmp_path / "fresh", data, parameters=parameters, fingerprint=fingerprint,
-    ))
-    result = execute_cnn_field(_context(
+    _reject_without_updates(_context(
         tmp_path / "resumed", data, source="interrupted", parameters=parameters,
         fingerprint=fingerprint,
-    ))
-    assert result.outputs["summary"]["resumed_from_epoch"] == 0
-    assert result.outputs["summary"]["resume_source_job_id"] == ""
-    status = ("execution_fingerprint_mismatch" if change == "execution_identity"
-              else "checkpoint_training_fingerprint_mismatch")
-    assert result.outputs["summary"]["resume_status"] == status
-    _same_training(expected, result)
+    ), monkeypatch)
 
 
 def _damage(payload, fault):
@@ -294,20 +300,26 @@ def _damage(payload, fault):
     "model_tensor", "batch_norm_steps", "batch_norm_variance", "optimizer_groups",
     "optimizer_missing", "optimizer_step", "optimizer_shape", "optimizer_variance", "optimizer_extra",
 ])
-def test_cnn_invalid_checkpoint_restarts_without_state_contamination(tmp_path, fault):
+@pytest.mark.parametrize("explicit", [True, False])
+def test_cnn_invalid_checkpoint_respects_explicit_retry_policy(tmp_path, monkeypatch, fault, explicit):
     data = _data(tmp_path / "grids.npz")
     expected = execute_cnn_field(_context(tmp_path / "complete", data))
     source = _context(tmp_path / "interrupted", data)
     payload = _interrupted(source)
     _damage(payload, fault)
     _store(source).save(payload, completed_epoch=1)
-    result = execute_cnn_field(_context(tmp_path / "resumed", data, source="interrupted"))
+    if explicit:
+        _reject_without_updates(_context(tmp_path / "resumed", data, source="interrupted"), monkeypatch)
+        return
+    # No explicit source: retain the existing local recovery/fallback policy.
+    result = execute_cnn_field(_context(tmp_path / "interrupted", data))
     assert result.outputs["summary"]["resumed_from_epoch"] == 0
     assert result.outputs["summary"]["resume_status"] == "checkpoint_state_invalid"
     _same_training(expected, result)
 
 
-def test_cnn_partial_restore_exception_resets_weights_optimizer_and_rng(tmp_path, monkeypatch):
+@pytest.mark.parametrize("explicit", [True, False])
+def test_cnn_partial_restore_exception_respects_retry_policy(tmp_path, monkeypatch, explicit):
     data = _data(tmp_path / "grids.npz")
     expected = execute_cnn_field(_context(tmp_path / "complete", data))
     source = _context(tmp_path / "interrupted", data)
@@ -320,13 +332,17 @@ def test_cnn_partial_restore_exception_resets_weights_optimizer_and_rng(tmp_path
         raise RuntimeError("late state restore failure")
 
     monkeypatch.setattr(torch.optim.Adam, "load_state_dict", fail_after_optimizer_state)
-    result = execute_cnn_field(_context(tmp_path / "resumed", data, source="interrupted"))
+    if explicit:
+        _reject_without_updates(_context(tmp_path / "resumed", data, source="interrupted"), monkeypatch)
+        return
+    result = execute_cnn_field(_context(tmp_path / "interrupted", data))
     assert result.outputs["summary"]["resume_status"] == "checkpoint_state_invalid"
     _same_training(expected, result)
 
 
 @pytest.mark.parametrize("device_type,device_index", [("cuda", 0), ("cpu", 0)])
-def test_cnn_device_mismatch_restarts_training(tmp_path, device_type, device_index):
+@pytest.mark.parametrize("explicit", [True, False])
+def test_cnn_device_mismatch_respects_retry_policy(tmp_path, monkeypatch, device_type, device_index, explicit):
     data = _data(tmp_path / "grids.npz")
     expected = execute_cnn_field(_context(tmp_path / "complete", data))
     source = _context(tmp_path / "interrupted", data)
@@ -334,14 +350,18 @@ def test_cnn_device_mismatch_restarts_training(tmp_path, device_type, device_ind
     payload["training_device_type"] = device_type
     payload["training_device_index"] = device_index
     _store(source).save(payload, completed_epoch=1)
-    result = execute_cnn_field(_context(tmp_path / "resumed", data, source="interrupted"))
+    if explicit:
+        _reject_without_updates(_context(tmp_path / "resumed", data, source="interrupted"), monkeypatch)
+        return
+    result = execute_cnn_field(_context(tmp_path / "interrupted", data))
     assert result.outputs["summary"]["resume_status"] == "checkpoint_device_mismatch"
     assert result.outputs["summary"]["resumed_from_epoch"] == 0
     _same_training(expected, result)
 
 
 @pytest.mark.parametrize("damage", ["digest", "unpicklable"])
-def test_cnn_corrupt_checkpoint_is_observable_fresh_start(tmp_path, damage):
+@pytest.mark.parametrize("explicit", [True, False])
+def test_cnn_corrupt_checkpoint_respects_retry_policy(tmp_path, monkeypatch, damage, explicit):
     data = _data(tmp_path / "grids.npz")
     source = _context(tmp_path / "interrupted", data)
     _interrupted(source)
@@ -353,7 +373,10 @@ def test_cnn_corrupt_checkpoint_is_observable_fresh_start(tmp_path, damage):
         manifest["size_bytes"] = path.stat().st_size
         manifest["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
         store.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    result = execute_cnn_field(_context(tmp_path / "resumed", data, source="interrupted"))
+    if explicit:
+        _reject_without_updates(_context(tmp_path / "resumed", data, source="interrupted"), monkeypatch)
+        return
+    result = execute_cnn_field(_context(tmp_path / "interrupted", data))
     assert result.outputs["summary"]["resumed_from_epoch"] == 0
     assert result.outputs["summary"]["resume_status"] in {
         "checkpoint_size_mismatch", "checkpoint_load_failed",

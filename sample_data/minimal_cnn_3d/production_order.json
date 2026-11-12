@@ -1,0 +1,103 @@
+{
+  "name": "CNN 3D 最小CPU验收",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "recipe_snapshot": {
+    "graph_id": "cnn-3d-demo",
+    "name": "CNN ND独立训练",
+    "training_mode": "staged",
+    "output_node": "cnn",
+    "nodes": [
+      {
+        "node_id": "cnn",
+        "component": "CNNFieldEncoder",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "predictions"
+        ],
+        "parameters": {
+          "component_definition": {
+            "schema_version": "1.0",
+            "component_id": "custom:cnn3d-demo",
+            "component_version": "1",
+            "display_name": "三维CNN",
+            "base_component": "CNNFieldEncoder",
+            "architecture": {
+              "contract": "cnn-sequential-v1",
+              "spatial_dimension": 3,
+              "global_pool": "avg",
+              "blocks": [
+                {
+                  "out_channels": 4,
+                  "kernel_size": [
+                    3,
+                    3,
+                    3
+                  ],
+                  "batch_norm": true,
+                  "activation": "relu"
+                },
+                {
+                  "out_channels": 6,
+                  "kernel_size": 1,
+                  "batch_norm": false,
+                  "activation": "tanh"
+                }
+              ],
+              "head": {
+                "hidden_dims": [
+                  5
+                ],
+                "activation": "relu",
+                "dropout": 0.2
+              }
+            },
+            "definition_sha256": "432fd29df408498d2f47fd1560d730aa75025479e91fe45c30821a9f2f4f7ca7"
+          },
+          "input_variables": [
+            "temperature",
+            "pressure"
+          ],
+          "output_variables": [
+            "mean_temperature",
+            "mean_pressure"
+          ],
+          "grid_depth": 2,
+          "grid_height": 3,
+          "grid_width": 4,
+          "epochs": 2,
+          "batch_size": 4,
+          "lr": 0.001,
+          "seed": 31
+        }
+      }
+    ],
+    "edges": []
+  },
+  "data_bindings": {
+    "cnn.training_data": {
+      "artifact_id": "cnn-3d-demo",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_cnn_3d/grid_supervised.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:81158bb04b920a9e3055474a64c6f000a10e470af65e53ae792452c02aa4d252",
+      "version": "synthetic-1",
+      "metadata": {
+        "contract_id": "grid-supervised-v1",
+        "dataset_version": "synthetic-1",
+        "input_variables": [
+          "temperature",
+          "pressure"
+        ],
+        "output_variables": [
+          "mean_temperature",
+          "mean_pressure"
+        ]
+      }
+    }
+  }
+}

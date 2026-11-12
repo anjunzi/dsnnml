@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
+from dsnnml._paths import io_path, plain_path
 from dsnnml.domain.model_graph import ModelGraph
 
 _BINDING_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,255}")
@@ -62,11 +63,11 @@ class ArtifactRef:
         metadata: dict[str, Any] | None = None,
     ) -> ArtifactRef:
         """Create a checksum-pinned reference for a produced local file."""
-        resolved = Path(path).resolve()
-        if not resolved.is_file():
+        resolved = plain_path(io_path(Path(path).resolve()).resolve())
+        if not io_path(resolved).is_file():
             raise FileNotFoundError(f"artifact does not exist: {resolved}")
         digest = hashlib.sha256()
-        with resolved.open("rb") as stream:
+        with io_path(resolved).open("rb") as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
         ref = cls(
@@ -136,15 +137,15 @@ class ArtifactRef:
             if re.match(r"^/[A-Za-z]:/", raw_path):
                 raw_path = raw_path[1:]
         path = Path(raw_path)
-        if not path.exists():
+        if not io_path(path).exists():
             raise FileNotFoundError(f"artifact does not exist: {path}")
         if self.checksum and verify_checksum:
-            if not path.is_file():
+            if not io_path(path).is_file():
                 raise ValueError("checksum verification requires a file artifact")
             expected = _SHA256.fullmatch(self.checksum)
             assert expected is not None
             digest = hashlib.sha256()
-            with path.open("rb") as stream:
+            with io_path(path).open("rb") as stream:
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
             actual = digest.hexdigest()

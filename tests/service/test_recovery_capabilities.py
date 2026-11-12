@@ -43,11 +43,19 @@ def test_cnn_variants_are_not_conflated(batch, hpo, incremental, expected, statu
                                      "model_sha256": "b" * 64, "reason": "test"}
     report = recovery_capabilities(compile_graph(graph))
     assert report["checkpoint_eligibility"] == "not_evaluated"
+    requirements = " ".join(report["requirements_zh"])
+    assert "不读取订单级training_control" in requirements
+    assert "预检不是执行许可" in requirements
     node = report["nodes"][0]
     assert node["internal_progress_status"] == status
     assert node["granularities"] == expected
     if hpo:
-        assert "不支持 HPO 硬中断" in node["description_zh"]
+        assert "受监督CPU直接失败Run" in node["description_zh"]
+        assert "缺失或损坏证据拒绝" in node["description_zh"]
+    elif not incremental:
+        assert "显式失败retry" in node["description_zh"]
+        assert "不改用其它索引来源或从头训练" in node["description_zh"]
+        assert "fresh/retrain" in node["description_zh"]
 
 
 @pytest.mark.parametrize("path", sorted((ROOT / "sample_data").rglob("production_order*.json")),
@@ -61,12 +69,33 @@ def test_every_shipped_graph_has_conservative_node_declarations(tmp_path, path):
         assert {node["node_id"] for node in recovery["nodes"]} == {node["node_id"] for node in graph["nodes"]}
         assert recovery["checkpoint_eligibility"] == "not_evaluated"
         for node in recovery["nodes"]:
-            if response["execution_shape"] in ("same_grid_temporal_v1", "joint_temporal_v1", "sac_simulation_v1"):
+            if response["execution_shape"] == "same_grid_temporal_v1" and node["component"] == "LSTMBlackbox":
+                assert node["internal_progress_status"] == "conditional"
+                assert node["granularities"] == ["completed_epoch"]
+                assert "仅CPU" in node["description_zh"]
+            elif response["execution_shape"] == "joint_temporal_v1":
+                assert node["internal_progress_status"] == "conditional"
+                assert node["granularities"] == ["completed_epoch"]
+            elif response["execution_shape"] == "sac_simulation_v1":
+                assert node["internal_progress_status"] == "conditional"
+                assert node["granularities"] == ["completed_episode"]
+                assert "仅CPU" in node["description_zh"]
+            elif response["execution_shape"] == "same_grid_temporal_v1":
                 assert node["internal_progress_status"] == "unsupported"
                 assert not node["granularities"]
             elif node["component"] in EPOCH_COMPONENTS:
                 assert node["granularities"] == ["completed_epoch"]
         assert client.get("/jobs").json()["jobs"] == []
+
+
+@pytest.mark.parametrize("key,value", [("epochs", 257), ("batch_size", 1025)])
+def test_temporal_large_budget_does_not_advertise_epoch_recovery(key, value):
+    from tests.service.test_temporal_field_api import recipe
+
+    graph = recipe()
+    graph["nodes"][1]["parameters"][key] = value
+    node = recovery_capabilities(compile_graph(graph))["nodes"][1]
+    assert node["internal_progress_status"] == "unsupported"
 
 
 def test_global_catalog_requires_graph_and_aggregate_stays_consistent(tmp_path):
@@ -76,6 +105,10 @@ def test_global_catalog_requires_graph_and_aggregate_stays_consistent(tmp_path):
         assert report["scope"] == "service" and report["nodes"] == []
         assert report["stage_reuse"] == "runtime_verification_required"
         assert "recovery_rejected" in report["possible_outcomes"]
+        requirements = " ".join(report["requirements_zh"])
+        assert "GET /capabilities/cnn-training-control" in requirements
+        assert "POST /jobs/{job_id}/retry/validate" in requirements
+        assert "同根剩余预算" in requirements
         aggregate = client.get("/capabilities/training-parameters").json()
         assert aggregate["training_capabilities"] == modes
         invalid = client.post("/model-graphs/validate", json={"graph": {}}).json()

@@ -1,0 +1,285 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-10-09",
+  "scope": "tests/service/test_cnn_control_*.py",
+  "environment": "Python 3.8.10 / BASE-03aq prepared isolated environment with BASE-04a dependencies",
+  "evidence": "CODEX_RECONCILIATION.md BASE-04x through BASE-04ad; run outputs are the evidence, this ledger is not new simultaneous execution or JUnit output",
+  "algorithm_identity": {
+    "checked_batch": "BASE-04ad",
+    "members_verified": 505,
+    "wheel_sha256": "47f510df22fb58ce5ddfee78dce6b49347c656e6c3769bfa865928e648a80d6d"
+  },
+  "limitations": [
+    "Temporary qualifications and synthetic fixed policies do not establish real policy approval or business benefit.",
+    "CPU only, Windows process supervision; no GPU, capacity, deployment, actual host power loss or Linux evidence.",
+    "TestClient HTTP checks do not prove remote production deployment.",
+    "Several tests use synthetic evidence, mocked preflight or manual Run status; exact scope is documented by batch.",
+    "Hashes cover test files only, not fixture dependencies, documentation or scripts; seven training control kernel files are outside this ledger."
+  ],
+  "files": [
+    {
+      "path": "tests/service/test_cnn_control_adapter.py",
+      "sha256": "5ddb84ee04f9ae7ed071f16385c157124c1a8f4a947fbde7ccc32bd7ffa007fb",
+      "batch": "BASE-04z",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_admission.py",
+      "sha256": "539a82f3433bb40392318166a0b062c9c46898d2e5d0b145f36f8544e033820d",
+      "batch": "BASE-04ac",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_assembly.py",
+      "sha256": "edba15f4cd34dfe8df6a8b9a6c98f2db0c56c2a1c1d4629ada601b4b498a41d7",
+      "batch": "BASE-04ac",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_attempt_authority.py",
+      "sha256": "6907b24f19e484eea583a5e68ad1c1c1c8ac4dc800f63b0714d9973fd2e7b2eb",
+      "batch": "BASE-04y",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_authority.py",
+      "sha256": "05abb13a906bea3a2dd7a8c252571612fa8d511b90af8ab18438eced61916d0d",
+      "batch": "BASE-04y",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_budget_clock.py",
+      "sha256": "e1b93dabcf22ee55de09c6ab4b9c0477039c8be26969da7fd75eefe08128942e",
+      "batch": "BASE-04z",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_budget_exit.py",
+      "sha256": "ec0d3710a1446d938c407aa4bfd1fd78ab54739a56a0ef0d436ee9f3e02ef3b0",
+      "batch": "BASE-04y",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_budget.py",
+      "sha256": "e701bd912e501732a80dc0999a891a1cd944963b82c26510cbc0977740bf7bed",
+      "batch": "BASE-04y",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_config.py",
+      "sha256": "8ba8da5ba57f4a644f838a837d639ef9f283787314d882bbe548f0cf3415286d",
+      "batch": "BASE-04ac",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_cross_run.py",
+      "sha256": "e6acfd78509c878dd97b4bfbc1aecbb6cad6ff7d72169115af9a0ea0f29f5825",
+      "batch": "BASE-04ad",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_delivery_opt_in.py",
+      "sha256": "4f4cd09259fdd02928db4c3d3ca3d6e80e9020a7013857ba4a07e0d6a9534f80",
+      "batch": "BASE-04ad",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": "DSNNML_ALLOW_CONTROLLED_CNN_DELIVERY=1"
+    },
+    {
+      "path": "tests/service/test_cnn_control_dispatch_gate.py",
+      "sha256": "bb85bd8a2dc2095af351639cfc630a3f1e8f9131bb8b8260046629e8573213cc",
+      "batch": "BASE-04aa",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_dispatch.py",
+      "sha256": "2bb0a8fdfd3693cf525806dfa63f82dd4ba8aadb0a5b35dcb363e056b8e56594",
+      "batch": "BASE-04ad",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_http_generations.py",
+      "sha256": "7f0c4bb54a704f4915a73fcd029c84bca3210e33bdb3c2ce12088dbe0382723f",
+      "batch": "BASE-04ab",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_lifecycle.py",
+      "sha256": "951af5d969d46db7bc8a659fca8a63ca0e53cc689ffea9460f3e0b304e805c23",
+      "batch": "BASE-04aa",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_numerical.py",
+      "sha256": "98783eda4b1aa63963649e831187e031f4c114b40e4e5f49154b869a0b1e1f35",
+      "batch": "BASE-04ab",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_order.py",
+      "sha256": "f5c8651851691c6ee899df386257d3e5591f750796f2acb1e45a2c70f386b99b",
+      "batch": "BASE-04ac",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_plan.py",
+      "sha256": "d5372f04490d900356e74d4e5df5331df4dd3994005c744c0845bdfe52ece867",
+      "batch": "BASE-04ac",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_preview_owner.py",
+      "sha256": "c1023e5d688f4e05f01635146482debf1408e4c563d027eba4a8fc975d90eebe",
+      "batch": "BASE-04y",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_preview.py",
+      "sha256": "d327d3463d71fef7b4402f75a21baa547a49097e3228dfb43cec236575890014",
+      "batch": "BASE-04x",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_qualification.py",
+      "sha256": "6e5bb406541cb2e6cf6d5ff5a853767bc89e7a5964afc6977db65aa0f92ed13e",
+      "batch": "BASE-04x",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_queued_changes.py",
+      "sha256": "5160eec09d2115dda825c8e564ab33c9f3109f450b65cbc7edc5594ed04fc1fd",
+      "batch": "BASE-04aa",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_recovery.py",
+      "sha256": "4a62aed46fb7117f3b70bb717d59bdb4dae9316300de47025ee521cfcb1c9d9b",
+      "batch": "BASE-04z",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_registry.py",
+      "sha256": "e412968b8bf3cab5593d3105731050a458c52201df74fe24c78313f33a9979a3",
+      "batch": "BASE-04x",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_remaining_budget.py",
+      "sha256": "0a7399644895e9373388471100874312b100dc26de2015562fdb83655d7a5f60",
+      "batch": "BASE-04z",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_reopen.py",
+      "sha256": "a994f4c6f4dd3ec874df0296783b7e937d6056a987eb16e3b43fc2d8a50445d5",
+      "batch": "BASE-04z",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_request_binding.py",
+      "sha256": "75bc3c56f18a09c384dfb24c1a2cbb944c2b2e738a2f07519dd1dd07cf23e906",
+      "batch": "BASE-04ac",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_retraining.py",
+      "sha256": "e2d0e467612d007dde87ef95fe7b73f8d96c3b81aadbb14c30b6119c783487f3",
+      "batch": "BASE-04ad",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_retry_claim.py",
+      "sha256": "abff0efb932f760cdd491f9e850976b0afc6b2572803cf8f27ba04dc7c3f2a9f",
+      "batch": "BASE-04aa",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_retry_dispatch.py",
+      "sha256": "958e11cd43ae3ee711e0c40886f3148cee712dc3939dfede8cd0ce7be1406ecb",
+      "batch": "BASE-04ab",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_runner.py",
+      "sha256": "6942feab8ba3ab2c344952d49850c8eff25bad451bcedbf0c1fc79988a69da54",
+      "batch": "BASE-04ad",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_supervised_settlement.py",
+      "sha256": "68db36b3c2c0ea4cdfce99105138c5fff86b6e45fd1b407d37f7beaff4af1d0f",
+      "batch": "BASE-04ac",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": null
+    },
+    {
+      "path": "tests/service/test_cnn_control_training_opt_in.py",
+      "sha256": "2d1f668baa52356c45a120f851b00d8a78d1d3fe08b453a641e785bcd1abe7b6",
+      "batch": "BASE-04ad",
+      "selection": "whole_file",
+      "result": "passed",
+      "opt_in": "DSNNML_ALLOW_CONTROLLED_CNN_3_EPOCHS=1"
+    }
+  ]
+}

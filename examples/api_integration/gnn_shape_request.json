@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "component": "GNNTopologyModel",
+  "mode": "forward",
+  "parameters": {
+    "condition_variables": ["baffle_position", "opening_angle"],
+    "field_variables": ["pressure"],
+    "n_rings": 2,
+    "n_sectors": 3,
+    "hidden_dim": 8,
+    "n_layers": 1,
+    "dropout": 0.1,
+    "aggregator": "gat",
+    "n_heads": 2,
+    "attn_leaky_slope": 0.2
+  },
+  "task_dimensions": {"batch": "B", "pod_modes": "R"}
+}

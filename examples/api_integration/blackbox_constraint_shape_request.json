@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "graph": {
+    "graph_id": "blackbox-constraint-shapes",
+    "name": "LSTM序列与固定物理约束Shape",
+    "schema_version": "1.0",
+    "training_mode": "staged",
+    "output_node": "network",
+    "nodes": [
+      {
+        "node_id": "network",
+        "component": "LSTMBlackbox",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": ["training_data"],
+        "output_ports": ["predictions"],
+        "parameters": {
+          "input_variables": ["Wf", "T3", "W_air"],
+          "output_variables": ["F", "T4", "SFC"],
+          "hidden_dims": [4],
+          "dropout": 0.1,
+          "seq_len": 2
+        }
+      },
+      {
+        "node_id": "physics",
+        "component": "PINNConstraint",
+        "kind": "physics_constraint",
+        "trainable": false,
+        "parameters": {
+          "target_node": "network",
+          "equations": ["temperature_bound", "thrust_monotonicity", "mass_conservation", "sfc_consistency", "energy_conservation"],
+          "lambda_pde": 0.1,
+          "weight_strategy": "fixed"
+        }
+      }
+    ],
+    "edges": []
+  },
+  "mode": "inference",
+  "task_dimensions": {"batch": 3},
+  "input_shapes": {
+    "network.training_data.input_variables": [20, 3],
+    "network.training_data.output_variables": [20, 3]
+  }
+}

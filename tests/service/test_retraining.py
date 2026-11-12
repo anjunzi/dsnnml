@@ -152,8 +152,8 @@ def test_inherited_cnn_parent_settings_removed_but_explicit_recipe_is_not_rewrit
     assert provenance["removed_parent_settings"] == []
 
 
-@pytest.mark.parametrize("sample", ["minimal_same_grid_temporal", "minimal_joint_temporal", "minimal_sac_simulation"])
-def test_unsupported_fresh_replacement_is_rejected_before_creating_order(source_client, sample):
+@pytest.mark.parametrize("sample", ["minimal_sac_simulation"])
+def test_non_cpu_sac_fresh_replacement_is_rejected_before_creating_order(source_client, sample):
     client, _, source = source_client
     root = Path(__file__).resolve().parents[2]
     request = json.loads((root / "sample_data" / sample / "production_order.local.json").read_text(encoding="utf-8"))
@@ -161,6 +161,7 @@ def test_unsupported_fresh_replacement_is_rejected_before_creating_order(source_
     response = client.post(f"/jobs/{source}/retrain", json={
         "recipe_snapshot": request["recipe_snapshot"], "data_bindings": request["data_bindings"],
         "requested_delivery_format": request.get("requested_delivery_format"),
+        "device": "gpu",
     })
     assert response.status_code == 422, response.text
     assert client.get("/jobs").json() == before

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -91,7 +92,24 @@ def test_all_public_dataset_contract_samples_pass(
 
 
 def test_contract_registry_and_validator_dispatch_are_kept_in_sync():
-    assert len(CONTRACT_IDS) == 10
+    from dsnnml.service.dataset_validation import _VALIDATORS
+
+    catalog = json.loads((ROOT / "contracts/dataset-contracts.json").read_text(encoding="utf-8"))
+    published = [item["contract_id"] for item in catalog["contracts"]]
+    special_dispatch = {"cnn-grid-sequence-v1", "modal-supervision-npz-v1"}
+    from dsnnml.service.pod_dataset_validation import POD_DATASET_CONTRACTS
+    special_dispatch.update(POD_DATASET_CONTRACTS)
+    assert len(CONTRACT_IDS) == len(set(CONTRACT_IDS))
+    assert len(published) == len(set(published))
+    assert set(CONTRACT_IDS) == set(published) == set(_VALIDATORS) | special_dispatch
+    assert all(callable(validator) for validator in _VALIDATORS.values())
+
+
+@pytest.mark.parametrize("contract_id", ["cnn-grid-sequence-v1", "modal-supervision-npz-v1"])
+def test_special_contract_dispatch_validates_parameters_before_file_access(contract_id):
+    report = validate_dataset_artifact(contract_id, {"artifact_id": "no-file"}, {})
+    assert not report.valid
+    assert [finding.code for finding in report.findings] == ["DATASET_VALIDATION_PARAMETER_INVALID"]
 
 
 def test_validation_rejects_remote_uri_without_downloading():

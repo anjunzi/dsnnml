@@ -122,3 +122,30 @@ def test_cnn_grid_regression_defaults_to_isolated_node_process():
     )
     assert selection.executor is NodeExecutorKind.NODE_PROCESS
     assert "CNNFieldEncoder" in PROCESS_CAPABLE_COMPONENTS
+
+
+@pytest.mark.parametrize("override", ["inline", "node_process"])
+@pytest.mark.parametrize("isolated,local,reason", [
+    (False, False, "process_isolation_disabled"),
+    (False, True, "process_isolation_disabled"),
+    (True, True, "local_payload_requires_inline"),
+])
+def test_service_override_cannot_bypass_hard_constraints(override, isolated, local, reason):
+    supplied = {"pod": override}
+    policy = NodeExecutorPolicy(node_overrides=supplied)
+    selection = policy.select(_envelope(), process_isolation_enabled=isolated, has_local_payload=local)
+    assert selection.executor is NodeExecutorKind.INLINE
+    assert selection.reason == reason
+    assert supplied == {"pod": override}
+    assert policy.node_overrides == {"pod": NodeExecutorKind(override)}
+
+
+@pytest.mark.parametrize("flag,value", [
+    ("process_isolation_enabled", 1), ("process_isolation_enabled", "false"),
+    ("has_local_payload", 0), ("has_local_payload", "false"),
+])
+def test_policy_rejects_truthy_or_falsy_non_boolean_flags(flag, value):
+    flags = {"process_isolation_enabled": True, "has_local_payload": False}
+    flags[flag] = value
+    with pytest.raises(TypeError, match=flag + " must be a boolean"):
+        NodeExecutorPolicy(node_overrides={"pod": "node_process"}).select(_envelope(), **flags)

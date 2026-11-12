@@ -45,12 +45,16 @@ def open_assessment_dataset(value, parameters, *, workspace=None, check=lambda p
         raise ValueError("assessment dataset checksum mismatch")
     with open_cnn_dataset(path, parameters, workspace=workspace,
                           cancellation_check=lambda: check("candidate_assessment_read")) as data:
+        from dsnnml.domain.cnn_sample_provenance import validate_dataset_rows
+
+        validate_dataset_rows(ref, data)
         yield ref, data
     if _digest(path, check) != expected:
         raise ValueError("assessment dataset changed during evaluation")
 
 
-def compare_models(parent_model, candidate_model, spec, parameters, *, workspace=None, check=lambda point: None):
+def compare_models(parent_model, candidate_model, spec, parameters, *, workspace=None, check=lambda point: None,
+                   training_artifact=None):
     """Compare two frozen ONNX byte strings over each artifact's test split only.
 
     Same rows and physical axes for both models; batchwise float64 metrics.
@@ -62,13 +66,23 @@ def compare_models(parent_model, candidate_model, spec, parameters, *, workspace
     from dsnnml.training.streaming_regression import RegressionAccumulator
 
     validate_assessment(spec, parameters)
+    from dsnnml.domain.cnn_sample_provenance import check_candidate_samples
+
+    sample_evidence = check_candidate_samples(spec, training_artifact)
+    if sample_evidence["status"] == "declared_ids_disjoint" and training_artifact is not None:
+        value = training_artifact.to_dict() if hasattr(training_artifact, "to_dict") else training_artifact
+        with open_assessment_dataset(value, parameters, workspace=workspace, check=check):
+            pass  # Verify declared candidate rows against pinned bytes; never fit.
     if any(not isinstance(model, bytes) or len(model) > 128 * 1024 * 1024 for model in (parent_model, candidate_model)):
         raise ValueError("assessment models require bounded ONNX bytes")
     options = ort.SessionOptions()
     options.intra_op_num_threads = options.inter_op_num_threads = 1
     sessions = [ort.InferenceSession(model, sess_options=options, providers=["CPUExecutionProvider"])
                 for model in (parent_model, candidate_model)]
-    width = len(parameters["input_variables"]) * parameters["grid_height"] * parameters["grid_width"]
+    from math import prod
+
+    from dsnnml.domain.cnn_geometry import spatial_shape
+    width = len(parameters["input_variables"]) * prod(spatial_shape(parameters))
     for session in sessions:
         inputs, outputs = session.get_inputs(), session.get_outputs()
         if (len(inputs) != 1 or len(outputs) != 1 or inputs[0].type != "tensor(float)"
@@ -80,6 +94,7 @@ def compare_models(parent_model, candidate_model, spec, parameters, *, workspace
               "used_for_training_or_selection": False, "source_independence_verified": False,
               "production_approved": False, "auto_publish": False,
               "scope": "fixed_test_splits_empirical_comparison", "datasets": {}}
+    report["sample_separation"] = sample_evidence
     for role, value in spec.items():
         accumulators = [RegressionAccumulator(parameters["output_variables"]) for _ in sessions]
         with open_assessment_dataset(value, parameters, workspace=workspace, check=check) as (ref, data):
@@ -129,4 +144,4 @@ def assess_candidate(context, parameters, candidate_path):
             context.cancellation_token.raise_if_requested(point)
 
     return compare_models(parent_bytes, candidate_path.read_bytes(), spec["assessment"], parameters,
-                          workspace=root, check=check)
+                          workspace=root, check=check, training_artifact=context.inputs["training_data"])

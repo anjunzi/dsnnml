@@ -54,6 +54,10 @@ def _arrays(rng, shift=0.0):
 
 def generate(output_dir: Path, seed: int = 42, *, include_candidate: bool = False) -> dict[str, Path]:
     """Create 16 normal training, 8 normal calibration and 8 mixed test windows."""
+    if type(seed) is not int or seed < 0:
+        raise ValueError("seed must be a nonnegative integer")
+    if type(include_candidate) is not bool:
+        raise ValueError("include_candidate must be boolean")
     output_dir.mkdir(parents=True, exist_ok=True)
     dataset_path = output_dir / "anomaly_windows_minimal.npz"
     manifest_path = output_dir / "dataset_manifest.json"

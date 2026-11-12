@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-10-09",
+  "scope": "26 explicitly named files in BASE-04x/04i/04j; not all training or SAC/CNN tests",
+  "evidence": "CODEX_RECONCILIATION.md original batch records",
+  "new_algorithm_test_execution": false,
+  "snapshot": ".artifact-work/base03ap-source",
+  "limitations": [
+    "Historical batch outcomes, not new runs or machine JUnit receipts.",
+    "Current file hashes match original snapshot; fixture/dependency identities are not implied.",
+    "CPU synthetic acceptance only; no GPU, business approval, capacity or deployment evidence.",
+    "Group passed counts are historical group totals, not per-file or whole-repository coverage."
+  ],
+  "modes": [
+    {
+      "mode": "group-1",
+      "batch": "BASE-04x",
+      "historical_passed": 162,
+      "selection": "whole_files",
+      "scope": "合成状态/Adam矩与真实临时checkpoint；不训练",
+      "files": [
+        {
+          "path": "tests/training/test_parameter_control.py",
+          "sha256": "fde4859f0c7911338fdceb22145ee8f8b4bd5204a98469bc1450cd9a8b74d72c",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_control_observation.py",
+          "sha256": "3e935436fedf72d85a479cbdcb76e0f50ceb2e53dae745067da2795054c88bae",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_control_decision.py",
+          "sha256": "95d16190bb7527c6585b731cc0ad705ab632fbd1284f2d13da03aa17d956ba6d",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_control_checkpoint.py",
+          "sha256": "f07c853ece9d090f40edebb15e838055cdb99b65d97939e1c3c09a6c32fbe825",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_control_commit.py",
+          "sha256": "011860f204413f11dd28e38d61e4d420940bef5a674070babe233ceb5a935d80",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_control_policy.py",
+          "sha256": "dc46fa7d3232cec927190a550f098812ea3769400f57101067712900b4771f82",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_cnn_control_history.py",
+          "sha256": "f139d444a9f63b5c6bd476285f812a965b5844153d3ffebc1e7cd573f9f4573a",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "group-2",
+      "batch": "BASE-04i",
+      "historical_passed": 116,
+      "selection": "whole_files",
+      "scope": "最小CPU完整步状态恢复；部分状态为fixture构造",
+      "files": [
+        {
+          "path": "tests/training/test_sac_step_state.py",
+          "sha256": "32a923b62b209ee28d9184ee254836900d513bd512e183e94fc036ae8d591b35",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_sac_step_resume.py",
+          "sha256": "05dd8a298caa15a764dfee6b3f05f11f36e0cc6a8fda142e0f53522cdab77217",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_sac_step_persistence.py",
+          "sha256": "3d995c589d5bb31e44c59e0c84140d861405e4457b69474bc0c4235fac4c9f4f",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "group-3",
+      "batch": "BASE-04i",
+      "historical_passed": 8,
+      "selection": "whole_files",
+      "scope": "真实公开候选多代/完整步恢复，失败内联注入、恢复默认进程",
+      "files": [
+        {
+          "path": "tests/service/test_sac_candidate_generations.py",
+          "sha256": "40dfb0015781f332ff43061dc12977d9e2d7e93bf785f95419f277f152139b90",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_sac_step_api.py",
+          "sha256": "2c4270019b496ddda13087de06379e4648f5c190e46acab11c6eea56e1eb52a6",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "group-4",
+      "batch": "BASE-04i",
+      "historical_passed": 8,
+      "selection": "whole_files",
+      "scope": "服务重建恢复与仅交付恢复，不代表机器断电",
+      "files": [
+        {
+          "path": "tests/service/test_sac_step_reopen.py",
+          "sha256": "ad7e73d1b61445e25ce60a857c5b143abfe786f7f7ed8feee577ed19cfc42331",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_sac_step_delivery.py",
+          "sha256": "c3c386623d4f4defcde3abe107dfa2443c0030a1110b6a2a79e66c0d349349e5",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "group-5",
+      "batch": "BASE-04i",
+      "historical_passed": 22,
+      "selection": "whole_files",
+      "scope": "公开安全点/取消/步回合继承，最小CPU模拟",
+      "files": [
+        {
+          "path": "tests/service/test_sac_step_boundaries.py",
+          "sha256": "c6e959a89f48ed6861877db13a521d26ea6367debfbcbd550d0766c3329e865f",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_sac_step_lifecycle.py",
+          "sha256": "691a5be6359b037337b1cc6b0f0295239be849af7fceeb2516178a2b3b559887",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_sac_step_generations.py",
+          "sha256": "3b2d42bf87ef4bef2a9d6ba160c22de13267871e7e02b11ad96ab49e221fd48c",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "group-6",
+      "batch": "BASE-04j",
+      "historical_passed": 36,
+      "selection": "whole_files",
+      "scope": "CNN1D/3D与ND EWC最小CPU链路，不证明业务防遗忘收益",
+      "files": [
+        {
+          "path": "tests/service/test_cnn_nd.py",
+          "sha256": "41e4eb3c28917d94bcbadf311311aa17b1134bc22bf11788cb9691d41255b22c",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_cnn_ewc_nd.py",
+          "sha256": "1866410c74289cc6b78d3f0311b0f8155035604710eb9f478ac65c7ffde2987a",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "group-7",
+      "batch": "BASE-04j",
+      "historical_passed": 46,
+      "selection": "whole_files",
+      "scope": "受控ONNX映射/前向等价，禁止梯度与训练，不支持任意ONNX",
+      "files": [
+        {
+          "path": "tests/training/test_onnx_cnn_mapping.py",
+          "sha256": "1089bd67f874a475a16c19108b532515ac3b1062584d0ed27afa573396cb2530",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_onnx_cnn_equivalence.py",
+          "sha256": "07d0e2ea088a676d9f6b9a440b7cb8df37c0d6ffccded5700ba960a77741986d",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "group-8",
+      "batch": "BASE-04j",
+      "historical_passed": 50,
+      "selection": "whole_files",
+      "scope": "两行一次更新探针与真实两轮初始化恢复，探针更新丢弃",
+      "files": [
+        {
+          "path": "tests/training/test_onnx_training_probe.py",
+          "sha256": "6dbd0dbb53090f68a3383eda222355f99e5e8c37abd46acc03849d19fa6017f3",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/training/test_onnx_initialization.py",
+          "sha256": "f162dc6564c1d1fb542f8deda41df18e796ae992f39548d25eb5f69767bf27b3",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_onnx_initialization_preview.py",
+          "sha256": "6e39d7c8ec2c207ae9a1eaab098f156ce51a0a87ae8fd05067c26cb171df37f4",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_cnn_onnx_initialization.py",
+          "sha256": "c722a4333aadf482651b26161f7ff2f553c63ac73fdbb0ff7bc4715356e9b352",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "mode": "group-9",
+      "batch": "BASE-04j",
+      "historical_passed": 9,
+      "selection": "whole_files",
+      "scope": "三维度注册/一轮两样本训练/交付；登记不等于training_ready",
+      "files": [
+        {
+          "path": "tests/service/test_onnx_import_api.py",
+          "sha256": "d985c8bedafbbc5b693081a6f07eaaf1d17af71e47218fe04e141b72080bc5ad",
+          "matches_snapshot": true
+        }
+      ]
+    }
+  ]
+}

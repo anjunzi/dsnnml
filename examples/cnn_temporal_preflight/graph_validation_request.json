@@ -1,0 +1,67 @@
+{
+  "artifact": {
+    "artifact_id": "cnn-temporal-minimal-v1",
+    "uri": "file:///C:/Users/anjun/Desktop/dsnnml/examples/cnn_temporal_preflight/grid_sequence.npz",
+    "kind": "dataset",
+    "format": "npz",
+    "checksum": "sha256:92f638abbb6f942fcaf8924a0491b0094ab2f11985bad3ed93522c3cd3da4595",
+    "version": "synthetic-1",
+    "metadata": {
+      "contract_id": "cnn-grid-sequence-v1",
+      "input_variables": ["temperature", "pressure"],
+      "target_variables": ["next_temperature"]
+    }
+  },
+  "recipe_snapshot": {
+    "schema_version": "1.0",
+    "graph_id": "cnn-temporal-minimal-design",
+    "name": "冻结CNN到LSTM最小组合预检",
+    "training_mode": "staged",
+    "output_node": "lstm",
+    "nodes": [
+      {
+        "node_id": "cnn",
+        "component": "CNNFieldEncoder",
+        "kind": "neural_network",
+        "trainable": false,
+        "input_ports": ["training_data"],
+        "output_ports": ["features"],
+        "parameters": {
+          "source_job_id": "REPLACE_WITH_SOURCE_JOB_ID",
+          "expected_source_identity": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      {
+        "node_id": "lstm",
+        "component": "LSTMBlackbox",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": ["features"],
+        "output_ports": ["predictions"],
+        "parameters": {
+          "epochs": 3,
+          "batch_size": 2,
+          "lr": 0.001,
+          "seed": 42,
+          "hidden_dims": [4, 3],
+          "dropout": 0.2
+        }
+      }
+    ],
+    "edges": [
+      {"source_node": "cnn", "source_port": "features", "target_node": "lstm", "target_port": "features"}
+    ],
+    "metadata": {
+      "cnn_temporal_data": {
+        "input_variables": ["temperature", "pressure"],
+        "target_variables": ["next_temperature"],
+        "grid_height": 3,
+        "grid_width": 4,
+        "sequence_length": 2,
+        "stride": 1,
+        "sample_period_seconds": 0.5
+      },
+      "cnn_temporal_execution": {"extraction_batch_size": 2, "evaluation_batch_size": 2}
+    }
+  }
+}

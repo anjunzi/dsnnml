@@ -7,6 +7,7 @@ from typing import Any
 
 import torch
 
+from dsnnml.domain.blackbox_rules import blackbox_rule_bindings, candidate_blackbox_rule_plan
 from dsnnml.models.pinn_framework import (
     DistortionMassConservationConstraint,
     DistortionMomentumSmoothnessConstraint,
@@ -80,58 +81,73 @@ def build_blackbox_constraints(
         weight=float(getattr(pinn, "lambda_pde", 0.1)),
     )
 
-    def in_idx(name: str) -> int | None:
-        return input_variables.index(name) if name in input_variables else None
-
-    def out_idx(name: str) -> int | None:
-        return output_variables.index(name) if name in output_variables else None
-
-    for equation in equations:
-        constraint: PhysicalConstraint | None = None
-        if equation == "temperature_bound":
-            t4, t3 = out_idx("T4"), in_idx("T3")
-            if t4 is not None and t3 is not None:
-                constraint = TemperatureBoundConstraint(T4_idx=t4, T3_idx=t3)
-        elif equation == "thrust_monotonicity":
-            thrust, fuel = out_idx("F"), in_idx("Wf")
-            if thrust is not None and fuel is not None:
-                constraint = ThrustMonotonicityConstraint(
-                    F_idx=thrust, Wf_idx=fuel
-                )
-        elif equation == "mass_conservation":
-            fuel = in_idx("Wf")
-            if fuel is not None:
-                constraint = MassConservationConstraint(Wf_idx=fuel)
-        elif equation == "sfc_consistency":
-            thrust, sfc, fuel = out_idx("F"), out_idx("SFC"), in_idx("Wf")
-            if thrust is not None and sfc is not None and fuel is not None:
-                constraint = SFCConsistencyConstraint(
-                    F_idx=thrust, SFC_idx=sfc, Wf_idx=fuel
-                )
-        elif equation == "energy_conservation":
-            t4, t3, fuel = out_idx("T4"), in_idx("T3"), in_idx("Wf")
-            if t4 is not None and t3 is not None:
-                constraint = EnergyBalanceConstraint(
-                    T4_idx=t4,
-                    T3_idx=t3,
-                    Wf_idx=fuel if fuel is not None else 2,
-                    W_air_idx=in_idx("W_air"),
-                )
-        else:
-            bundle.warnings.append(
-                f"equation '{equation}' is not supported for a blackbox network"
-            )
-            continue
-
-        if constraint is None:
-            bundle.warnings.append(
-                f"equation '{equation}' is missing required input/output variables"
-            )
-            continue
+    bindings, warnings = blackbox_rule_bindings(equations, input_variables, output_variables)
+    bundle.warnings.extend(warnings)
+    factories = {
+        "temperature_bound": TemperatureBoundConstraint,
+        "thrust_monotonicity": ThrustMonotonicityConstraint,
+        "mass_conservation": MassConservationConstraint,
+        "sfc_consistency": SFCConsistencyConstraint,
+        "energy_conservation": EnergyBalanceConstraint,
+    }
+    for binding in bindings:
+        constraint = factories[binding["equation"]](**binding["kwargs"])
         bundle.training_constraints.append(constraint)
         bundle.diagnostic_constraints.append(constraint)
 
     return bundle
+
+
+def build_candidate_blackbox_constraints(
+    pinn: Any,
+    *,
+    input_variables: list[str],
+    output_variables: list[str],
+) -> ConstraintBundle:
+    """Strict physics contract for prospective blackbox candidates.
+
+    Unlike ordinary training, never silently skip a requested rule. Mass
+    conservation currently checks inputs only, so it remains a diagnostic and
+    must accompany a rule connected to predictions. This function does not
+    grant parent eligibility or enable the HTTP candidate path.
+    """
+    if _disabled(pinn):
+        raise ValueError("physics candidates require enabled, nonempty equations")
+    equations = pinn.equations
+    weight = getattr(pinn, "lambda_pde", None)
+    _, training_names = candidate_blackbox_rule_plan(equations, weight, input_variables, output_variables)
+    bundle = build_blackbox_constraints(
+        pinn, input_variables=input_variables, output_variables=output_variables,
+    )
+    bundle.training_constraints = [
+        constraint for constraint in bundle.training_constraints
+        if constraint.name in training_names
+    ]
+    return bundle
+
+
+def blackbox_constraint_details(bundle: ConstraintBundle) -> list[dict[str, Any]]:
+    """Describe resolved formulas, not the user's potentially ambiguous names."""
+    descriptions = {
+        "temperature_bound": ("temperature_margin", "检查T4相对T3的最小温升余量，默认50K；不是完整能量平衡。"),
+        "thrust_monotonicity": ("batch_final_step_monotonicity", "训练按批内窗口末步燃油排序检查推力偏序；不足两个窗口时惩罚为零。测试诊断按完整测试窗集合计算，不等于训练批惩罚均值。"),
+        "mass_conservation": ("input_fuel_nonnegative", "当前仅检查输入燃油流量非负，不依赖模型输出，不代表进出口质量守恒或模型物理精度。"),
+        "sfc_consistency": ("relative_sfc_balance", "检查F乘SFC与Wf的相对偏差；仅适用定义一致的稳态或准定常数据，单位需一致。"),
+    }
+    result = []
+    for constraint in bundle.diagnostic_constraints:
+        if isinstance(constraint, EnergyBalanceConstraint):
+            if constraint.W_air_idx is None:
+                formulation, description = "implied_fuel_air_ratio_band", "由温升计算隐含油气比并检查默认物理范围；缺少空气流量，不是严格能量守恒等式。"
+            else:
+                formulation, description = "relative_energy_balance", "检查燃油热释放与空气焓升的相对平衡残差；使用默认热物性常数，需同单位的稳态或准定常数据。"
+        else:
+            formulation, description = descriptions[constraint.name]
+        result.append({"equation": constraint.name, "formulation": formulation,
+                       "included_in_training_penalty": constraint in bundle.training_constraints,
+                       "depends_on_predictions": constraint.name != "mass_conservation",
+                       "description_zh": description})
+    return result
 
 
 def build_field_constraints(

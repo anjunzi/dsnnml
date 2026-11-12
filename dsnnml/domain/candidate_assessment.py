@@ -15,7 +15,8 @@ def validate_assessment_artifact(value, parameters=None, component="CNNFieldEnco
     contracts = {"CNNFieldEncoder": ({"npz", "application/x-npz"}, "grid-supervised-v1"),
                  "LSTMBlackbox": ({"parquet", "application/parquet"}, "timeseries-supervised-v1"),
                  "TransformerAnomalyDetector": ({"npz", "application/x-npz"}, "window-anomaly-v1"),
-                 "GNNTopologyModel": ({"npz", "application/x-npz"}, "annulus-field-pairs-v1")}
+                 "GNNTopologyModel": ({"npz", "application/x-npz"}, "annulus-field-pairs-v1"),
+                 "FieldSurrogate": ({"npz"}, "temporal-field-surrogate-v1")}
     if component not in contracts:
         raise ValueError("unsupported candidate assessment component")
     formats, contract = contracts[component]
@@ -30,10 +31,11 @@ def validate_assessment_artifact(value, parameters=None, component="CNNFieldEnco
     if ref.metadata.get("contract_id") != contract:
         raise ValueError(role + " requires " + contract)
     version = ref.metadata.get("dataset_version")
-    if not isinstance(version, str) or not version.strip():
+    if (not isinstance(version, str) or not version.strip()
+            or (component == "FieldSurrogate" and version != version.strip())):
         raise ValueError(role + " requires metadata.dataset_version")
     axes = ("sensor_variables",) if component == "TransformerAnomalyDetector" else ("input_variables", "output_variables")
-    if component == "GNNTopologyModel":
+    if component in {"GNNTopologyModel", "FieldSurrogate"}:
         axes = ("condition_variables", "field_variables")
     for axis in axes:
         names = ref.metadata.get(axis)

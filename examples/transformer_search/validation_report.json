@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "validator_version": "dsnnml-0.1.16",
+  "validated_at": "2026-10-08T03:41:48.029720+00:00",
+  "contract_id": "window-anomaly-search-v1",
+  "artifact_id": "minimal-transformer-search-v1",
+  "artifact_checksum": "sha256:a74b411f31b9e55e6cc24f19944595b4eb6cd920da9505fae7d08a33dd761b96",
+  "valid": true,
+  "findings": [
+    {
+      "code": "SEARCH_PARAMETERS_NOT_PROVIDED",
+      "message": "hpo was not provided; search candidates were not checked",
+      "category": "training_fit",
+      "field": "parameters.hpo",
+      "severity": "warning"
+    },
+    {
+      "code": "DATASET_ANOMALY_SEMANTICS_UNVERIFIED",
+      "message": "Array structure cannot prove normality of train/validation/calibration windows, data provenance or disjoint source observations; the dataset owner must verify these requirements",
+      "category": "data_quality",
+      "field": "artifact",
+      "severity": "warning"
+    }
+  ],
+  "observed": {
+    "path": "C:\\Users\\anjun\\Desktop\\dsnnml\\examples\\transformer_search\\data.npz",
+    "size_bytes": 4477,
+    "format": "npz",
+    "seq_len": 8,
+    "n_sensors": 3,
+    "split_windows": {
+      "train": 16,
+      "calibration": 8,
+      "test": 8,
+      "validation": 4
+    },
+    "test_label_counts": {
+      "normal": 4,
+      "anomalous": 4
+    },
+    "members": {
+      "train_windows": {
+        "shape": [
+          16,
+          8,
+          3
+        ],
+        "runtime_dtype": "float32"
+      },
+      "calibration_windows": {
+        "shape": [
+          8,
+          8,
+          3
+        ],
+        "runtime_dtype": "float32"
+      },
+      "test_windows": {
+        "shape": [
+          8,
+          8,
+          3
+        ],
+        "runtime_dtype": "float32"
+      },
+      "test_labels": {
+        "shape": [
+          8
+        ],
+        "runtime_dtype": "int64"
+      },
+      "validation_windows": {
+        "shape": [
+          4,
+          8,
+          3
+        ],
+        "runtime_dtype": "float32"
+      }
+    }
+  },
+  "summary": {
+    "issue_count": 0,
+    "warning_count": 2,
+    "data_quality_count": 1,
+    "training_fit_count": 1
+  }
+}

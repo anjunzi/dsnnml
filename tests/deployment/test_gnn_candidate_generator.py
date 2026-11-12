@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from dsnnml.domain.gnn_incremental import field_candidate_nodes
 from dsnnml.domain.model_graph import ModelGraph
 from dsnnml.service.gnn_candidate_data import open_gnn_candidate_data
@@ -38,3 +40,23 @@ def test_candidate_generator_cli(tmp_path):
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     assert b"candidate_parent_request=" in result.stdout and b"candidate_request=" in result.stdout
     assert (tmp_path / "candidate_parent.local.json").is_file()
+
+
+@pytest.mark.parametrize("change", [
+    {"samples": 12.0}, {"samples": "12"}, {"noise": float("nan")},
+    {"noise": float("inf")}, {"noise": True}, {"noise": "0.01"},
+    {"seed": True}, {"seed": 2**64-3}, {"seed": -(2**63)-1}, {"include_candidate": 1},
+])
+def test_invalid_generator_parameters_do_not_touch_output(tmp_path, change):
+    params = {"samples": 12, "seed": 23, "noise": .01, "include_candidate": True}
+    params.update(change)
+    target = tmp_path / "new"
+    with pytest.raises(ValueError):
+        generate(target, **params)
+    assert not target.exists()
+    target.mkdir()
+    preserved = target / "field_training_minimal.npz"
+    preserved.write_bytes(b"existing user data")
+    with pytest.raises(ValueError):
+        generate(target, **params)
+    assert preserved.read_bytes() == b"existing user data"

@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "component": "CNNFieldEncoder",
+  "parameters": {
+    "input_variables": ["pressure", "temperature"],
+    "output_variables": ["pressure_mean", "temperature_mean"],
+    "channels": [8, 16],
+    "kernel_size": 3
+  },
+  "task_dimensions": {"batch": "B", "spatial_shape": [64, 64]}
+}

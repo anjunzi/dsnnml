@@ -2,12 +2,19 @@
 
 from dsnnml.domain.temporal_graph import DATA_PARAMETERS, NETWORK_PARAMETERS, _integer, _number
 
-JOINT_PARAMETERS = DATA_PARAMETERS | NETWORK_PARAMETERS | {"n_modes", "energy_threshold", "decoder_hidden"}
+JOINT_PARAMETERS = DATA_PARAMETERS | NETWORK_PARAMETERS | {
+    "n_modes", "energy_threshold", "decoder_hidden"}
+
+
+def validate_joint_allocation(dimension, rank, hidden):
+    if dimension * (rank + hidden + 3) > 4_000_000:
+        raise ValueError("joint field decoder exceeds allocation budget")
 
 
 def validate_joint_parameters(parameters):
     if not isinstance(parameters, dict) or set(parameters) - JOINT_PARAMETERS:
         raise ValueError("unsupported JointTemporalField parameter")
+    _integer("checkpoint_interval_batches", parameters.get("checkpoint_interval_batches", 0), 0)
     for name in ("point_ids", "field_variables"):
         values = parameters.get(name)
         if (not isinstance(values, list) or not values or any(

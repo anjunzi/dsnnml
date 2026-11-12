@@ -1,8 +1,9 @@
 # tests/models/test_pinn_heat1d.py
 """1D 热传导 PINN 基准的快速冒烟测试（方案 5.3.6 标准算例的 CI 守门）。
 
-完整收敛到 max|残差|≤1e-3 / MAPE≤0.5% 需数千 epoch（由
-`scripts/pinn_heat1d_benchmark.py` 手动跑）。这里只用很短的训练验证：
+完整基准由 `scripts/pinn_heat1d_benchmark.py` 单独运行；其当前 CLI 使用
+mean|残差|≤1e-3 / MAPE≤0.5% 判定，内部/全网格 max 单列诊断。
+本文件不证明上述完整精度门槛达标，只通过短训练检查：
 自动微分 PDE 残差 + RAR 自适应配点 + ReLoBRaLo 三项串起来能跑、且损失在下降。
 """
 
@@ -43,7 +44,7 @@ def test_pde_residual_shape_and_grad():
     assert torch.isfinite(r).all()
 
 
-@pytest.mark.parametrize("strategy,use_rar", [("relobralo", True), ("gradnorm", False)])
+@pytest.mark.parametrize("strategy,use_rar", [("relobralo", True), ("fixed", False)])
 def test_short_training_runs_and_improves(strategy, use_rar):
     # 短训：跑通三件套，末端解应明显逼近解析解（乱初始化 RMSE~0.3）
     m = heat.train_heat1d(
@@ -67,3 +68,31 @@ def test_rar_residual_fn_works_under_no_grad():
         res = fn(torch.rand(50, 2))
     assert res.shape == (50,)
     assert torch.isfinite(res).all()
+
+
+@pytest.mark.parametrize("strategy,use_rar", [("relobralo", True), ("fixed", False)])
+def test_two_epoch_contract(monkeypatch, strategy, use_rar):
+    original_evaluate = heat.evaluate
+    monkeypatch.setattr(heat, "evaluate", lambda model, alpha, T, dev:
+                        original_evaluate(model, alpha, T, dev, n_x=5, n_t=5))
+    refinements = []
+    original_refine = heat.RARSampler.refine
+
+    def refine(sampler, points, residual_fn):
+        result = original_refine(sampler, points, residual_fn)
+        refinements.append((len(points), len(result)))
+        return result
+
+    monkeypatch.setattr(heat.RARSampler, "refine", refine)
+    metrics = heat.train_heat1d(epochs=2, hidden=4, layers=1, n_collocation=3,
+                               n_boundary=2, strategy=strategy, use_rar=use_rar,
+                               lbfgs_steps=0, verbose=False)
+    assert math.isfinite(metrics["rmse"])
+    assert refinements == ([(3, 4)] if use_rar else [])
+
+
+def test_unimplemented_strategy_rejected_before_rng_change():
+    before = torch.get_rng_state().clone()
+    with pytest.raises(ValueError, match="gradnorm"):
+        heat.train_heat1d(strategy="gradnorm")
+    assert torch.equal(before, torch.get_rng_state())

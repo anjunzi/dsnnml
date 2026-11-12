@@ -28,8 +28,8 @@ def validate_parent_snapshot(payload, parameters, expected, dataset_sha256):
     parent_parameters = payload.get("parameters")
     if not isinstance(parent_parameters, dict):
         raise ValueError("invalid incremental parent parameters")
-    for name in ("input_variables", "output_variables", "grid_height", "grid_width", "channels", "kernel_size"):
-        if parent_parameters.get(name) != parameters[name]:
+    for name in ("input_variables", "output_variables", "grid_length", "grid_depth", "grid_height", "grid_width", "channels", "kernel_size", "component_definition"):
+        if parent_parameters.get(name) != parameters.get(name):
             raise ValueError("incremental architecture or physical axis mismatch: " + name)
     state = payload.get("state_dict")
     if not isinstance(state, dict) or set(state) != set(expected):
@@ -67,12 +67,35 @@ def load_parent(context, parameters, model, dataset_sha256):
     if parent.resolve() != parent or parent == root or parent.parent != root.parent:
         raise ValueError("incremental parent must be a different service-owned Run")
     payload = read_pinned_snapshot(parent, spec, "CNNFieldEncoder")
-    values = validate_parent_snapshot(payload, parameters, model.state_dict(), dataset_sha256)
+    transfer_report = None
+    source_for_target = None
+    if "transfer" in spec:
+        from dsnnml.service.cnn_transfer import prepare_cnn_transfer, verify_cnn_transfer_parent
+
+        verify_cnn_transfer_parent(parent, spec, payload)
+        values, transfer_report, source_for_target = prepare_cnn_transfer(payload, parameters, model, dataset_sha256)
+    else:
+        values = validate_parent_snapshot(payload, parameters, model.state_dict(), dataset_sha256)
+    from dsnnml.training.cnn_update import cnn_update_plan
+
+    plan = cnn_update_plan(model, parameters)
+    reset_counters = None if plan is None else set(plan["updated_buffer_names"])
+    inherited_state = payload["state_dict"]
+    if source_for_target is not None:
+        inherited_state = dict(model.state_dict())
+        for target, source in source_for_target.items():
+            inherited_state[target] = payload["state_dict"][source]
     # Install only after every check; do not mutate tensors owned by the snapshot.
-    state = {name: torch.zeros_like(value) if name.endswith("num_batches_tracked") else value
-             for name, value in payload["state_dict"].items()}
+    state = {name: torch.zeros_like(value) if name.endswith("num_batches_tracked")
+             and (reset_counters is None or name in reset_counters) else value
+             for name, value in inherited_state.items()}
     model.load_state_dict(state)
-    return values, {**spec, "status": "candidate_pending_approval", "auto_publish": False,
+    lineage = {**spec, "status": "candidate_pending_approval", "auto_publish": False,
         "parent_dataset_sha256": payload["dataset_sha256"], "candidate_dataset_sha256": dataset_sha256,
         "normalization": "frozen_parent_training_statistics", "optimizer": "new_Adam",
         "catastrophic_forgetting_evaluated": False}
+    if plan is not None:
+        lineage["update_plan"] = plan
+    if transfer_report is not None:
+        lineage["transfer_plan"] = transfer_report
+    return values, lineage

@@ -8,21 +8,17 @@ Callers must separately validate the parent recipe/snapshot and field semantics.
 import copy
 import hashlib
 import json
-import math
 from dataclasses import dataclass
 
 import torch
 
+from dsnnml.domain.fixed_field_rules import CONTRACT, fixed_field_rule_names
 from dsnnml.models.gnn_topology import build_annulus_graph
 from dsnnml.models.pinn_framework import (
     DistortionMassConservationConstraint,
     DistortionMomentumSmoothnessConstraint,
 )
 from dsnnml.training.distortion_data import area_weights
-
-CONTRACT = "annulus-scalar-distortion-regularization-v1"
-_NAMES = {"mass_conservation": "mass_conservation", "momentum_conservation": "momentum_conservation",
-          "momentum_smoothness": "momentum_conservation"}
 
 
 @dataclass(frozen=True)
@@ -41,24 +37,8 @@ class FixedFieldPhysics:
     """
 
     def __init__(self, physics, *, n_rings, n_sectors, n_vars):
-        if (not isinstance(physics, dict) or not {"enabled", "equations", "lambda_pde"} <= set(physics)
-                or set(physics) - {"enabled", "equations", "lambda_pde", "weight_strategy"}
-                or physics["enabled"] is not True or physics.get("weight_strategy", "fixed") != "fixed"):
-            raise ValueError("fixed field physics requires enabled fixed-weight rules")
+        names = fixed_field_rule_names(physics, n_rings=n_rings, n_sectors=n_sectors, n_vars=n_vars)
         equations, weight = physics["equations"], physics["lambda_pde"]
-        if (not isinstance(equations, list) or not equations or len(equations) > 2
-                or any(not isinstance(name, str) or name not in _NAMES for name in equations)
-                or len({_NAMES[name] for name in equations}) != len(equations)):
-            raise ValueError("unsupported or duplicate fixed field equations")
-        try:
-            valid_weight = type(weight) in (int, float) and math.isfinite(weight) and weight > 0
-        except OverflowError:
-            valid_weight = False
-        if not valid_weight:
-            raise ValueError("fixed field physics requires a finite positive weight")
-        if (any(type(value) is not int or value < 1 for value in (n_rings, n_sectors, n_vars))
-                or n_vars != 1 or n_rings * n_sectors > 2048):
-            raise ValueError("fixed field physics requires a bounded scalar annulus topology")
         self._width = n_rings * n_sectors
         self._weight = float(weight)
         # Hash the exact normalized operators used by the existing residuals.
@@ -68,7 +48,6 @@ class FixedFieldPhysics:
             adjacency = build_annulus_graph(n_rings, n_sectors).adjacency.float()
         def digest(value):
             return hashlib.sha256(value.numpy().astype("<f4", copy=False).tobytes(order="C")).hexdigest()
-        names = [_NAMES[name] for name in equations]
         self._manifest = {
             "contract_id": CONTRACT, "field_semantics": "scalar_deviation_field",
             "n_rings": n_rings, "n_sectors": n_sectors, "n_vars": 1,

@@ -13,6 +13,7 @@ import argparse
 import copy
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -55,13 +56,17 @@ def _array_manifest(value: np.ndarray, description: str) -> dict[str, Any]:
 
 
 def generate(output_dir: Path, samples: int, seed: int, noise: float, *, include_candidate: bool = False) -> dict[str, Path]:
-    if samples < 7:
+    if type(samples) is not int or samples < 7:
         raise ValueError(
             "samples must be at least 7 so the 0.70/0.15/0.15 split retains "
             "training, validation and holdout rows"
         )
-    if noise < 0.0:
-        raise ValueError("noise must be non-negative")
+    if type(noise) not in (int, float) or not math.isfinite(noise) or noise < 0.0:
+        raise ValueError("noise must be finite and non-negative")
+    if type(include_candidate) is not bool:
+        raise ValueError("include_candidate must be boolean")
+    if type(seed) is not int or not -(2**63) <= seed < 2**64 - (3 if include_candidate else 0):
+        raise ValueError("seed and candidate offsets must be in the torch manual_seed range")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     dataset_path = output_dir / "field_training_minimal.npz"

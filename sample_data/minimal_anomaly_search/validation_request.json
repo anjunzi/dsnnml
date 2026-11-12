@@ -1,0 +1,24 @@
+{
+  "contract_id": "window-anomaly-search-v1",
+  "artifact": {
+    "artifact_id": "synthetic-anomaly-search",
+    "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_anomaly_search/anomaly_search.npz",
+    "kind": "dataset",
+    "format": "npz",
+    "checksum": "sha256:efba9465d8143d61c3ee8947ced2428de67a7357bd7cc244a19848da2649c0db",
+    "version": "synthetic-1",
+    "metadata": {
+      "contract_id": "window-anomaly-search-v1",
+      "synthetic": true,
+      "source_independence_verified": false
+    }
+  },
+  "parameters": {
+    "seq_len": 8,
+    "sensor_variables": [
+      "sensor_1",
+      "sensor_2",
+      "sensor_3"
+    ]
+  }
+}

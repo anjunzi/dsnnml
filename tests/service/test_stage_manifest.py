@@ -353,8 +353,11 @@ def test_checkpoint_loader_verifies_integrity_and_identity(tmp_path):
         store.load_checkpoint(manifest)
 
 
-def test_lineage_restore_imports_verified_artifacts_into_target_job(tmp_path):
+@pytest.mark.parametrize("minimum_jobs_path", [0, 177], ids=["short", "long-copy-temp"])
+def test_lineage_restore_imports_verified_artifacts_into_target_job(tmp_path, minimum_jobs_path):
     jobs_dir = tmp_path / "jobs"
+    if len(str(jobs_dir.absolute())) < minimum_jobs_path:
+        jobs_dir = jobs_dir / ("p" * max(1, minimum_jobs_path - len(str(jobs_dir.absolute())) - 1))
     source_dir = jobs_dir / "source"
     target_dir = jobs_dir / "target"
     checkpoint = source_dir / "checkpoints" / "pod.pt"
@@ -412,6 +415,12 @@ def test_lineage_restore_imports_verified_artifacts_into_target_job(tmp_path):
     imported = restored.artifacts["checkpoint"]
     Path(imported).resolve().relative_to(target_dir.resolve())
     assert Path(imported).read_bytes() == b"verified-pod-state"
+    assert checkpoint.read_bytes() == b"verified-pod-state"
+    assert not imported.startswith("\\\\?\\")
+    if minimum_jobs_path:
+        # Final identity remains short; only its atomic-copy temporary exceeds
+        # the Windows traditional path limit. Do not shorten the production path.
+        assert len(str(Path(imported).with_name("." + Path(imported).name + "." + "f" * 32 + ".tmp"))) >= 260
     imported_output = restored.output_artifacts["coefficients"]
     imported_output_path = imported_output.local_path()
     assert imported_output_path is not None

@@ -24,37 +24,55 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0finference.proto\x12\x10\x64snnml.inference\"\x07\n\x05\x45mpty\"R\n\tModelInfo\x12\x10\n\x08model_id\x18\x01 \x01(\t\x12\x0c\n\x04kind\x18\x02 \x01(\t\x12\x11\n\tinput_dim\x18\x03 \x01(\x05\x12\x12\n\noutput_dim\x18\x04 \x01(\x05\"8\n\tModelList\x12+\n\x06models\x18\x01 \x03(\x0b\x32\x1b.dsnnml.inference.ModelInfo\"(\n\x14\x43reateSessionRequest\x12\x10\n\x08model_id\x18\x01 \x01(\t\"h\n\x0bSessionInfo\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x10\n\x08model_id\x18\x02 \x01(\t\x12\x0c\n\x04kind\x18\x03 \x01(\t\x12\x11\n\tinput_dim\x18\x04 \x01(\x05\x12\x12\n\noutput_dim\x18\x05 \x01(\x05\" \n\nSessionRef\x12\x12\n\nsession_id\x18\x01 \x01(\t\"1\n\x0bStepRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0e\n\x06inputs\x18\x02 \x03(\x02\"3\n\x0cStepResponse\x12\x0f\n\x07outputs\x18\x01 \x03(\x02\x12\x12\n\nlatency_us\x18\x02 \x01(\x01\"A\n\x0ePredictRequest\x12\x10\n\x08model_id\x18\x01 \x01(\t\x12\x0e\n\x06inputs\x18\x02 \x03(\x02\x12\r\n\x05\x62\x61tch\x18\x03 \x01(\x05\"E\n\x0fPredictResponse\x12\x0f\n\x07outputs\x18\x01 \x03(\x02\x12\r\n\x05\x62\x61tch\x18\x02 \x01(\x05\x12\x12\n\nlatency_us\x18\x03 \x01(\x01\"\x11\n\x03\x41\x63k\x12\n\n\x02ok\x18\x01 \x01(\x08\"M\n\x0cSessionStats\x12\r\n\x05\x63ount\x18\x01 \x01(\x03\x12\x0e\n\x06p50_us\x18\x02 \x01(\x01\x12\x0e\n\x06p95_us\x18\x03 \x01(\x01\x12\x0e\n\x06p99_us\x18\x04 \x01(\x01\x32\xa1\x04\n\x10InferenceService\x12\x42\n\nListModels\x12\x17.dsnnml.inference.Empty\x1a\x1b.dsnnml.inference.ModelList\x12V\n\rCreateSession\x12&.dsnnml.inference.CreateSessionRequest\x1a\x1d.dsnnml.inference.SessionInfo\x12\x45\n\x04Step\x12\x1d.dsnnml.inference.StepRequest\x1a\x1e.dsnnml.inference.StepResponse\x12K\n\x0cResetSession\x12\x1c.dsnnml.inference.SessionRef\x1a\x1d.dsnnml.inference.SessionInfo\x12\x43\n\x0c\x43loseSession\x12\x1c.dsnnml.inference.SessionRef\x1a\x15.dsnnml.inference.Ack\x12H\n\x08GetStats\x12\x1c.dsnnml.inference.SessionRef\x1a\x1e.dsnnml.inference.SessionStats\x12N\n\x07Predict\x12 .dsnnml.inference.PredictRequest\x1a!.dsnnml.inference.PredictResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0finference.proto\x12\x10\x64snnml.inference\"\x92\x01\n\x12TransitionModelRef\x12\x10\n\x08model_id\x18\x01 \x01(\t\x12\x14\n\x0cmodel_sha256\x18\x02 \x01(\t\x12\x13\n\x0binput_names\x18\x03 \x03(\t\x12\x13\n\x0binput_units\x18\x04 \x03(\t\x12\x14\n\x0coutput_names\x18\x05 \x03(\t\x12\x14\n\x0coutput_units\x18\x06 \x03(\t\"F\n\x10TransitionWindow\x12\x0f\n\x07t_start\x18\x01 \x01(\x01\x12\r\n\x05t_end\x18\x02 \x01(\x01\x12\x12\n\nsmoothness\x18\x03 \x01(\t\"\xd2\x01\n\x17\x43reateTransitionRequest\x12\x32\n\x04high\x18\x01 \x01(\x0b\x32$.dsnnml.inference.TransitionModelRef\x12\x31\n\x03low\x18\x02 \x01(\x0b\x32$.dsnnml.inference.TransitionModelRef\x12\x32\n\x06window\x18\x03 \x01(\x0b\x32\".dsnnml.inference.TransitionWindow\x12\x1c\n\x14initial_state_policy\x18\x04 \x01(\t\"&\n\rTransitionRef\x12\x15\n\rtransition_id\x18\x01 \x01(\t\"\xa9\x02\n\x0eTransitionInfo\x12\x15\n\rtransition_id\x18\x01 \x01(\t\x12\x32\n\x04high\x18\x02 \x01(\x0b\x32$.dsnnml.inference.TransitionModelRef\x12\x31\n\x03low\x18\x03 \x01(\x0b\x32$.dsnnml.inference.TransitionModelRef\x12\x32\n\x06window\x18\x04 \x01(\x0b\x32\".dsnnml.inference.TransitionWindow\x12\x1c\n\x14initial_state_policy\x18\x05 \x01(\t\x12\x11\n\tnext_step\x18\x06 \x01(\x04\x12\x16\n\tlast_time\x18\x07 \x01(\x01H\x00\x88\x01\x01\x12\x0e\n\x06\x63losed\x18\x08 \x01(\x08\x42\x0c\n\n_last_time\"\x94\x01\n\x15TransitionStepRequest\x12\x15\n\rtransition_id\x18\x01 \x01(\t\x12\x0e\n\x06inputs\x18\x02 \x03(\x02\x12\x17\n\ntime_value\x18\x03 \x01(\x01H\x00\x88\x01\x01\x12\x1a\n\rexpected_step\x18\x04 \x01(\x04H\x01\x88\x01\x01\x42\r\n\x0b_time_valueB\x10\n\x0e_expected_step\"\xb0\x01\n\x16TransitionStepResponse\x12\x0f\n\x07outputs\x18\x01 \x03(\x01\x12,\n\x04high\x18\x02 \x01(\x0b\x32\x1e.dsnnml.inference.StepResponse\x12+\n\x03low\x18\x03 \x01(\x0b\x32\x1e.dsnnml.inference.StepResponse\x12\x16\n\x0e\x63ompleted_step\x18\x04 \x01(\x04\x12\x12\n\ntime_value\x18\x05 \x01(\x01\"\x07\n\x05\x45mpty\"h\n\tModelInfo\x12\x10\n\x08model_id\x18\x01 \x01(\t\x12\x0c\n\x04kind\x18\x02 \x01(\t\x12\x11\n\tinput_dim\x18\x03 \x01(\x05\x12\x12\n\noutput_dim\x18\x04 \x01(\x05\x12\x14\n\x0cmodel_sha256\x18\x05 \x01(\t\"8\n\tModelList\x12+\n\x06models\x18\x01 \x03(\x0b\x32\x1b.dsnnml.inference.ModelInfo\"(\n\x14\x43reateSessionRequest\x12\x10\n\x08model_id\x18\x01 \x01(\t\"\xd2\x01\n\x0bSessionInfo\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x10\n\x08model_id\x18\x02 \x01(\t\x12\x0c\n\x04kind\x18\x03 \x01(\t\x12\x11\n\tinput_dim\x18\x04 \x01(\x05\x12\x12\n\noutput_dim\x18\x05 \x01(\x05\x12\x14\n\x0cmodel_sha256\x18\x06 \x01(\t\x12\x18\n\x10\x62inding_revision\x18\x07 \x01(\x04\x12\x19\n\x11rollback_model_id\x18\x08 \x01(\t\x12\x1d\n\x15rollback_model_sha256\x18\t \x01(\t\"\xb0\x01\n\x14SwitchSessionRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x17\n\x0ftarget_model_id\x18\x02 \x01(\t\x12\x19\n\x11\x65xpected_revision\x18\x03 \x01(\x04\x12\x1d\n\x15\x65xpected_model_sha256\x18\x04 \x01(\t\x12\x1b\n\x13target_model_sha256\x18\x05 \x01(\t\x12\x14\n\x0cstate_policy\x18\x06 \x01(\t\"|\n\x16RollbackSessionRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x19\n\x11\x65xpected_revision\x18\x02 \x01(\x04\x12\x1d\n\x15\x65xpected_model_sha256\x18\x03 \x01(\t\x12\x14\n\x0cstate_policy\x18\x04 \x01(\t\" \n\nSessionRef\x12\x12\n\nsession_id\x18\x01 \x01(\t\"\xa5\x01\n\x0bStepRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x0e\n\x06inputs\x18\x02 \x03(\x02\x12\x1e\n\x11\x65xpected_revision\x18\x03 \x01(\x04H\x00\x88\x01\x01\x12\"\n\x15\x65xpected_model_sha256\x18\x04 \x01(\tH\x01\x88\x01\x01\x42\x14\n\x12_expected_revisionB\x18\n\x16_expected_model_sha256\"u\n\x0cStepResponse\x12\x0f\n\x07outputs\x18\x01 \x03(\x02\x12\x12\n\nlatency_us\x18\x02 \x01(\x01\x12\x10\n\x08model_id\x18\x03 \x01(\t\x12\x14\n\x0cmodel_sha256\x18\x04 \x01(\t\x12\x18\n\x10\x62inding_revision\x18\x05 \x01(\x04\"A\n\x0ePredictRequest\x12\x10\n\x08model_id\x18\x01 \x01(\t\x12\x0e\n\x06inputs\x18\x02 \x03(\x02\x12\r\n\x05\x62\x61tch\x18\x03 \x01(\x05\"E\n\x0fPredictResponse\x12\x0f\n\x07outputs\x18\x01 \x03(\x02\x12\r\n\x05\x62\x61tch\x18\x02 \x01(\x05\x12\x12\n\nlatency_us\x18\x03 \x01(\x01\"\x11\n\x03\x41\x63k\x12\n\n\x02ok\x18\x01 \x01(\x08\"M\n\x0cSessionStats\x12\r\n\x05\x63ount\x18\x01 \x01(\x03\x12\x0e\n\x06p50_us\x18\x02 \x01(\x01\x12\x0e\n\x06p95_us\x18\x03 \x01(\x01\x12\x0e\n\x06p99_us\x18\x04 \x01(\x01\x32\x85\t\n\x10InferenceService\x12\x42\n\nListModels\x12\x17.dsnnml.inference.Empty\x1a\x1b.dsnnml.inference.ModelList\x12V\n\rCreateSession\x12&.dsnnml.inference.CreateSessionRequest\x1a\x1d.dsnnml.inference.SessionInfo\x12\x45\n\x04Step\x12\x1d.dsnnml.inference.StepRequest\x1a\x1e.dsnnml.inference.StepResponse\x12K\n\x0cResetSession\x12\x1c.dsnnml.inference.SessionRef\x1a\x1d.dsnnml.inference.SessionInfo\x12\x43\n\x0c\x43loseSession\x12\x1c.dsnnml.inference.SessionRef\x1a\x15.dsnnml.inference.Ack\x12H\n\x08GetStats\x12\x1c.dsnnml.inference.SessionRef\x1a\x1e.dsnnml.inference.SessionStats\x12N\n\x07Predict\x12 .dsnnml.inference.PredictRequest\x1a!.dsnnml.inference.PredictResponse\x12I\n\nGetSession\x12\x1c.dsnnml.inference.SessionRef\x1a\x1d.dsnnml.inference.SessionInfo\x12V\n\rSwitchSession\x12&.dsnnml.inference.SwitchSessionRequest\x1a\x1d.dsnnml.inference.SessionInfo\x12Z\n\x0fRollbackSession\x12(.dsnnml.inference.RollbackSessionRequest\x1a\x1d.dsnnml.inference.SessionInfo\x12_\n\x10\x43reateTransition\x12).dsnnml.inference.CreateTransitionRequest\x1a .dsnnml.inference.TransitionInfo\x12R\n\rGetTransition\x12\x1f.dsnnml.inference.TransitionRef\x1a .dsnnml.inference.TransitionInfo\x12\x63\n\x0eStepTransition\x12\'.dsnnml.inference.TransitionStepRequest\x1a(.dsnnml.inference.TransitionStepResponse\x12I\n\x0f\x43loseTransition\x12\x1f.dsnnml.inference.TransitionRef\x1a\x15.dsnnml.inference.Ackb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'inference_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_EMPTY']._serialized_start=37
-  _globals['_EMPTY']._serialized_end=44
-  _globals['_MODELINFO']._serialized_start=46
-  _globals['_MODELINFO']._serialized_end=128
-  _globals['_MODELLIST']._serialized_start=130
-  _globals['_MODELLIST']._serialized_end=186
-  _globals['_CREATESESSIONREQUEST']._serialized_start=188
-  _globals['_CREATESESSIONREQUEST']._serialized_end=228
-  _globals['_SESSIONINFO']._serialized_start=230
-  _globals['_SESSIONINFO']._serialized_end=334
-  _globals['_SESSIONREF']._serialized_start=336
-  _globals['_SESSIONREF']._serialized_end=368
-  _globals['_STEPREQUEST']._serialized_start=370
-  _globals['_STEPREQUEST']._serialized_end=419
-  _globals['_STEPRESPONSE']._serialized_start=421
-  _globals['_STEPRESPONSE']._serialized_end=472
-  _globals['_PREDICTREQUEST']._serialized_start=474
-  _globals['_PREDICTREQUEST']._serialized_end=539
-  _globals['_PREDICTRESPONSE']._serialized_start=541
-  _globals['_PREDICTRESPONSE']._serialized_end=610
-  _globals['_ACK']._serialized_start=612
-  _globals['_ACK']._serialized_end=629
-  _globals['_SESSIONSTATS']._serialized_start=631
-  _globals['_SESSIONSTATS']._serialized_end=708
-  _globals['_INFERENCESERVICE']._serialized_start=711
-  _globals['_INFERENCESERVICE']._serialized_end=1256
+  _globals['_TRANSITIONMODELREF']._serialized_start=38
+  _globals['_TRANSITIONMODELREF']._serialized_end=184
+  _globals['_TRANSITIONWINDOW']._serialized_start=186
+  _globals['_TRANSITIONWINDOW']._serialized_end=256
+  _globals['_CREATETRANSITIONREQUEST']._serialized_start=259
+  _globals['_CREATETRANSITIONREQUEST']._serialized_end=469
+  _globals['_TRANSITIONREF']._serialized_start=471
+  _globals['_TRANSITIONREF']._serialized_end=509
+  _globals['_TRANSITIONINFO']._serialized_start=512
+  _globals['_TRANSITIONINFO']._serialized_end=809
+  _globals['_TRANSITIONSTEPREQUEST']._serialized_start=812
+  _globals['_TRANSITIONSTEPREQUEST']._serialized_end=960
+  _globals['_TRANSITIONSTEPRESPONSE']._serialized_start=963
+  _globals['_TRANSITIONSTEPRESPONSE']._serialized_end=1139
+  _globals['_EMPTY']._serialized_start=1141
+  _globals['_EMPTY']._serialized_end=1148
+  _globals['_MODELINFO']._serialized_start=1150
+  _globals['_MODELINFO']._serialized_end=1254
+  _globals['_MODELLIST']._serialized_start=1256
+  _globals['_MODELLIST']._serialized_end=1312
+  _globals['_CREATESESSIONREQUEST']._serialized_start=1314
+  _globals['_CREATESESSIONREQUEST']._serialized_end=1354
+  _globals['_SESSIONINFO']._serialized_start=1357
+  _globals['_SESSIONINFO']._serialized_end=1567
+  _globals['_SWITCHSESSIONREQUEST']._serialized_start=1570
+  _globals['_SWITCHSESSIONREQUEST']._serialized_end=1746
+  _globals['_ROLLBACKSESSIONREQUEST']._serialized_start=1748
+  _globals['_ROLLBACKSESSIONREQUEST']._serialized_end=1872
+  _globals['_SESSIONREF']._serialized_start=1874
+  _globals['_SESSIONREF']._serialized_end=1906
+  _globals['_STEPREQUEST']._serialized_start=1909
+  _globals['_STEPREQUEST']._serialized_end=2074
+  _globals['_STEPRESPONSE']._serialized_start=2076
+  _globals['_STEPRESPONSE']._serialized_end=2193
+  _globals['_PREDICTREQUEST']._serialized_start=2195
+  _globals['_PREDICTREQUEST']._serialized_end=2260
+  _globals['_PREDICTRESPONSE']._serialized_start=2262
+  _globals['_PREDICTRESPONSE']._serialized_end=2331
+  _globals['_ACK']._serialized_start=2333
+  _globals['_ACK']._serialized_end=2350
+  _globals['_SESSIONSTATS']._serialized_start=2352
+  _globals['_SESSIONSTATS']._serialized_end=2429
+  _globals['_INFERENCESERVICE']._serialized_start=2432
+  _globals['_INFERENCESERVICE']._serialized_end=3589
 # @@protoc_insertion_point(module_scope)

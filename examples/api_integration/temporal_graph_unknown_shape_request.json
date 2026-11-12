@@ -1,0 +1,87 @@
+{
+  "graph": {
+    "graph_id": "same-grid-temporal-staged-v1",
+    "name": "Same-grid temporal predictor",
+    "training_mode": "staged",
+    "output_node": "decoder",
+    "metadata": {
+      "temporal_data": {
+        "point_ids": [
+          "a",
+          "b",
+          "c"
+        ],
+        "field_variables": [
+          "p",
+          "t"
+        ],
+        "sequence_length": 3
+      }
+    },
+    "nodes": [
+      {
+        "node_id": "pod",
+        "component": "PODReducer",
+        "kind": "reduction",
+        "trainable": false,
+        "input_ports": [
+          "snapshots"
+        ],
+        "output_ports": [
+          "coefficients"
+        ],
+        "parameters": {
+          "n_modes": null
+        }
+      },
+      {
+        "node_id": "network",
+        "component": "LSTMBlackbox",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "coefficients"
+        ],
+        "output_ports": [
+          "predicted_coefficients"
+        ],
+        "parameters": {
+          "hidden_dims": [
+            4
+          ],
+          "epochs": 2
+        }
+      },
+      {
+        "node_id": "decoder",
+        "component": "PODDecoder",
+        "kind": "reconstruction",
+        "trainable": false,
+        "input_ports": [
+          "coefficients"
+        ],
+        "output_ports": [
+          "reconstructed_field"
+        ],
+        "parameters": {}
+      }
+    ],
+    "edges": [
+      {
+        "source_node": "pod",
+        "source_port": "coefficients",
+        "target_node": "network",
+        "target_port": "coefficients"
+      },
+      {
+        "source_node": "network",
+        "source_port": "predicted_coefficients",
+        "target_node": "decoder",
+        "target_port": "coefficients"
+      }
+    ]
+  },
+  "task_dimensions": {},
+  "input_shapes": {},
+  "schema_version": "1.0"
+}

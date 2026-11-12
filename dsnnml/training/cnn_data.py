@@ -19,7 +19,9 @@ from typing import Any
 
 import numpy as np
 
+from dsnnml._paths import io_path
 from dsnnml.domain.cancellation import CancellationRequested
+from dsnnml.domain.cnn_geometry import ALL_AXES, AXIS_FIELDS, spatial_dimension, spatial_shape
 
 MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
 _CHUNK_ELEMENTS = 262144
@@ -62,12 +64,20 @@ class CnnDataset:
         return int(self.train_targets.shape[1])
 
     @property
+    def spatial_shape(self) -> tuple:
+        return tuple(self.train_grids.shape[2:])
+
+    @property
     def grid_height(self) -> int:
-        return int(self.train_grids.shape[2])
+        if len(self.spatial_shape) < 2:
+            raise ValueError("one-dimensional CNN has no grid_height")
+        return int(self.spatial_shape[-2])
 
     @property
     def grid_width(self) -> int:
-        return int(self.train_grids.shape[3])
+        if len(self.spatial_shape) < 2:
+            raise ValueError("one-dimensional CNN has no grid_width")
+        return int(self.spatial_shape[-1])
 
     def training_statistics(
         self, cancellation_check: Callable[[], None] | None = None,
@@ -122,7 +132,7 @@ def _read_arrays(
     """Check exact archive members and declared allocation sizes before loading."""
     required = {name + ".npy" for name in _NAMES}
     try:
-        with zipfile.ZipFile(path) as archive:
+        with zipfile.ZipFile(io_path(path)) as archive:
             members = archive.namelist()
             if len(members) != len(set(members)):
                 raise CnnDatasetError(
@@ -244,7 +254,17 @@ def _check_binding(parameters: dict[str, Any] | None, data: CnnDataset) -> None:
                 mismatch_code, f"{name} must contain {size} names in dataset axis order",
                 "parameters." + name, "training_fit",
             )
-    for name, size in (("grid_height", data.grid_height), ("grid_width", data.grid_width)):
+    dimension = spatial_dimension(parameters)
+    if (ALL_AXES - set(AXIS_FIELDS[dimension])) & set(parameters):
+        raise CnnDatasetError("DATASET_VALIDATION_PARAMETER_INVALID", "CNN contains incompatible grid axes", "parameters", "training_fit")
+    if dimension != len(data.spatial_shape):
+        raise CnnDatasetError("DATASET_GRID_SHAPE_INVALID", "CNN dimension differs from dataset", "parameters", "training_fit")
+    if dimension != 2:
+        try:
+            spatial_shape(parameters)
+        except ValueError as exc:
+            raise CnnDatasetError("DATASET_VALIDATION_PARAMETER_INVALID", str(exc), "parameters", "training_fit") from exc
+    for name, size in zip(AXIS_FIELDS[dimension], data.spatial_shape):
         if name not in parameters:
             continue
         value = parameters[name]
@@ -291,15 +311,16 @@ def _validated_dataset(
                 raise CnnDatasetError(
                     "DATASET_VALUE_OUT_OF_RANGE", f"{name} exceeds the finite float32 range", name
                 )
+    dimension = spatial_dimension(parameters or {})
     for split in _SPLITS:
         grids, targets = arrays[split + "_grids"], arrays[split + "_targets"]
         if (
-            grids.ndim != 4 or grids.shape[0] < 2 or grids.shape[1] < 1
-            or grids.shape[2] < 2 or grids.shape[3] < 2
+            grids.ndim != dimension + 2 or grids.shape[0] < 2 or grids.shape[1] < 1
+            or any(size < 2 for size in grids.shape[2:])
         ):
             raise CnnDatasetError(
                 "DATASET_GRID_SHAPE_INVALID",
-                f"{split}_grids must have shape (N,C,H,W), N>=2, C>=1, H/W>=2",
+                f"{split}_grids requires {dimension} spatial axes, N>=2, C>=1, spatial axes>=2",
                 split + "_grids",
             )
         if targets.ndim != 2 or targets.shape[0] < 2 or targets.shape[1] < 1:
@@ -376,8 +397,9 @@ def open_cnn_dataset(
     try:
         try:
             if workspace is not None:
+                workspace = io_path(workspace)
                 workspace.mkdir(parents=True, exist_ok=True)
-            directory = Path(tempfile.mkdtemp(prefix="cnn-data-", dir=workspace))
+            directory = io_path(tempfile.mkdtemp(prefix="cnn-data-", dir=workspace))
             arrays = _read_arrays(
                 path, output_dir=directory, mapped=mapped, check=cancellation_check,
             )

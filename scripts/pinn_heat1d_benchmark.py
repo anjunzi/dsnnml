@@ -11,13 +11,15 @@
 本脚本把 Phase 3.5 的 PINN 三件套**端到端串起来**，证明它们不是货架件：
   · 自动微分 PDE 残差（create_graph=True，机器精度级）；
   · RARSampler（`training/rar.py`）自适应配点——预热后在高残差区加密内部配点；
-  · GradNorm / ReLoBRaLo（`models/pinn_framework.py`）自适应平衡 pde/ic/bc 三项损失。
+  · ReLoBRaLo（`models/pinn_framework.py`）自适应平衡 pde/ic/bc 三项损失，或固定等权。
 
-验收口径（方案 5.3.6 表5-7）：稠密网格上 max|PDE 残差| ≤ 1e-3，且 MAPE ≤ 0.5%。
+当前命令行判定：评估网格上 mean|PDE 残差| ≤ 1e-3，且 MAPE ≤ 0.5%。
+同时报告内部/全网格最大残差作为诊断；平均残差通过不代表最大残差达标。
+这是当前实现的判定说明，不是已经完成完整收敛或实际业务精度验收的声明。
 
 用法：
   .venv/Scripts/python.exe scripts/pinn_heat1d_benchmark.py
-  .venv/Scripts/python.exe scripts/pinn_heat1d_benchmark.py --strategy gradnorm --no-rar
+  .venv/Scripts/python.exe scripts/pinn_heat1d_benchmark.py --strategy fixed --no-rar
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from dsnnml.models.pinn_framework import (
     ReLoBRaLoWeightStrategy,
 )
+from dsnnml.training.heat_equation import heat_residual
 from dsnnml.training.rar import RARSampler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s",
@@ -66,12 +69,7 @@ class HeatPINN(nn.Module):
 
 def pde_residual(model: nn.Module, xt: torch.Tensor, alpha: float) -> torch.Tensor:
     """u_t − α·u_xx，逐点残差（需 xt.requires_grad）。"""
-    xt = xt.clone().requires_grad_(True)
-    u = model(xt)
-    grad_u = torch.autograd.grad(u, xt, torch.ones_like(u), create_graph=True)[0]
-    u_x, u_t = grad_u[:, 0:1], grad_u[:, 1:2]
-    u_xx = torch.autograd.grad(u_x, xt, torch.ones_like(u_x), create_graph=True)[0][:, 0:1]
-    return u_t - alpha * u_xx
+    return heat_residual(model, xt, alpha)
 
 
 def _rar_residual_fn(model, alpha):
@@ -100,6 +98,13 @@ def train_heat1d(
     verbose: bool = True,
 ) -> dict:
     """训练 1D 热传导 PINN，返回 {max_residual, mape, ...} 评估指标。"""
+    if strategy not in ("fixed", "relobralo"):
+        raise ValueError("热传导基准仅实现 fixed/relobralo 权重策略，未实现 gradnorm")
+    if any(type(value) is not int or value <= 0 for value in
+           (epochs, hidden, layers, n_collocation, n_boundary)):
+        raise ValueError("训练轮数、网络规模与采样数量必须为正整数")
+    if type(lbfgs_steps) is not int or lbfgs_steps < 0:
+        raise ValueError("lbfgs_steps 必须为非负整数")
     torch.manual_seed(seed)
     dev = torch.device(device)
     model = HeatPINN(hidden, layers).to(dev)
@@ -113,9 +118,9 @@ def train_heat1d(
     # RAR 内部配点采样器（x∈[0,1], t∈[0,T]）
     rar = RARSampler(
         bounds=([0.0, 0.0], [1.0, T]),
-        n_initial=n_collocation, top_k=n_collocation // 4,
+        n_initial=n_collocation, top_k=max(1, n_collocation // 4),
         n_max=2 * n_collocation, pool_size=4 * n_collocation,
-        warmup_steps=epochs // 5, refine_every=epochs // 10, seed=seed,
+        warmup_steps=epochs // 5, refine_every=max(1, epochs // 10), seed=seed,
     )
     coll = rar.initial_points().to(dev) if use_rar else None
 
@@ -218,7 +223,9 @@ def evaluate(model, alpha, T, dev, n_x=101, n_t=101, margin: float = 0.02) -> di
 
     PDE 残差是**开区间内部**的量：在 t=0（由 IC 定）、x=0/1（由 BC 定）的边界/角点上
     残差并不属于 PDE 定义域（这些点另由 IC/BC 约束治理，u_t 无从由网络精确给出）。
-    故同时报「全网格 max」与「内部 max」（剔除离边界 margin 的边沿），验收以**内部 max** 为准。
+    故同时报「全网格 max」与「内部 max」（剔除离边界 margin 的边沿）作为诊断。
+    当前 main 的退出判定使用 mean_residual 与 mape_pct，不使用任一种 max；
+    本函数只计算指标，不授予生产或完整精度资格。
     """
     gx, gt = _grid(n_x, n_t, T, dev)
     xt = torch.cat([gx, gt], dim=1)
@@ -247,7 +254,7 @@ def evaluate(model, alpha, T, dev, n_x=101, n_t=101, margin: float = 0.02) -> di
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--epochs", type=int, default=8000)
-    ap.add_argument("--strategy", choices=["relobralo", "gradnorm", "fixed"], default="relobralo")
+    ap.add_argument("--strategy", choices=["relobralo", "fixed"], default="relobralo")
     ap.add_argument("--no-rar", action="store_true")
     ap.add_argument("--device", default="cpu")
     args = ap.parse_args()

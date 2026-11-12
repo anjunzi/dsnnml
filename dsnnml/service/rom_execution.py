@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dsnnml.training.evaluation_contract import regression_evaluation
+
 import hashlib
 import json
 import math
@@ -88,18 +90,27 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
     import numpy as np
     import torch
 
+    from dsnnml.domain.algorithm_definition import (
+        algorithm_definition_plan,
+        resolve_algorithm_parameters,
+    )
     from dsnnml.models.reduction import (
         BalancedTruncationReducer,
         KrylovReducer,
     )
 
-    parameters = context.parameters
+    parameters = resolve_algorithm_parameters(context.component, context.parameters)
     if context.runtime is None:
         raise ValueError("standalone ROM requires node runtime resources")
     workspace = context.runtime.local_workspace()
     job_id = context.runtime.run_id
     card_path = workspace / "reduction" / "card.json"
     full, matrices, source_path = _load_lti(context)
+    if "component_definition" in parameters:
+        if context.runtime.device != "cpu":
+            raise ValueError("custom algorithm fitting requires CPU")
+        algorithm_definition_plan(parameters["component_definition"], {"states": int(matrices["A"].shape[0]),
+            "inputs": int(matrices["B"].shape[1]), "outputs": int(matrices["C"].shape[0])})
     order = parameters.get("order")
     if isinstance(order, bool) or not isinstance(order, int):
         raise ValueError("order must be an integer")
@@ -147,13 +158,12 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
     full_response = full.transfer_function(1j * omega)
     reduced_response = reduced.transfer_function(1j * omega)
     absolute_error = (full_response - reduced_response).abs()
-    denominator = full_response.abs().clamp_min(1e-12)
+    from dsnnml.training.metrics import scalar_r2
+
+    denominator = torch.where(full_response.abs() == 0, 1e-8, full_response.abs())
     relative_error = absolute_error / denominator
     residual = full_response - reduced_response
-    centered = full_response - full_response.mean()
-    response_r2 = float(
-        1.0 - (residual.abs().pow(2).sum() / centered.abs().pow(2).sum().clamp_min(1e-12))
-    )
+    response_r2 = scalar_r2(reduced_response, full_response)
     metric_summary = {
         "r2": response_r2,
         "rmse": float(absolute_error.pow(2).mean().sqrt()),
@@ -254,10 +264,10 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
             "full_order": full.config.n_states,
             "reduced_order": reduced.config.n_states,
         },
-        "evaluation": {
+        "evaluation": regression_evaluation({
             "summary": metric_summary,
             "per_variable": {},
-        },
+        }),
         "physics": {"enabled": False},
         "artifacts": {
             "reduction_bundle": str(bundle_path),
@@ -271,6 +281,8 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
             "fit_report": fit_report._asdict(),
         },
     }
+    if "component_definition" in parameters:
+        card["extra"]["component_definition"] = parameters["component_definition"]
     _write_json(card_path, card)
     summary = {
         **metric_summary,

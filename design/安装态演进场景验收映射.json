@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-10-09",
+  "batch": "BASE-04ag",
+  "scope": "非 pytest 演进场景的历史证据索引；不是本轮重新训练或 FMU 验收",
+  "current_file_hashes": [
+    {
+      "path": "scripts/verify_installed_evolution.py",
+      "sha256": "450b54fce5f38872fe08b134b3f8674d323eb8f0c151ecab5736c1d8a81fa793"
+    },
+    {
+      "path": "scripts/verify_hpo_partial.py",
+      "sha256": "94f73e8a49f1b897d9851938a71b7bcb7dc4b08f0b1983e26f6e7f6ad5dd04a8"
+    },
+    {
+      "path": "tests/deployment/test_installed_evolution_recovery.py",
+      "sha256": "850309a124e348978ffb5d32b099244df2e22880b40c7c1ddfffe2e65a1fa588"
+    },
+    {
+      "path": ".artifact-work/base04a-independent-3181078f/report.json",
+      "sha256": "bf40d63086da01d4cd0d88a34eb87008c8fa58ff2e25ab58259047af0fec540e"
+    }
+  ],
+  "historical_batch": "BASE-04a",
+  "historical_report": {
+    "status": "succeeded",
+    "python": "3.8.10 (tags/v3.8.10:3d8993a, May  3 2021, 11:48:03) [MSC v.1928 64 bit (AMD64)]",
+    "package": "C:\\Users\\anjun\\Desktop\\dsnnml\\.artifact-work\\base03ap-clean-env\\Lib\\site-packages\\dsnnml\\__init__.py",
+    "version": "0.1.16",
+    "production_approved": false,
+    "runs": [
+      {
+        "component": "minimal_joint_temporal",
+        "job_id": "a0630cad9a3e",
+        "fmu": true,
+        "recovery_mode": "stage_cache",
+        "source_job_id": "9d415110bbe9",
+        "reused_from": "9d415110bbe9"
+      },
+      {
+        "component": "minimal_sac_simulation",
+        "job_id": "9364fc65db1c",
+        "fmu": true,
+        "recovery_mode": "episode_state",
+        "source_job_id": "9e055bcb6ec7",
+        "reused_from": null
+      },
+      {
+        "component": "minimal_cnn_field",
+        "job_id": "a3e89ff6f39a",
+        "fmu": true,
+        "recovery_mode": "stage_cache",
+        "source_job_id": "bacfbb811a31",
+        "reused_from": "bacfbb811a31"
+      },
+      {
+        "component": "cnn_candidate",
+        "job_id": "2228d674283d",
+        "parent_job_id": "a3e89ff6f39a"
+      },
+      {
+        "component": "cnn_hpo_retry",
+        "job_id": "7b9c249898c3",
+        "source_job_id": "a8216ed3e90d",
+        "resumed_trials": 2,
+        "search_budget": {
+          "max_reserved_epochs": 256,
+          "prior_elapsed_seconds": 1.2658300000000002,
+          "reserved_epochs": 4,
+          "scope": "direct_retry_lineage",
+          "timeout_seconds": 120
+        }
+      },
+      {
+        "component": "cnn_hpo_partial_retry",
+        "source_job_id": "488942f51e10",
+        "job_id": "e384275384c4",
+        "source_fault_mode": "inline_checkpoint_failure",
+        "retry_executor": "node_process",
+        "resumed_candidate": {
+          "replay_reserved_epochs": 1,
+          "resumed_from_batch": 1,
+          "resumed_from_epoch": 0,
+          "trial": 1
+        },
+        "search_budget": {
+          "max_reserved_epochs": 256,
+          "prior_elapsed_seconds": 0.8876145999999991,
+          "reserved_epochs": 9,
+          "scope": "direct_retry_lineage",
+          "timeout_seconds": 120
+        }
+      }
+    ],
+    "matched_package_files": 505,
+    "wheel_sha256": "47f510df22fb58ce5ddfee78dce6b49347c656e6c3769bfa865928e648a80d6d",
+    "fmu_cancellation_checks": [
+      "fmu_before_build",
+      "fmu_before_native_validation",
+      "fmu_native_step",
+      "fmu_before_publish"
+    ]
+  },
+  "scenario_contracts": [
+    {
+      "component": "minimal_joint_temporal / minimal_cnn_field",
+      "checks": "最终成功状态写回故障后重试，stage cache 命中一次，来源正确，模型和 FMU 字节不变"
+    },
+    {
+      "component": "minimal_sac_simulation",
+      "checks": "episode_state 恢复，episode/history/updates 不增加，模型字节不变，native_load_and_steps 通过；不要求重建 FMU zip 字节相同"
+    },
+    {
+      "component": "cnn_candidate",
+      "checks": "1 epoch 候选训练，父模型字节不变，auto_publish=false，review_required，production_approved=false",
+      "limitation": "适应/保留评估使用相同原数据，不证明独立评估或业务收益"
+    },
+    {
+      "component": "cnn_hpo_retry",
+      "checks": "2 trials × 2 epochs，最终写回故障后复用2 trials，累计保留4 epochs，来源指针不变"
+    },
+    {
+      "component": "cnn_hpo_partial_retry",
+      "checks": "配置8 epochs，首个 batch checkpoint 故障；inline 失败源由 node_process 恢复，恢复 epoch0/batch1，重放预算1，总保留9 epochs"
+    },
+    {
+      "component": "fmu_cancellation",
+      "checks": "4个取消安全点均抛取消异常，原目标字节保留且无 fmu-build 临时目录残留"
+    }
+  ],
+  "current_verifier_tests": {
+    "file": "tests/deployment/test_installed_evolution_recovery.py",
+    "first_attempt": {
+      "directory": ".artifact-work/base04ag-verifier-ff7c5aa9",
+      "passed": 10,
+      "failed": 1,
+      "seconds": 0.65,
+      "reason": "沙箱 Path.resolve WinError5，尚未启动目标子进程；退出另有 pyreadline3 无效句柄诊断"
+    },
+    "rerun": {
+      "directory": ".artifact-work/base04ag-verifier-e43f00a1",
+      "passed": 11,
+      "failed": 0,
+      "seconds": 0.16,
+      "exit_code": 0
+    },
+    "scope": "当前工具单元测试：合成字典/字节恢复判定和 isolated helper 加载；未运行 helper 训练或 FMU"
+  },
+  "limitations": [
+    "原报告没有记录全部工具源码摘要；当前工具摘要不证明历史执行时工具字节一致。",
+    "原临时训练输出已由脚本清理，本批不能重新检查原权重或 FMU。",
+    "使用准备过的 Python3.8 环境，不是全新默认环境；505算法文件一致性最近实际核验为 BASE-04ad。",
+    "历史报告成功不等于本轮新执行，也不等于正式策略资格、真实业务、Linux、浏览器或全仓冻结通过。"
+  ]
+}

@@ -67,11 +67,46 @@
     },
     "evaluation": {
       "type": "object",
+      "description": "新回归报告使用regression-evaluation-v2；原量纲汇总仅在diagnostics.raw_aggregate，逐变量验收读取per_variable。历史卡片保持原字节，不能按新公式解释旧值。",
       "required": [
         "summary",
         "per_variable"
       ],
       "properties": {
+        "metric_contract": {"const": "regression-evaluation-v2"},
+        "metric_policy": {"type": "object"},
+        "metric_validity": {
+          "type": "object",
+          "description": "计算端产生的有效性证据，不由前后端声明；历史报告可缺失，但缺失时R²/MAPE不得重新判定合格。",
+          "required": ["contract", "per_variable", "summary"],
+          "properties": {
+            "contract": {"const": "regression-metric-validity-v1"},
+            "per_variable": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["sample_count", "zero_target_count", "target_constant", "target_variation_positive", "metrics"],
+                "properties": {
+                  "sample_count": {"type": "integer", "minimum": 1, "description": "该变量实际参与计算的观测个数（可含时刻/空间点），不是独立工况数量"},
+                  "zero_target_count": {"type": "integer", "minimum": 0},
+                  "target_constant": {"type": "boolean", "description": "全部真值相等，以实际值/极值判断，不设近常量阈值"},
+                  "target_variation_positive": {"type": "boolean", "description": "计算得到的中心平方和是否大于零，不加epsilon"},
+                  "metrics": {"type": "object", "description": "每项含valid布尔值及reason（有效为null）；R²与MAPE按样本/常量/零真值证据决定"}
+                }
+              }
+            },
+            "summary": {"type": "object", "description": "R²/MAPE宏平均须全部组成变量有效；每项含valid、reason、invalid_variables"}
+          }
+        },
+        "diagnostics": {
+          "type": "object",
+          "required": ["raw_aggregate", "acceptance_eligible", "description_zh"],
+          "properties": {
+            "raw_aggregate": {"type": "object", "description": "原始量纲/向量汇总，不是综合精度。"},
+            "acceptance_eligible": {"const": false},
+            "description_zh": {"type": "string"}
+          }
+        },
         "summary": {
           "type": "object",
           "properties": {
@@ -94,7 +129,17 @@
           "type": "object"
         }
       },
-      "additionalProperties": true
+      "additionalProperties": true,
+      "allOf": [{
+        "if": {"required": ["metric_contract"]},
+        "then": {
+          "required": ["diagnostics", "metric_policy"],
+          "properties": {"summary": {"properties": {
+            "rmse": false, "mae": false, "mse": false,
+            "max_error": false, "max_abs_error": false, "relative_l2": false
+          }}}
+        }
+      }]
     },
     "physics": {
       "type": "object"
@@ -129,6 +174,13 @@
   "allOf": [
     {
       "if": {"properties": {"architecture": {"const": "TransformerAnomalyDetector"}}, "required": ["architecture"]},
+      "then": {"properties": {"evaluation": {"properties": {"metric_contract": false}}}}
+    },
+    {
+      "if": {"properties": {"evaluation": {"required": ["metric_contract"]}}},
+      "then": {},
+      "else": {
+      "if": {"properties": {"architecture": {"const": "TransformerAnomalyDetector"}}, "required": ["architecture"]},
       "then": {
         "properties": {
           "evaluation": {
@@ -158,6 +210,7 @@
             "evaluation": {"properties": {"summary": {"required": ["r2", "rmse", "mape", "max_error"]}}}
           }
         }
+      }
       }
     }
   ],

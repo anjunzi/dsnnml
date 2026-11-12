@@ -12,6 +12,7 @@ from dsnnml.domain.gnn_incremental import (
 )
 from dsnnml.domain.incremental import validate_incremental
 from dsnnml.domain.model_graph import ModelGraph
+from dsnnml.domain.pod_identity import resolve_field_pod_parameters, validate_pod_identity
 from dsnnml.service.candidate_parent import _read_file
 from dsnnml.service.gnn_candidate_data import MAX_GRAPH_NODES, open_gnn_candidate_data
 from dsnnml.service.gnn_incremental import validate_gnn_parent
@@ -28,7 +29,9 @@ def resolved_candidate_parameters(graph):
     )
 
     _, network, _ = field_candidate_nodes(graph)
-    supplied = network.parameters
+    from dsnnml.domain.gnn_architecture import resolve_gnn_parameters
+
+    supplied = resolve_gnn_parameters(network.parameters)
     parameters = dict(supplied)
     for key in ("condition_variables", "field_variables"):
         parameters[key] = _string_list(supplied, key)
@@ -37,6 +40,7 @@ def resolved_candidate_parameters(graph):
                          ("batch_size", 16), ("early_stopping_patience", 40)):
         parameters[key] = _positive_int(supplied, key, default)
     parameters["seed"] = _nonnegative_int(supplied, "seed", 42)
+    parameters["checkpoint_interval_batches"] = _nonnegative_int(supplied, "checkpoint_interval_batches", 0)
     parameters["split_seed"] = _nonnegative_int(supplied, "split_seed", 42)
     for key, default in (("lr", .0001), ("attn_leaky_slope", .2), ("train_ratio", .7), ("val_ratio", .15), ("test_ratio", .15)):
         parameters[key] = _finite_float(supplied, key, default, minimum=0., minimum_inclusive=False)
@@ -87,7 +91,8 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
     if type(modes) is not int or modes < 1:
         raise ValueError("GNN parent POD modes are invalid")
     pod, _, _ = field_candidate_nodes(graph)
-    requested_modes = pod.parameters.get("n_modes")
+    pod_parameters = resolve_field_pod_parameters(pod.parameters)
+    requested_modes = pod_parameters.get("n_modes")
     if requested_modes is not None and (type(requested_modes) is not int or requested_modes != modes):
         raise ValueError("GNN parent POD modes do not match its saved recipe")
     dimension = parameters["n_rings"] * parameters["n_sectors"] * parameters["n_vars"]
@@ -99,6 +104,10 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
         cond_dim=len(parameters["condition_variables"]), pod_modes=modes, field_dim=dimension,
         input_variables=parameters["condition_variables"], output_variables=parameters["field_variables"],
     )
+    if "component_definition" in parameters:
+        from dsnnml.models.gnn_designed import bind_gnn_definition
+
+        bind_gnn_definition(configuration, parameters["component_definition"])
     with open_gnn_candidate_data(artifact, parameters, check=check) as (_, data, identity):
         validate_candidate_batch_budget(parameters["n_rings"] * parameters["n_sectors"], parameters["hidden_dim"],
                                          parameters["n_layers"], parameters["batch_size"],
@@ -106,6 +115,8 @@ def open_prepared_gnn_candidate(workspace, recipe, artifact, *, check=lambda poi
         check("gnn_candidate_parent_semantics")
         with torch.device("meta"):
             model = GNNTopologyModel(configuration)
+        pod_node, _, _ = field_candidate_nodes(graph)
+        validate_pod_identity(payload.get("pod"), expected_definition=pod_node.parameters.get("component_definition"))
         validate_gnn_parent(payload, vars(configuration), model.state_dict(), identity,
                             physics=field_candidate_physics(graph),
                             check=lambda: check("gnn_candidate_parent_tensor"))
@@ -142,7 +153,10 @@ def prepare_candidate_field_state(context, profile):
             "n_rings": parameters["n_rings"], "n_sectors": parameters["n_sectors"],
             "gnn_parameters": {key: parameters[key] for key in ("n_vars", "hidden_dim", "n_layers", "dropout", "aggregator",
                                                                "n_heads", "attn_leaky_slope")},
-            "pod_n_modes": parent["pod"]["config"]["n_modes"], "pod_energy_threshold": pod.parameters.get("energy_threshold", .99),
+            "pod_n_modes": parent["pod"]["config"]["n_modes"],
+            "pod_energy_threshold": resolve_field_pod_parameters(pod.parameters).get("energy_threshold", .99),
+            **({"pod_component_definition": copy.deepcopy(parent["pod"]["component_definition"])}
+               if "component_definition" in parent["pod"] else {}),
             "epochs": parameters["epochs"], "lr": parameters["lr"], "patience": parameters["early_stopping_patience"],
             "job_id": context.job_id, "subject_id": profile.graph.graph_id, "subject_name": profile.graph.name,
             "architecture": "GNNTopologyModel", "fmu_step_ms": 1.,

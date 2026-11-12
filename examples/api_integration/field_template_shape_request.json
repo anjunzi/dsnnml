@@ -1,0 +1,64 @@
+{
+  "graph": {
+    "schema_version": "1.0",
+    "graph_id": "field-surrogate-pod-lstm-rbf-v1",
+    "name": "POD+LSTM+RBF 时序场代理",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "surrogate",
+        "component": "FieldSurrogate",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "dense_field"
+        ],
+        "parameters": {
+          "n_modes": 2,
+          "energy_threshold": 0.99,
+          "hidden_dims": [
+            4,
+            3
+          ],
+          "seq_len": 2,
+          "stride": 1,
+          "dropout": 0.1,
+          "epochs": 2,
+          "lr": 0.001,
+          "batch_size": 4
+        }
+      }
+    ],
+    "edges": [],
+    "output_node": "surrogate"
+  },
+  "mode": "reconstruct",
+  "task_dimensions": {
+    "batch": 2
+  },
+  "input_shapes": {
+    "surrogate.training_data.conditions": [
+      20,
+      2
+    ],
+    "surrogate.training_data.coarse_fields": [
+      20,
+      8
+    ],
+    "surrogate.training_data.dense_fields": [
+      20,
+      18
+    ],
+    "surrogate.training_data.coarse_coords": [
+      4,
+      2
+    ],
+    "surrogate.training_data.dense_coords": [
+      9,
+      2
+    ]
+  }
+}

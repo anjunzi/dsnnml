@@ -24,6 +24,7 @@ _SLOT = threading.BoundedSemaphore(1)
 
 def _report(job_id, assessment_requested=False):
     return {"schema_version": "1.0", "job_id": job_id, "eligible": False,
+            "submission_status": "not_evaluated",
             "check_scope": "candidate_files_and_configuration", "checked": [],
             "pending_checks": ["device_capacity", "onnx_execution", "assessment_data_execution",
                                "training_and_quality", "data_provenance_and_release_approval"],
@@ -38,14 +39,24 @@ def _issue(report, code, description):
     return report
 
 
-def candidate_validation_report(parent, order_path, model_path, body):
+def candidate_validation_report(parent, order_path, model_path, body, *, authority_check=None):
     """No job admission, dataset downloads, model execution or parent mutations."""
+    from dsnnml.service.candidate_parent import CandidateParentError
+
     report = _report(parent["job_id"], body.get("assessment") is not None)
     if not _SLOT.acquire(blocking=False):
         return _issue(report, "CANDIDATE_VALIDATION_BUSY", "已有候选预检在执行，请稍后重试。")
     try:
+        if authority_check is not None:
+            authority_check()
         identity = {key: parent[key] for key in ("job_id", "status")}
         identity["device"] = parent.get("device", "cpu")
+        # Service-owned observation only, never fields copied from request body.
+        # Joint candidate parents need these to cross-check their saved order;
+        # the subprocess cannot replace the surrounding SQLite authority guard.
+        for key in ("order_id", "delivery_options", "internal_execution_contract"):
+            if key in parent:
+                identity[key] = parent[key]
         request = json.dumps({"parent": identity, "order_path": str(order_path.absolute()),
                               "model_path": str(model_path.absolute()), "body": body}).encode("utf-8")
         if len(request) > MAX_REQUEST_BYTES:
@@ -75,7 +86,14 @@ def candidate_validation_report(parent, order_path, model_path, body):
                 raise ValueError("assessment file validation is incomplete")
             if result.assessment_status == "files_validated" and set(result.assessment_files) != {"retention_data", "adaptation_data"}:
                 raise ValueError("assessment roles are incomplete")
+            if result.eligible and body.get("cnn_ewc") is not None and "ewc_parent_train_data" not in result.checked:
+                raise ValueError("EWC data validation is incomplete")
+            if authority_check is not None:
+                authority_check(force=result.submission_status == "not_available")
             return result.model_dump()
+    except CandidateParentError as exc:
+        report["submission_status"] = "not_available"
+        return _issue(report, exc.code, exc.message_zh)
     except subprocess.TimeoutExpired:
         # subprocess.run kills and joins the direct child before raising.
         return _issue(report, "CANDIDATE_VALIDATION_TIMEOUT", f"预检超过 {TIMEOUT_SECONDS:g} 秒，已终止；请检查文件规模或服务负载。")
@@ -115,14 +133,27 @@ def _validate(request, workspace):
 
     parent = request["parent"]
     report = _report(parent["job_id"], request["body"].get("assessment") is not None)
-    code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选参数或模型图不满足当前 CNN 训练规则。"
+    code, message = "CANDIDATE_CONFIGURATION_INVALID", "候选参数或模型图不满足对应算法的候选规则。"
     try:
         order_path, model_path = Path(request["order_path"]), Path(request["model_path"])
-        order, hashes = inspect_candidate_parent(parent, order_path, model_path)
+        order, hashes = inspect_candidate_parent(parent, order_path, model_path, allow_joint_preview=True)
+        nodes = order["recipe_snapshot"]["nodes"]
+        is_condition_field = len(nodes) == 1 and nodes[0]["component"] == "FieldSurrogate"
+        is_joint = len(nodes) == 1 and nodes[0]["component"] == "JointTemporalField"
+        if is_joint:
+            report["submission_status"] = "not_available"
         report["checked"].append("submission_prerequisites")
         report["observed_hashes"].update(hashes)
         body = IncrementalCandidateSubmit(**request["body"]).model_dump()
         recipe = candidate_recipe(order, parent["job_id"], hashes, body)
+        if is_joint:
+            from dsnnml.service.joint_candidate_validation import validate_joint_candidate
+
+            return validate_joint_candidate(parent, order_path, recipe, body, report)
+        if is_condition_field:
+            from dsnnml.service.field_candidate_validation import validate_field_candidate
+
+            return validate_field_candidate(parent, order_path, recipe, body, report)
         if {node["component"] for node in recipe["nodes"]} == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
             from dsnnml.service.temporal_candidate_validation import validate_temporal_candidate
 
@@ -131,7 +162,7 @@ def _validate(request, workspace):
             from dsnnml.service.gnn_candidate_validation import validate_gnn_candidate
 
             return validate_gnn_candidate(parent, order_path, recipe, body, report)
-        if recipe["nodes"][0]["component"] == "LSTMBlackbox":
+        if any(node["component"] == "LSTMBlackbox" for node in recipe["nodes"]):
             from dsnnml.service.lstm_candidate_validation import validate_lstm_candidate
 
             return validate_lstm_candidate(parent, order_path, recipe, hashes, body, report, workspace)
@@ -163,6 +194,14 @@ def _validate(request, workspace):
             raise ValueError("dataset checksum mismatch")
         report["observed_hashes"]["dataset_sha256"] = digest
         with open_cnn_dataset(path, parameters, workspace=workspace) as data:
+            from dsnnml.domain.cnn_sample_provenance import (
+                check_candidate_samples,
+                validate_dataset_rows,
+            )
+
+            validate_dataset_rows(artifact, data)
+            if body["assessment"] is not None:
+                check_candidate_samples(body["assessment"], artifact)
             data.training_statistics()  # Training computes these even when inheriting parent statistics.
         if _digest(path) != digest:
             raise ValueError("dataset changed during validation")
@@ -171,16 +210,41 @@ def _validate(request, workspace):
         payload = read_pinned_snapshot(order_path.parent, parameters["incremental"], "CNNFieldEncoder")
         import torch
 
-        from dsnnml.models.cnn_field import CNNFieldConfig, CNNFieldEncoder
+        from dsnnml.models.cnn_designed import build_cnn_model
 
         # Shape-only model avoids allocating candidate weights or using a GPU.
         with torch.device("meta"):
-            model = CNNFieldEncoder(CNNFieldConfig(
-                in_channels=len(parameters["input_variables"]), n_outputs=len(parameters["output_variables"]),
-                channels=parameters["channels"], kernel_size=parameters["kernel_size"],
-            ))
-        validate_parent_snapshot(payload, parameters, model.state_dict(), digest)
+            model = build_cnn_model(parameters)
+        if "transfer" in parameters["incremental"]:
+            from dsnnml.service.cnn_transfer import prepare_cnn_transfer, verify_cnn_transfer_parent
+
+            code, message = "CNN_TRANSFER_INVALID", "CNN父状态或映射不满足完整模块继承规则，未生成有效继承清单。"
+            verify_cnn_transfer_parent(order_path.parent, parameters["incremental"], payload)
+            _, report["cnn_transfer_plan"], _ = prepare_cnn_transfer(payload, parameters, model, digest)
+            report["checked"].append("cnn_transfer_mapping")
+        else:
+            validate_parent_snapshot(payload, parameters, model.state_dict(), digest)
+        from dsnnml.training.cnn_update import cnn_update_plan
+
+        report["cnn_update_plan"] = cnn_update_plan(model, parameters)
+        if report["cnn_update_plan"] is not None:
+            report["checked"].append("cnn_update_selection")
         report["checked"].extend(["snapshot_tensor_state", "normalization", "new_dataset_identity"])
+        if "ewc" in parameters["incremental"]:
+            import math
+
+            from dsnnml.domain.cnn_ewc import MAX_ELEMENTS
+            from dsnnml.service.candidate_assessment import open_assessment_dataset
+
+            code, message = "CANDIDATE_EWC_DATA_INVALID", "EWC须CPU且旧训练数据摘要、实际train行数及预算须与父快照一致。"
+            spec = parameters["incremental"]["ewc"]
+            if device != "cpu" or spec["old_training_data"]["checksum"][7:].lower() != payload["dataset_sha256"]:
+                raise ValueError("EWC device or parent dataset mismatch")
+            with open_assessment_dataset(spec["old_training_data"], parameters, workspace=workspace) as (_, old):
+                if (spec["sample_count"] > len(old.train_grids)
+                        or spec["sample_count"] * (math.prod(old.train_grids.shape[1:]) + len(parameters["output_variables"])) > MAX_ELEMENTS):
+                    raise ValueError("EWC sample budget mismatch")
+            report["checked"].append("ewc_parent_train_data")
         if body["assessment"] is not None:
             from dsnnml.service.candidate_assessment import open_assessment_dataset
 

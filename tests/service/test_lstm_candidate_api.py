@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import json
 
 import numpy as np
 import onnx
@@ -57,7 +58,7 @@ def test_lstm_parent_preview_candidate_assessment_and_retrain_chain(tmp_path, de
         body = _body(tmp_path)
         body["idempotency_key"] = "lstm-candidate-1"
         report = client.post(f"/jobs/{parent}/candidates/validate", json=body).json()
-        assert report["eligible"], report
+        assert report["eligible"], json.dumps(report, ensure_ascii=False, indent=2)
         assert report["resolved_device"] == device
         assert report["assessment_status"] == "files_validated"
         assert report["assessment_files"]["retention_data"]["sample_unit"] == "window_step"

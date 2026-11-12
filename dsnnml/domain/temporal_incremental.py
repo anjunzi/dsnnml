@@ -25,7 +25,7 @@ def validate_frozen_temporal_recipe(parent, candidate):
         _, network, _ = temporal_candidate_nodes(graph)
         snapshot = copy.deepcopy(graph.to_dict())
         node = next(node for node in snapshot["nodes"] if node["node_id"] == network.node_id)
-        for key in ("epochs", "batch_size", "lr", "seed", "incremental"):
+        for key in ("epochs", "batch_size", "lr", "seed", "incremental", "checkpoint_interval_batches"):
             node["parameters"].pop(key, None)
         return json.dumps(snapshot, sort_keys=True, allow_nan=False)
 
@@ -50,20 +50,27 @@ def validate_temporal_candidate_artifact(value, parameters):
     return ref
 
 
+def validate_temporal_assessment(assessment, parameters):
+    """The same two fixed NPZ roles for staged and Joint field candidates."""
+    if not isinstance(assessment, dict) or set(assessment) != {"retention_data", "adaptation_data"}:
+        raise ValueError("temporal candidate assessment requires both fixed dataset roles")
+    for value in assessment.values():
+        validate_temporal_candidate_artifact(value, parameters)
+
+
 def resolved_temporal_candidate_parameters(graph):
     _, network, _ = temporal_candidate_nodes(graph)
     params = network.parameters
     budget = {key: params.get(key, default) for key, default in (("epochs", 4), ("batch_size", 8), ("lr", .001), ("seed", 42))}
+    if "checkpoint_interval_batches" in params:
+        budget["checkpoint_interval_batches"] = params["checkpoint_interval_batches"]
     if budget["epochs"] > 256 or budget["batch_size"] > 1024 or budget["lr"] > 1:
         raise ValueError("temporal candidate training budget exceeded")
     spec = params.get("incremental")
     # The shared identity validator's LSTM assessment branch is for blackbox
     # Parquet/h-c models. Same-grid assessment uses its own NPZ/axis contract.
-    validate_incremental({k: v for k, v in spec.items() if k != "assessment"} if isinstance(spec, dict) else spec)
+    validate_incremental({k: v for k, v in spec.items() if k != "assessment"} if isinstance(spec, dict) else spec,
+                         component="LSTMBlackbox")
     if "assessment" in spec:
-        assessment = spec["assessment"]
-        if not isinstance(assessment, dict) or set(assessment) != {"retention_data", "adaptation_data"}:
-            raise ValueError("temporal candidate assessment requires both fixed dataset roles")
-        for value in assessment.values():
-            validate_temporal_candidate_artifact(value, graph.metadata["temporal_data"])
+        validate_temporal_assessment(spec["assessment"], graph.metadata["temporal_data"])
     return budget, copy.deepcopy(spec)

@@ -100,7 +100,8 @@ def test_cnn_requires_complete_minimum_graph_parameters(parameters):
         raw["nodes"][0]["parameters"].update(parameters)
     else:
         raw["nodes"][0]["parameters"] = {}
-    with pytest.raises(ProductionReadinessError, match="parameters"):
+    message = "integer grid axes >=2: grid_height, grid_width" if set(parameters) & {"grid_height", "grid_width"} else "parameters"
+    with pytest.raises(ProductionReadinessError, match=message):
         _profile(raw)
 
 
@@ -164,9 +165,7 @@ def test_cnn_rejects_pinn_and_arbitrary_feature_chains(component, kind, trainabl
 
 def test_cnn_catalog_declares_only_implemented_supervised_contract():
     catalog = {item.component: item.to_dict() for item in component_catalog()}
-    assert len(catalog) == 14
-    assert len(component_catalog(status="production")) == 14
-    assert [item.component for item in component_catalog(status="library")] == []
+    assert "CNNFieldEncoder" in {item.component for item in component_catalog(status="production")}
     cnn = catalog["CNNFieldEncoder"]
     assert cnn["status"] == "production" and cnn["trainable"] is True
     assert cnn["export_formats"] == ["onnx"]
@@ -175,9 +174,11 @@ def test_cnn_catalog_declares_only_implemented_supervised_contract():
     assert cnn["parameter_schema"]["required"] == [
         "input_variables",
         "output_variables",
-        "grid_height",
-        "grid_width",
     ]
+    dimensions = cnn["parameter_schema"]["allOf"][0]
+    assert dimensions["then"]["required"] == ["grid_length"]
+    assert dimensions["else"]["then"]["required"] == ["grid_depth", "grid_height", "grid_width"]
+    assert dimensions["else"]["else"]["required"] == ["grid_height", "grid_width"]
     assert cnn["default_parameters"] == {
         "channels": [16, 32],
         "kernel_size": 3,

@@ -32,6 +32,8 @@ def training_parameter_catalog() -> TrainingParameterCatalog:
         validation_notes_zh=[
             "目录只读，不创建任务；服务级 conditional 不是具体图或父模型的执行资格。",
             "每份 request_schemas[operation] 是独立文档；$ref 相对该文档的 $defs 解析，不相对聚合响应或 OpenAPI。",
+            "request_schemas.fine_tune对应通用POST /jobs/{job_id}/candidates；SAC图的fine_tune另走sac-candidates，"
+            "必须读取OpenAPI中该专用接口的SACCandidateSubmit及预检SACCandidateValidationRequest，不能套用通用候选Schema。",
             "new_training 与 retrain 可按节点组件及 node_contracts 配置 recipe_snapshot.nodes[].parameters；retrain 省略配置时复制原单。",
             "retry 只能修改其请求字段；fine_tune 只能修改候选请求字段，不能从组件目录放开被冻结的结构。",
             "default 是现有默认值，不是针对所选数据集的推荐值；没有范围、默认值或推荐值时不得自行补造。",

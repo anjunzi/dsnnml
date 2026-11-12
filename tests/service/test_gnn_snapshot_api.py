@@ -159,12 +159,13 @@ def test_native_save_failure_preserves_final_epoch_for_retry(tmp_path, monkeypat
             result = restore(store, *args, **kwargs)
             if fingerprint_change is not None and store.component == "GNNTopologyModel" and result.payload is not None:
                 payload = copy.deepcopy(result.payload)
+                contract = payload["ordinary_state"]["contract"]
                 if fingerprint_change == "missing_physics":
-                    payload.pop("physics_contract")
+                    contract.pop("physics_contract")
                 elif fingerprint_change == "changed_physics":
-                    payload["physics_contract"]["operators"]["area_weights_sha256"] = "0" * 64
+                    contract["physics_contract"]["operators"]["area_weights_sha256"] = "0" * 64
                 else:
-                    payload["dataset_fingerprint"][fingerprint_change] = "0" * 64
+                    contract["dataset_fingerprint"][fingerprint_change] = "0" * 64
                 return replace(result, payload=payload)
             return result
         monkeypatch.setattr(RunCheckpointStore, "restore", changed_identity)
@@ -172,18 +173,24 @@ def test_native_save_failure_preserves_final_epoch_for_retry(tmp_path, monkeypat
         assert response.status_code == 202, response.text
         retry = response.json()["job_id"]
         result = _wait_terminal(client, retry)
-        assert result["status"] == "succeeded", result.get("error")
-        assert result["summary"]["resumed_from_epoch"] == (2 if fingerprint_change is None else 0)
-        events = [event for event in client.get(f"/jobs/{retry}/events").json() if event["event"] == "epoch"]
-        assert len(events) == (0 if fingerprint_change is None else 2)
         if fingerprint_change is not None:
-            assert result["summary"]["resume_status"] == "checkpoint_state_invalid"
+            assert result["status"] == "failed", result
+            assert "epoch contract mismatch" in result["error"]
+            assert not [event for event in client.get(f"/jobs/{retry}/events").json() if event["event"] == "epoch"]
+            assert client.get(f"/jobs/{retry}/model").status_code == 409
+            assert manifests[0].read_bytes() == before
+            return
+        assert result["status"] == "succeeded", result.get("error")
+        assert result["summary"]["resumed_from_epoch"] == 2
+        events = [event for event in client.get(f"/jobs/{retry}/events").json() if event["event"] == "epoch"]
+        assert len(events) == 0
         assert (jobs / retry / "gnn/gnn_field.pt").exists()
         assert manifests[0].read_bytes() == before
 
 
 def test_pre_snapshot_completed_contract_is_not_reused(tmp_path, monkeypatch):
     from dsnnml.service import runner as runner_module
+    from dsnnml.service.node_runner import NodeExecutionError
     from tests.service.test_anomaly_cache_version import _job_context
 
     body = request(tmp_path)
@@ -202,6 +209,15 @@ def test_pre_snapshot_completed_contract_is_not_reused(tmp_path, monkeypatch):
         runner(first)
     second = _job_context(workspace, body)
     second.delivery_options = body["delivery_options"]
-    result = runner(second)
-    assert not any(stage.get("cache_hit") for stage in result["stage_results"])
-    assert (workspace / "gnn/gnn_field.pt").exists()
+    checkpoint_root = workspace / "checkpoints/in_progress"
+    checkpoints = {path: path.read_bytes() for path in checkpoint_root.rglob("*") if path.is_file()}
+    assert checkpoints
+    snapshot = workspace / "gnn/gnn_field.pt"
+    original_snapshot = snapshot.read_bytes()
+    monkeypatch.setattr(torch.optim.Adam, "step", lambda *a, **k: pytest.fail("stale checkpoint must not retrain"))
+    # Exact CPU recovery rejects an incompatible checkpoint instead of silently
+    # starting fresh. The old stage may neither bypass this gate nor retrain.
+    with pytest.raises(NodeExecutionError, match="required resume rejected: execution_fingerprint_mismatch"):
+        runner(second)
+    assert {path: path.read_bytes() for path in checkpoint_root.rglob("*") if path.is_file()} == checkpoints
+    assert snapshot.read_bytes() == original_snapshot

@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "cnn-temporal-minimal",
+  "version": "synthetic-1",
+  "contract_id": "cnn-grid-sequence-v1",
+  "status": "validated",
+  "artifact": {
+    "artifact_id": "cnn-temporal-minimal-v1",
+    "object_uri": "s3://example-private-datasets/cnn-temporal/synthetic-1/grid_sequence.npz",
+    "format": "npz",
+    "size_bytes": 2354,
+    "checksum": "sha256:92f638abbb6f942fcaf8924a0491b0094ab2f11985bad3ed93522c3cd3da4595"
+  },
+  "variables": {
+    "inputs": ["temperature", "pressure"],
+    "outputs": ["next_temperature"],
+    "variable_units": {"temperature": "1", "pressure": "1", "next_temperature": "1"}
+  },
+  "shape_metadata": {"grids": [18, 2, 3, 4], "targets": [18, 1], "spatial_dimension": 2},
+  "time_metadata": {"ordering": "time_column", "time_column": "times", "unit": "s", "expected_dt": 0.5},
+  "validation": {
+    "status": "passed", "validated_at": "2026-09-24T00:00:00Z",
+    "validator_version": "example-only",
+    "report_uri": "s3://example-private-datasets/cnn-temporal/synthetic-1/validation.json"
+  },
+  "created_by": "example-generator", "created_at": "2026-09-24T00:00:00Z", "synthetic": true,
+  "description": "外部版本记录示例，不是本轮实际验收报告；物化时将inputs/outputs映射为input_variables/target_variables，并使用本地uri。"
+}

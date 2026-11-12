@@ -36,6 +36,8 @@ from typing import NamedTuple
 import torch
 import torch.nn as nn
 
+from dsnnml.domain.gnn_geometry import annulus_neighbors
+
 
 @dataclass
 class GNNTopologyConfig:
@@ -82,6 +84,7 @@ def build_annulus_graph(n_rings: int, n_sectors: int) -> _Graph:
     n = n_rings * n_sectors
     adj = torch.zeros(n, n)
     pos = torch.zeros(n, 3)
+    neighbors = annulus_neighbors(n_rings, n_sectors, include_self=False)
     for i in range(n_rings):
         r_norm = (i + 0.5) / n_rings
         for j in range(n_sectors):
@@ -90,14 +93,8 @@ def build_annulus_graph(n_rings: int, n_sectors: int) -> _Graph:
             pos[idx, 0] = r_norm
             pos[idx, 1] = torch.sin(torch.tensor(theta))
             pos[idx, 2] = torch.cos(torch.tensor(theta))
-            # 周向环绕邻居
-            adj[idx, i * n_sectors + (j + 1) % n_sectors] = 1.0
-            adj[idx, i * n_sectors + (j - 1) % n_sectors] = 1.0
-            # 径向邻居
-            if i + 1 < n_rings:
-                adj[idx, (i + 1) * n_sectors + j] = 1.0
-            if i - 1 >= 0:
-                adj[idx, (i - 1) * n_sectors + j] = 1.0
+            for neighbor in neighbors[idx]:
+                adj[idx, neighbor] = 1.0
     deg = adj.sum(dim=1, keepdim=True).clamp(min=1.0)
     return _Graph(adjacency=adj / deg, node_pos=pos)
 
@@ -111,20 +108,7 @@ def build_neighbor_index(n_rings: int, n_sectors: int) -> tuple[torch.Tensor, to
     复杂度 O(N·K·H) 远低于 masked-dense 的 O(N²·H)，且全程 Gather/Softmax 为 ONNX
     原生算子（不引入自定义算子），契合 FMU p99<500µs 预算。
     """
-    nbrs: list[list[int]] = []
-    for i in range(n_rings):
-        for j in range(n_sectors):
-            idx = i * n_sectors + j
-            lst = [idx]                                       # 自环优先
-            jp, jm = (j + 1) % n_sectors, (j - 1) % n_sectors
-            for nb in (i * n_sectors + jp, i * n_sectors + jm):
-                if nb not in lst:                             # n_sectors<3 时去重
-                    lst.append(nb)
-            if i + 1 < n_rings:
-                lst.append((i + 1) * n_sectors + j)
-            if i - 1 >= 0:
-                lst.append((i - 1) * n_sectors + j)
-            nbrs.append(lst)
+    nbrs = annulus_neighbors(n_rings, n_sectors, include_self=True)
 
     n = n_rings * n_sectors
     k = max(len(neighbors) for neighbors in nbrs)

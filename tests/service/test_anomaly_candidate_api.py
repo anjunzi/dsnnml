@@ -50,6 +50,14 @@ def _parent(client, root, device="cpu"):
     job = response.json()["job_id"]
     result = _wait(client, job)
     assert result["status"] == "succeeded", result.get("error")
+    # SUCCEEDED is committed before deferred checkpoint cleanup. Settle only
+    # this test-owned parent before capturing every file, including progress;
+    # never weaken failed-source integrity assertions or change API semantics.
+    manager = client.app.state.manager
+    with manager._lock:
+        future = manager._futures.get(job)
+    if future is not None:
+        future.result(timeout=10)
     return job
 
 

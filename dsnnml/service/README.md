@@ -1,5 +1,130 @@
 # DSNNML HTTP 训练控制面
 
+当前交付主线（2026-11-12用户确认）：保留Python3.8、FMU继续暂缓，优先离线导入运行；先做进度收敛、文档/样例完善及本机最小真实GPU验收。允许必要的隔离安装更新和审核后的Git提交推送，不自动全量升级依赖、不上传运行数据或镜像到Git。目标Ubuntu/GPU配置待提供，本机结果不等于目标机资格。以下历史“不安装/GPU/推送”约束仅描述当时批次，不覆盖本次授权；不补造旧凭据、不静默重训，WIN01仍待审。
+
+本轮离线交付增量（2026-11-12）：CPU/GPU两个linux/amd64镜像已完成本机导出、重新导入及断网运行验收，Python3.8.20，FMU未安装。CPU通过2个真实HTTP订单及21模型重生成；GPU通过10个CUDA订单及3个CPU-only拒绝场景。镜像身份不变，新增gRPC两镜像各7项、GPU限定恢复12项、CPU监督/恢复6项全部通过，0跳过；算法代码未改。gRPC限容器回环TCP；GPU数值/HTTP恢复不等于GPU服务退出后的持久停止证明资格（该机制仍限CPU）。非全新Docker或目标Ubuntu认证，ONNX推理仍为CPU，Linux TPE不扩大。本批只读挂载测试工具，不将开发依赖安装进镜像；旧包和失败证据保留。镜像、验收边界与重跑入口见deployment/docker/README.md、offline-image-candidates.json及offline-image-runtime-acceptance.json。Git历史已按冻结候选与敏感/运行文件清单核对，提交推送进度以Git交付核对记录为准。
+
+NEXT-05D1已修复CNN→LSTM可信启动凭据传递；独立新候选0.1.16 / 1next05d1的Windows、Linux各85项限定CPU/HTTP验收通过，旧无凭据/未知停止仍拒绝、完成点不重复优化。仅两处算法文件变更；NEXT-04原包、失败证据及413/488项历史台账保留，不转计新包。NEXT-05D其余精确需求及新候选全版本验收仍未完成，WIN01待审、FMU暂缓。
+
+SAFE-02B接口接入：GET `/jobs/{job_id}/references`报告1.1，返回直接声明、引用方已提交状态及有界间接祖先链；POST `/jobs/{job_id}/cnn-temporal-cleanup/preview`新增可空`retention_plan`，仅说明保留组、状态计数和隔离前置缺口。两个请求均无正文；观察变化时不生成计划，始终不授权隔离/删除。详细字段、失败码与示例见[引用说明](../../design/Run反向引用盘点接入说明.md)及[预演说明](../../design/CNN-LSTM只读清理预演说明.md)。
+
+<details>
+<summary>历史冻结基线与当时执行约束（非当前授权）</summary>
+
+当前进入已确认第二阶段：SAFE-01 Linux监督已完成本地限定收尾，SAFE-02A完整载荷语义及SAFE-02B已确认只读引用/保留计划均完成本地限定验收；完整引用围栏和隔离执行仍未实现。当前工作区已有增量，以下数值仅属于冻结候选基线，不授新代码资格。CLOSE192候选已冻结（0.1.16，2292源码文件/664包文件，Python3.8）。31能力域当前30个限定CPU域通过、0待执行、1待审。当前候选累计Windows5554通过、Linux5412通过/164跳过；Windows另有22平台跳过。资料域为当前外置文档检查，不增加冻结算法矩阵通过数；本地候选不是正式发布，未安装部署。
+
+
+已登记：CLOSE192原31域/58批要求保留，补3批，共61批（61通过、0待执行）：60批冻结候选限定执行，1批当前外置资料。CLOSE239双平台各新增341通过、复用12项，旧98份同候选回执完整保留。CLOSE239资料复验保留在原handoff；CLOSE240归档资料核验另见原归档回执；旧冻结资料失败不改写，跳过不授资格。
+
+已完成与未完成：SAFE-01已完成已确认范围的本地限定收尾：只读预检监督、普通CPU持久准入、Linux串行搜索所属后代/持久结算/五代恢复、Windows新终态硬退出及未知停止拒绝均有专项；SAFE-02A已补固定CNN→LSTM模型/优化器及最佳权重交付绑定的只读校验；SAFE-02B已补状态/有界间接引用、不可执行保留计划及隔离设计；剩余为完整引用协调/持久围栏、隔离实现（另需批准）、新候选剩余全版本回归（NEXT-04已冻结），不把任意后代、整机故障、取消Run恢复或Linux TPE视为已开放。CLOSE02-WIN01历史10秒延迟未归因，继续待审，不重复正常路径复测；P0不能写成全部通过。原限定P1与补充选择完成不等于1149文件全量回归；独立批准、目标环境及真实业务验收仍待确认，GPU、生产SLA及FMU未放行。
+
+执行边界：保留来源、祖先、累计预算及部分产物，不放宽120秒、不静默重训。FMU暂缓；不安装部署、升级、GPU/压力测试、删除真实资产或commit/push。
+
+冻结包与工作区状态（CLOSE192，2026-11-10）：CLOSE169深层恢复、CLOSE172导出/评估、CLOSE173有效性门禁、旧overrides拒绝及样例更新均已纳入。原工作区各158项、Windows253项、Windows234项仅作历史，不相加；本候选实际结果已独立登记。P0-1已完成，P0-2只统一资料，不代表14个P0域全通过。冻结后当前状态资料外置维护，原包/失败证据不回写，不重构未变算法wheel。
+
+下一步：保留WIN01待审，SAFE-01/02A及SAFE-02B已确认只读范围已完成本地限定验收（本轮取演进计划首节及safe02b-final-closure回执）；NEXT-01已核对新候选范围与31域回归矩阵（同输入复用各115项、当前新增各17项，不授新候选资格）；NEXT-02/03选定监督、搜索及订单/跨模型恢复衔接已验（回执next23-final-closure）；NEXT-04新包身份已核验；NEXT-05D新增231项/平台；CNN时序传递修复已在独立新候选限定验收；继续剩余精确需求；完整使用围栏/隔离执行单独规划批准；真实清理另需授权。旧无凭据、未知停止和取消Run继续拒绝恢复，Linux并行/异常/TPE不自动开放。CLOSE192/CLOSE240原件保留，新代码不得继承旧候选通过数。最小CPU授权继续有效；已清除持续目标，无新目标或小时任务，不安装部署或自动删除。
+
+交付核对与归档入口：[最终交付清单与外部确认项](../../design/最终交付清单与外部确认项.md)（CLOSE240，资料包非安装包）。
+
+</details>
+
+
+SAFE-01c普通重启中断恢复阻断：`POST /jobs/{id}/retry/validate`以200/eligible=false报告`RECOVERY_STOP_UNVERIFIED`，正式retry为409同码，不创建新Run；已受理后来源出现阻断则在runner前失败。来源和祖先以已提交记录复核，内部负向标记不能由客户端或普通状态更新清除。它不证明旧执行已停止，不自动fresh/retrain；POD、导入CNN与搜索/受控训练仍走各自专用准入，Linux TPE仍拒绝。正常新单和正常失败重试保持。请求示例和前后端处理见[API总规范](../../design/API接入总规范.md#普通重启中断任务停止阻断safe-01c)，当前代码与限定验收见计划首节。
+
+来源/图预检当前口径：`POST /jobs/{job_id}/cnn-temporal-source/validate` 与 `POST /jobs/{job_id}/cnn-temporal-graph/validate` 共用既有监督实现，请求、响应和45秒监督期限不变。CLOSE192已按原builtin/custom各10项重新验收Windows管道等待、所属后代回收及原生收容/停止查询失败拒绝，原49秒断言也未放宽；不声称旧合并组600秒或生产性能保证。当前候选身份和实际检查见[计划首节](../../design/算法服务演进计划.md)，候选按[摘要](../../design/BASE-03b_安装交付一致性.md)识别。无法证明检查树停止时走既有FAILED；Linux仍为直接子进程限时，不具备Windows树资格。不改历史Run，不将预检结果视为恢复/清理许可，未安装部署；123/124及229—232等历史专项不并入本轮数字。
+
+历史122批：既有CNN来源/图预检的Windows管道超时修复进入工作区，来源真实45秒阻塞写入回归通过，原来源/图两平台各107通过；接口与Schema不变。当时后代/未知停止/图故障专项尚待补齐，随后已由123—124批完成上述限定范围。正常结果只在所属进程树停止可证明后消费，未知监督走既有FAILED拒绝。Linux仍为直接子进程限时，113旧候选不含修复。[分批记录](../../design/算法服务演进计划.md)。以下旧批次描述仅保留当时范围。
+
+## 当前接入入口（2026-11-01）
+
+请先读 [API接入总规范](../../design/API接入总规范.md)：包括完整调用流程、JSON请求生成、状态/SSE、幂等、错误、下载和gRPC边界。
+[完整HTTP参考](../../design/api/HTTP_API_REFERENCE.md)从源码生成134个方法/路径、249个Schema及逐接口curl模板；[外部团队任务清单](../../design/外部团队任务与验收清单.md)明确后端、前端与数据交付。
+算法维护内部订单/Run和恢复证据，外部后端维护业务库/权限/资产审批，前端经业务后端访问。普通生产用production-orders，专用TPE使用独立入口；固定双目标已接`POST /cnn/tpe/multi/orders`及`POST /cnn/tpe/multi/jobs/{job_id}/retry`，维护者分别通过`--enable-tpe-multi-submission`/`--enable-tpe-multi-retry`启用，默认关闭。公开合同不等于目标环境就绪或允许任意多目标，须查询能力并遵守批准数据目录及Windows监督限制。
+
+SAFE-02A当前接入：同一语义POST报告改为1.1，scope为feature_source_model_and_optimizer，新增model_identity及完整载荷/最佳权重交付绑定checks。请求仍无正文，训练与恢复门禁不改；原文件接口和清理预演不自动采纳语义通过。中文字段和完整示例见[语义规范](../../design/CNN-LSTM制品保留与安全清理规范.md)。
+
+历史107批新增`POST /jobs/{job_id}/cnn-temporal-semantics/validate`（无请求体）：独立只读核验成功固定CNN→LSTM的特征结构/有限值、描述、实际数据和CNN来源身份，不重算特征、不训练或修改Run；semantics_verified不是完整模型/优化器恢复证明或删除许可。原文件检查接口保持，详见[完整调用/响应/失败边界](../../design/CNN-LSTM制品保留与安全清理规范.md#独立只读语义检查maint-01107批实现限定范围)。新接口仅属当前工作区，不代表103候选或部署已更新。
+
+历史108批该语义接口的Windows检查器复用受控预览监督，收容后才释放读取门，正常完成和超时都要求所属树停止可证明；未知情况返回incomplete/SEMANTICS_FAILED，不发恢复凭据。CPU环境只在新子进程内设置，SDK/服务宿主不修改。当时Linux仅直接子进程限时；SAFE-01b当前工作区已接入独立Linux监督，完成三层后代及语义请求期间主服务退出专项，停止证明不足仍拒绝。连接中断不等于通过，服务恢复后重做只读检查；部分报告不授训练恢复或删除资格。来源/图预检Windows监督由122—124批完成，Linux工作区由SAFE-01a补齐。实际回执见计划首节，不把新代码资格倒填旧冻结包。
+
+独立POD失败重试使用原`/jobs/{job_id}/retry/validate`及`/retry`：逐代核对服务端启动/停止证据，或同库事务已关闭的未调用许可；未知来源拒绝。队列错误可能发生在Run登记之后，保留原幂等键查询既有任务，再对failed显式retry；canceled不能直接retry。前后端不传PID或内部凭据，数据团队保持版本/摘要及物化输入。[请求、响应和错误示例](../../design/API接入总规范.md#pod失败重试停止准入pod03c3)。最新源码验收与旧包覆盖范围见[当前计划](../../design/算法服务演进计划.md)，不能以旧安装报告代替本批验收。
+
+普通生产在真正创建任务前应先调用 `POST /production-orders/validate`。它复用完整
+`ProductionOrderSubmit`，聚合图、ArtifactRef绑定、适用数据合同、数据相关训练参数、设备、交付、
+验收规则及运行时准入，返回固定分组 `checks`、逐绑定 `dataset_validations`、`error_items` 和
+`warning_items`。接口不登记订单、不创建Run、不入队也不训练；只有 `valid=true` 且
+`submission_ready=true` 才适合尝试正式提交，正式 `POST /production-orders` 仍会重新权威校验。
+
+下面按批次保留的增量是历史过程，具体是否可用须核对目标环境能力与预检；不是所有条目的“未开放”都仍适用。
+
+### CNN TPE 维护者配置（OPT-01i-11u）
+
+`scripts/serve.py` 默认不开放TPE提交或数据预检。重复传入 `--tpe-data-root` 配置批准目录后仅开放数据预检；另外显式传 `--enable-tpe-submission` 才开放专用提交与失败恢复。仅支持Windows、thread管理器、默认owned节点进程和当前批准运行依赖；启用开关不是运行环境已就绪的证明。
+
+配置示例（由维护者确认目录及运行依赖后手动执行，本轮未启动部署）：
+
+```powershell
+python scripts/serve.py --host 127.0.0.1 --jobs-dir D:/dsnnml/jobs --execution-mode thread --tpe-data-root D:/dsnnml/approved-data --enable-tpe-submission
+```
+
+目录必须预先存在、为本地绝对路径、非整盘且无重定向，至多16个；启动时由现有目录策略复核。不要批准由不受信任用户任意写入的目录。该配置不是用户权限系统，也不是不可变数据租约；提交的数据必须为目录内NPZ并声明SHA256。未提供目录或启用时使用process模式会在创建服务前拒绝。仅配置目录不隐式启用训练，外部请求不能覆盖这两项配置。
+
+先查询 `GET /capabilities/cnn-tpe` 的supported/enabled，再按[HPO指南](../../design/CNN自定义架构HPO接入指南.md)预检及调用 `/cnn/tpe/orders`、`/cnn/tpe/jobs/{id}/retry`；不要改用通用production-orders或通用retry。CLI映射已通过无服务器启动测试，实际部署、端口权限和完整平台验收未执行。
+
+模型登记持久化（ONLINE-02i）：SDK新增可选`InferenceEngine(registry_dir=...)`，CLI新增`--registry-dir 专用目录`和`--host 127.0.0.1`。登记固定ONNX字节，重启无需原始路径，损坏条目拒绝启动，不静默跳过；单模型128MiB、同ID不覆盖。未配置目录仍为内存模式。仅模型登记可持久化，下文会话/状态/快照仍仅内存；不是业务数据库或自动发布。详细机制和并发/故障边界见[推理手册](../inference/README.md)。
+
+CNN推理接入核实（ONLINE-02h）：正式CNN产物已接二维物理量展平输入，不需要新增原生网格RPC。Conv1d/2d/3d分别按模型卡NCL/NCHW/NCDHW的C-order将单样本展平，SDK Predict使用`[B,C×空间大小]`，gRPC Predict再按行展平成一维inputs并传batch=B；Step传一行并可附版本前置条件。ONNX内部已重塑网格、输入归一化和输出反归一化，调用方不得再归一化。输出为模型卡有序目标物理量`[B,K]`。预置Conv2d/自定义Conv1d/3d正式各两版本1轮CPU专项已验证模型卡RMSE与SDK/gRPC结果、切换和回退。算法引擎只核对数值宽度，不能识别同宽度下错误通道/网格语义；外部团队切换前仍须核对input_variables/output_variables、单位、input_shape和flatten_order。详细见[多维卷积接入指南](../../design/CNN多维卷积接入指南.md)。此前02e～02g中“CNN网格尚未接入”的推断有误，实际缺口已用本批正式产物切换验收补齐；任意直接多维ONNX输入不是当前接口承诺。
+
+最小切换接入样例（ONLINE-02g，无训练）：从仓库根目录运行 `.venv38/Scripts/python.exe -m scripts.run_inference_switch_example --output-dir artifacts/inference-switch-example`，目录必须不存在。生成两个合成ONNX（不是训练好的业务模型）并仅在127.0.0.1随机端口启动临时gRPC，执行完关闭。`verification.json`保存每次请求/响应/状态码、模型摘要和验收边界；protobuf JSON中uint64版本按字符串表示，默认空字段可能省略。预期成功Step输出依次为`[0,1,0,10,2]`，绑定版本依次`[1,1,2,2,3]`；旧版本Step为FAILED_PRECONDITION且不推进状态，回退恢复切换前状态，关闭后GetSession为NOT_FOUND。外部团队可复用调用顺序，不应将演示模型纳入预置业务算法或把本地明文服务当生产部署。样例不验证外部仿真时间回退、业务效果或恰好一次执行。
+
+会话切换SDK/gRPC（ONLINE-02e）：`session_info(session_id)`/`GetSession`返回绑定快照，`binding_revision`初值1，仅切换/回退递增，不是步号。SDK调用`switch_session(session_id, target_model_id, expected_revision=..., expected_model_sha256=..., target_model_sha256=..., state_policy="reset")`，gRPC调用同字段的`SwitchSession(SwitchSessionRequest)`。要求已注册新ID、相同推理类型和输入/输出维度、支持单样本。先核对版本/摘要，再在会话锁内保存切换前状态并重置为目标模型的零状态；不继承不同模型的隐藏状态。`rollback_session(session_id, expected_revision=..., expected_model_sha256=..., state_policy="restore_snapshot")`/`RollbackSession`恢复最近一次切换前模型与状态，消费快照，版本继续递增。会话信息含rollback_model_id/rollback_model_sha256；连续切换只保留最近一份快照。冲突SDK抛EngineConflictError，gRPC返回FAILED_PRECONDITION，不应盲重试；重新读取状态后由调用方决定。非法参数INVALID_ARGUMENT，未知模型/会话NOT_FOUND。切换/回退清空延迟统计，ResetSession只归零当前状态而不换模型/不改绑定版本/不删除回退快照。回退不能撤回外部已消费的输出、重置外部仿真时钟或代替业务审批，外部团队须协调重放/暂停。注册/会话/快照均仅进程内，重启不保留。
+
+外部对接顺序：重新生成proto客户端 → ListModels核对目标摘要 → GetSession取得当前revision/摘要 → 暂停该会话Step请求 → 显式SwitchSession → 校验返回身份后继续输入。请求超时不代表未切换，先GetSession确认结果再决定下一动作。回退前同样暂停输入并读取当前身份，明确接收restore_snapshot的时间回退含义；无快照或重复/过期回退返回FAILED_PRECONDITION。服务仍明文且未实现调用认证，不能将这一机制直接开放到不可信网络；网络隔离、授权和生产部署由外部接入团队规划，不是本批验收。
+
+单次执行身份（ONLINE-02f）：gRPC StepResponse新增model_id=3/model_sha256=4/binding_revision=5，来自本次执行所在的会话锁内快照，不是事后查询。StepRequest可成对提供optional expected_revision=3/expected_model_sha256=4：只提供一个或版本0返回INVALID_ARGUMENT；与实际绑定不符返回FAILED_PRECONDITION且不执行、不更新状态/统计；同时省略则按执行时绑定运行，但响应仍带真实身份。建议可切换会话的客户端每次携带这两个前置条件并核对响应，保留proto字段存在性，不把未填和显式0混同。SDK使用`step_with_identity(..., expected_revision=..., expected_model_sha256=...)`获得StepResult（outputs/latency_us及三个身份字段）；普通`step`仍返回输出和耗时并共用同一执行实现。binding_revision仅标识绑定变化，不是仿真步序、输入顺序或幂等键；超时的Step可能已推进状态，禁止盲重试，不保证恰好一次。并发版本保护不能代替外部仿真暂停、顺序控制或回退协调。
+
+推理张量合同（ONLINE-02c）：SDK/gRPC当前是二维向量接口：单一float32数据输入/输出`(batch, features)`，特征维必须静态正整数；单步batch=1。可选隐藏状态输入以`h_`/`c_`开头，每个必须有同形状float32的`输入名_new`输出，按名字绑定，不依赖输出排列。所有输入/输出必须有限；全部输出通过校验后才回填状态和统计，拒绝不完整状态输出或额外数据输出。静态batch按声明执行，动态batch沿用已有支持。标量、多数据输入/输出、CNN原生多维网格不是这一向量协议已支持的内容，不能直接平铺后假定语义一致；其算法HTTP评估/训练能力不受本批影响。状态形状匹配也不证明跨模型状态可迁移。
+
+推理身份变更（ONLINE-02e）：`InferenceEngine.register_model`的model_id对应不可变ONNX字节版本，同ID同字节幂等、不同字节拒绝覆盖；新版本使用新ID。读取至多128MiB自包含ONNX快照并按该快照加载，SDK ModelInfo/SessionInfo提供model_sha256，返回元数据为独立副本。gRPC的ListModels和各SessionInfo响应也提供该字段（ModelInfo编号5、SessionInfo编号6），值是已加载模型字节的64位小写SHA256。SessionInfo新增binding_revision=7、rollback_model_id=8、rollback_model_sha256=9，既有编号不变。外部团队从`dsnnml/inference/protos/inference.proto`重新生成客户端；未提供摘要的旧服务不能当作已验证身份。摘要自身不是业务批准、来源认证或生产发布证明。原有会话不会通过同名重注册静默换模型；显式切换/回退已接SDK/gRPC，持久化注册仍待。
+
+ONLINE-01ab当前验收范围：预置Conv2d及自定义Conv1d/3d父漂移HTTP已通过真实各1轮CPU父训练、第二通道末端网格点绑定、服务重启报告一致、越界/额外来源/旧数据损坏拒绝、父模型不变且零新增Run。带漂移候选生命周期见01aa。CNN受控漂移首版阶段收敛；下方历史“ND父HTTP仍待”已由本批关闭，不代表所有结构、联合漂移或真实业务完成。下一步推理版本/会话绑定与显式切换回退。
+
+ONLINE-01aa验收补充：带漂移的预置CNN候选已验超阈值（合成距离1）最终保存故障→服务重启retry复用epoch1、零新epoch/模型一致，以及协作取消隐藏model/card并拒绝retry。每场景父/候选各最多1轮CPU，父及源检查点保持；不是硬退出、业务效果或ND父HTTP保证。下文ONLINE-01z“恢复/取消、超阈值仍待”为历史范围，现剩ND父HTTP专项和算法侧发布切换/回退等。
+
+候选审查现接受可选`input_drift`（ONLINE-01y），结构同父漂移接口请求。其inputs必须与cnn_inputs完全一致，当前窗口的样本/时间声明及实际时间数组须与observation一致；服务重算后把证据纳入review摘要。漂移样本不足返回`insufficient_drift_evidence`，不能从审查绑定入口提交。超限/未超限均不自动授权训练，原标签/历史/数值/预检门禁保持。提交时重审、摘要确认和创建前漂移来源复验；旧review摘要须重新生成，receipt仅审计。ONLINE-01z已验真实父/候选各1轮CPU、样本不足及审查后参考/当前文件变化拒绝、合法提交/receipt/幂等/父模型不变；仅未超阈值场景。带漂移恢复/取消、超阈值与ND父HTTP仍待。
+
+CNN父绑定漂移（ONLINE-01x）：`POST /online-drift/parents/{job_id}/evaluate`请求`drift`（独立漂移请求对象）、`inputs`（online-cnn-input-window-v1网格ArtifactRef）、`feature_mapping`（逐特征feature_name/channel/spatial_index）。父参数/参考数据只能由保存的独立CNN父订单选择；原训练引用须有SHA256、grid-supervised-v1、dataset_version、input_variables/output_variables及sample_provenance，参考ID仅取train。缺必要固定来源时拒绝，不补造来源。响应report.parent_binding证明评估时服务父来源一致，内层binding_report保留网格证据及drift_report；真实预置Conv2d父1轮CPU、重启复验、父模型不变/零新增Run已验。其它架构父HTTP未验；已关联可选候选审查与受理，见上段验收范围。
+
+CNN映射按features同序显式选择通道及零起始空间位置：1D为[L]、2D为[H,W]、3D为[D,H,W]，拒绝重复位置，不隐式池化；比较的是实际float32输入值，不认证物理单位/真实来源。内部值报告仍parent_ownership_verified=false，只有父HTTP外层包含服务绑定，不可拿内层报告或摘要当执行许可。404父不存在、409父状态/制品异常或变化、422来源/映射无效、503共享槽忙、504子进程超时；不训练、推理或发布。
+
+漂移只读API（ONLINE-01u）：`GET /online-drift/contracts`查询与读取器共享的文件/策略规范；`POST /online-drift/evaluate`请求四项reference/current/thresholds/minimum_samples。阈值按特征列序，每项[0,1]，严格大于才超限；最小样本数为整数1..10000，两项必填无通用推荐值。响应report.status为threshold_exceeded、within_thresholds或insufficient_samples（metrics=null）；metrics.per_feature给出各列距离。CPU隔离与POD/观测共享每应用进程单槽，子进程30秒，请求/报告各2MiB，422校验失败、503忙、504超时。零Run、不推理/训练/发布，来源访问授权由外部接入方负责。
+
+漂移窗口：reference/current各为固定版本SHA256的本地未压缩NPZ，含inputs[N,K]、times_seconds[N]；metadata合同online-input-drift-window-v1含window_id/sample_ids/sample_namespace/features[{name,unit}]/coordinate_frame/time_origin/time_unit。两窗同物理列、命名空间及显式UTC原点，当前时间完全晚于参考、样本ID声明不重叠，可不同N。每文件16MiB、每窗最多10000行/512列、两窗数值和阈值合计100万元素。只核验字节/声明一致，不证明模型绑定、采样真实性、精度、联合分布或显著性。运行`.venv38/Scripts/python.exe -m scripts.run_online_drift_example --output-dir NEW_DIRECTORY`生成双样本合成NPZ、三组请求/报告、contracts.json与verification.json；输出目录必须不存在。使用真实TestClient及CPU隔离计算，无监听端口，无模型或训练。示例阈值仅检验分支，不是业务校准结果。
+
+EWC受控CPU首版验收范围现包括预置Conv2d全量/head-only，以及自定义Conv1d/2d/3d首卷积块选定更新、BN freeze/update_selected的首batch故障重启对照。后者父/候选/对照各1轮，未选权重与冻结缓冲区保持。不是全部结构枚举、硬中断或跨平台保证；前端四字段和联调示例见[参数规范](../../design/前端参数配置规范.md)。
+
+`POST /jobs/{id}/candidates`及其`/validate`现接受可选`cnn_ewc`：仅CPU、同结构独立CNN，须同时提供配对`assessment`，与`cnn_transfer`互斥。对象必须含`old_training_data`（父原训练ArtifactRef）、`lambda_ewc`（有限正数）、`sample_count`（1..1024）和`batch_size`（1..32）。旧文件摘要必须匹配父原生快照，按存储顺序只取前N条train，输入和目标合计≤100万元素；不从validation/test估重要性，不保证改善遗忘。
+
+EWC训练损失为新数据标准化MSE加惩罚，选优仍只看新validation MSE，test只作最终评估。旧数据使用冻结父归一化，重要性为批次MSE梯度平方等权均值，随分批规则变化；不是逐样本Fisher。检查点同时保存EWC状态与来源证据，重试须旧文件仍可用：固定父快照重读后复算重要性，与保存状态逐项一致才恢复，不从候选当前权重估计、不静默关闭EWC。证据记录PyTorch版本、线程数、MKLDNN及确定性设置，类型敏感核对；相同设置也不等同于跨平台逐位保证。已验预置Conv2d完整epoch/首batch、head-only及协作取消，自定义ND范围见本节首段；硬中断及跨平台仍待专项。
+
+审查绑定候选创建前会复验父链及7类数据/模型来源；变化409且不新建Run。创建后的失败续训和取消沿用`/jobs/{id}/retry`、`/jobs/{id}/cancel`，保留原订单审计记录；取消不允许失败retry。已验最终提交故障后的服务重启恢复及协作取消，非硬中断/完整发布验收。
+
+在线CNN审查现核对最多8代、源文件累计≤256MiB的不可变父链。`parent_history.complete_declared_history`表示已核对保存清单和固定权重引用，不是真实来源认证；缺祖先/循环/摘要变化拒绝，导入初始化或缺清单仍为历史不足。完整受限父链可让成功候选继续作为显式提交的父模型；受理前重检全部祖先。
+
+`POST /online-observations/parents/{job_id}/candidates`用于显式提交审查绑定的CPU CNN候选：提供review完整请求、expected_review_sha256及严格布尔true的acknowledge_unverified_provenance。review中的候选幂等键须在审查前固定；提交重新审查且匹配摘要，复用原候选生产单/Run和训练器。不会自动发布；审查不足或变化409、无键/未确认422。与只读candidate-review区分，此接口确实创建候选任务。
+
+`POST /online-observations/parents/{job_id}/candidate-review`汇总CPU独立CNN的父观测评估、拟提交候选文件预检及直接父样本声明核对；请求为observation、candidate、observation_namespace。仅读不可变订单，不提交候选或登记报告。缺标签/缺父历史不能判通过，review_required也不是执行许可；详见[手册](../../design/评审回流开发与验收手册.md)。
+
+`POST /online-observations/parents/{job_id}/evaluate`使用同一观测请求，额外由服务查询成功父Run并核对当前配方/原生快照/模型摘要，评估后再次复核；返回`parent_binding`及新的整体评估摘要。只是只读来源绑定，不创建Run，不证明预测执行/物理轴/候选准入。未知父404，变化/模型不匹配409，不支持父类型422；已有候选门禁继续独立执行。
+
+`POST /online-observations/evaluate`已接外供观测只读评估，输入model、observations、可选labels、runtime_hours及可选policy，返回`{report: ...}`。共享POD单应用进程CPU槽/子进程30秒，请求与报告各2MiB；不创建Job/登记/训练/模型推理。422/503/504分别表示校验失败/忙碌/子进程超时。物理声明、标签不足和不授权更新的含义见[接入手册](../../design/评审回流开发与验收手册.md)。
+
+POD源算子投影支持`POST /pod-projections`构建登记、查询/下载及轨迹评估；另有独立PODProjection CPU订单、bundle、逐坐标验收及失败重试/阶段复用。采样动力学辨识支持`POST /pod-identifications`及登记查询/下载，另已接独立PODIdentification CPU订单、默认节点进程、多轨迹验收和bundle。两类独立构建API共享单槽30秒、不创建Run且创建非幂等；生产订单使用既有Job接口。辨识重试从固定来源重建，完整生命周期待专项。详见[数据合同与接入边界](../../design/评审回流开发与验收手册.md)。
+
+受控ONNX导入：`POST /onnx-initializations`显式CPU两行一步探针并登记，`GET /onnx-initializations/{id}`查询；`POST /production-orders`使用`initialization_policy=import_onnx`和结构化`initialization_source`提交批准CNN/CPU训练，失败沿用retry。注册不创建Job、不等于训练许可；字段、范围和外部团队步骤见[ONNX接入说明](../../design/ONNX批准架构训练适配规划.md)。
+
+自定义SAC已接通CPU fresh配置重训及完整回合续训：retrain创建新单、不继承来源进度，新单自身retry仍可恢复；图级恢复粒度为`completed_episode`，失败Run使用原checkpoint-validation/retry接口；缺失或损坏拒绝，不从policy.pt恢复、不搜索祖先或全局，不改变预置SAC路径。参见[SAC接入指南](../../design/SAC自定义组件接入指南.md)。
+
 独立无 PINN 的 LSTM 已接通候选预检、父权重微调、固定窗口配对评估与候选自身 epoch 重试。
 继续使用现有 candidates 接口，新建 AdamW、冻结父归一化、不自动发布；
 数据、参数和计数解释见 [LSTM 候选接入说明](../../design/LSTM候选模型接入说明.md)。
@@ -78,7 +203,7 @@
 7. `POST /jobs/{job_id}/cancel`（排队运行原子取消；运行中任务协作取消）
 8. `POST /jobs/{job_id}/retry`（仅失败运行的原样重试）
 
-训练唯一提交入口为 `POST /production-orders`；`POST /jobs` 已移除。
+普通新建训练提交入口为 `POST /production-orders`；重训、候选及受控TPE使用各自明确公开的专用入口，不要求外部伪造内部订单字段。`POST /jobs` 已移除。
 
 ## 2. 启动
 
@@ -346,6 +471,13 @@ Content-Type: application/json
 - Windows Job Object 与 POSIX 进程组的真实孙进程回收已有自动测试；GPU 驱动资源仍需平台部署验收。
 
 失败重试：
+
+独立批准CNN的`import_onnx`订单须通过服务端停止资格校验。先调用
+`POST /jobs/{id}/retry/validate`，再提交下方重试；预检不合格返回HTTP200、
+`eligible=false`及`issues[].code=ONNX_RECOVERY_NOT_READY`，实际重试返回HTTP409同码、零新Run。
+即使状态是failed，凭据缺失/损坏/未知、旧进程仍活或启动意图未闭合也拒绝；不补造历史凭据，
+不接受外部停止声明。通过时checked包含`onnx_source_authority/onnx_stopped_lineage/onnx_launch_records`，
+检查点与执行前复查仍是后续检查。[完整示例和责任边界](../../design/ONNX批准架构训练适配规划.md#后端如何续接前端如何显示)。
 
 ```http
 POST /jobs/{failed_job_id}/retry
@@ -736,6 +868,25 @@ CNN 执行契约从 2.0 升至 3.0，旧阶段/epoch 状态不复用，升级后
 使用既有 retry 和 `Predict` SDK/gRPC，无新增续训或 HTTP 预测路由。完整参数、模拟数据、
 前后端分工见 [CNN 接入指南](../../design/CNN规则网格回归接入指南.md)。
 
+**显式失败重试的严格规则（CLOSE02-CNN01）。** 普通预置CNN与原自定义等严格路径一样，
+显式retry仅读本Run或直接来源的有效进度。来源缺失、摘要/身份不符、模型/Adam/RNG或
+epoch/batch状态损坏时拒绝，不改查其它Run，也不自动从头训练。没有显式来源的新建普通
+订单保留既有运行策略；需要确定从头训练时明确使用fresh或retrain。
+
+```http
+POST /jobs/{failed_job_id}/retry/validate
+Content-Type: application/json
+
+{"idempotency_key":"cnn-retry-001","reason":"故障修复后恢复原进度"}
+```
+
+预检通过后使用相同请求体调用`POST /jobs/{failed_job_id}/retry`，从202响应取得新
+`job_id`，轮询`GET /jobs/{job_id}`直到终态。普通CNN深层训练状态由执行器复验，
+因此预检通过或202受理都不是续训成功证明；坏状态可导致新Run为`failed`，模型不可下载。
+前端应展示恢复失败原因，不自动替换来源、修改参数或触发重训；后端保留原Run及部分制品。
+用户决定从头训练时，调用`POST /jobs/{failed_job_id}/retrain`，请求体可为`{}`，
+它复制配置创建独立fresh订单，不继承失败进度。修改参数也应通过新订单/重训，而不是retry。
+
 ## 6. 统一生产单
 
 ```json
@@ -844,7 +995,7 @@ CNN 执行契约从 2.0 升至 3.0，旧阶段/epoch 状态不复用，升级后
 - `readiness_checks=fmu_emulation` 只表示 ONNX 可在 FMI 生命周期模拟器中完成兼容性和
   时延检查，不等同于生成 `.fmu`；
 - `planned_formats=fmu` 表示该路径当前不能交付（可能尚未实现或未安装可选依赖），不能开放下载；
-  CNN/JointTemporalField/SAC 安装可选依赖后可在 `downloadable_formats` 声明 FMU，成功任务还须检查 `available_formats`；
+  CNN/JointTemporalField/预置SAC 安装可选依赖后可在 `downloadable_formats` 声明 FMU，成功任务还须检查 `available_formats`；自定义SAC仅CPU/ONNX，不继承FMU能力。
 - 任务完成后，`summary.delivery_capability.available_formats` 来自实际文件检查，
   `primary_artifact_ready` 可作为发布前置条件。
 

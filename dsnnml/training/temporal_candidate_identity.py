@@ -18,11 +18,11 @@ MAX_CANDIDATE_WINDOWS = 100_000
 _KIND = "same-grid-observed-windows-v1"
 
 
-def temporal_training_evidence(data, *, check=lambda: None):
+def temporal_training_evidence(data, *, check=lambda: None, max_windows=None):
     """Describe actual observed-window training data, never historical guesses."""
     from dsnnml.training.temporal_field_training import temporal_source_identity
 
-    fingerprint = temporal_candidate_fingerprint(data, check=check)
+    fingerprint = temporal_candidate_fingerprint(data, check=check, max_windows=max_windows)
     return {"schema": "same-grid-observed-training-v1", "dataset_fingerprint": fingerprint,
             "source_identity": temporal_source_identity(data),
             "window_plans": {name: {"start": plan.start, "stop": plan.stop,
@@ -50,8 +50,10 @@ def temporal_inherited_evidence(parent, parent_evidence, data, *, check=lambda: 
     return evidence
 
 
-def validate_temporal_training_evidence(evidence, *, source_identity, sequence_length):
+def validate_temporal_training_evidence(evidence, *, source_identity, sequence_length,
+                                        max_windows=None):
     """Validate evidence structure/binding; a pinned producer establishes origin."""
+    max_windows = _resolve_window_budget(max_windows)
     keys = {"schema", "dataset_fingerprint", "source_identity", "window_plans",
             "normalization_policy", "evaluation_mode"}
     inherited = isinstance(evidence, dict) and evidence.get("normalization_policy") == "frozen_parent_pod_coefficient_normalization"
@@ -89,7 +91,7 @@ def validate_temporal_training_evidence(evidence, *, source_identity, sequence_l
             raise ValueError("invalid temporal evidence window plan")
         plan = TemporalWindowPlan(**row)
         if (plan.start != previous or plan.sequence_length != sequence_length
-                or len(plan) > MAX_CANDIDATE_WINDOWS or (stride is not None and plan.stride != stride)):
+                or len(plan) > max_windows or (stride is not None and plan.stride != stride)):
             raise ValueError("temporal evidence window rules disagree")
         previous, stride = plan.stop, plan.stride
         rows.append([name, plan.start, plan.stop, plan.sequence_length, plan.stride])
@@ -98,7 +100,16 @@ def validate_temporal_training_evidence(evidence, *, source_identity, sequence_l
         raise ValueError("temporal evidence split digest mismatch")
 
 
-def temporal_candidate_fingerprint(data, *, check=lambda: None):
+def _resolve_window_budget(value):
+    if value is None:
+        return MAX_CANDIDATE_WINDOWS
+    # A canonical row needs at least float64 time plus one float32 field.
+    if type(value) is not int or not 1 <= value <= MAX_TEMPORAL_BYTES // 12:
+        raise ValueError("invalid temporal identity window budget")
+    return value
+
+
+def temporal_candidate_fingerprint(data, *, check=lambda: None, max_windows=None):
     """Hash full canonical data, actual used training fields, and split semantics.
 
     Hash the union of used observations plus the ordered window plan rather than
@@ -106,6 +117,7 @@ def temporal_candidate_fingerprint(data, *, check=lambda: None):
     Work is bounded by source bytes/window count, not a training/RSS guarantee.
     Input arrays, RNG, files and models are never modified.
     """
+    max_windows = _resolve_window_budget(max_windows)
     if not isinstance(data, TemporalFieldDataset):
         raise ValueError("temporal candidate identity requires validated field data")
     variables, points = _names(data.field_variables, "field_variables"), _names(data.point_ids, "point_ids")
@@ -133,7 +145,7 @@ def temporal_candidate_fingerprint(data, *, check=lambda: None):
         plan.__post_init__()
         if plan.start != previous or plan.stop > len(times):
             raise ValueError("temporal candidate partitions must be disjoint and complete")
-        if len(plan) > MAX_CANDIDATE_WINDOWS:
+        if len(plan) > max_windows:
             raise ValueError("temporal candidate window budget exceeded")
         plan_rows.append([name, plan.start, plan.stop, plan.sequence_length, plan.stride])
         previous = plan.stop

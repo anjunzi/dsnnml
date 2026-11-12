@@ -49,7 +49,7 @@
           "n_layers": 1,
           "dropout": 0,
           "aggregator": "sage",
-          "epochs": 20,
+          "epochs": 2,
           "lr": 0.005,
           "early_stopping_patience": 2,
           "train_ratio": 0.7,
@@ -173,9 +173,9 @@
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "onnx",
-  "idempotency_key": "minimal-field-chain-a8098fb4fa828af6",
+  "idempotency_key": "minimal-field-chain-2epoch-20261024-a8098fb4fa828af6",
   "delivery_options": {
-    "onnx_simplify": true,
+    "onnx_simplify": false,
     "fmu_readiness_check": false
   }
 }

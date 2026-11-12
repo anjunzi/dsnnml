@@ -10,10 +10,35 @@ import zipfile
 from importlib.metadata import version
 from pathlib import Path
 
+from dsnnml._paths import io_path
 from dsnnml.service.cnn_search_evidence import checkpoint_snapshot, validate_trial_record
 
 MAX_STATE_BYTES = 2 * 1024 * 1024
 MAX_RESERVED_EPOCHS = 256
+
+
+def _runtime_platform_identity():
+    """Use native Windows fields without shell decoding or fallback equivalence.
+
+    Python 3.8's platform.platform() may report a different build when localized
+    `ver` output cannot be decoded in a detached process. Retain both native
+    version views, service/product fields and process bitness; errors propagate.
+    This is new identity evidence, never a migration of a saved search record.
+    """
+    if sys.platform != "win32":
+        return platform.platform()
+    version_info = sys.getwindowsversion()
+    return {
+        "contract": "windows-native-runtime-v1", "system": "Windows",
+        "process_bits": sys.maxsize.bit_length() + 1,
+        "major": version_info.major, "minor": version_info.minor,
+        "build": version_info.build, "platform": version_info.platform,
+        "service_pack": version_info.service_pack,
+        "service_pack_major": version_info.service_pack_major,
+        "service_pack_minor": version_info.service_pack_minor,
+        "suite_mask": version_info.suite_mask, "product_type": version_info.product_type,
+        "platform_version": list(version_info.platform_version),
+    }
 
 
 def search_identity(context):
@@ -36,11 +61,41 @@ def search_identity(context):
         device_identity.update(index=index, name=torch.cuda.get_device_name(index),
                                capability=list(torch.cuda.get_device_capability(index)))
     modules = [Path(__file__), Path(__file__).with_name("cnn_execution.py"),
+               Path(__file__).with_name("cnn_search_evidence.py"),
+               Path(__file__).with_name("checkpoint_integrity.py"),
+               Path(__file__).parents[1] / "training/resume_checkpoint.py",
+               Path(__file__).parents[1] / "_paths.py",
+               Path(__file__).parents[1] / "domain/cnn_search_objectives.py",
+               Path(__file__).parents[1] / "domain/cnn_architecture.py",
+               Path(__file__).parents[1] / "domain/cnn_sample_provenance.py",
                Path(__file__).with_name("cnn_search_execution.py"),
+               Path(__file__).with_name("cnn_search_supervised_recovery.py"),
+               Path(__file__).with_name("cnn_search_commit_window.py"),
+               Path(__file__).with_name("cnn_search_exit_authority.py"),
+               Path(__file__).with_name("cnn_search_exit_evidence.py"),
+               Path(__file__).with_name("cnn_search_supervision.py"),
+               Path(__file__).with_name("linux_search_supervision.py"),
+               Path(__file__).with_name("linux_search_evidence.py"),
+               Path(__file__).with_name("linux_search_lineage.py"),
+               Path(__file__).with_name("_linux_preview_guardian.py"),
+               Path(__file__).with_name("pod_process_identity.py"),
                Path(__file__).parents[1] / "models/cnn_field.py",
                Path(__file__).parents[1] / "domain/cnn_search.py"]
-    return {"contract": "cnn-search-resume-v1", "service_version": __version__,
-            "python": sys.version, "platform": platform.platform(),
+    if "repetitions" in context.parameters.get("hpo", {}):
+        modules.extend([Path(__file__).with_name("cnn_search_selection.py"),
+                        Path(__file__).parents[1] / "domain/cnn_search_repetitions.py",
+                        Path(__file__).parents[1] / "training/seeded_hpo.py",
+                        Path(__file__).parents[1] / "training/hpo.py"])
+    if "multi_objective" in context.parameters.get("hpo", {}):
+        modules.extend([Path(__file__).with_name("cnn_search_selection.py"),
+                        Path(__file__).parents[1] / "domain/cnn_search_objectives.py",
+                        Path(__file__).parents[1] / "domain/cnn_architecture.py",
+                        Path(__file__).parents[1] / "training/hpo.py"])
+    if "component_definition" in context.parameters:
+        modules.extend([Path(__file__).parents[1] / "models/cnn_designed.py",
+                        Path(__file__).parents[1] / "domain/cnn_architecture.py"])
+    return {"contract": "cnn-search-resume-v2", "service_version": __version__,
+            "python": sys.version, "platform": _runtime_platform_identity(),
             "dependencies": {name: version(name) for name in ("torch", "numpy", "onnx", "onnxruntime")},
             "cuda": torch.version.cuda, "cudnn": torch.backends.cudnn.version(),
             "device": device_identity, "component": context.component, "node_id": context.node_id,
@@ -91,12 +146,22 @@ def prepare_recovery(context, journal, token):
     attempt, source = _source_state(context)
     elapsed, reserved, records, partial = 0., 0, [], None
     source_id = ""
+    supervised = None
     if source is not None:
         if (source.get("schema_version") != "1.2" or source.get("kind") != "cnn_search_progress"
                 or source.get("recovery_ready") is not True):
             raise ValueError("HPO recovery source has no trusted budget record; submit a new order to restart")
-        if source.get("phase") not in {"failed", "canceled", "completed"}:
-            raise ValueError("HPO recovery source stopped without a terminal budget record")
+        # Service isolation never downgrades supervisor authority to a
+        # child-written terminal journal, including after queue admission.
+        # Standalone inline numerical replay remains a separate SDK boundary.
+        if (source.get("phase") not in {"failed", "canceled", "completed"}
+                or context.runtime.metadata.get("executor") == "node_process"):
+            from dsnnml.service.cnn_search_supervised_recovery import authorize_supervised_recovery
+
+            try:
+                supervised, journal.supervised_recheck = authorize_supervised_recovery(context, source)
+            except (ValueError, OSError) as error:
+                raise ValueError("HPO recovery source stopped without a terminal budget record or verified supervision") from error
         if source.get("search_identity") != identity:
             raise ValueError("HPO recovery search/data/environment identity mismatch")
         if source.get("budget_scope") != "direct_retry_lineage":
@@ -119,7 +184,8 @@ def prepare_recovery(context, journal, token):
         for number, record in enumerate(records, 1):
             if not isinstance(record, dict) or not isinstance(record.get("checkpoint_pointer"), dict):
                 raise ValueError("HPO recovery candidate record is invalid")
-            validate_trial_record(record, number, journal.candidates[number - 1])
+            validate_trial_record(record, number, journal.candidates[number - 1],
+                                  require_parameter_count="multi_objective" in context.parameters["hpo"])
         if "active_checkpoint" not in source:
             raise ValueError("HPO recovery source has no active checkpoint declaration")
         partial = source["active_checkpoint"]
@@ -138,9 +204,15 @@ def prepare_recovery(context, journal, token):
             if next(root.glob("*-resume.json"), None) is not None:
                 raise ValueError("HPO source checkpoint is not linked to the search journal")
         source_id = source["run_id"]
+    if supervised is not None:
+        # Do not change the source's phase or ledger. Charge the supervisor's
+        # conservative time only in this new Run's journal/deadline.
+        elapsed = supervised["elapsed_seconds_upper_bound"]
     journal.transition("recovery_prepared", search_identity=identity, recovery_ready=True,
                        prior_elapsed_seconds=elapsed, reserved_epochs=reserved,
                        resume_source_job_id=source_id, resumed_trials=0)
+    if supervised is not None:
+        journal.transition("recovery_prepared", supervised_source_receipt_sha256=supervised["receipt_sha256"])
     token.deadline -= elapsed
     if source is not None and (source.get("error") or {}).get("type") == "TimeoutError":
         raise TimeoutError("CNN HPO search budget already exhausted in source Run")
@@ -161,9 +233,9 @@ def import_candidate(source_attempt, record, trial, token, *, require_completed=
     source_pointer = source_attempt / relative
     source_checkpoint = source_pointer.parent / pointer["manifest"]["checkpoint_file"]
     target = trial.runtime.local_workspace() / "checkpoints/in_progress"
-    target.mkdir(parents=True, exist_ok=False)
+    io_path(target).mkdir(parents=True, exist_ok=False)
     for source in (source_pointer, source_checkpoint):
-        with source.open("rb") as src, (target / source.name).open("xb") as dst:
+        with io_path(source).open("rb") as src, io_path(target / source.name).open("xb") as dst:
             limit = pointer["size_bytes"] if source == source_pointer else pointer["manifest"]["size_bytes"]
             copied = 0
             while True:
@@ -179,7 +251,7 @@ def import_candidate(source_attempt, record, trial, token, *, require_completed=
                         record["parameters"].get("epochs", 20), expected=pointer, cancellation_token=token,
                         require_completed=require_completed)
     # Bound expanded storage before weights_only loading in the CNN executor.
-    with zipfile.ZipFile(target / source_checkpoint.name) as archive:
+    with zipfile.ZipFile(io_path(target / source_checkpoint.name)) as archive:
         entries = archive.infolist()
         if len(entries) > 4096 or sum(entry.file_size for entry in entries) > 1024 * 1024 * 1024:
             raise ValueError("HPO recovery checkpoint archive exceeds expanded bounds")

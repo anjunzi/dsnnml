@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import math
+import zipfile
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +18,7 @@ from typing import Any, Callable
 
 from dsnnml import __version__
 from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.service.pod_dataset_validation import POD_DATASET_CONTRACTS
 
 REPORT_SCHEMA_VERSION = "1.0"
 VALIDATOR_VERSION = f"dsnnml-{__version__}"
@@ -33,10 +36,13 @@ CONTRACT_IDS = (
     "continuous-lti-v1",
     "rbf-interpolation-v1",
     "window-anomaly-v1",
+    "window-anomaly-search-v1",
     "grid-supervised-v1",
     "same-grid-temporal-v1",
     "offline-control-v1",
-)
+    "cnn-grid-sequence-v1",
+    "modal-supervision-npz-v1",
+) + POD_DATASET_CONTRACTS
 
 
 @dataclass(frozen=True)
@@ -450,6 +456,9 @@ def _validate_temporal_field(
     path: Path, parameters: dict[str, Any], report: DatasetValidationReport
 ) -> None:
     required = {"conditions", "coarse_fields", "dense_fields", "coarse_coords", "dense_coords"}
+    from dsnnml.training.field_candidate_data import validate_field_archive
+
+    validate_field_archive(path)
     arrays = _load_npz(path, required, report, require_float32=True)
     if not arrays:
         return
@@ -507,6 +516,12 @@ def _validate_temporal_field(
     if seq_len is not None:
         # FieldSurrogate uses a fixed 70/15/remainder split in production.
         _check_temporal_split(report, int(conditions.shape[0]), seq_len, 0.7, 0.15)
+        from dsnnml.training.field_candidate_identity import MAX_FIELD_WINDOWS
+
+        stride = _optional_positive_int(parameters, "stride") or 1
+        if any((rows - seq_len) // stride + 1 > MAX_FIELD_WINDOWS for rows in report.observed["temporal_split_rows"].values()):
+            report.issue("TRAINING_WINDOW_BUDGET_EXCEEDED", "each temporal split permits at most 100000 windows",
+                         category="training_fit", field_name="parameters.stride")
     else:
         report.warning(
             "TRAINING_WINDOW_NOT_PROVIDED",
@@ -651,14 +666,19 @@ def _validate_rbf(path: Path, _parameters: dict[str, Any], report: DatasetValida
 
 
 def _validate_anomaly(
-    path: Path, parameters: dict[str, Any], report: DatasetValidationReport
+    path: Path, parameters: dict[str, Any], report: DatasetValidationReport, *, search=False
 ) -> None:
-    from dsnnml.training.anomaly_data import AnomalyDatasetError, open_anomaly_dataset
+    from dsnnml.training.anomaly_data import (
+        AnomalyDatasetError,
+        open_anomaly_dataset,
+        open_anomaly_search_dataset,
+    )
 
     try:
         # Preflight uses system temporary storage, not a Job or external DB.
         # Required members are streamed just as in production execution.
-        with open_anomaly_dataset(path, parameters) as data:
+        reader = open_anomaly_search_dataset if search else open_anomaly_dataset
+        with reader(path, parameters) as data:
             anomalous = int(data.test_labels.sum())
             report.observed.update({
                 "seq_len": data.seq_len,
@@ -678,12 +698,16 @@ def _validate_anomaly(
                     for name in ("train_windows", "calibration_windows", "test_windows", "test_labels")
                 },
             })
+            if search:
+                report.observed["split_windows"]["validation"] = int(data.validation_windows.shape[0])
+                report.observed["members"]["validation_windows"] = {
+                    "shape": list(data.validation_windows.shape), "runtime_dtype": str(data.validation_windows.dtype)}
     except AnomalyDatasetError as exc:
         report.issue(exc.code, str(exc), category=exc.category, field_name=exc.field)
         return
     report.warning(
         "DATASET_ANOMALY_SEMANTICS_UNVERIFIED",
-        "Array structure cannot prove normality of train/calibration windows, data provenance "
+        "Array structure cannot prove normality of train/validation/calibration windows, data provenance "
         "or disjoint source observations; the dataset owner must verify these requirements",
         category="data_quality",
         field_name="artifact",
@@ -702,9 +726,26 @@ def _validate_anomaly(
         )
 
 
+def _validate_anomaly_search(path, parameters, report):
+    if "hpo" in parameters:
+        from dsnnml.domain.anomaly_search import plan_anomaly_parameters
+        try:
+            candidates = plan_anomaly_parameters(parameters)
+        except (ValueError, TypeError) as exc:
+            raise DatasetValidationParameterError(str(exc)) from exc
+        report.observed["search_plan"] = {"candidate_count": len(candidates),
+            "reserved_epochs": sum(candidate["epochs"] for candidate in candidates),
+            "objective": "final_epoch_validation_standardized_mse"}
+    else:
+        report.warning("SEARCH_PARAMETERS_NOT_PROVIDED", "hpo was not provided; search candidates were not checked",
+                       field_name="parameters.hpo")
+    _validate_anomaly(path, parameters, report, search=True)
+
+
 def _validate_cnn(
     path: Path, parameters: dict[str, Any], report: DatasetValidationReport
 ) -> None:
+    from dsnnml.domain.cnn_geometry import AXIS_FIELDS, spatial_dimension
     from dsnnml.training.cnn_data import (
         MAX_UNCOMPRESSED_BYTES,
         CnnDatasetError,
@@ -716,8 +757,7 @@ def _validate_cnn(
             report.observed.update({
                 "in_channels": data.in_channels,
                 "n_outputs": data.n_outputs,
-                "grid_height": data.grid_height,
-                "grid_width": data.grid_width,
+                **dict(zip(AXIS_FIELDS[len(data.spatial_shape)], data.spatial_shape)),
                 "split_samples": {
                     split: int(getattr(data, split + "_grids").shape[0])
                     for split in ("train", "validation", "test")
@@ -739,7 +779,7 @@ def _validate_cnn(
         "data provenance or disjoint source observations; the dataset owner must verify them",
         category="data_quality", field_name="artifact",
     )
-    for name in ("input_variables", "output_variables", "grid_height", "grid_width"):
+    for name in ("input_variables", "output_variables", *AXIS_FIELDS[spatial_dimension(parameters)]):
         if name not in parameters:
             report.warning(
                 "TRAINING_BINDING_NOT_PROVIDED",
@@ -789,6 +829,7 @@ _VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport],
     "continuous-lti-v1": _validate_lti,
     "rbf-interpolation-v1": _validate_rbf,
     "window-anomaly-v1": _validate_anomaly,
+    "window-anomaly-search-v1": _validate_anomaly_search,
     "grid-supervised-v1": _validate_cnn,
     "same-grid-temporal-v1": _validate_same_grid_temporal,
 }
@@ -805,6 +846,67 @@ def validate_dataset_artifact(
         artifact_id = ""
     report = DatasetValidationReport(contract_id=contract_id, artifact_id=artifact_id)
     try:
+        if contract_id in POD_DATASET_CONTRACTS:
+            from dsnnml.service.pod_dataset_validation import validate_pod_dataset
+
+            validate_pod_dataset(contract_id, artifact_value, parameters, report)
+            return report
+        if contract_id == "modal-supervision-npz-v1":
+            from dsnnml.domain.modal_parameters import validate_modal_parameters
+            from dsnnml.service.modal_dataset import load_modal_dataset
+
+            try:
+                params = validate_modal_parameters(dict(parameters or {}))
+            except (ValueError, TypeError) as exc:
+                raise DatasetValidationParameterError(str(exc)) from exc
+            pod, _, rows, evidence = load_modal_dataset(artifact_value, n_low=params["n_low"])
+            report.artifact_checksum = evidence["checksum"]
+            report.observed.update({
+                "numeric_identity": evidence["numeric_identity"],
+                "basis_shape": list(pod.basis.shape),
+                "size_bytes": evidence["size_bytes"],
+                "partition_sizes": {name: len(values) for name, values in rows.items()},
+                "pod_fit_partition_verified": False,
+                "physical_stability_verified": False,
+            })
+            report.warning("MODAL_SOURCE_NOT_CERTIFIED",
+                           "行分区互斥不证明POD拟合无泄漏，数据有效不保证补偿效果或物理稳定。",
+                           field_name="artifact")
+            return report
+        definition = (parameters or {}).get("component_definition")
+        if isinstance(definition, dict) and definition.get("base_component") in (
+                "PODReducer", "DMDReducer", "KrylovReducer", "BalancedTruncationReducer", "RBFLifter"):
+            from dsnnml.domain.algorithm_definition import resolve_algorithm_parameters
+
+            component = definition["base_component"]
+            expected = "field-snapshots-v1" if component in ("PODReducer", "DMDReducer") else (
+                "rbf-interpolation-v1" if component == "RBFLifter" else "continuous-lti-v1")
+            try:
+                if contract_id != expected:
+                    raise ValueError("derived definition does not match dataset contract")
+                supplied = dict(parameters)
+                if supplied.pop("component", component) != component:
+                    raise ValueError("dataset component differs from fixed definition")
+                parameters = resolve_algorithm_parameters(component, supplied)
+                parameters["component"] = component
+            except ValueError as exc:
+                raise DatasetValidationParameterError(str(exc)) from exc
+        if contract_id == "cnn-grid-sequence-v1":
+            # Keep checksum and parsing on the same bounded bytes, exactly as
+            # the execution/source preview path; no generic unbounded prehash.
+            from dsnnml.domain.cnn_temporal import temporal_parameters
+            from dsnnml.service.cnn_temporal_validation import validate_cnn_temporal_data
+
+            try:
+                params = temporal_parameters(dict(parameters or {}))
+            except (ValueError, TypeError) as exc:
+                raise DatasetValidationParameterError(str(exc)) from exc
+            observed = validate_cnn_temporal_data(artifact_value, params)
+            report.artifact_checksum = "sha256:" + observed["file_sha256"]
+            report.observed.update(observed)
+            for warning in observed["warnings_zh"]:
+                report.warning("CNN_TEMPORAL_SOURCE_NOT_VALIDATED", warning, field_name="artifact")
+            return report
         if contract_id not in _VALIDATORS:
             report.issue(
                 "DATASET_CONTRACT_UNKNOWN",
@@ -875,6 +977,15 @@ def validate_dataset_artifact(
         )
         report.artifact_checksum = _sha256(path)
         _VALIDATORS[contract_id](path, dict(parameters or {}), report)
+        if contract_id == "offline-control-v1" and "control_semantics" in artifact.metadata:
+            from dsnnml.domain.sac_semantics import validate_control_semantics
+
+            try:
+                report.observed["control_semantics"] = validate_control_semantics(
+                    artifact.metadata["control_semantics"], report.observed["states"], report.observed["actions"])
+            except ValueError as exc:
+                report.issue("DATASET_CONTROL_SEMANTICS_INVALID", str(exc), category="training_fit",
+                             field_name="artifact.metadata.control_semantics")
     except DatasetValidationParameterError as exc:
         report.issue(
             "DATASET_VALIDATION_PARAMETER_INVALID",
@@ -882,7 +993,7 @@ def validate_dataset_artifact(
             category="training_fit",
             field_name="parameters",
         )
-    except (FileNotFoundError, OSError, TypeError, ValueError) as exc:
+    except (FileNotFoundError, OSError, TypeError, ValueError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
         report.issue("DATASET_ARTIFACT_UNREADABLE", str(exc), field_name="artifact")
     finally:
         report.validated_at = datetime.now(timezone.utc).isoformat()

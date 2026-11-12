@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "component": "LSTMBlackbox",
+  "mode": "forward",
+  "parameters": {
+    "input_variables": ["pressure", "temperature"],
+    "output_variables": ["force", "efficiency"],
+    "hidden_dims": [8, 4],
+    "dropout": 0.1
+  },
+  "task_dimensions": {"batch": "B", "sequence_length": 6}
+}

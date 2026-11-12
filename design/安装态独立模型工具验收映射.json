@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-10-09",
+  "scope": "Six independent model/design tool modes, eight unique service test files; complements 安装态组合工具验收映射.json",
+  "evidence": "CODEX_RECONCILIATION.md BASE-03aq, BASE-03ar, BASE-04af",
+  "snapshot": ".artifact-work/base03ap-source",
+  "limitations": [
+    "Historical outcomes are not new runs. Only test_algorithm_design_api.py ran in BASE-04af.",
+    "BASE-04af ran pytest with installed dsnnml preloaded, not the wrapper tool itself; wrapper membership was inspected.",
+    "Hashes cover listed files/tools only; fixture/dependency/source compatibility needs its own evidence.",
+    "No all-model, all-architecture or whole-repository completion claim."
+  ],
+  "modes": [
+    {
+      "tool": {
+        "path": "scripts/verify_installed_lstm_design.py",
+        "sha256": "3c90862e5eb6af6174f89c6427a26e826348e339ab709d79f77aaa164e6f4334",
+        "matches_snapshot": true
+      },
+      "mode": "default",
+      "batch": "BASE-03aq",
+      "passed": 11,
+      "execution": "historical tool run",
+      "files": [
+        {
+          "path": "tests/service/test_lstm_designed_chain.py",
+          "sha256": "ba040c383c2cac9cd0baf1441efa587c8bfda12131b6b450e1f5d252d299db41",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "tool": {
+        "path": "scripts/verify_installed_transformer_design.py",
+        "sha256": "c0a6bf79073d82ff37c1d9e2c074b2cbfaf03d1dd1d9785940f47a5ed78f70e5",
+        "matches_snapshot": true
+      },
+      "mode": "default",
+      "batch": "BASE-03ar",
+      "passed": 11,
+      "execution": "historical tool run",
+      "files": [
+        {
+          "path": "tests/service/test_transformer_designed_chain.py",
+          "sha256": "76666703bcd603757d8c949dee499af18a43221031a82f2d08801e86326f6257",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "tool": {
+        "path": "scripts/verify_installed_gnn_design.py",
+        "sha256": "33e0e71b6fcf7611f8903640cdaa39175a0c7ab2d759bd2689eb4d2c4b53d9a0",
+        "matches_snapshot": true
+      },
+      "mode": "default",
+      "batch": "BASE-03ar",
+      "passed": 15,
+      "execution": "historical tool run",
+      "files": [
+        {
+          "path": "tests/service/test_gnn_designed_chain.py",
+          "sha256": "2751e5440d36b96924c1d8c912b232b1a051de52f885cf793c889fd6616540c6",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "tool": {
+        "path": "scripts/verify_installed_gnn_design.py",
+        "sha256": "33e0e71b6fcf7611f8903640cdaa39175a0c7ab2d759bd2689eb4d2c4b53d9a0",
+        "matches_snapshot": true
+      },
+      "mode": "--sac-designed",
+      "batch": "BASE-03ar",
+      "passed": 25,
+      "execution": "historical tool run",
+      "files": [
+        {
+          "path": "tests/service/test_sac_designed_training.py",
+          "sha256": "45d5877a6e46c4a53c8e666e260d305c6d7bd1e555f709c9498079a82af5725d",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_sac_design_api.py",
+          "sha256": "a0fae2380a3dbe95a15180a1cb9fe00701ed4aa50d6401bf5fb353b256b8529d",
+          "matches_snapshot": true
+        },
+        {
+          "path": "tests/service/test_sac_simulation.py",
+          "sha256": "b07063eb0ee98e648b49acf1219513f6cbafa17f102e7dc587d7c42259e9f5eb",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "tool": {
+        "path": "scripts/verify_installed_algorithm_chain.py",
+        "sha256": "9a3f44b031b0127ec1e9cd9a3ade8aea70356f27a2630e800e6256781ad6cbd2",
+        "matches_snapshot": true
+      },
+      "mode": "default",
+      "batch": "BASE-03aq",
+      "passed": 21,
+      "execution": "historical tool run",
+      "files": [
+        {
+          "path": "tests/service/test_algorithm_designed_chain.py",
+          "sha256": "79752929b964a8886c1cfe198bde74b3dbf56a84fad82c7c954aa27d3114f2e1",
+          "matches_snapshot": true
+        }
+      ]
+    },
+    {
+      "tool": {
+        "path": "scripts/verify_installed_algorithm_design.py",
+        "sha256": "1dc17b861ae8c27d7687bf3e481df8b6788f6f0f2265a67eeb79491b00388f96",
+        "matches_snapshot": true
+      },
+      "mode": "default",
+      "batch": "BASE-04af",
+      "passed": 13,
+      "execution": "direct installed pytest current file",
+      "files": [
+        {
+          "path": "tests/service/test_algorithm_design_api.py",
+          "sha256": "ca479dc2f4858450ed633ec697da87d40330871920d60d6853c26740862c20c7",
+          "matches_snapshot": true
+        }
+      ]
+    }
+  ]
+}

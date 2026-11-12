@@ -167,6 +167,14 @@ def test_host_probe_expands_remote_profile_only_for_static_render(
     compose_command = next(command for command in commands if "config" in command)
     assert compose_command[1:4] == ("compose", "--profile", "remote-preview")
     assert "up" not in compose_command
+    assert commands == [
+        (str(config.docker_executable), "version", "--format", "{{json .Server}}"),
+        (str(config.docker_executable), "compose", "version", "--format", "json"),
+        (str(config.docker_executable), "compose", "--profile", "remote-preview",
+         "--env-file", str(config.env_file), "-f", str(config.compose_file),
+         "config", "--format", "json"),
+        (str(config.docker_executable), "network", "inspect", config.integration_network),
+    ]
 
 
 @pytest.mark.parametrize(

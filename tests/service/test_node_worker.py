@@ -104,6 +104,40 @@ def _invalid_response_entry(registry, request_json, cancel_event, start_event,
         os._exit(7)
 
 
+def _wrong_result_identity_entry(registry, request_json, cancel_event, start_event,
+                                 response_path, expected_parent_pid, require_containment):
+    start_event.wait()
+    request = NodeExecutionRequest.from_json(request_json)
+    raw = NodeExecutionResult().to_transport_dict()
+    raw.update(component=request.envelope.component, node_id=request.envelope.node_id,
+               stage_id=request.envelope.stage_id)
+    raw[request.envelope.parameters["value"]] = "wrong-owner"
+    workspace = request.runtime.local_workspace()
+    (workspace / "response-directory").write_text(str(Path(response_path).parent), encoding="utf-8")
+    (workspace / "child-pid").write_text(str(os.getpid()), encoding="utf-8")
+    Path(response_path).write_text(json.dumps({
+        "schema_version": "1.0", "request_id": request.request_id,
+        "status": "succeeded", "result": raw}), encoding="utf-8")
+
+
+@pytest.mark.parametrize("field", ["component", "node_id", "stage_id"])
+def test_process_executor_rejects_success_result_for_another_node(tmp_path, monkeypatch, field):
+    import dsnnml.service.node_worker as worker
+
+    monkeypatch.setattr(worker, "_node_worker_entry", _wrong_result_identity_entry)
+    request = _request(tmp_path)
+    request.envelope.parameters["value"] = field
+    observer = StageManifestStore(tmp_path / "stages")
+    before = request.to_json()
+    with pytest.raises(NodeExecutionError, match="result identity"):
+        NodeProcessExecutor(timeout_seconds=10).execute(NodeRunnerRegistry(), request, observer=observer)
+    assert int((tmp_path / "child-pid").read_text()) != os.getpid()
+    assert request.to_json() == before
+    assert observer.list()[0]["status"] == "failed"
+    assert observer.list()[0]["cache_reusable"] is False
+    assert not Path((tmp_path / "response-directory").read_text()).exists()
+
+
 @pytest.mark.parametrize("mode,message", [
     ("partial", "invalid JSON"),
     ("oversize", "exceeds 16 MiB"),

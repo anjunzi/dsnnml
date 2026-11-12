@@ -1,0 +1,6 @@
+{
+  "component": "PODDecoder",
+  "mode": "decode",
+  "parameters": {},
+  "task_dimensions": {"batch": "B", "features": 5, "pod_modes": 2}
+}

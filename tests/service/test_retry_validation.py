@@ -1,4 +1,5 @@
 import copy
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -113,3 +114,37 @@ def test_unknown_job_and_schema(tmp_path):
         schema = client.get("/openapi.json").json()
         operation = schema["paths"]["/jobs/{job_id}/retry/validate"]["post"]
         assert operation["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith("/JobRetryRequest")
+
+
+def test_extra_fields_are_rejected_without_dispatch(failed_client, monkeypatch):
+    client, manager, source = failed_client
+    original = manager.retry
+    calls = []
+
+    def observed(job_id, **kwargs):
+        calls.append((job_id, kwargs))
+        return original(job_id, **kwargs)
+
+    monkeypatch.setattr(manager, "retry", observed)
+    before = manager.order_path(source).read_bytes()
+    jobs = client.get("/jobs").json()
+    request = {"idempotency_key": "unchanged-plan", "reason": "same request"}
+    for extra in ({"epochs": 99}, {"device": "cuda:0"}, {"artifact": {"untrusted": True}},
+                  {"checkpoint_path": "not-read.pt"}, {"overrides": {}}, {"overrides": None}):
+        for suffix in ("retry", "retry/validate"):
+            response = client.post(f"/jobs/{source}/{suffix}", json={**request, **extra})
+            assert response.status_code == 422, response.text
+    assert calls == []
+    assert client.get("/jobs").json() == jobs
+    assert manager.order_path(source).read_bytes() == before
+    response = client.post(f"/jobs/{source}/retry", json=request)
+    assert response.status_code == 202, response.text
+    target = response.json()["job_id"]
+    assert _wait_terminal(client, target)["status"] == "failed"  # Deliberately failing fixture runner; no training.
+    assert calls == [(source, request)]
+    assert manager.order_path(source).read_bytes() == before
+    assert json.loads(manager.order_path(target).read_bytes()) == json.loads(before)
+    # Valid requests retain the original idempotency and fixed-plan semantics.
+    replay = client.post(f"/jobs/{source}/retry", json=request)
+    assert replay.status_code == 202 and replay.json()["idempotent_replay"]
+    assert replay.json()["job_id"] == target and calls == [(source, request), (source, request)]

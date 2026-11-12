@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CNN 声明样本与来源组清单",
+  "description": "ArtifactRef.metadata.sample_provenance；不证明真实来源。总行数最多10000，实际数组行数和跨切分/角色交叉由算法运行时复核。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_id", "namespace", "splits"],
+  "properties": {
+    "contract_id": {"const": "cnn-sample-provenance-v1", "description": "声明清单合同"},
+    "namespace": {"$ref": "#/$defs/id", "description": "三份数据共享的样本与来源组标识空间，不自动映射"},
+    "splits": {
+      "type": "object", "additionalProperties": false,
+      "required": ["train", "validation", "test"],
+      "properties": {
+        "train": {"$ref": "#/$defs/split"},
+        "validation": {"$ref": "#/$defs/split"},
+        "test": {"$ref": "#/$defs/split"}
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 128, "description": "非空且无首尾空白；运行时再次检查"},
+    "split": {
+      "type": "object", "additionalProperties": false,
+      "required": ["sample_ids", "group_ids"],
+      "properties": {
+        "sample_ids": {"type": "array", "minItems": 1, "maxItems": 10000, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}, "description": "按NPZ该切分行顺序列出唯一样本ID"},
+        "group_ids": {"type": "array", "minItems": 1, "maxItems": 10000, "items": {"$ref": "#/$defs/id"}, "description": "同序来源组ID；同切分可重复，跨切分不得重复，与sample_ids等长"}
+      }
+    }
+  }
+}

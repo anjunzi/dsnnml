@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "minimal-transformer-search",
+  "version": "v1",
+  "contract_id": "window-anomaly-search-v1",
+  "status": "validated",
+  "artifact": {
+    "artifact_id": "minimal-transformer-search-v1",
+    "object_uri": "s3://example-private-datasets/minimal-transformer-search/v1/data.npz",
+    "format": "npz",
+    "size_bytes": 4477,
+    "checksum": "sha256:a74b411f31b9e55e6cc24f19944595b4eb6cd920da9505fae7d08a33dd761b96"
+  },
+  "variables": {
+    "inputs": ["sensor_1", "sensor_2", "sensor_3"],
+    "variable_units": {"sensor_1": "1", "sensor_2": "1", "sensor_3": "1"}
+  },
+  "shape_metadata": {
+    "train_windows": [16, 8, 3],
+    "validation_windows": [4, 8, 3],
+    "calibration_windows": [8, 8, 3],
+    "test_windows": [8, 8, 3],
+    "test_labels": [8],
+    "axis_order": ["sample", "time", "sensor"],
+    "ordering_scope": "within_each_window",
+    "label_meaning": {"0": "normal", "1": "anomalous"},
+    "split_provenance": "Independently generated synthetic windows; validation uses a separate seed"
+  },
+  "time_metadata": {"ordering": "row_order", "time_column": null, "unit": "s", "expected_dt": 0.1},
+  "validation": {
+    "status": "passed",
+    "validated_at": "2026-10-08T03:41:48.029720+00:00",
+    "validator_version": "dsnnml-0.1.16",
+    "report_uri": "s3://example-private-datasets/minimal-transformer-search/v1/validation_report.json"
+  },
+  "created_by": "example-generator",
+  "created_at": "2026-10-08T03:41:48.029720+00:00",
+  "synthetic": true,
+  "description": "Smoke-only synthetic data; actual structural preflight has semantic-provenance and search-parameters-not-provided warnings. No training or candidate planning was run. Object/report URIs illustrate external-platform records, not published objects."
+}

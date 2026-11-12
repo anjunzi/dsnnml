@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from dsnnml.domain.temporal_geometry import temporal_split_ranges, temporal_window_count
+
 
 @dataclass(frozen=True)
 class TemporalWindowPlan:
@@ -22,17 +24,10 @@ class TemporalWindowPlan:
     stride: int = 1
 
     def __post_init__(self):
-        for name in ("start", "stop", "sequence_length", "stride"):
-            value = getattr(self, name)
-            if type(value) is not int:
-                raise ValueError(f"{name} must be an integer")
-        if self.start < 0 or self.sequence_length < 1 or self.stride < 1:
-            raise ValueError("start must be nonnegative; sequence_length and stride must be positive")
-        if self.stop - self.start <= self.sequence_length:
-            raise ValueError("each split needs a history window and at least one next-row target")
+        temporal_window_count(self.start, self.stop, self.sequence_length, self.stride)
 
     def __len__(self):
-        return (self.stop - self.start - self.sequence_length - 1) // self.stride + 1
+        return temporal_window_count(self.start, self.stop, self.sequence_length, self.stride)
 
     def __getitem__(self, index):
         if type(index) is not int or not 0 <= index < len(self):
@@ -68,13 +63,7 @@ def plan_temporal_splits(times, *, sequence_length, train_fraction=0.70,
             raise ValueError(f"{name} must be finite and strictly between zero and one")
     if train_fraction + validation_fraction >= 1:
         raise ValueError("a nonempty holdout fraction is required")
-    train_stop = math.floor(len(values) * train_fraction)
-    validation_stop = train_stop + math.floor(len(values) * validation_fraction)
     return {
         name: TemporalWindowPlan(start, stop, sequence_length, stride)
-        for name, start, stop in (
-            ("train", 0, train_stop),
-            ("validation", train_stop, validation_stop),
-            ("test", validation_stop, len(values)),
-        )
+        for name, start, stop in temporal_split_ranges(len(values), train_fraction, validation_fraction)
     }

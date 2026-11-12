@@ -1,18 +1,26 @@
 # 同网格时序场最小 API 样例
 
-`same-grid-temporal-v1`：40 行、3 个固定测点、1 个合成变量，时间间隔 0.1，历史长度 3。
-默认时间切分产生 25/3/3 个训练/验证/测试窗口。
-生产单使用 PODReducer → LSTMBlackbox → PODDecoder 三个独立节点，只需绑定 `pod.snapshots`。
-节点间传递的是带摘要、源数据和基底身份的模型阶段文件，不是要求平台数据库维护的裸系数表。
+更新：2026-10-24。先按[总入口](../README.md)物化本机请求，保留原数据字节；不要直接提交别的机器的file URI。
 
-运行 `python scripts/generate_minimal_same_grid_temporal_dataset.py` 重新生成本目录数据和本机 URI。
-该命令会覆盖本目录的两个生成文件；README 不会被覆盖。
-运行 `python scripts/verify_minimal_same_grid_temporal_dataset.py` 自动生成临时数据，启动本次专用
-回环 HTTP 服务，提交两个独立生产单，检查模型卡、ONNX 下载和实际误差；结束后关闭服务。
-可加 `--device cuda:0` 验证 GPU 训练，或 `--output-dir <不存在的新目录>` 保留证据。
-`--transport in-process` 只用于 handler 测试，不等同于真实 HTTP。
+`same-grid-temporal-v1`：40个时刻、3个固定测点、1个变量，间隔0.1，历史长度3、stride=1。
+默认时间切分形成25/3/3个训练/验证/测试窗口，不跨分区造窗。
+生产图为PODReducer → LSTMBlackbox → PODDecoder，仅绑定pod.snapshots；POD仅从训练段拟合。
+数据预检parameters取 `recipe_snapshot.metadata.temporal_data`，不是网络的训练参数。
 
-三阶段完成结果可复用；LSTM 中断后当前从头训练，不支持 epoch/batch 续训。
-交付是无状态 ONNX：输入 `(batch,9)`、输出 `(batch,3)`，按 time/point/variable 的 C 顺序展开。
-没有外部条件、跨网格插值、多轨迹或长期递推。模拟精度不作验收，不设置发布阈值。
-说明见 `design/同网格时序场开发与验证说明.md`。
+节点间传递带摘要、源数据和基底身份的阶段制品，不要求外部数据库维护裸系数表。
+这不是联合训练，也不同于FieldSurrogate的跨网格输出。
+
+```powershell
+# 仅生成，旧生成器会覆盖输出目录中的同名文件；请选择新目录。
+& .\.venv38\Scripts\python.exe -m scripts.generate_minimal_same_grid_temporal_dataset --output-dir .artifact-work\same-grid-new
+# 真实CPU训练/导出，默认创建专用回环HTTP服务，结束关闭；不是纯数据校验。
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_same_grid_temporal_dataset.py --device cpu
+```
+
+当前普通同网格已支持受控CPU完整epoch恢复；显式配置checkpoint_interval_batches时支持完整更新后的batch恢复，
+并核对本Run/直接重试来源、数据、POD/尺度、窗口排列、优化器和随机状态。恢复失败不得伪装成功，
+不承诺GPU恢复、任意算子中点或跨环境逐位一致。ONNX和仅推理快照不是训练检查点；
+以当前图级recovery_capabilities和专用预检为准，旧“仅阶段复用”描述已过时。
+
+交付无状态ONNX，按time/point/variable的C序展开，输入(batch,9)、输出(batch,3)。
+没有外部条件、跨网格插值或长期递推保证。成功链路不证明本次发生了恢复，不设置工程发布阈值。

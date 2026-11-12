@@ -9,6 +9,7 @@ from threading import Event
 
 import numpy as np
 import pytest
+import torch
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
@@ -17,6 +18,7 @@ from dsnnml.service.runner import (
     build_production_node_runner_registry,
 )
 from tests.service.test_anomaly_api import _dataset, _request, _wait
+from tests.service.checkpoint_storage_fault import supervised_storage_fault_runner
 
 
 def _inline_runner() -> DefaultJobRunner:
@@ -40,48 +42,42 @@ def _run_start(client: TestClient, job_id: str) -> dict:
     return next(event for event in response.json() if event["event"] == "run_start")
 
 
+@pytest.mark.parametrize("device", ["cpu", "cuda:0"])
 def test_retry_prefers_its_own_epoch_source_over_a_newer_global_candidate(
-    tmp_path, monkeypatch,
+    tmp_path, device,
 ):
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        pytest.skip("requires CUDA hardware")
     path = tmp_path / "anomaly.npz"
     _dataset(path)
     request = _request(path)
+    request["device"] = device
     request["recipe_snapshot"]["nodes"][0]["parameters"]["epochs"] = 3
     jobs = tmp_path / "jobs"
-    fail_at = {"epoch": 2}
-    real_replace = os.replace
+    fault_file = tmp_path / "fault-epoch.txt"
+    fault_file.write_text("2", encoding="ascii")
+    # Fault only the filesystem boundary; retain actual supervision and receipts.
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_storage_fault_runner(fault_file))) as client:
+        source_id = _submit(client, request)
+        source = _wait(client, source_id)
+        assert source["status"] == "failed", source
+        assert "checkpoint pointer storage outage" in source["error"]
+        source_stage = client.get(f"/jobs/{source_id}/stages").json()[0]
+        assert source_stage["status"] == "failed"
+        assert client.get(f"/jobs/{source_id}/model").status_code == 409
+        preview = client.get(f"/jobs/{source_id}/checkpoint-validation")
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["status"] == "files_verified", preview.json()
 
-    def replace_with_storage_fault(source, destination, *args, **kwargs):
-        target = Path(destination)
-        if target.parent.name == "in_progress" and target.name.endswith("-resume.json"):
-            manifest = json.loads(Path(source).read_text(encoding="utf-8"))
-            if manifest["completed_epoch"] == fail_at["epoch"]:
-                raise OSError("injected checkpoint pointer storage outage")
-        return real_replace(source, destination, *args, **kwargs)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", replace_with_storage_fault)
-        with TestClient(create_app(jobs_dir=jobs, runner=_inline_runner())) as client:
-            source_id = _submit(client, request)
-            source = _wait(client, source_id)
-            assert source["status"] == "failed", source
-            assert "checkpoint pointer storage outage" in source["error"]
-            source_stage = client.get(f"/jobs/{source_id}/stages").json()[0]
-            assert source_stage["status"] == "failed"
-            assert client.get(f"/jobs/{source_id}/model").status_code == 409
-            preview = client.get(f"/jobs/{source_id}/checkpoint-validation")
-            assert preview.status_code == 200, preview.text
-            assert preview.json()["status"] == "files_verified", preview.json()
-
-            # This is a new production order, not a retry. It must find epoch 1
-            # by the persistent index, then leave a newer epoch 2 candidate.
-            fail_at["epoch"] = 3
-            newer_id = _submit(client, request)
-            newer = _wait(client, newer_id)
-            assert newer["status"] == "failed", newer
-            started = _run_start(client, newer_id)
-            assert started["resumed_from_epoch"] == 1
-            assert started["resume_source_job_id"] == source_id
+        # This is a new production order, not a retry. It must find epoch 1
+        # by the persistent index, then leave a newer epoch 2 candidate.
+        fault_file.write_text("3", encoding="ascii")
+        newer_id = _submit(client, request)
+        newer = _wait(client, newer_id)
+        assert newer["status"] == "failed", newer
+        started = _run_start(client, newer_id)
+        assert started["resumed_from_epoch"] == 1
+        assert started["resume_source_job_id"] == source_id
 
     # Reopening the service also exercises index rebuilding. A direct retry
     # must prefer its declared source at epoch 1 over the indexed epoch 2 Run.
@@ -98,6 +94,7 @@ def test_retry_prefers_its_own_epoch_source_over_a_newer_global_candidate(
         assert reference["attempt"] == 2
         target = _wait(client, target_id)
         assert target["status"] == "succeeded", target.get("error")
+        assert target["device"] == device
         assert target["summary"]["resumed_from_epoch"] == 1
         assert target["summary"]["resume_status"] == "restored"
         assert target["summary"]["resume_source_job_id"] == source_id

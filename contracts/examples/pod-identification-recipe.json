@@ -1,0 +1,16 @@
+{
+  "graph_id": "pod-identification-v1",
+  "name": "固定基底采样动力学辨识",
+  "training_mode": "staged",
+  "nodes": [{
+    "node_id": "identify",
+    "component": "PODIdentification",
+    "kind": "reduction",
+    "trainable": false,
+    "input_ports": ["basis", "training_0", "evaluation_0"],
+    "output_ports": ["identification"],
+    "parameters": {"sample_period_seconds": 0.25}
+  }],
+  "edges": [],
+  "output_node": "identify"
+}

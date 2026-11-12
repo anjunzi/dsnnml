@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "status": "local_offline_runtime_verified_not_production_approval",
+  "project_version": "0.1.16",
+  "python": "3.8.20",
+  "platform": "linux/amd64",
+  "base_userland": "Debian 12 (bookworm)",
+  "local_host": "Windows Docker Desktop / WSL2",
+  "gpu": "RTX 3060 Laptop 6GB / driver 566.36",
+  "cpu_tag": "dsnnml-local:cpu-py38-api133",
+  "gpu_tag": "dsnnml-local:gpu-py38-cu121-20261112",
+  "images": {
+    "cpu": {
+      "result": {
+        "passed": true,
+        "image_id": "sha256:4df6254892e29e152bfef23f1702d0782f27b4d915c8f47c86afbc3113798177",
+        "archive_sha256": "5d83b88c8563d00640e9ac1efa5e989c6561c59be38eddb9c220ff5a314d7b9b",
+        "reimported_same_identity": true,
+        "container_network": "none",
+        "startup_pull": "never",
+        "fresh_daemon": false,
+        "public_http_orders": 2,
+        "generated_models": 21,
+        "production_components": 17,
+        "python": "3.8.20",
+        "production_approved": false,
+        "gpu": false,
+        "fmu": false,
+        "source_build": "C:\\Users\\anjun\\Desktop\\dsnnml\\.artifact-work\\offline-cpu-api133"
+      },
+      "archive": {
+        "path": "C:\\Users\\anjun\\Desktop\\dsnnml\\.artifact-work\\offline-cpu-api133\\acceptance-3c7d96bb\\dsnnml-cpu-py38-linux-amd64.tar",
+        "sha256": "5d83b88c8563d00640e9ac1efa5e989c6561c59be38eddb9c220ff5a314d7b9b",
+        "size": 455192064,
+        "image_id": "sha256:4df6254892e29e152bfef23f1702d0782f27b4d915c8f47c86afbc3113798177"
+      },
+      "integrity": {
+        "tag": "dsnnml-local:cpu-py38-api133",
+        "image_id": "sha256:4df6254892e29e152bfef23f1702d0782f27b4d915c8f47c86afbc3113798177",
+        "archive_sha256": "5d83b88c8563d00640e9ac1efa5e989c6561c59be38eddb9c220ff5a314d7b9b",
+        "archive_size": 455192064,
+        "verified_blobs": 14,
+        "referenced_blobs": 14,
+        "all_references_present": true,
+        "all_blob_hashes_valid": true,
+        "fresh_docker_daemon": false,
+        "passed": true
+      }
+    },
+    "gpu": {
+      "result": {
+        "passed": true,
+        "image_id": "sha256:aa88e07ddb9d4830cac7a9081c13576ace5d404a1e9cb2f59c4d72f27c91dc95",
+        "archive_sha256": "4ae9d52e21ea564ba0983ea1e61889b0ff7c05ed17c8b5be7fc428c8d5333bea",
+        "reimported_same_identity": true,
+        "container_network": "none",
+        "startup_pull": "never",
+        "fresh_daemon": false,
+        "public_http_cuda_orders": 10,
+        "cpu_only_rejections": 3,
+        "python": "3.8.20",
+        "cuda": "12.1",
+        "production_approved": false,
+        "gpu": true,
+        "fmu": false,
+        "source_build": "C:\\Users\\anjun\\Desktop\\dsnnml\\.artifact-work\\offline-gpu-cu121"
+      },
+      "archive": {
+        "path": "C:\\Users\\anjun\\Desktop\\dsnnml\\.artifact-work\\offline-gpu-cu121\\acceptance-a5807993\\dsnnml-gpu-py38-cu121-linux-amd64.tar",
+        "sha256": "4ae9d52e21ea564ba0983ea1e61889b0ff7c05ed17c8b5be7fc428c8d5333bea",
+        "size": 3299795968,
+        "image_id": "sha256:aa88e07ddb9d4830cac7a9081c13576ace5d404a1e9cb2f59c4d72f27c91dc95"
+      },
+      "integrity": {
+        "tag": "dsnnml-local:gpu-py38-cu121-20261112",
+        "image_id": "sha256:aa88e07ddb9d4830cac7a9081c13576ace5d404a1e9cb2f59c4d72f27c91dc95",
+        "archive_sha256": "4ae9d52e21ea564ba0983ea1e61889b0ff7c05ed17c8b5be7fc428c8d5333bea",
+        "archive_size": 3299795968,
+        "verified_blobs": 17,
+        "referenced_blobs": 17,
+        "all_references_present": true,
+        "all_blob_hashes_valid": true,
+        "fresh_docker_daemon": false,
+        "passed": true
+      }
+    }
+  },
+  "onnx_runtime": "1.19.2 CPU provider",
+  "fmu": "deferred_not_installed",
+  "unverified": [
+    "Target Ubuntu/GPU environment",
+    "Fresh separate Docker daemon",
+    "Full GPU recovery matrix",
+    "Linux TPE enablement",
+    "Production SLA/security qualification",
+    "GPU service-death durable stop qualification; ordinary authority remains CPU-only"
+  ],
+  "optional_not_included": [
+    "onnxsim",
+    "mlflow",
+    "dvc",
+    "torchmetrics"
+  ],
+  "git_pushed": false,
+  "supplemental_acceptance": "offline-image-runtime-acceptance.json"
+}

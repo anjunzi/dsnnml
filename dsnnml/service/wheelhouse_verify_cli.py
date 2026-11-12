@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Sequence
 
 from dsnnml.service.wheelhouse import verify_wheelhouse
+from dsnnml.service.wheelhouse_profiles import PROFILE_LOCKS
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -17,6 +18,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--wheelhouse-dir", required=True, type=Path)
     parser.add_argument("--lock-file", required=True, type=Path)
+    parser.add_argument("--feature", action="append", default=[], choices=tuple(PROFILE_LOCKS),
+                        help="Expected optional runtime profile; not inferred from untrusted manifest.")
     return parser
 
 
@@ -25,6 +28,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     manifest = verify_wheelhouse(
         wheelhouse_dir=args.wheelhouse_dir,
         lock_file=args.lock_file,
+        features=args.feature,
     )
     print(
         json.dumps(

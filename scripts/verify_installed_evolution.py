@@ -6,6 +6,7 @@ this is package-content and API verification, not an offline dependency bootstra
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import sys
@@ -77,6 +78,35 @@ def verify_hpo_retry(client, body, root):
             "resumed_trials": summary["resumed_trials"], "search_budget": summary["search_budget"]}
 
 
+def verify_fmu_recovery(*, component, source_job, stages, source_summary, summary,
+                        episodes, source_model, model, source_fmu, fmu):
+    """Check the runtime's distinct recovery contracts, not ZIP reproducibility."""
+    if model != source_model:
+        raise ValueError("installed FMU recovery changed the completed model")
+    if component == "SACAgent":
+        if (not stages or stages[0].get("cache_hit_count") != 0
+                or stages[0].get("cache_reusable") is not False
+                or summary.get("resumed_from_episode") != episodes
+                or summary["history"] != source_summary["history"]
+                or summary["updates"] != source_summary["updates"]
+                or summary.get("fmu_package", {}).get("native_load_and_steps") != "passed"):
+            raise ValueError("installed SAC full episode recovery failed")
+        return "episode_state"
+    if (not stages or fmu != source_fmu or stages[0].get("cache_hit_count") != 1
+            or (stages[0].get("cache_origin") or {}).get("source_job_id") != source_job):
+        raise ValueError("installed FMU lineage reuse failed")
+    return "stage_cache"
+
+
+def load_partial_verifier():
+    """Load only our sibling helper, including under Python -I isolation."""
+    path = Path(__file__).resolve().with_name("verify_hpo_partial.py")
+    spec = importlib.util.spec_from_file_location("_installed_hpo_partial", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.verify
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installed", type=Path, required=True)
@@ -132,23 +162,29 @@ def main():
 
                     if args.fmu:
                         ProductionOrderRepository.upsert_run = fail_final_commit
-                    response = client.post("/production-orders", json=body)
-                    response.raise_for_status()
-                    job = response.json()["job_id"]
                     source_job = None
-                    if args.fmu:
-                        try:
-                            wait(client, job, expected="failed")
-                        finally:
+                    recovery_mode = None
+                    try:
+                        response = client.post("/production-orders", json=body)
+                        response.raise_for_status()
+                        job = response.json()["job_id"]
+                        if args.fmu:
+                            failed_status = wait(client, job, expected="failed")
+                            if not failures:
+                                raise ValueError("FMU source did not reach injected final commit failure")
+                    finally:
+                        if args.fmu:
                             ProductionOrderRepository.upsert_run = original_upsert
+                    if args.fmu:
                         if client.get("/jobs/" + job + "/fmu").status_code != 409:
                             raise ValueError("failed source FMU was downloadable")
                         source_job = job
                         source_fmu = (root / "jobs" / job / "fmu/model.fmu").read_bytes()
+                        source_model = (root / "jobs" / job / "onnx/blackbox_step.onnx").read_bytes()
                         response = client.post("/jobs/" + job + "/retry", json={"reason": "installed lineage validation"})
                         response.raise_for_status()
                         job = response.json()["job_id"]
-                    wait(client, job)
+                    status = wait(client, job)
                     model = client.get("/jobs/" + job + "/model")
                     model.raise_for_status()
                     onnx.checker.check_model(onnx.load_from_string(model.content))
@@ -156,9 +192,16 @@ def main():
                         delivered = client.get("/jobs/" + job + "/fmu")
                         delivered.raise_for_status()
                         stages = client.get("/jobs/" + job + "/stages").json()
-                        if delivered.content != source_fmu or stages[0]["cache_origin"]["source_job_id"] != source_job or stages[0]["cache_hit_count"] != 1:
-                            raise ValueError("installed FMU lineage reuse failed")
-                    report["runs"].append({"component": group, "job_id": job, "fmu": args.fmu, "reused_from": source_job})
+                        node = body["recipe_snapshot"]["nodes"][0]
+                        recovery_mode = verify_fmu_recovery(
+                            component=node["component"], source_job=source_job, stages=stages,
+                            source_summary=failed_status["summary"], summary=status["summary"],
+                            episodes=node["parameters"].get("episodes"),
+                            source_model=source_model, model=model.content,
+                            source_fmu=source_fmu, fmu=delivered.content)
+                    report["runs"].append({"component": group, "job_id": job, "fmu": args.fmu,
+                        "recovery_mode": recovery_mode, "source_job_id": source_job,
+                        "reused_from": source_job if recovery_mode == "stage_cache" else None})
                 parent_model = model.content
                 data = ArtifactRef.from_value(next(iter(body["data_bindings"].values()))).local_path()
                 with np.load(data, allow_pickle=False) as archive:
@@ -185,9 +228,7 @@ def main():
                 client.get("/jobs/" + child + "/model").raise_for_status()
                 report["runs"].append({"component": "cnn_candidate", "job_id": child, "parent_job_id": job})
                 report["runs"].append(verify_hpo_retry(client, body, root))
-                from verify_hpo_partial import verify as verify_partial
-
-                report["runs"].append(verify_partial(body, root / "partial"))
+                report["runs"].append(load_partial_verifier()(body, root / "partial"))
                 if args.fmu:
                     from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
                     from dsnnml.fmu.packaging import build_verified_fmu

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import torch
 
+from dsnnml._paths import io_path
 from dsnnml.models.transformer_anomaly import TransformerAnomalyConfig, TransformerAnomalyDetector
 from dsnnml.service.anomaly_snapshot import (
     anomaly_dataset_fingerprint,
@@ -30,6 +31,14 @@ def _save(path, model):
                                  torch.tensor([1., 2.]), 0.8, 0.99, anomaly_dataset_fingerprint(_data()))
 
 
+def _snapshot_path(tmp_path, long_path):
+    directory = tmp_path
+    if long_path:
+        while len(str(directory)) < 280:
+            directory = directory / "snapshot-long-workspace-segment"
+    return directory / "snapshot.pt"
+
+
 def test_data_identity_is_storage_independent_and_separates_training_from_test(tmp_path):
     data = _data()
     before = torch.get_rng_state().clone()
@@ -49,16 +58,20 @@ def test_data_identity_is_storage_independent_and_separates_training_from_test(t
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])
-def test_native_roundtrip_is_portable_and_does_not_change_live_model(tmp_path, device):
+@pytest.mark.parametrize("long_path", [False, True])
+def test_native_roundtrip_is_portable_and_does_not_change_live_model(tmp_path, device, long_path):
     if device != "cpu" and not torch.cuda.is_available():
         pytest.skip("CUDA unavailable")
     model = _model(device)
     before = {key: value.clone() for key, value in model.state_dict().items()}
     rng = torch.get_rng_state().clone()
-    path = _save(tmp_path / "snapshot.pt", model)
+    target = _snapshot_path(tmp_path, long_path)
+    path = _save(target, model)
+    assert path == target  # Extended IO paths must not become persisted identity.
     assert torch.equal(rng, torch.get_rng_state())
     assert all(torch.equal(value, before[key]) for key, value in model.state_dict().items())
-    payload = torch.load(path, map_location="cpu", weights_only=True)
+    with io_path(path).open("rb") as stream:
+        payload = torch.load(stream, map_location="cpu", weights_only=True)
     restored = _model()
     state = validate_anomaly_snapshot(payload, vars(restored.config), ["temperature", "pressure"], restored.state_dict())
     assert all(value.device.type == "cpu" for value in state.values())
@@ -124,19 +137,20 @@ def test_validation_supports_meta_model_without_materializing_weights(tmp_path):
     assert validate_anomaly_snapshot(payload, vars(target.config), ["temperature", "pressure"], target.state_dict())
 
 
-def test_failed_replace_preserves_existing_snapshot_and_cleans_partial(tmp_path, monkeypatch):
+@pytest.mark.parametrize("long_path", [False, True])
+def test_failed_replace_preserves_existing_snapshot_and_cleans_partial(tmp_path, monkeypatch, long_path):
     import dsnnml.service.anomaly_snapshot as snapshot
 
     model = _model()
-    path = _save(tmp_path / "snapshot.pt", model)
-    before = path.read_bytes()
+    path = _save(_snapshot_path(tmp_path, long_path), model)
+    before = io_path(path).read_bytes()
     def fail(*args):
         raise OSError("injected disk error")
     monkeypatch.setattr(snapshot.os, "replace", fail)
     with pytest.raises(OSError):
         _save(path, model)
-    assert path.read_bytes() == before
-    assert not list(tmp_path.glob(".*.tmp"))
+    assert io_path(path).read_bytes() == before
+    assert not list(io_path(path.parent).glob(".*.tmp"))
 
 
 def test_fingerprint_and_save_can_be_canceled(tmp_path):
@@ -149,21 +163,22 @@ def test_fingerprint_and_save_can_be_canceled(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-def test_cancel_after_temporary_save_does_not_publish_or_damage_previous_snapshot(tmp_path):
+@pytest.mark.parametrize("long_path", [False, True])
+def test_cancel_after_temporary_save_does_not_publish_or_damage_previous_snapshot(tmp_path, long_path):
     model = _model()
-    path = _save(tmp_path / "snapshot.pt", model)
-    original = path.read_bytes()
+    path = _save(_snapshot_path(tmp_path, long_path), model)
+    original = io_path(path).read_bytes()
     checks = []
     def cancel_after_write():
         checks.append(True)
         if len(checks) == 2:
-            assert list(tmp_path.glob(".*.tmp"))
+            assert list(io_path(path.parent).glob(".*.tmp"))
             raise RuntimeError("canceled after write")
     with pytest.raises(RuntimeError, match="canceled after write"):
         save_anomaly_snapshot(path, model, ["temperature", "pressure"], torch.zeros(2), torch.ones(2),
                               0.8, 0.99, anomaly_dataset_fingerprint(_data()), check=cancel_after_write)
-    assert path.read_bytes() == original
-    assert not list(tmp_path.glob(".*.tmp"))
+    assert io_path(path).read_bytes() == original
+    assert not list(io_path(path.parent).glob(".*.tmp"))
 
 
 @pytest.mark.parametrize("problem", ["nan", "dtype", "shape", "empty", "bad_labels", "label_count"])

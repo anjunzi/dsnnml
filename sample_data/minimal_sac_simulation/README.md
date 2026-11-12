@@ -1,5 +1,7 @@
 # SAC 离线模拟最小样例
 
+2026-10-24：优先使用[统一准备入口](../README.md)生成服务主机可读取的请求，原数据保持不变。静态请求为CPU、3回合、每回合8步；本次数据整理只做其合同/图/HTTP预检，没有重新运行SAC训练。生成器可能覆盖同名文件，验证器会执行模拟训练；GPU/真实设备不属于本次验收。
+
 生成：`python scripts/generate_evolution_datasets.py sac --output-dir sample_data/minimal_sac_simulation`。
 验证：`python scripts/verify_minimal_sac_simulation_dataset.py`，可加 `--device cuda:0` 或 `--fmu`。
 

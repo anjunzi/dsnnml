@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Protocol
 from urllib.parse import unquote, urlparse
 
+from dsnnml._paths import io_path, plain_path
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.cancellation import CancellationRequested
 from dsnnml.domain.execution import GraphExecutionProfile
@@ -213,7 +214,7 @@ class NodeRuntimeResources:
         metadata: dict[str, Any] | None = None,
     ) -> NodeRuntimeResources:
         path = Path(workspace).resolve()
-        if not path.is_dir():
+        if not io_path(path).is_dir():
             raise ValueError(f"node worker workspace does not exist: {path}")
         resources = cls(
             run_id=run_id,
@@ -253,6 +254,8 @@ class NodeRuntimeResources:
                 raise ValueError(f"node runtime resources {name} is required")
         if not isinstance(self.metadata, dict):
             raise TypeError("node runtime resources metadata must be an object")
+        if "overrides" in self.metadata:
+            raise ValueError("runtime overrides are unsupported; use recipe parameters")
         try:
             json.dumps(
                 self.to_dict(validate=False),
@@ -288,7 +291,7 @@ class NodeRuntimeResources:
             if len(raw_path) >= 3 and raw_path[0] == "/" and raw_path[2] == ":":
                 raw_path = raw_path[1:]
         path = Path(raw_path)
-        if not path.is_absolute() or not path.is_dir():
+        if not path.is_absolute() or not io_path(path).is_dir():
             raise ValueError(f"node worker workspace is not materialized: {path}")
         return path.resolve()
 
@@ -313,9 +316,9 @@ class NodeRuntimeResources:
         ):
             raise ValueError("node worker sibling run_id is invalid")
         workspace = self.local_workspace()
-        candidate = (workspace.parent / run_id).resolve(strict=True)
+        candidate = plain_path(io_path(workspace.parent / run_id).resolve(strict=True))
         if (
-            not candidate.is_dir()
+            not io_path(candidate).is_dir()
             or candidate.parent != workspace.parent
             or candidate.name != run_id
             or candidate == workspace
@@ -393,6 +396,8 @@ class NodeExecutionContext:
     runtime: NodeRuntimeResources | None = None
     cancellation_token: Any = field(default=None, repr=False)
     request_id: str = ""
+    # Trusted local callback only; never part of envelope/runtime JSON.
+    remaining_budget: Any = field(default=None, repr=False)
 
     @property
     def parameters(self) -> dict[str, Any]:
@@ -583,9 +588,12 @@ class NodeRunnerRegistry:
         runtime: NodeRuntimeResources | None = None,
         cancellation_token: Any = None,
         request_id: str = "",
+        remaining_budget: Any = None,
     ) -> NodeExecutionResult:
         """Execute a node without requiring the complete model graph locally."""
         envelope.validate()
+        if runtime is not None:
+            runtime.validate()
         component = envelope.component
         runner = self._runners.get(component)
         if runner is None:
@@ -601,6 +609,7 @@ class NodeRunnerRegistry:
             runtime=runtime,
             cancellation_token=cancellation_token,
             request_id=request_id,
+            remaining_budget=remaining_budget,
         )
         try:
             if observer is not None:
@@ -647,6 +656,7 @@ class NodeRunnerRegistry:
         observer: NodeExecutionObserver | None = None,
         payload: dict[str, Any] | None = None,
         cancellation_token: Any = None,
+        remaining_budget: Any = None,
     ) -> NodeExecutionResult:
         """Execute the same request contract used by an independent worker."""
         request.validate()
@@ -657,4 +667,5 @@ class NodeRunnerRegistry:
             runtime=request.runtime,
             cancellation_token=cancellation_token,
             request_id=request.request_id,
+            remaining_budget=remaining_budget,
         )

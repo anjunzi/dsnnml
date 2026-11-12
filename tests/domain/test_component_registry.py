@@ -14,11 +14,12 @@ def test_catalog_has_one_versioned_parameter_definition():
     catalog = _catalog()
 
     assert COMPONENT_CATALOG_SCHEMA_VERSION == "2.0"
-    assert len(catalog) == 14
+    assert len(catalog) == 17
+    assert {"PODIdentification", "PODProjection"} <= set(catalog)
     pod = catalog["PODReducer"]
     assert all("parameters" not in item for item in catalog.values())
     assert set(pod["parameter_schema"]["properties"]) == {
-        "energy_threshold", "n_modes", "columns", "time_column",
+        "energy_threshold", "n_modes", "columns", "time_column", "component_definition",
     }
     assert pod["parameter_schema"]["type"] == "object"
     assert pod["parameter_schema"]["additionalProperties"] is False

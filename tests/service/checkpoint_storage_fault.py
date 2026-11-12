@@ -1,0 +1,39 @@
+"""Test-owned filesystem fault inside a genuinely supervised node process."""
+import json
+import os
+from functools import partial
+from pathlib import Path
+
+from dsnnml.service.node_execution_backend import NodeExecutionBackendRegistry, NodeProcessExecutionBackend
+from dsnnml.service.node_runner import FunctionNodeRunner, NodeRunnerRegistry
+from dsnnml.service.runner import DefaultJobRunner, build_production_node_runner
+
+
+def _run(context, fault_file):
+    original = os.replace
+
+    def replace(source, destination, *args, **kwargs):
+        target = Path(destination)
+        if target.parent.name == "in_progress" and target.name.endswith("-resume.json"):
+            manifest = json.loads(Path(source).read_text("utf-8"))
+            if manifest["completed_epoch"] == int(Path(fault_file).read_text("ascii")):
+                raise OSError("injected checkpoint pointer storage outage")
+        return original(source, destination, *args, **kwargs)
+
+    os.replace = replace
+    try:
+        return build_production_node_runner(context.component).run(context)
+    finally:
+        os.replace = original
+
+
+def _registry(component, fault_file):
+    registry = NodeRunnerRegistry()
+    registry.register(FunctionNodeRunner(component, partial(_run, fault_file=fault_file)))
+    return registry
+
+
+def supervised_storage_fault_runner(fault_file):
+    backends = NodeExecutionBackendRegistry()
+    backends.register(NodeProcessExecutionBackend(partial(_registry, fault_file=str(fault_file))))
+    return DefaultJobRunner(execution_backends=backends)

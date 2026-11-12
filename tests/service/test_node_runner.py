@@ -234,3 +234,33 @@ def test_execution_envelope_can_be_built_before_production_shape_routing():
     assert envelope.component == "Normalizer"
     assert envelope.stage_id == "stage-1"
     assert envelope.parameters == {"method": "zscore"}
+
+
+@pytest.mark.parametrize("root_length", [240, 280])
+@pytest.mark.parametrize("extended_input", [False, True])
+def test_runtime_long_workspace_preserves_plain_uri_and_containment(tmp_path, root_length, extended_input):
+    from dsnnml._paths import io_path
+    from dsnnml.service.node_runner import NodeRuntimeResources
+
+    root = tmp_path / ("x" * max(1, root_length - len(str(tmp_path)) - 1))
+    workspace, sibling = root / "current", root / "source"
+    io_path(workspace).mkdir(parents=True)
+    io_path(sibling).mkdir()
+    path = io_path(workspace) if extended_input else workspace
+    runtime = NodeRuntimeResources.from_local_workspace("current", path)
+    assert runtime.workspace_uri == workspace.as_uri()
+    assert runtime.local_workspace() == workspace
+    restored = NodeRuntimeResources.from_dict(runtime.to_dict())
+    assert restored == runtime and restored.local_workspace() == workspace
+    assert runtime.workspace_path("onnx/model.onnx") == workspace / "onnx/model.onnx"
+    assert runtime.sibling_workspace("source") == sibling
+    with pytest.raises(ValueError, match="escapes"):
+        runtime.workspace_path("../outside.txt")
+    with pytest.raises(ValueError, match="invalid"):
+        runtime.sibling_workspace("current")
+    with pytest.raises(ValueError, match="does not exist"):
+        NodeRuntimeResources.from_local_workspace("missing", root / "absent")
+    not_directory = root / "file"
+    io_path(not_directory).write_bytes(b"not a directory")
+    with pytest.raises(ValueError, match="does not exist"):
+        NodeRuntimeResources.from_local_workspace("file", not_directory)

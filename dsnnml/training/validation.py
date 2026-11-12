@@ -19,6 +19,8 @@ from typing import Callable
 import numpy as np
 import torch
 
+from dsnnml.eval.benchmark import r2_score
+
 
 def _rel_error_per_sample(y_pred: torch.Tensor, y_true: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
     """逐样本相对 L2 误差：‖ŷ−y‖ / ‖y‖（沿输出维），返回 (N,)。"""
@@ -30,9 +32,7 @@ def _rel_error_per_sample(y_pred: torch.Tensor, y_true: torch.Tensor, eps: float
 
 
 def _r2(y_pred: torch.Tensor, y_true: torch.Tensor) -> float:
-    ss_res = (y_pred - y_true).pow(2).sum()
-    ss_tot = (y_true - y_true.mean()).pow(2).sum().clamp_min(1e-12)
-    return float(1 - ss_res / ss_tot)
+    return r2_score(y_pred, y_true)
 
 
 # ──────────────────────────────────────────────────────────────────
