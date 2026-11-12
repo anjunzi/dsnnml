@@ -101,6 +101,8 @@
     "dvc",
     "torchmetrics"
   ],
-  "git_pushed": false,
+  "git_pushed": true,
+  "git_checkpoint": "7683ec1d566fb398fd1231bcfd12717af31e6a91",
+  "git_scope": "private development branch; no images or Run data uploaded; main unchanged",
   "supplemental_acceptance": "offline-image-runtime-acceptance.json"
 }

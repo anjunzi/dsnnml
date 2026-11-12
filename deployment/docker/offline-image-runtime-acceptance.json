@@ -7,7 +7,9 @@
   "algorithm_changed": false,
   "image_changed": false,
   "target_ubuntu_approved": false,
-  "git_status": "audited_pending_push",
+  "git_status": "private_branch_checkpoint_pushed_and_remote_verified",
+  "git_checkpoint": "7683ec1d566fb398fd1231bcfd12717af31e6a91",
+  "git_branch": "codex/offline-image-acceptance-20261112",
   "suites": {
     "grpc_cpu": {
       "passed": true,
