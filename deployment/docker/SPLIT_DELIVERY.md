@@ -1,6 +1,8 @@
 # 两份式离线交付与服务器操作规范
 
 2026-11-13确认。交付拆成环境镜像包和算法代码资料包，运行时仍为一个完整算法服务容器。
+
+现阶段两包已生成，源码冻结于`d495d90`；环境包3.29GB、算法资料包12.75MB。本机最终CPU/GPU Compose各完成2条最小HTTP链路；独立断网专项54项基于明确登记的B镜像，675个算法／资源载荷及环境父层与最终C一致，复用范围见[实际验收记录](split-delivery-acceptance-20261113.json)。不合并成C上的54次新执行。Ubuntu脚本完整执行、目标配置／出站控制及生产批准尚未完成。之后的仓库提交只补本次验收资料，不回写已封存包。
 本页是已确认的实施合同；拆分打包器、绑定校验器、`Dockerfile.application`及`compose.offline.yaml`已加入。本轮用户确认生成两包，真实构建和验收独立登记；目标环境与生产批准不因此开放。接收方优先使用[快速操作](QUICKSTART_OFFLINE.md)。
 
 ## 1. 两份包分别包含什么
@@ -128,7 +130,7 @@ curl --fail -H 'Content-Type: application/json' \
   http://127.0.0.1:8080/production-orders/validate
 ```
 
-检查`valid`、`production_ready`及告警后，才由用户明确选择提交`POST /production-orders`。
+统一生产预检检查顶层`valid`、`submission_ready`及告警后，才由用户明确选择提交`POST /production-orders`；图校验的`production_ready`不能替代统一预检的`submission_ready`。
 准备器覆盖18份生产请求、5份仅预检请求、三条CNN来源工作流及六类操作顺序；仅预检请求不能当生产订单。
 样例模型用于格式与推理联调；历史模型卡Run ID不授予目标服务的候选／恢复资格。继承与恢复必须先在目标服务真实产生来源。详见[sample_data说明](../../sample_data/README.md)。
 

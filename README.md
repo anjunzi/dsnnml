@@ -24,7 +24,7 @@
 目标流程：**核验两包 → 导入环境镜像 → 离线构建服务镜像 → Compose 启动 → 健康和样例预检**。
 宿主运行算法不需要 Python，但需要 Docker Engine 与 Compose；GPU 另需宿主驱动及容器 GPU 支持。
 
-两份式打包／身份校验入口及专用 Compose 已加入；当前正在生成并验收独立交付候选。
+两份式交付包已生成；本机 CPU/GPU Compose 启动和各两条最小 HTTP 链路通过，见[交付验收记录](deployment/docker/split-delivery-acceptance-20261113.json)。
 现有 `scripts.offline_delivery` 仍是完整服务镜像联合包流程，不能冒充新两份式工具。
 用户已确认本轮生成两份交付包；目标 Ubuntu/GPU 配置及正式部署批准单独确认。见[快速部署](deployment/docker/QUICKSTART_OFFLINE.md)与[分步规范](deployment/docker/SPLIT_DELIVERY.md)。
 

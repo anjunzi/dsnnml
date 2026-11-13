@@ -1,0 +1,238 @@
+{
+  "schema_version": "1.0",
+  "batch": "SPLIT-20261113",
+  "source_commit": "d495d90d4dff493a3dcb486d1d9fd12ca69d4bcc",
+  "packages": {
+    "environment": {
+      "sha256": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+      "size": 3292670619,
+      "manifest_sha256": "d501fef85ac6eaa68d17003a9d61d03b9d3955929453cea8ef870fd48bce8297",
+      "checksum_table_sha256": "39bb6b8d5d563d72a2e70f6b3c4956f3a9d97257d5ef786bfadeb26bca73c369",
+      "all_zip_payloads_verified": true
+    },
+    "release": {
+      "sha256": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c",
+      "size": 12750326,
+      "manifest_sha256": "66361d70ef4d80be1121a76b8f3b4e31b43cd99c24a57938d3c14443d5d267e1",
+      "checksum_table_sha256": "ced26a97b8931580d720e06b57da0b289e9977a6705e0e73c62d41eee02ce079",
+      "all_zip_payloads_verified": true
+    }
+  },
+  "environment_images": {
+    "cpu": {
+      "tag": "dsnnml-runtime:py3820-cpu-20261113",
+      "image_id": "sha256:920380e926651f85ac65346cb38047734b85080921ef802f027b0941da39c62e",
+      "layers": [
+        "sha256:8d853c8add5d1e7b0aafc4b68a3d9fb8e7a0da27970c2acf831fe63be4a0cd2c",
+        "sha256:c3772b569c3aabd505e4912b639df012470be249526cc4be60f85fe088845f8a",
+        "sha256:5d2d143f3d7f71a716eed0f9fc1581a5d946ebdc7a132390d16628dc4c14a65c",
+        "sha256:d2a2207b52a4685a5b9331277b784a49c325fa410b61f6c12f62a6b195a85806",
+        "sha256:00771dd2c541076eed5b59d743591d5dde392b019a382d53d55fc05357164f0f",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ]
+    },
+    "gpu": {
+      "tag": "dsnnml-runtime:py3820-gpu-20261113",
+      "image_id": "sha256:c75cc901289dcf7d3a98089ef62b411d5274378cd78df7c723c2acaa5d8c201e",
+      "layers": [
+        "sha256:8d853c8add5d1e7b0aafc4b68a3d9fb8e7a0da27970c2acf831fe63be4a0cd2c",
+        "sha256:c3772b569c3aabd505e4912b639df012470be249526cc4be60f85fe088845f8a",
+        "sha256:5d2d143f3d7f71a716eed0f9fc1581a5d946ebdc7a132390d16628dc4c14a65c",
+        "sha256:d2a2207b52a4685a5b9331277b784a49c325fa410b61f6c12f62a6b195a85806",
+        "sha256:00771dd2c541076eed5b59d743591d5dde392b019a382d53d55fc05357164f0f",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:6473bf23faab36941844f4d0527b304a1e7421afb3172e1b7024b94a09cb1629"
+      ]
+    }
+  },
+  "local_application_images": {
+    "cpu": {
+      "tag": "dsnnml-service:split-cpu-20261113-c",
+      "image_id": "sha256:90a6fc7d833d7200fe14aca0c257e1c7f9feb6970850e80ae88234ac3f9c6852",
+      "environment_id": "sha256:920380e926651f85ac65346cb38047734b85080921ef802f027b0941da39c62e"
+    },
+    "gpu": {
+      "tag": "dsnnml-service:split-gpu-20261113-c",
+      "image_id": "sha256:9efb4e845a848cc8fcda38f1749c08b7d59a47f7ebabb7d11717b4627bc40775",
+      "environment_id": "sha256:c75cc901289dcf7d3a98089ef62b411d5274378cd78df7c723c2acaa5d8c201e"
+    }
+  },
+  "compose_acceptance": {
+    "cpu": {
+      "passed": true,
+      "actual_image_id": "sha256:90a6fc7d833d7200fe14aca0c257e1c7f9feb6970850e80ae88234ac3f9c6852",
+      "orders": 2,
+      "loopback_publish": true,
+      "one_service": true,
+      "egress_policy_verified": false,
+      "result_sha256": "f474e00d310432d05684475889cf76e54707e729b57e8fd35b5adb965e97348c",
+      "sample_production_orders": 18,
+      "sample_preflight_only": 5
+    },
+    "gpu": {
+      "passed": true,
+      "actual_image_id": "sha256:9efb4e845a848cc8fcda38f1749c08b7d59a47f7ebabb7d11717b4627bc40775",
+      "orders": 2,
+      "loopback_publish": true,
+      "one_service": true,
+      "egress_policy_verified": false,
+      "result_sha256": "0b8689f2df38302ab345da1101f7f778d8a6234b4bec0161d87dbb0dde95fa14",
+      "sample_production_orders": 18,
+      "sample_preflight_only": 5
+    }
+  },
+  "standalone_runtime_evidence": {
+    "tests": 54,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "receipts": [
+      {
+        "variant": "cpu",
+        "suite": "grpc",
+        "actual_image_id": "sha256:5ba8174c27ba3a6d7f92ed96ba14f224cffb7a436a5c43eb1f8e965c5c492330",
+        "counts": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "verification_sha256": "98b4932d477c15a5879eb894bc715fa3ec298043f107373a640fd5ba8c38ba2e",
+        "junit_sha256": "01e159a4d7f8bee135714cc64f6f377032e8f5c651b6eec5e8817bc61cea9c99",
+        "runtime_sha256": "f550c77ea7dbf71613ba9bc08738a0af419ea69ce2affa4dde7d267a36a092c0",
+        "network": "none"
+      },
+      {
+        "variant": "cpu",
+        "suite": "cpu-stop",
+        "actual_image_id": "sha256:5ba8174c27ba3a6d7f92ed96ba14f224cffb7a436a5c43eb1f8e965c5c492330",
+        "counts": {
+          "tests": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "verification_sha256": "0ac45649ddffa0f7a4746f761e7f8ae0408bdcb89221cb9120472c7e58f551dc",
+        "junit_sha256": "8ae28410c233d9783ad3d5d7785720c177e5ba102e6f8084cc7dd794ba8c10e5",
+        "runtime_sha256": "e580faaefdf97ee571a38b748c55d15dd847a8540960c976c716ae3262659b1d",
+        "network": "none"
+      },
+      {
+        "variant": "cpu",
+        "suite": "linux-fence",
+        "actual_image_id": "sha256:5ba8174c27ba3a6d7f92ed96ba14f224cffb7a436a5c43eb1f8e965c5c492330",
+        "counts": {
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "verification_sha256": "0cc6bbe7432a3816d189882d29ae45fc2259db52434cf4614d8f857dec3c710e",
+        "junit_sha256": "844ca6c39a198cee25f8822ad2d2a917ac42095ef6dffe7418493ec1c7daf16a",
+        "runtime_sha256": "1c63060fc44d5724c23eaabd5375cb5a2e36f1ef391fac567fa2dcea2ede5749",
+        "network": "none"
+      },
+      {
+        "variant": "gpu",
+        "suite": "grpc",
+        "actual_image_id": "sha256:c06c28a401571dc0153bfab33be406b512a35581f3fd28612a5231c3a0fa6e34",
+        "counts": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "verification_sha256": "4b6aa5a381507ab3c27770afa7abc5dc3d5bcf322698f47a45a9ab7f3b0107c8",
+        "junit_sha256": "8e5468b89688abbdff1def106fb66002853a624488abd20b9224d270a606fa54",
+        "runtime_sha256": "d091069a0c42f71db10b814879853e0252d4e034c6e175a9f7f837057e58ff68",
+        "network": "none"
+      },
+      {
+        "variant": "gpu",
+        "suite": "gpu",
+        "actual_image_id": "sha256:c06c28a401571dc0153bfab33be406b512a35581f3fd28612a5231c3a0fa6e34",
+        "counts": {
+          "tests": 12,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "verification_sha256": "19fe78ee16b80e028a3ee179e66bcfd7e6873f6eef0bdb7572a7708cc40a99f9",
+        "junit_sha256": "f7c518335277dd1992fde4c96abc42a972573df89dc11e8f3effb0b77bd2e193",
+        "runtime_sha256": "43d2a750954e16eb75155e71ac18e6ebe11c3f3e7ed5f5670503b3f619fd9ea3",
+        "network": "none"
+      },
+      {
+        "variant": "gpu",
+        "suite": "gpu-stop",
+        "actual_image_id": "sha256:c06c28a401571dc0153bfab33be406b512a35581f3fd28612a5231c3a0fa6e34",
+        "counts": {
+          "tests": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "verification_sha256": "ab092a766302fde8402d21f8fa09f9d652f10913f43e906f4c85fbedfc38c838",
+        "junit_sha256": "71f9d727c628d69c45a17468c61fbe410b7b4516c90bc4bb421a06593e9cc32e",
+        "runtime_sha256": "82310d951e9a3ba3c7abf2f1d262c28f038e6555fc1cf17e8a5544946352b98b",
+        "network": "none"
+      }
+    ],
+    "actual_source_commit": "2a2a19bcebb991bb25552f8907342e8c9e535390",
+    "reuse_basis": "Final source changes only delivery network/docs and their contract test; all 675 installed algorithm/resource payload entries identical and same runtime parents. These 54 tests ran on the explicitly recorded B image IDs, NOT on C image IDs.",
+    "shared_package_manifest_sha256": "9db823b6ff43e82b9d6d092555f75b688ddba463e9c9725ee9abd110cad7ab8d",
+    "shared_package_files": 675
+  },
+  "static_acceptance": {
+    "windows_initial_contracts": 93,
+    "windows_final_affected": 30,
+    "linux_final_affected": 18,
+    "overlapping_counts_not_added": true,
+    "documentation_files": 221,
+    "documentation_errors": 0
+  },
+  "p1": {
+    "windows_unique_passed": 5435,
+    "windows_skipped": 30,
+    "linux_unique_passed": 5311,
+    "linux_skipped": 172,
+    "unresolved": 0,
+    "full_repository_qualified": false
+  },
+  "python": "3.8.20",
+  "cpu_dependencies": 59,
+  "gpu_dependencies": 72,
+  "gpu": {
+    "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+    "torch": "2.4.1+cu121",
+    "cuda": "12.1"
+  },
+  "sample_models": 21,
+  "sample_models_retrained_this_batch": false,
+  "environment_reload_performed": true,
+  "application_build_network": "none",
+  "wheel_dependency_resolution": false,
+  "host_firewall_modified": false,
+  "host_api_only_loopback": true,
+  "compose_egress_control": "offline host/operator policy; not enforced by Compose",
+  "ubuntu_start_script_syntax_checked": true,
+  "ubuntu_start_script_full_execution": false,
+  "ubuntu_start_script_unverified_reason": "WSL Docker communication unavailable; equivalent load/build/identity/Compose commands executed through Windows Docker CLI.",
+  "production_approved": false,
+  "target_ubuntu_approved": false,
+  "win01": "pending_review",
+  "fmu": "deferred",
+  "raw_receipts_retained_locally": ".artifact-work\\split-local-acceptance-20261113",
+  "failure_evidence_retained": [
+    "rejected-candidate-01: tmpfs list parsing",
+    "rejected-candidate-02: internal bridge host port unavailable",
+    "rejected-harness-cpu: validation harness used graph production_ready instead of aggregate submission_ready"
+  ],
+  "not_run": [
+    "target Ubuntu qualification",
+    "production load/security/SLA approval",
+    "all algorithms retraining",
+    "host firewall changes"
+  ],
+  "authority": "Package/checksum and local evidence only; no reusable Run, stop authority, credential, or production approval"
+}
