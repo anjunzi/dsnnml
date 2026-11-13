@@ -53,7 +53,7 @@ curl --fail -H 'Content-Type: application/json' \
 ```
 
 GPU须在每条Compose命令的 `config/up/ps` 前追加 `-f release/compose.offline.gpu.yaml`，使用GPU应用ID；训练请求仍须明确 `device: cuda`。CPU-only算法不能强制CUDA。
-API仅绑定回环端口，内部网络禁止外连；外部接入由运维配置受控入口。默认只启HTTP API；gRPC推理仍按源码指南显式启动，不因安装依赖自动监听端口。
+API仅绑定回环端口，使用普通桥接网络；禁止外连由离线宿主／运维出站策略保障，Compose本身不作禁止外连保证，也不自动修改宿主防火墙。目标机接入前须验证出站策略；外部API接入由运维配置受控入口。默认只启HTTP API；gRPC推理仍按源码指南显式启动，不因安装依赖自动监听端口。
 先预检，再由用户选择 `POST /production-orders`；`GET /jobs/{id}` 查询结果。样例不是业务精度验收集。
 
 ## 4. 更新和边界

@@ -40,4 +40,5 @@ services:
       start_period: 30s
 networks:
   offline:
-    internal: true
+    # Egress must be controlled by the offline host/operator, not by this bridge.
+    driver: bridge

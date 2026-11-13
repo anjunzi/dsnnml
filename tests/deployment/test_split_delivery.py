@@ -178,7 +178,9 @@ def test_offline_compose_has_only_one_service_and_no_dependency_installation():
     assert api["pull_policy"] == "never" and api["read_only"] is True
     assert api["user"] == "10001:10001" and api["cap_drop"] == ["ALL"]
     assert api["tmpfs"] == ["/tmp:size=1g,mode=1777"]
-    assert compose["networks"]["offline"]["internal"] is True
+    assert compose["networks"]["offline"]["driver"] == "bridge"
+    assert compose["networks"]["offline"].get("internal", False) is False
+    assert api["ports"] == ["127.0.0.1:${DSNNML_PORT:-8080}:8080"]
     assert api["environment"]["GRPC_ENABLE_FORK_SUPPORT"] == "0"
     assert api["volumes"][0]["read_only"] is True
     assert all(v["bind"]["create_host_path"] is False for v in api["volumes"])

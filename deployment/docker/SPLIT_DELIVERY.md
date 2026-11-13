@@ -83,7 +83,7 @@ FROM使用已核验的本地标签，不把镜像配置ID拼成仓库摘要；�
 
 正式发布包的`compose.offline.yaml`应只有普通API服务；CPU/GPU差异由明确配置控制。
 要求：`pull_policy: never`、UID/GID10001、只读根文件系统、独立tmpfs、丢弃多余能力、禁提权、固定资源边界、只读`/data`、可写任务目录、`GRPC_ENABLE_FORK_SUPPORT=0`。
-初验仅绑定宿主`127.0.0.1:8080`，不开放公网；设置内部网络并实测无外网访问。离线不等于`network_mode: none`：后者不能提供预期的宿主端口访问。
+初验仅绑定宿主`127.0.0.1:8080`，不开放公网。2026-11-13本机最小复现确认`internal=true`不发布宿主端口（内部健康正常但发布列表为空）；用户已批准改为普通桥接网络。禁止外连由离线宿主／运维出站策略保障，Compose本身不保证禁止外连，不自动修改宿主防火墙。构建及独立运行专项仍使用`--network=none`；不能据其结果声称Compose已有出站围栏。目标Ubuntu须另验网络策略。[Docker内部网络说明](https://docs.docker.com/reference/cli/docker/network/create/#network-internal-mode-internal)。
 专用配置不需要远程worker变量或自动启用搜索；API健康检查不代表gRPC推理服务已启动。
 
 新发布包验收完成后使用：
