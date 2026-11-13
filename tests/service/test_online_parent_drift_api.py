@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.app import create_app
 from dsnnml.service.online_drift_api import ParentCNNDriftRequest
+from dsnnml.service.online_parent_observation import _digest
 from tests.service.test_cnn_api import _dataset, _request, _wait
 from tests.service.test_cnn_sample_provenance import manifest
 
@@ -60,7 +61,8 @@ def test_real_one_epoch_parent_and_restart_read_only_binding(tmp_path, dimension
     body = windows(tmp_path, arrays, params)
     jobs = tmp_path / "jobs"
     reports = []
-    with TestClient(create_app(jobs_dir=jobs)) as client:
+    app = create_app(jobs_dir=jobs)
+    with TestClient(app) as client:
         result = client.post("/production-orders", json=order)
         assert result.status_code == 202, result.text
         job_id = result.json()["job_id"]
@@ -70,12 +72,28 @@ def test_real_one_epoch_parent_and_restart_read_only_binding(tmp_path, dimension
         response = client.post(url, json=body)
         assert response.status_code == 200, response.text
         reports.append(response.json()["report"])
+        assert reports[0]["parent_binding"]["run_state_sha256"] == _digest(app.state.manager.get(job_id))
         assert len(client.get("/jobs").json()["jobs"]) == 1
-    with TestClient(create_app(jobs_dir=jobs)) as client:
+    reopened = create_app(jobs_dir=jobs)
+    with TestClient(reopened) as client:
         response = client.post(url, json=body)
         assert response.status_code == 200, response.text
         reports.append(response.json()["report"])
-        assert reports[0] == reports[1]
+        assert reports[1]["parent_binding"]["run_state_sha256"] == _digest(reopened.state.manager.get(job_id))
+        # This identity binds the current service Run view, not just model
+        # bytes. Reopening loads persisted supervision metadata absent from
+        # the original in-memory view; do not erase it to stabilize a digest.
+        stable = []
+        for report in reports:
+            content = {key: value for key, value in report.items() if key != "assessment_identity_sha256"}
+            assert report["assessment_identity_sha256"] == _digest(content)
+            content = copy.deepcopy(content)
+            content["parent_binding"].pop("run_state_sha256")
+            stable.append(content)
+        assert stable[0] == stable[1]
+        repeated = client.post(url, json=body)
+        assert repeated.status_code == 200, repeated.text
+        assert repeated.json()["report"] == reports[1]
         assert reports[1]["parent_binding"]["verified"]
         assert reports[1]["binding_report"]["numeric_input_binding_verified"]
         assert reports[1]["binding_report"]["feature_mapping"] == body["feature_mapping"]

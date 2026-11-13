@@ -5,8 +5,9 @@ import torch
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
-from dsnnml.training.resume_checkpoint import RunCheckpointStore
 from tests.service import test_temporal_candidate_api as base
+from tests.service.supervised_checkpoint_fault import configure
+from tests.service.supervised_checkpoint_fault import runner as supervised_runner
 from tests.service.test_temporal_design_plan import recipe as derived_recipe
 
 
@@ -25,27 +26,21 @@ def test_candidate_first_batch_reopen_matches_continuous(tmp_path, monkeypatch, 
     jobs = tmp_path / "jobs"
     value = base.body(tmp_path)
     value["temporal_checkpoint_interval_batches"] = 1
-    with TestClient(create_app(jobs_dir=jobs, runner=base.inline_runner())) as client:
+    control = tmp_path / "node-fault.json"
+    configure(control)
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_runner(control))) as client:
         parent = base.parent_job(client, tmp_path)
         assert settled(client, parent)["status"] == "succeeded"
         parent_before = base.hashes(jobs / parent)
         response = client.post(f"/jobs/{parent}/candidates/validate", json=value)
         assert response.status_code == 200 and response.json()["eligible"], response.text
-        original = RunCheckpointStore.save
-
-        def fail(self, payload, **kwargs):
-            original(self, payload, **kwargs)
-            if "candidate_state" in payload and kwargs.get("completed_batches") == 1:
-                raise OSError("test committed temporal candidate batch")
-
-        with monkeypatch.context() as patch:
-            patch.setattr(RunCheckpointStore, "save", fail)
-            response = client.post(f"/jobs/{parent}/candidates", json=value)
-            assert response.status_code == 202, response.text
-            source = response.json()["job_id"]
-            failed = settled(client, source)
+        configure(control, mode="batch", message="test committed temporal candidate batch")
+        response = client.post(f"/jobs/{parent}/candidates", json=value)
+        assert response.status_code == 202, response.text
+        source = response.json()["job_id"]
+        failed = settled(client, source)
         assert failed["status"] == "failed" and "committed temporal candidate batch" in failed["error"]
-        source_before = base.hashes(jobs / source / "checkpoints/in_progress")
+        source_before = base.hashes(jobs / source)
     with TestClient(create_app(jobs_dir=jobs)) as client:
         response = client.post(f"/jobs/{parent}/candidates", json=value)
         assert response.status_code == 202, response.text
@@ -69,5 +64,5 @@ def test_candidate_first_batch_reopen_matches_continuous(tmp_path, monkeypatch, 
         assert actual["summary"]["candidate_assessment"]["datasets"] == expected["summary"]["candidate_assessment"]["datasets"]
         assert client.get(f"/jobs/{target}/model").status_code == 200
         assert not list((jobs / target / "checkpoints/in_progress").glob("*-resume.json"))
-        assert base.hashes(jobs / source / "checkpoints/in_progress") == source_before
+        assert base.hashes(jobs / source) == source_before
         assert base.hashes(jobs / parent) == parent_before

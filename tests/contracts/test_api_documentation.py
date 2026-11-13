@@ -13,6 +13,22 @@ from scripts.audit_documentation import render as render_inventory
 from scripts.build_api_documentation import METHODS, OUTPUT, render, snapshot
 
 
+def test_http_handoff_does_not_reintroduce_completed_shape_todos():
+    guide = (ROOT / "examples/api_integration/README.md").read_text(encoding="utf-8")
+    for stale in ("统一预检Shape集成仍待", "冻结CNN组合及预检Shape集成仍待",
+                  "冻结CNN组合与生产预检Shape集成仍待", "投影/辨识专项观察仍未完成"):
+        assert stale not in guide
+
+
+def test_current_capability_summary_does_not_regress_semantics_or_onnx_scope():
+    guide = (ROOT / "design/项目当前状态与交付基线.md").read_text(encoding="utf-8")
+    current = guide.split("## 2. 当前能力矩阵", 1)[1].split("## 历史阶段快讯", 1)[0]
+    for stale in ("Linux所属树未验", "语义仅核对特征数组", "归一化包装/GPU导入未开放"):
+        assert stale not in current
+    for supported in ("完整模型/优化器载荷", "固定归一化", "显式展平"):
+        assert supported in current
+
+
 @pytest.fixture(scope="module")
 def current_api():
     return snapshot()

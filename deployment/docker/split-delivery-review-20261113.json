@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-13",
+  "status": "approved_design_documented_service_and_samples_checked",
+  "scope": "split delivery documentation and existing API/sample contracts; not Docker acceptance",
+  "algorithm_python_changed": false,
+  "api_contract_changed": false,
+  "dependencies_changed": false,
+  "docker_built_exported_loaded_or_deployed": false,
+  "new_split_tools_implemented": false,
+  "readme_lines": {"project": 68, "deployment": 38},
+  "history_preserved": ["项目说明与历史记录.md", "deployment/docker/历史部署记录.md"],
+  "source_sample_check": {
+    "valid": true,
+    "production_orders": 16,
+    "preflight_only": 4,
+    "training_executed": false,
+    "note": "Shipped files only. Materialized full pack separately covers 18 orders and 5 preflights."
+  },
+  "test_scope": {
+    "api_and_documentation_contracts": 68,
+    "existing_docker_configuration_contracts_not_runtime": 18,
+    "sample_preparation_relocation_and_model_delivery": 14,
+    "sample_model_execution": "two minimal CPU RBF deliveries per platform; not all models retrained",
+    "http_transport": "in-process TestClient; not network deployment",
+    "python": "3.8.10",
+    "warning_retained": "cryptography Python 3.8 deprecation; dependencies not upgraded"
+  },
+  "receipts": [
+    {"path": ".artifact-work/split-docs-samples-win-01.xml", "sha256": "47762e44f02ee4bca285ff909b0e01d8346bde9dfdc0e54da7f57f5b90dce838", "passed": 100, "failed": 0, "skipped": 0,
+     "before_sha256": "8bb034cfdf5612e873cae10ed23317ef01808a4c368304a090c8f25dfdc5da71", "after_sha256": "35ee514914820e57eb49566c67c4c58eb3e162e3e344547853aba72cb15bcb0d", "inputs_unchanged": true, "invalid_parent_origins": []},
+    {"path": ".artifact-work/split-docs-samples-linux-01.xml", "sha256": "ee049518d39b898c57b7d3bf6b1fc54555a554e3abd037c844bdd2a6c242ce04", "passed": 100, "failed": 0, "skipped": 0,
+     "before_sha256": "290091c49dbcce5bc91f3e44d9650c82ab97ef2cbaa355e432d79a2578e834ca", "after_sha256": "67dfe23c897b4a679da6c615b9337be17ce213b34cfcc20e8eafa953f9f6ecb7", "inputs_unchanged": true, "invalid_parent_origins": []}
+  ],
+  "linux_source_copy": {
+    "manifest": ".artifact-work/split-native-01-source.json",
+    "sha256": "bde9c1ade9f977eb3a1323fe954fa6e227c4dd55636b6814c6e1813d3479a63d",
+    "files": 2380,
+    "verified_before_and_after": true,
+    "not_delivery_package": true
+  },
+  "style_followup_not_additional_cases": [
+    {"path": ".artifact-work/split-doc-style-win.xml", "sha256": "91d85de95ca7e7434d5ec2d87752e7a86cdd0cb7eae6b82f9b91c0d1920d7427", "passed": 3},
+    {"path": ".artifact-work/split-doc-style-linux.xml", "sha256": "ae7b0f46995e1d1f28974e65d6b058bbb178d135d5b2ab9de6d33e7604693e8c", "passed": 3}
+  ],
+  "execution_notes": [
+    "Initial Linux invocation occurred before source copy completed and did not collect tests; not counted as a test result.",
+    "A whitespace-only test import formatting correction followed the two 100-case runs; three affected documentation guards were rechecked on both platforms.",
+    "Final report and explanatory FROM/production-identity notes were added after these receipts; final documentation checks are recorded separately.",
+    "Previous P1 Windows long-running acceptance remains separate; this report does not close P1 or transfer old candidate qualification."
+  ],
+  "final_documentation_checks_not_additional_algorithm_cases": [
+  {
+    "path": ".artifact-work/split-docs-final-win-02.xml",
+    "sha256": "537dca8262458d98450f3aee574bcde9bc4d3cdc8b9dbd056c9984e942a24e9e",
+    "passed": 68,
+    "before_sha256": "691f2efb08c82938520104d3f995d26502459512de4442aafa3b0b995f4575c3",
+    "after_sha256": "35ee514914820e57eb49566c67c4c58eb3e162e3e344547853aba72cb15bcb0d",
+    "inputs_unchanged": true,
+    "not_additional_algorithm_cases": true
+  },
+  {
+    "path": ".artifact-work/split-docs-final-linux-02.xml",
+    "sha256": "1d0c718d80faa5f341c2410ac75513a8689e2a608e46aed29e107f3813e044ae",
+    "passed": 68,
+    "before_sha256": "642fc141ff94de381985b12f854badcca2fbca546b86b4b9addafc74a6038ccd",
+    "after_sha256": "67dfe23c897b4a679da6c615b9337be17ce213b34cfcc20e8eafa953f9f6ecb7",
+    "inputs_unchanged": true,
+    "not_additional_algorithm_cases": true
+  }
+],
+  "documentation_inventory": {"files": 220, "errors": []},
+  "review_findings": ["Existing offline_delivery still produces a full-service image bundle, not split packages.", "Existing Compose includes remote-preview profiles and has no dedicated /data mount; a separate offline API configuration is planned.", "Maintainer supervision fixes the container and image identity; Compose recreation or version replacement does not inherit retry eligibility.", "Sample requests must be materialized at container-visible paths; portable model Run IDs do not grant local recovery authority."],
+  "implementation_order": ["SPLIT-01", "SPLIT-02", "SPLIT-03", "SPLIT-04", "SPLIT-05"],
+  "withholds": ["P1 completion and renewed user confirmation before generating Docker delivery", "WIN01 pending", "FMU withheld", "target Ubuntu/GPU configuration and acceptance", "independent production approval"]
+}

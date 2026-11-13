@@ -23,8 +23,20 @@ def test_relocated_pack_keeps_source_workflows_and_digests(tmp_path):
     assert all(hashlib.sha256(p.read_bytes()).hexdigest() == h for p,h in before.items())
 
 
-def test_real_sample_model_bundle_has_verified_bytes_not_run_authority(tmp_path):
+@pytest.mark.parametrize('metadata_absent', [False, True])
+def test_real_sample_model_bundle_has_verified_bytes_not_run_authority(tmp_path, monkeypatch, metadata_absent):
+    from importlib import metadata
+
+    from dsnnml import __version__
     from scripts.build_sample_delivery import build
+
+    version = metadata.version
+    def read_version(name):
+        if metadata_absent and name == 'dsnnml':
+            raise metadata.PackageNotFoundError(name)
+        return version(name)
+
+    monkeypatch.setattr(metadata, 'version', read_version)
     result = build(tmp_path / 'delivery', selected=['minimal_rbf_reconstruction/production_order.local.json'])
     assert result['complete'] and result['training_executed']
     assert result['scope'] == 'selected_samples' and len(result['models']) == 1
@@ -35,7 +47,15 @@ def test_real_sample_model_bundle_has_verified_bytes_not_run_authority(tmp_path)
         assert not any('jobs/' in name or 'checkpoints/' in name or name.endswith('.sqlite3') for name in archive.namelist())
         manifest = json.loads(archive.read('delivery-manifest.json'))
         assert 'README.txt' in archive.namelist()
+        assert 'data/WORKFLOWS.md' in archive.namelist()
+        assert 'data/operation_workflows.json' in archive.namelist()
         assert manifest['implementation']['files']['scripts/build_sample_delivery.py']
+        identity = manifest['implementation']
+        assert identity['source_version'] == __version__
+        assert identity['distribution_metadata_available'] == (identity['distribution_version'] is not None)
+        if metadata_absent:
+            assert identity['distribution_version'] is None
+        assert identity['installed_distribution_matches_loaded_source_verified'] is False
         for item in manifest['files']:
             assert hashlib.sha256(archive.read(item['path'])).hexdigest() == item['sha256']
         model = manifest['models'][0]

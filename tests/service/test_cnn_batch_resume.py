@@ -141,44 +141,38 @@ def test_epoch_policy_remains_default_and_not_reused_by_batch_policy(tmp_path, m
     assert result.outputs["summary"]["resumed_from_batch"] == 0
 
 
-def test_api_restart_retry_imports_first_epoch_batch_into_worker(tmp_path, monkeypatch):
+def test_api_restart_retry_imports_first_epoch_batch_into_worker(tmp_path):
     import json
-    import os
     from pathlib import Path
 
     from fastapi.testclient import TestClient
 
     from dsnnml.service.app import create_app
+    from tests.service.ordinary_failure_boundary import runner
     from tests.service.test_cnn_api import _dataset, _request, _wait
-    from tests.service.test_cnn_resume_api import _inline_runner, _submit
+    from tests.service.test_cnn_resume_api import _submit
 
     data = tmp_path / "data.npz"
     _dataset(data)
     request = _request(data)
     request["recipe_snapshot"]["nodes"][0]["parameters"]["checkpoint_interval_batches"] = 1
-    real_replace = os.replace
-    count = [0]
-
-    def fail_second_pointer(source, destination, *args, **kwargs):
-        if str(destination).endswith("-resume.json"):
-            count[0] += 1
-            if count[0] == 2:
-                raise OSError("simulated batch pointer outage")
-        return real_replace(source, destination, *args, **kwargs)
-
     jobs = tmp_path / "jobs"
-    with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", fail_second_pointer)
-        with TestClient(create_app(jobs_dir=jobs, runner=_inline_runner())) as client:
-            source_id = _submit(client, request)
-            source = _wait(client, source_id)
-            assert source["status"] == "failed", source
-            assert "simulated batch pointer outage" in source["error"]
-            assert client.get(f"/jobs/{source_id}/model").status_code == 409
+    # The same pointer boundary runs inside a genuinely supervised node. An
+    # inline failure has no durable stop proof and must not authorize retry.
+    with TestClient(create_app(jobs_dir=jobs, runner=runner("batch"))) as client:
+        source_id = _submit(client, request)
+        source = _wait(client, source_id)
+        assert source["status"] == "failed", source
+        assert "batch pointer outage" in source["error"]
+        assert client.get(f"/jobs/{source_id}/model").status_code == 409
     manifest_path = next((jobs / source_id / "checkpoints/in_progress").glob("*-resume.json"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["completed_epoch"] == 0 and manifest["completed_batches"] == 1
+    preserved = {p: p.read_bytes() for p in manifest_path.parent.iterdir() if p.is_file()}
     with TestClient(create_app(jobs_dir=jobs)) as client:
+        preview = client.post(f"/jobs/{source_id}/retry/validate", json={})
+        assert preview.status_code == 200 and preview.json()["eligible"], preview.text
+        assert "ordinary_recorded_processes_stopped" in preview.json()["checked"]
         response = client.post(f"/jobs/{source_id}/retry", json={})
         assert response.status_code == 202, response.text
         job_id = response.json()["job_id"]
@@ -197,6 +191,7 @@ def test_api_restart_retry_imports_first_epoch_batch_into_worker(tmp_path, monke
     # The lifespan joins the worker; observing success alone is not that barrier.
     assert not list((jobs / job_id / "checkpoints/in_progress").glob("*-resume.json"))
     assert Path(manifest_path).is_file()
+    assert preserved == {p: p.read_bytes() for p in preserved}
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])

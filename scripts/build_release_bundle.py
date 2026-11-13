@@ -12,6 +12,7 @@ ROOT_FILES = (
     ".gitattributes",
     ".gitignore",
     "README.md",
+    "项目说明与历史记录.md",
     "CONTEXT.md",
     "CODEX_RECONCILIATION.md",
     "EXTERNAL_INTEGRATION_TASKS.md",

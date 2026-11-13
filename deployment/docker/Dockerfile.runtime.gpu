@@ -1,0 +1,10 @@
+ARG CPU_RUNTIME_IMAGE
+FROM ${CPU_RUNTIME_IMAGE}
+USER 0
+ARG CUDA_LOCK_SHA256
+ARG CUDA_MANIFEST_SHA256
+RUN --mount=from=cuda_wheels,source=.,target=/cuda,readonly \
+    python -c "import hashlib,pathlib; p=pathlib.Path('/cuda'); assert hashlib.sha256((p/'requirements-cuda.lock').read_bytes()).hexdigest()=='${CUDA_LOCK_SHA256}'; assert hashlib.sha256((p/'verification.json').read_bytes()).hexdigest()=='${CUDA_MANIFEST_SHA256}'" && \
+    python -m pip install --no-index --find-links=/cuda/files --no-deps --require-hashes -r /cuda/requirements-cuda.lock && \
+    python -m pip check && python -c "import torch,importlib.util; assert torch.__version__ == '2.4.1+cu121'; assert torch.version.cuda == '12.1'; assert importlib.util.find_spec('dsnnml') is None"
+USER 10001:10001

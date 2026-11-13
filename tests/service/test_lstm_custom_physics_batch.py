@@ -13,7 +13,7 @@ from tests.service.test_lstm_custom_physics_api import assert_snapshots, request
 @pytest.mark.parametrize("failure", ["batch", "export"])
 def test_custom_physics_ordinary_reopen(tmp_path, monkeypatch, failure):
     monkeypatch.setattr(ordinary, "physics_request", request)
-    ordinary.test_batch_and_delivery_failure_restore_after_service_reopen(tmp_path, monkeypatch, "physics", failure)
+    ordinary.test_batch_and_delivery_failure_restore_after_service_reopen(tmp_path, "physics", failure)
     assert_snapshots(tmp_path)
 
 

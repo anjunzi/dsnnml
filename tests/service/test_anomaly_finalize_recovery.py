@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,43 @@ from dsnnml.service.stage_manifest import StageManifestStore
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
 from tests.service.test_anomaly_api import _dataset, _request, _wait
 from tests.service.test_anomaly_resume_api import _inline_runner, _submit
+
+
+def _native_snapshot_fault(context):
+    from dsnnml.service.runner import build_production_node_runner
+
+    original = os.replace
+
+    def fail(source, destination, *args, **kwargs):
+        if Path(destination).name == "transformer_anomaly.pt":
+            raise OSError("injected native snapshot finalization failure")
+        return original(source, destination, *args, **kwargs)
+
+    os.replace = fail
+    try:
+        return build_production_node_runner(context.component).run(context)
+    finally:
+        os.replace = original
+
+
+def _native_snapshot_registry(component):
+    from dsnnml.service.node_runner import FunctionNodeRunner, NodeRunnerRegistry
+
+    registry = NodeRunnerRegistry()
+    registry.register(FunctionNodeRunner(component, _native_snapshot_fault))
+    return registry
+
+
+def _snapshot_failure_runner():
+    from dsnnml.service.node_execution_backend import (
+        NodeExecutionBackendRegistry,
+        NodeProcessExecutionBackend,
+    )
+    from dsnnml.service.runner import DefaultJobRunner
+
+    backends = NodeExecutionBackendRegistry()
+    backends.register(NodeProcessExecutionBackend(_native_snapshot_registry))
+    return DefaultJobRunner(execution_backends=backends)
 
 
 def _epoch_manifests(jobs, run_id):
@@ -35,14 +73,7 @@ def test_finalization_failure_preserves_final_epoch_and_retry_rebuilds_delivery(
     real_stage_write = StageManifestStore._write
     real_path_write = Path.write_text
     real_upsert = ProductionOrderRepository.upsert_run
-    from dsnnml.service import anomaly_snapshot
-    real_snapshot_save = anomaly_snapshot.save_anomaly_snapshot
-
-    def snapshot_save(*args, **kwargs):
-        if failure == "native_snapshot" and not triggered:
-            triggered.append(failure)
-            raise OSError("injected native snapshot finalization failure")
-        return real_snapshot_save(*args, **kwargs)
+    from dsnnml.service.runner import DefaultJobRunner
 
     def stage_write(store, target, manifest):
         if failure == "stage_manifest" and manifest.get("status") == "succeeded" and not triggered:
@@ -68,13 +99,12 @@ def test_finalization_failure_preserves_final_epoch_and_retry_rebuilds_delivery(
         patch.setattr(StageManifestStore, "_write", stage_write)
         patch.setattr(Path, "write_text", card_write)
         patch.setattr(ProductionOrderRepository, "upsert_run", upsert)
-        patch.setattr(anomaly_snapshot, "save_anomaly_snapshot", snapshot_save)
-        app = create_app(jobs_dir=jobs, runner=_inline_runner())
+        app = create_app(jobs_dir=jobs, runner=_snapshot_failure_runner() if failure == "native_snapshot" else DefaultJobRunner())
         with TestClient(app) as client:
             source_id = _submit(client, request)
             source = _wait(client, source_id)
             app.state.manager.shutdown(wait=True)
-            assert triggered == [failure]
+            assert triggered == ([] if failure == "native_snapshot" else [failure])
             assert source["status"] == "failed", source
             assert "finalization failure" in source["error"]
             manifests = _epoch_manifests(jobs, source_id)

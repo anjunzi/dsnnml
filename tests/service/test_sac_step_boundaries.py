@@ -10,11 +10,11 @@ from fastapi.testclient import TestClient
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.app import create_app
-from dsnnml.service.node_worker import NodeProcessExecutor
-from dsnnml.training.resume_checkpoint import RunCheckpointStore
+from tests.service.supervised_checkpoint_fault import configure
+from tests.service.supervised_checkpoint_fault import runner as supervised_runner
 from tests.service.test_cnn_temporal_source import files
 from tests.service.test_sac_step_api import body
-from tests.service.test_sac_step_reopen import inline, terminal
+from tests.service.test_sac_step_reopen import terminal
 
 
 @pytest.mark.parametrize("family", ["preset", "designed"])
@@ -36,30 +36,23 @@ def test_public_step_boundaries(tmp_path, monkeypatch, family, mode):
             metadata=artifact["metadata"]).to_dict()
     baseline = deepcopy(value)
     baseline["recipe_snapshot"]["nodes"][0]["parameters"]["checkpoint_interval_steps"] = 0
-    original = RunCheckpointStore.save
     boundary = 4 if mode in {"warmup", "sparse_tail"} else 1
-
-    def interrupt(store, payload, **kwargs):
-        result = original(store, payload, **kwargs)
-        if kwargs.get("completed_batches") == boundary:
-            raise OSError("test SAC boundary saved")
-        return result
-
+    control = tmp_path / "node-fault.json"
+    configure(control)
     jobs = tmp_path / "jobs"
-    with TestClient(create_app(jobs_dir=jobs)) as client:
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_runner(control))) as client:
         response = client.post("/production-orders", json=baseline)
         assert response.status_code == 202, response.text
         direct = response.json()["job_id"]
         expected = terminal(client, direct)
         assert expected["status"] == "succeeded", expected
-        with monkeypatch.context() as patch:
-            patch.setattr(NodeProcessExecutor, "execute", inline)
-            patch.setattr(RunCheckpointStore, "save", interrupt)
-            response = client.post("/production-orders", json=value)
-            assert response.status_code == 202, response.text
-            source = response.json()["job_id"]
-            failed = terminal(client, source)
-            assert failed["status"] == "failed" and "boundary saved" in failed["error"], failed
+        configure(control, mode="batch", batches=boundary, message="test SAC boundary saved")
+        response = client.post("/production-orders", json=value)
+        assert response.status_code == 202, response.text
+        source = response.json()["job_id"]
+        failed = terminal(client, source)
+        assert failed["status"] == "failed" and "boundary saved" in failed["error"], failed
+        configure(control)
         progress = jobs / source / "checkpoints/in_progress"
         manifest = json.loads(next(progress.glob("*-resume.json")).read_text())
         saved = torch.load(progress / manifest["checkpoint_file"], weights_only=True)["sac_state"]

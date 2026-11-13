@@ -42,7 +42,7 @@ def test_custom_cpu_candidate_epoch_retry(tmp_path, monkeypatch):
 
 def test_custom_cpu_ordinary_epoch_retry(tmp_path, monkeypatch):
     monkeypatch.setattr(recovery, "_request", request)
-    recovery.test_retry_prefers_its_own_epoch_source_over_a_newer_global_candidate(tmp_path, monkeypatch)
+    recovery.test_retry_prefers_its_own_epoch_source_over_a_newer_global_candidate(tmp_path, "cpu")
 
 
 def test_design_is_read_only(tmp_path, monkeypatch):

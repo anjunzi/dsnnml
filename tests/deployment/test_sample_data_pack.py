@@ -16,6 +16,38 @@ from scripts.generate_anomaly_search_sample import generate
 from scripts.prepare_sample_data import ROOT, SAMPLES, collect, prepare
 
 
+def test_prepared_operations_are_portable_and_never_grant_parent_or_stop_authority(tmp_path):
+    from dsnnml.service.schemas import IncrementalCandidateSubmit
+
+    target = tmp_path / "operations"
+    report = prepare(target)
+    workflows = json.loads((target / "operation_workflows.json").read_text("utf-8"))
+    assert workflows["execution_authorized"] is False
+    assert {item["id"] for item in workflows["operations"]} == {
+        "design_component", "fresh", "inherit_weights", "retry", "delivery_only", "maintainer_stop"}
+    assert report["operation_workflows"] == "operation_workflows.json"
+    assert (target / "WORKFLOWS.md").is_file()
+    with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
+        paths = client.get("/openapi.json").json()["paths"]
+        for operation in workflows["operations"]:
+            for step in operation["steps"]:
+                if "path" in step:
+                    assert step["method"].lower() in paths[step["path"]]
+        assert client.get("/jobs").json()["jobs"] == []
+    for relative in workflows["candidate_request_examples"]:
+        body = json.loads((target / relative).read_text("utf-8"))
+        IncrementalCandidateSubmit.model_validate(body)
+        assert body["artifact"]["kind"] == "dataset"
+        assert target.as_uri() in body["artifact"]["uri"]
+        assert set(body) <= {"artifact", "reason", "device", "epochs", "batch_size", "assessment"}
+    relocated = tmp_path / "relocated"
+    prepare(relocated, source=target)
+    for relative in workflows["candidate_request_examples"]:
+        body = json.loads((relocated / relative).read_text("utf-8"))
+        assert relocated.as_uri() in body["artifact"]["uri"]
+        assert target.as_uri() not in body["artifact"]["uri"]
+
+
 def test_all_samples_cover_current_dataset_contracts():
     entries = collect()
     assert sum(x["kind"] == "production_order" for x in entries) == 16

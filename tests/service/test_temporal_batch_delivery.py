@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
 from tests.service import test_temporal_candidate_api as base
+from tests.service.supervised_checkpoint_fault import configure
+from tests.service.supervised_checkpoint_fault import runner as supervised_runner
 from tests.service.test_temporal_batch_lifecycle import submission
 from tests.service.test_temporal_candidate_batch_api import settled
 
@@ -15,10 +17,9 @@ from tests.service.test_temporal_candidate_batch_api import settled
 @pytest.mark.parametrize("candidate", [False, True])
 @pytest.mark.parametrize("derived", [False, True])
 def test_complete_training_delivery_retry_owns_progress(tmp_path, monkeypatch, candidate, derived):
-    import dsnnml.service.temporal_candidate_stages as candidates
-    import dsnnml.training.temporal_field_artifact as ordinary
-
     jobs = tmp_path / "jobs"
+    control = tmp_path / "node-fault.json"
+    configure(control)
     snapshots = {}
 
     def progress(job):
@@ -27,15 +28,12 @@ def test_complete_training_delivery_retry_owns_progress(tmp_path, monkeypatch, c
         payload = torch.load(root / manifest["checkpoint_file"], weights_only=True)
         return payload["candidate_state" if candidate else "ordinary_state"]
 
-    def fail(*args, **kwargs):
-        raise OSError("test temporal native delivery failure")
-
-    with TestClient(create_app(jobs_dir=jobs, runner=base.inline_runner())) as client:
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_runner(control))) as client:
         url, value, parent = submission(client, tmp_path, candidate, derived, monkeypatch)
         parent_before = base.hashes(jobs / parent) if parent else None
-        with monkeypatch.context() as patch:
-            patch.setattr(candidates if candidate else ordinary,
-                          "save_temporal_candidate" if candidate else "save_temporal_field", fail)
+        with monkeypatch.context():
+            failure = dict(mode="native", names=["model.pt"], message="test temporal native delivery failure")
+            configure(control, **failure)
             for attempt in range(2):
                 response = client.post(url, json=value)
                 assert response.status_code == 202, response.text
@@ -49,16 +47,16 @@ def test_complete_training_delivery_retry_owns_progress(tmp_path, monkeypatch, c
                 snapshots[source] = base.hashes(jobs / source / "checkpoints/in_progress")
                 if attempt == 0:
                     expected = saved
-                    patch.setattr(torch.optim.Adam, "step",
-                                  lambda *a, **k: pytest.fail("delivery retry must not train"))
+                    configure(control, **failure, forbid_updates=True)
                 else:
                     assert saved["history"] == expected["history"]
                     assert all(torch.equal(v, saved["best_state_dict"][k])
                                for k, v in expected["best_state_dict"].items())
                 url, value = f"/jobs/{source}/retry", {}
 
-    # Default isolated workers after reopening: no inherited monkeypatches.
-    with TestClient(create_app(jobs_dir=jobs)) as client:
+    # Real isolated workers, with the optimizer guard in the worker itself.
+    configure(control, forbid_updates=True)
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_runner(control))) as client:
         response = client.post(url, json=value)
         assert response.status_code == 202, response.text
         target = response.json()["job_id"]

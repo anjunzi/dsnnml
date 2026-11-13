@@ -228,8 +228,80 @@ def _materialize(root, entries, *, include_workflows=False):
         draft = ROOT / "examples/cnn_temporal_preflight/lstm_component_draft.json"
         _write(root / "cnn-temporal-lstm-definition-request.json", {"definition": _json(draft)})
         catalog["source_dependent_workflows"] = _source_workflows()
+    _operation_workflows(root, catalog)
     _write(root / "sample_catalog.json", catalog)
     return catalog
+
+
+def _operation_workflows(root, catalog):
+    """Portable instructions, not executable plans or historical Run authority."""
+    import numpy as np
+
+    from dsnnml.domain.artifacts import ArtifactRef
+    from dsnnml.service.schemas import IncrementalCandidateSubmit
+
+    def step(method, path):
+        return {"method": method, "path": path}
+
+    requests = []
+    for sample in catalog["samples"]:
+        if sample["file"] not in {"minimal_cnn_field/production_order.local.json",
+                                   "minimal_field_surrogate/production_order.local.json"}:
+            continue
+        order = _json(root / sample["file"])
+        node = order["recipe_snapshot"]["nodes"][0]
+        source = next(iter(order["data_bindings"].values()))
+        source_path = _local_asset((root / sample["file"]).parent, source)
+        with np.load(source_path, allow_pickle=False) as archive:
+            arrays = {key: archive[key].copy() for key in archive.files}
+        field = node["component"] == "FieldSurrogate"
+        for key in arrays:
+            if key in {"coarse_fields", "dense_fields"} or key.endswith("targets"):
+                arrays[key] += np.asarray(.01, dtype=arrays[key].dtype)
+        folder = root / "workflows"
+        folder.mkdir(exist_ok=True)
+        stem = "field" if field else "cnn"
+        data = folder / (stem + "-candidate.npz")
+        with data.open("xb") as stream:
+            np.savez_compressed(stream, **arrays)
+        if field:
+            axes = {"condition_variables": [f"condition_{i}" for i in range(arrays["conditions"].shape[1])],
+                    "field_variables": ["field_0"]}
+            contract = "temporal-field-surrogate-v1"
+        else:
+            axes = {key: node["parameters"][key] for key in ("input_variables", "output_variables")}
+            contract = "grid-supervised-v1"
+        metadata = {**axes, "contract_id": contract, "synthetic": True,
+                    "dataset_version": "synthetic-label-shift-v1"}
+        artifact = ArtifactRef.from_local_file(stem + "-candidate", data, kind="dataset", format="npz", metadata=metadata).to_dict()
+        retention = copy.deepcopy(source)
+        retention["metadata"].update(axes, dataset_version="synthetic-source-v1", contract_id=contract)
+        request = {"artifact": artifact, "reason": "仅用于继承权重联调的合成标签偏移样例", "device": "cpu",
+                   "epochs": 1, "batch_size": 2,
+                   "assessment": {"retention_data": retention, "adaptation_data": artifact}}
+        IncrementalCandidateSubmit.model_validate(request)
+        relative = "workflows/" + stem + "-candidate-request.json"
+        _write(root / relative, request)
+        requests.append(relative)
+    operations = [
+        {"id": "design_component", "steps": [step("GET", "/capabilities/component-designs"),
+            step("POST", "/component-definitions/validate"), step("POST", "/model-graphs/validate")]},
+        {"id": "fresh", "steps": [step("POST", "/production-orders/validate"), step("POST", "/production-orders")]},
+        {"id": "inherit_weights", "steps": [step("GET", "/capabilities/training-modes"),
+            step("POST", "/jobs/{job_id}/candidates/validate"), step("POST", "/jobs/{job_id}/candidates")]},
+        {"id": "retry", "steps": [step("GET", "/jobs/{job_id}"),
+            step("POST", "/jobs/{job_id}/retry/validate"), step("POST", "/jobs/{job_id}/retry")]},
+        {"id": "delivery_only", "steps": [step("POST", "/jobs/{job_id}/retry/validate"),
+            step("POST", "/jobs/{job_id}/retry"), step("GET", "/jobs/{job_id}/events")]},
+        {"id": "maintainer_stop", "steps": [{"operator_only": True,
+            "command": "python -m scripts.maintainer_supervisor stop --root <registered-control-root> --checkpoint-stop"},
+            {"operator_only": True, "command": "python -m scripts.maintainer_supervisor start --root <registered-control-root>"}]},
+    ]
+    _write(root / "operation_workflows.json", {"schema_version": "1.0", "execution_authorized": False,
+        "requires_live_capabilities_and_preflight": True, "parent_run_ids_included": False,
+        "stop_credentials_included": False, "candidate_request_examples": requests, "operations": operations})
+    shutil.copyfile(SAMPLES / "WORKFLOWS.md", root / "WORKFLOWS.md")
+    catalog["operation_workflows"] = "operation_workflows.json"
 
 
 def _source_workflows():

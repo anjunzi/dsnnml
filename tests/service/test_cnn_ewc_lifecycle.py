@@ -43,32 +43,28 @@ def submit(client, url, body):
 
 
 @pytest.mark.parametrize("mode", ["epoch", "batch", "batch_head"])
-def test_mid_training_restart_matches_uninterrupted(tmp_path, monkeypatch, mode):
+def test_mid_training_restart_matches_uninterrupted(tmp_path, mode):
+    from tests.service.checkpoint_storage_fault import supervised_storage_fault_runner
+
     batch = mode != "epoch"
     request, body, old_path = setup(tmp_path, batch=batch, head=mode == "batch_head")
     jobs = tmp_path / "jobs"
-    with TestClient(create_app(jobs_dir=jobs, runner=_inline_runner())) as client:
+    fault = tmp_path / "fault-ewc.txt"
+    fault.write_text("-1", encoding="ascii")
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_storage_fault_runner(fault, after_ewc_commit=True))) as client:
         parent = submit(client, "/production-orders", request)
         assert _wait(client, parent)["status"] == "succeeded"
         parent_bytes = client.get(f"/jobs/{parent}/model").content
-        save = RunCheckpointStore.save
-        failed = []
-        def interrupt(store, payload, **kwargs):
-            result = save(store, payload, **kwargs)
-            if "ewc_state" in payload and not failed:
-                failed.append(kwargs)
-                raise OSError("injected EWC completed progress failure")
-            return result
-        with monkeypatch.context() as patch:
-            patch.setattr(RunCheckpointStore, "save", interrupt)
-            source = submit(client, f"/jobs/{parent}/candidates", body)
-            status = _wait(client, source)
-            assert status["status"] == "failed", status
+        fault.write_text("1", encoding="ascii")
+        source = submit(client, f"/jobs/{parent}/candidates", body)
+        status = _wait(client, source)
+        assert status["status"] == "failed", status
+        assert "injected EWC completed progress failure" in status["error"]
         expected_progress = {"completed_epoch": 0, "completed_batches": 1} if batch else {"completed_epoch": 1}
-        assert failed == [expected_progress]
         checkpoint_dir = jobs / source / "checkpoints/in_progress"
         manifest_path = next(checkpoint_dir.glob("*-resume.json"))
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        assert all(manifest[key] == value for key, value in expected_progress.items())
         state = torch.load(checkpoint_dir / manifest["checkpoint_file"], map_location="cpu", weights_only=True)
         assert state["ewc_state"]["batches_seen"] == 2
         if mode == "batch_head":

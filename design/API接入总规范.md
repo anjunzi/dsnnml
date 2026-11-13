@@ -1,5 +1,7 @@
 # DSNNML API 接入总规范
 
+P1操作样例入口（2026-11-12）：[六类操作指南](../sample_data/WORKFLOWS.md)及准备器生成的`operation_workflows.json`串联已有API；没有新增请求字段或恢复许可。CNN/Field候选请求必须引用本服务真实成功父Run，先预检再提交；导入旧样例须重准备本机URI。机器操作列表不是自动执行授权，完成点仅交付也不是客户端跳过训练开关。
+
 维护者计划停机后的恢复仍沿用 `POST /jobs/{job_id}/retry/validate` 和 `POST /jobs/{job_id}/retry`，不新增业务HTTP接口，也不接受前后端上传停止证明。限定范围、请求示例及 `RECOVERY_STOP_UNVERIFIED` 处理见[维护者宿主监督规范](../deployment/docker/MAINTAINER_SUPERVISOR.md)；受管任务目录须使用维护者入口，旧非受管目录策略不变。实际放行范围以当前验收台账为准，不由原型或旧镜像推导。
 
 DELIV-07当前增量（2026-11-12）：普通GPU训练已复用CPU持久启动/停止证明，默认服务恢复时核对来源及祖先；API字段不变。
@@ -10,7 +12,7 @@ DELIV-07当前增量（2026-11-12）：普通GPU训练已复用CPU持久启动/�
 
 SAFE-02B当前工作区增量：GET `/jobs/{job_id}/references`报告1.1，补引用方已提交状态、7个已知字段及有界间接链；POST `/jobs/{job_id}/cnn-temporal-cleanup/preview`补可空retention_plan，只分类保留、无执行授权。观察变化或权威记录缺失时不生成计划；即使scanned/files_verified仍blocked、cleanup_allowed=false、observations_atomic=false。前后端需接纳新scope与可空字段，不显示删除按钮。详见[引用接口](Run反向引用盘点接入说明.md)、[清理预演](CNN-LSTM只读清理预演说明.md)及[计划首节](算法服务演进计划.md)。完整并发围栏/隔离执行未实现，WIN01待审、FMU暂缓，旧归档不回写。
 
-当前候选核对（CLOSE239，2026-11-11）：合同原92项含复用2项，新增90项双平台通过。成功下载的二进制媒体类型与失败JSON分开；任务成功、数值验收、制品可下载和外部发布是四个判断。不得把失败Run的部分产物当成功模型公开。 算法与CLOSE192冻结wheel一致，未新增API；WIN01仍待审、FMU暂缓。下方历史通过数不迁移，当前证据与限制见[演进计划首节](算法服务演进计划.md)。
+历史候选核对（CLOSE239，2026-11-11）：合同原92项含复用2项，新增90项双平台通过。成功下载的二进制媒体类型与失败JSON分开；任务成功、数值验收、制品可下载和外部发布是四个判断。不得把失败Run的部分产物当成功模型公开。该批算法与CLOSE192冻结wheel一致，未新增API；这不是当前增量源码的身份声明。WIN01仍待审、FMU暂缓。历史通过数不迁移，当前证据与限制见[演进计划首节](算法服务演进计划.md)。
 
 ## 接入状态判定：执行、验收、下载、发布分别处理
 
@@ -183,7 +185,7 @@ DSNNML 是独立算法服务，不是业务平台。本文说明如何调用；[
 | 继承父权重的候选 | `GET /jobs/{job_id}/candidate-parent-validation`，`POST /jobs/{job_id}/candidates/validate`、`/candidates`；SAC 使用专用 `/sac-candidates` | 显式创建新候选，不修改父模型、不自动发布 | [候选对比](CNN候选模型对比评估接入指南.md)、[SAC](SAC自定义组件接入指南.md) |
 | 下载 | `GET /jobs/{job_id}/card`、`/model`、`/bundle`、`/fmu` | 最终状态、实际格式及证明门禁；不能读取半成品替代下载 | 本文第 5 节 |
 | CNN 特征与时序组合 | `/component-features/cnn/*`、`/jobs/{job_id}/cnn-temporal-*` | 数据/来源/图预检与固定CPU组合；保存LSTM的1D/2D/3D来源、生产/恢复/fresh及完整请求已验 | [CNN→LSTM](CNN-LSTM网格时序数据与接入说明.md) |
-| 成功组合限定语义检查 | `POST /jobs/{job_id}/cnn-temporal-semantics/validate` | 只读特征数组、描述与实际数据/CNN来源绑定；不重算特征、不训练、不等于完整恢复或删除许可 | [完整请求/响应/状态](CNN-LSTM制品保留与安全清理规范.md#独立只读语义检查maint-01107批实现限定范围) |
+| 成功组合限定语义检查 | `POST /jobs/{job_id}/cnn-temporal-semantics/validate` | 只读1.1范围：特征/来源、完整模型/优化器载荷及最佳权重交付绑定；不重算特征或ONNX预测，不实际恢复、不授权删除 | [完整请求/响应/状态](CNN-LSTM制品保留与安全清理规范.md#独立只读语义检查maint-01107批实现限定范围) |
 | CNN 受控训练 / TPE | `/capabilities/cnn-training-control`、`/capabilities/cnn-tpe`、`/capabilities/cnn-tpe-seeded`、`/capabilities/cnn-tpe-multi`、`/cnn/tpe/*` | 维护者配置资格/目录/开关；双目标根提交与恢复独立默认关闭，公开受理/恢复专项已验，仍须按部署能力和来源资格准入 | [受控训练](CNN受控训练与恢复接入指南.md)、[TPE](CNN自动调参接入指南.md)、[双目标完整示例](CNN_TPE多目标合同.md) |
 | POD 投影/辨识、ONNX 导入 | `/pod-projections*`、`/pod-identifications*`、`/onnx-initializations*` | 部分 POST 会计算并登记算法制品；导入含 CPU 探针，不是任意 ONNX 可训练 | [评审手册](评审回流开发与验收手册.md)、[ONNX](ONNX批准架构训练适配规划.md) |
 | 覆盖/Benchmark/敏感性/平滑评估 | `/coverage/*`、`/benchmark/*`、`/sensitivity/*`、`/transitions/*` | `evaluate`、保存报告 `reports`、异步 `tasks` 分开；task_id/report_id 不能当 job_id | [覆盖](样本覆盖性分析接入说明.md)、[Benchmark](Benchmark评估接入说明.md)、[敏感性](敏感性分析服务接入规划.md)、[平滑](双模型平滑评估接入说明.md) |
@@ -193,6 +195,8 @@ DSNNML 是独立算法服务，不是业务平台。本文说明如何调用；[
 上表是分组导航，带 `*` 或方括号的写法不是可直接调用的 URL。134 个精确方法/路径及 Schema 均见[完整索引](api/HTTP_API_REFERENCE.md)。现有固定组合的Shape推导已通过 `POST /model-graphs/infer-shapes` 提供；单模型使用 `POST /model-architectures/infer-shapes`。两者不是任意DAG、自动reshape或生产执行许可，范围见[模型架构设计能力对照](模型架构设计能力对照.md)。
 
 三个 TPE 能力查询都只返回代码合同和维护者配置，不检查当前操作系统或运行依赖。`training_submission_supported=true` 不表示 Linux 已支持执行；当前 TPE 仍要求 Windows 默认线程管理器及受监督节点进程。`training_submission_enabled=true` 也只是开关，不能覆盖实际提交的运行环境、数据、来源及停止证明门禁。前端应分别展示“代码支持”“维护者开关”“环境未检查”，不能据此标为“已具备恢复资格”；后端须处理实际提交的拒绝，不提交自制停止声明。字段解释与只读调用示例见 [TPE 指南](CNN自动调参接入指南.md#能力查询的正确解释)。
+
+在线父模型漂移 `POST /online-drift/parents/{job_id}/evaluate` 的 `parent_binding.run_state_sha256` 绑定评估当时的服务 Run 视图，`assessment_identity_sha256` 绑定整份报告，不是模型版本号。服务重启后加载的持久监督元数据可能与原内存视图不同，因此即使模型、检查点、订单和漂移数值未变，报告摘要也可能改变。后端应保留每次完整报告及其来源摘要，不能只因报告摘要改变就判定模型权重改变，也不能删掉 Run 绑定字段以维持旧摘要。视图与输入均未变的重复只读评估应返回一致报告；评估期间来源变化仍须拒绝。该评估不授予恢复、候选训练或发布资格。
 
 ## 4. 普通 CNN 生产闭环：可复用的请求示例
 

@@ -1,16 +1,12 @@
 """Candidate CPU batch resume, frozen parent, paired evaluation; two epochs per fit."""
 
-import json
-import os
-from pathlib import Path
-
 import onnx  # noqa: F401 -- Windows native import order
 import pytest
 import torch
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
-from dsnnml.service.runner import DefaultJobRunner, build_production_node_runner_registry
+from tests.service.ordinary_failure_boundary import runner as failure_runner
 from tests.service.test_cnn_api import _wait
 from tests.service.test_lstm_candidate_api import _body, _hashes
 from tests.service.test_lstm_designed_chain import request as designed_request
@@ -26,8 +22,7 @@ def test_candidate_first_batch_retry_matches_continuous_candidate(tmp_path, monk
     network = next(node for node in request["recipe_snapshot"]["nodes"] if node["component"] == "LSTMBlackbox")
     network["parameters"]["checkpoint_interval_batches"] = 1
     jobs = tmp_path / "jobs"
-    runner = DefaultJobRunner(node_runners=build_production_node_runner_registry("LSTMBlackbox"))
-    with TestClient(create_app(jobs_dir=jobs, runner=runner)) as client:
+    with TestClient(create_app(jobs_dir=jobs)) as client:
         parent, _ = _submit(client, request)
         with client.app.state.manager._lock:
             future = client.app.state.manager._futures.get(parent)
@@ -35,28 +30,22 @@ def test_candidate_first_batch_retry_matches_continuous_candidate(tmp_path, monk
             future.result(timeout=10)
         parent_files = _hashes(jobs / parent)
         body = (physics_body if family == "physics" else _body)(tmp_path)
-        real_replace = os.replace
-
-        def fail(source, destination, *args, **kwargs):
-            target = Path(destination)
-            if target.parent.name == "in_progress" and target.name.endswith("-resume.json"):
-                manifest = json.loads(Path(source).read_text(encoding="utf-8"))
-                if manifest["completed_epoch"] == 0 and manifest.get("completed_batches") == 2:
-                    raise OSError("candidate batch pointer outage")
-            return real_replace(source, destination, *args, **kwargs)
-
-        with monkeypatch.context() as patch:
-            patch.setattr(os, "replace", fail)
-            response = client.post(f"/jobs/{parent}/candidates", json=body)
-            assert response.status_code == 202, response.text
-            source = response.json()["job_id"]
-            failed = _wait(client, source)
-            assert failed["status"] == "failed", failed
-            assert "candidate batch pointer outage" in failed["error"]
+    # A real owned node must produce its own launch/stop evidence before the
+    # next service instance can admit retry; no inline-source credential shim.
+    with TestClient(create_app(jobs_dir=jobs, runner=failure_runner("batch"))) as client:
+        response = client.post(f"/jobs/{parent}/candidates", json=body)
+        assert response.status_code == 202, response.text
+        source = response.json()["job_id"]
+        failed = _wait(client, source)
+        assert failed["status"] == "failed", failed
+        assert "batch pointer outage" in failed["error"]
         client.app.state.manager.shutdown(wait=True)
         source_files = _hashes(jobs / source)
 
     with TestClient(create_app(jobs_dir=jobs)) as client:
+        admission = client.post(f"/jobs/{source}/retry/validate", json={})
+        assert admission.status_code == 200 and admission.json()["eligible"], admission.text
+        assert "ordinary_recorded_processes_stopped" in admission.json()["checked"]
         report = client.post(f"/jobs/{parent}/candidates/validate", json=body)
         assert report.status_code == 200 and report.json()["eligible"], report.text
         response = client.post(f"/jobs/{parent}/candidates", json=body)

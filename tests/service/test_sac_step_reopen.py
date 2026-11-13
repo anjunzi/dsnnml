@@ -9,6 +9,8 @@ from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.app import create_app
 from dsnnml.service.node_worker import NodeProcessExecutor
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
+from tests.service.supervised_checkpoint_fault import configure
+from tests.service.supervised_checkpoint_fault import runner as supervised_runner
 from tests.service.test_cnn_temporal_source import files
 from tests.service.test_sac_simulation import wait
 from tests.service.test_sac_step_api import body, fail_first_step
@@ -52,12 +54,19 @@ def submission(client, root, family, candidate):
 @pytest.mark.parametrize("candidate", [False, True])
 def test_first_step_reopen_matches_continuous(tmp_path, monkeypatch, family, candidate):
     jobs = tmp_path / "jobs"
-    with TestClient(create_app(jobs_dir=jobs)) as client:
+    control = tmp_path / "node-fault.json"
+    configure(control)
+    with TestClient(create_app(jobs_dir=jobs, runner=None if candidate else supervised_runner(control))) as client:
         url, value, parent = submission(client, tmp_path, family, candidate)
         parent_before = files(jobs / parent) if parent else None
         with monkeypatch.context() as patch:
-            patch.setattr(NodeProcessExecutor, "execute", inline)
-            patch.setattr(RunCheckpointStore, "save", fail_first_step(RunCheckpointStore.save))
+            if candidate:
+                # SAC candidates have their separate owner/dispatch lifecycle;
+                # retain its internal fault seam rather than borrowing ordinary authority.
+                patch.setattr(NodeProcessExecutor, "execute", inline)
+                patch.setattr(RunCheckpointStore, "save", fail_first_step(RunCheckpointStore.save))
+            else:
+                configure(control, mode="batch", message="test SAC first step committed")
             response = client.post(url, json=value)
             assert response.status_code == 202, response.text
             source = response.json()["job_id"]

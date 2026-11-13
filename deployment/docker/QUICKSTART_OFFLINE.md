@@ -1,0 +1,63 @@
+# DSNNML 离线快速启动
+
+两份包、一个算法 API 容器。环境包包含 CPU/GPU 两个 Python 3.8.20 环境镜像；算法包包含 wheel、源码、文档、原始样例及21个历史合成模型附件。FMU不包含。
+宿主需要 Docker Engine、Docker Compose、unzip、sha256sum；常规部署不需要宿主 Python。GPU另需 NVIDIA 驱动与容器支持。本机候选不代表目标 Ubuntu 或生产已批准。
+
+## 1. 核验、解包、离线构建
+
+从独立可信渠道取得两个 ZIP 的 SHA-256及两份 `SHA256SUMS` 文件的 SHA-256。不要只相信包旁边同来源的摘要。以下填入批准值；在全新空目录操作，不覆盖旧发布。
+
+```bash
+ENV_ZIP_SHA=填入环境ZIP摘要
+REL_ZIP_SHA=填入算法ZIP摘要
+printf '%s  %s\n' "$ENV_ZIP_SHA" dsnnml-environment.zip | sha256sum -c -
+printf '%s  %s\n' "$REL_ZIP_SHA" dsnnml-release.zip | sha256sum -c -
+unzip dsnnml-environment.zip
+unzip dsnnml-release.zip
+ENV_TABLE_SHA=填入环境SHA256SUMS摘要
+REL_TABLE_SHA=填入算法SHA256SUMS摘要
+bash release/start-offline.sh "$PWD/environment" "$PWD/release" \
+  "$ENV_TABLE_SHA" "$REL_TABLE_SHA" cpu dsnnml-service:release-local-cpu
+```
+
+脚本核验、拒绝冲突标签、导入环境、断网构建并核对源码／wheel与环境层；只构建，不启动或替换服务。保存打印的 `sha256:...` 应用镜像ID。GPU将 `cpu` 改为 `gpu` 并使用新标签。不要运行未核验ZIP内的脚本；不匹配即停止，不自动补包。
+
+## 2. 准备目录和样例
+
+以下目录必须全新且专用；已有目录先由运维核对，不清空、不递归改权限。
+
+```bash
+sudo install -d -o 10001 -g 10001 /srv/dsnnml/data /srv/dsnnml/jobs
+DSNNML_IMAGE=sha256:填入应用镜像ID
+docker run --rm --pull=never --network=none --read-only \
+  --cap-drop=ALL --security-opt=no-new-privileges:true \
+  --tmpfs /tmp:rw,size=256m,mode=1777 \
+  --mount type=bind,src=/srv/dsnnml/data,dst=/data \
+  "$DSNNML_IMAGE" python -B -m scripts.prepare_sample_data --output-dir /data/samples-001
+cp release/offline.env.example ./deploy.env
+```
+
+编辑 `deploy.env` 填写实际镜像ID、数据／任务绝对路径和端口。配置留在发布目录之外，不修改已封存 `release/`。样例准备不训练；仅预检及来源依赖样例遵守 `source/sample_data/WORKFLOWS.md`。历史合成模型不授予目标服务的父Run或恢复资格。
+
+## 3. Compose启动和检查
+
+```bash
+docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.yaml config
+docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.yaml up -d --no-build --pull never api
+docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.yaml ps
+curl --fail http://127.0.0.1:8080/health
+curl --fail http://127.0.0.1:8080/capabilities/components
+curl --fail -H 'Content-Type: application/json' \
+  --data-binary @/srv/dsnnml/data/samples-001/minimal_lstm_blackbox/production_order.local.json \
+  http://127.0.0.1:8080/production-orders/validate
+```
+
+GPU须在每条Compose命令的 `config/up/ps` 前追加 `-f release/compose.offline.gpu.yaml`，使用GPU应用ID；训练请求仍须明确 `device: cuda`。CPU-only算法不能强制CUDA。
+API仅绑定回环端口，内部网络禁止外连；外部接入由运维配置受控入口。默认只启HTTP API；gRPC推理仍按源码指南显式启动，不因安装依赖自动监听端口。
+先预检，再由用户选择 `POST /production-orders`；`GET /jobs/{id}` 查询结果。样例不是业务精度验收集。
+
+## 4. 更新和边界
+
+依赖不变只传新算法包，复用其绑定环境；错配拒绝。升级前关闭新任务准入、确认终态和停止证明、保存一致备份，再用独立目录与标签验证新版本。
+普通Compose重建不提供跨容器续训资格，不删除任务卷、不补造凭据、不自动fresh。维护者计划停机见 `source/deployment/docker/MAINTAINER_SUPERVISOR.md`，仅限固定宿主、镜像和容器。
+API示例见 `source/design/api/HTTP_API_REFERENCE.md`；前后端边界见 `source/EXTERNAL_INTEGRATION_TASKS.md`。Python3.8保留，WIN01待审、FMU暂缓；目标Ubuntu/GPU及生产批准另行确认。

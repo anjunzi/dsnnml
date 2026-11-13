@@ -2,7 +2,6 @@
 
 import copy
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -180,8 +179,8 @@ def test_relocated_block_uses_explicit_map_not_same_tensor_path(tmp_path):
 
 
 @pytest.mark.parametrize("custom", [False, True])
-def test_public_transfer_preview_assessment_restart_retry_generation_and_retrain(tmp_path, monkeypatch, custom):
-    from tests.service.test_cnn_resume_api import _inline_runner
+def test_public_transfer_preview_assessment_restart_retry_generation_and_retrain(tmp_path, custom):
+    from tests.service.checkpoint_storage_fault import supervised_storage_fault_runner
 
     path = tmp_path / "parent.npz"
     arrays = _dataset(path)
@@ -204,37 +203,30 @@ def test_public_transfer_preview_assessment_restart_retry_generation_and_retrain
                 "module_mapping": mapped, "initialization": "pytorch_default_seeded"},
             "assessment": {"retention_data": ref(path), "adaptation_data": ref(new)}}
     jobs = tmp_path / "jobs"
-    failure = {"enabled": False}
-    replace = os.replace
-    def fail_pointer(src, dst, *args, **kwargs):
-        if failure["enabled"] and Path(dst).parent.name == "in_progress" and Path(dst).name.endswith("-resume.json"):
-            if json.loads(Path(src).read_text(encoding="utf-8"))["completed_epoch"] == 2:
-                raise OSError("injected transfer checkpoint outage")
-        return replace(src, dst, *args, **kwargs)
-    with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", fail_pointer)
-        with TestClient(create_app(jobs_dir=jobs, runner=_inline_runner())) as client:
-            response = client.post("/production-orders", json=request)
-            assert response.status_code == 202, response.text
-            parent = response.json()["job_id"]
-            assert _wait(client, parent)["status"] == "succeeded"
-            parent_before = (jobs / parent / "cnn/cnn_field.pt").read_bytes()
-            invalid = copy.deepcopy(body)
-            invalid["cnn_transfer"]["module_mapping"][0]["source"] = "head"
-            response = client.post(f"/jobs/{parent}/candidates", json=invalid)
-            assert response.status_code == 422 and response.json()["error"]["code"] == "CNN_TRANSFER_INVALID", response.text
-            preview = client.post(f"/jobs/{parent}/candidates/validate", json=body)
-            assert preview.status_code == 200 and preview.json()["eligible"], preview.text
-            plan = preview.json()["cnn_transfer_plan"]
-            assert plan["function_equivalence_verified"] is False
-            assert preview.json()["assessment_status"] == "files_validated"
-            assert len(client.get("/jobs").json()["jobs"]) == 1
-            failure["enabled"] = True
-            response = client.post(f"/jobs/{parent}/candidates", json=body)
-            assert response.status_code == 202, response.text
-            failed = response.json()["job_id"]
-            status = _wait(client, failed)
-            assert status["status"] == "failed" and "checkpoint outage" in status["error"], status
+    fault = tmp_path / "fault-epoch.txt"
+    fault.write_text("-1", encoding="ascii")
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_storage_fault_runner(fault))) as client:
+        response = client.post("/production-orders", json=request)
+        assert response.status_code == 202, response.text
+        parent = response.json()["job_id"]
+        assert _wait(client, parent)["status"] == "succeeded"
+        parent_before = (jobs / parent / "cnn/cnn_field.pt").read_bytes()
+        invalid = copy.deepcopy(body)
+        invalid["cnn_transfer"]["module_mapping"][0]["source"] = "head"
+        response = client.post(f"/jobs/{parent}/candidates", json=invalid)
+        assert response.status_code == 422 and response.json()["error"]["code"] == "CNN_TRANSFER_INVALID", response.text
+        preview = client.post(f"/jobs/{parent}/candidates/validate", json=body)
+        assert preview.status_code == 200 and preview.json()["eligible"], preview.text
+        plan = preview.json()["cnn_transfer_plan"]
+        assert plan["function_equivalence_verified"] is False
+        assert preview.json()["assessment_status"] == "files_validated"
+        assert len(client.get("/jobs").json()["jobs"]) == 1
+        fault.write_text("2", encoding="ascii")
+        response = client.post(f"/jobs/{parent}/candidates", json=body)
+        assert response.status_code == 202, response.text
+        failed = response.json()["job_id"]
+        status = _wait(client, failed)
+        assert status["status"] == "failed" and "storage outage" in status["error"], status
     with TestClient(create_app(jobs_dir=jobs)) as client:
         response = client.post(f"/jobs/{failed}/retry", json={"idempotency_key": "transfer-retry"})
         assert response.status_code == 202, response.text

@@ -6,7 +6,7 @@
 
 历史 DELIV-04/06 离线交付增量（2026-11-12；以下仅描述旧候选）：CPU/GPU两个linux/amd64镜像已完成本机导出、重新导入及断网运行验收，Python3.8.20，FMU未安装。CPU通过2个真实HTTP订单及21模型重生成；GPU通过10个CUDA订单及3个CPU-only拒绝场景。镜像身份不变，新增gRPC两镜像各7项、GPU限定恢复12项、CPU监督/恢复6项全部通过，0跳过；算法代码未改。gRPC限容器回环TCP；GPU数值/HTTP恢复不等于GPU服务退出后的持久停止证明资格（该机制仍限CPU）。非全新Docker或目标Ubuntu认证，ONNX推理仍为CPU，Linux TPE不扩大。本批只读挂载测试工具，不将开发依赖安装进镜像；旧包和失败证据保留。镜像、验收边界与重跑入口见deployment/docker/README.md、offline-image-candidates.json及offline-image-runtime-acceptance.json。Git历史已按冻结候选与敏感/运行文件清单核对，提交推送进度以Git交付核对记录为准。
 
-NEXT-05D1已修复CNN→LSTM可信启动凭据传递；独立新候选0.1.16 / 1next05d1的Windows、Linux各85项限定CPU/HTTP验收通过，旧无凭据/未知停止仍拒绝、完成点不重复优化。仅两处算法文件变更；NEXT-04原包、失败证据及413/488项历史台账保留，不转计新包。NEXT-05D其余精确需求及新候选全版本验收仍未完成，WIN01待审、FMU暂缓。
+历史NEXT-05D1记录：已修复CNN→LSTM可信启动凭据传递；独立候选0.1.16 / 1next05d1的Windows、Linux各85项限定CPU/HTTP验收通过，旧无凭据/未知停止仍拒绝、完成点不重复优化。仅两处算法文件变更；NEXT-04原包、失败证据及413/488项历史台账保留，不转计新包。其余精确需求在该批结束时尚未完成；当前进度以[P1收敛记录](P1交付收敛与需求复核.md)和演进计划首节为准。WIN01待审、FMU暂缓。
 
 <details>
 <summary>历史冻结基线与当时执行约束（非当前授权）</summary>

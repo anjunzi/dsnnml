@@ -3,7 +3,6 @@
 import copy
 import hashlib
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -172,8 +171,8 @@ def test_explicit_all_update_matches_existing_default(tmp_path, custom):
 
 
 @pytest.mark.parametrize("custom", [False, True])
-def test_public_preview_submit_retry_and_retrain(tmp_path, monkeypatch, custom):
-    from tests.service.test_cnn_resume_api import _inline_runner
+def test_public_preview_submit_retry_and_retrain(tmp_path, custom):
+    from tests.service.checkpoint_storage_fault import supervised_storage_fault_runner
 
     path = tmp_path / "data.npz"
     arrays = _dataset(path)
@@ -185,38 +184,30 @@ def test_public_preview_submit_retry_and_retrain(tmp_path, monkeypatch, custom):
         apply_definition(parameters)
     parameters.update(epochs=2, checkpoint_interval_batches=1)
     jobs = tmp_path / "jobs"
-    failure = {"enabled": False}
-    replace = os.replace
-
-    def fail_pointer(src, dst, *args, **kwargs):
-        if failure["enabled"] and Path(dst).parent.name == "in_progress" and Path(dst).name.endswith("-resume.json"):
-            if json.loads(Path(src).read_text(encoding="utf-8"))["completed_epoch"] == 2:
-                raise OSError("injected CNN update storage outage")
-        return replace(src, dst, *args, **kwargs)
+    fault = tmp_path / "fault-epoch.txt"
+    fault.write_text("-1", encoding="ascii")
 
     body = {"artifact": ArtifactRef.from_local_file("new", tmp_path / "new.npz", format="npz", kind="dataset").to_dict(),
             "reason": "selected head CPU acceptance", "epochs": 2, "batch_size": 4, "cnn_update_policy": policy()}
-    with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", fail_pointer)
-        with TestClient(create_app(jobs_dir=jobs, runner=_inline_runner())) as client:
-            response = client.post("/production-orders", json=request)
-            assert response.status_code == 202, response.text
-            parent = response.json()["job_id"]
-            assert _wait(client, parent)["status"] == "succeeded"
-            old = (jobs / parent / "cnn/cnn_field.pt").read_bytes()
-            invalid = client.post(f"/jobs/{parent}/candidates", json={**body, "cnn_update_policy": policy("selected_modules", modules=["blocks.99"])})
-            assert invalid.status_code == 422 and invalid.json()["error"]["code"] == "CANDIDATE_CONFIGURATION_INVALID", invalid.text
-            preview = client.post(f"/jobs/{parent}/candidates/validate", json=body)
-            assert preview.status_code == 200 and preview.json()["eligible"], preview.text
-            plan = preview.json()["cnn_update_plan"]
-            assert plan["selected_modules"] == ["head"] and not plan["updated_buffer_names"]
-            assert len(client.get("/jobs").json()["jobs"]) == 1
-            failure["enabled"] = True
-            response = client.post(f"/jobs/{parent}/candidates", json=body)
-            assert response.status_code == 202, response.text
-            failed = response.json()["job_id"]
-            status = _wait(client, failed)
-            assert status["status"] == "failed" and "storage outage" in status["error"], status
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_storage_fault_runner(fault))) as client:
+        response = client.post("/production-orders", json=request)
+        assert response.status_code == 202, response.text
+        parent = response.json()["job_id"]
+        assert _wait(client, parent)["status"] == "succeeded"
+        old = (jobs / parent / "cnn/cnn_field.pt").read_bytes()
+        invalid = client.post(f"/jobs/{parent}/candidates", json={**body, "cnn_update_policy": policy("selected_modules", modules=["blocks.99"])})
+        assert invalid.status_code == 422 and invalid.json()["error"]["code"] == "CANDIDATE_CONFIGURATION_INVALID", invalid.text
+        preview = client.post(f"/jobs/{parent}/candidates/validate", json=body)
+        assert preview.status_code == 200 and preview.json()["eligible"], preview.text
+        plan = preview.json()["cnn_update_plan"]
+        assert plan["selected_modules"] == ["head"] and not plan["updated_buffer_names"]
+        assert len(client.get("/jobs").json()["jobs"]) == 1
+        fault.write_text("2", encoding="ascii")
+        response = client.post(f"/jobs/{parent}/candidates", json=body)
+        assert response.status_code == 202, response.text
+        failed = response.json()["job_id"]
+        status = _wait(client, failed)
+        assert status["status"] == "failed" and "storage outage" in status["error"], status
     with TestClient(create_app(jobs_dir=jobs)) as client:
         response = client.post(f"/jobs/{failed}/retry", json={"idempotency_key": "selected-retry"})
         assert response.status_code == 202, response.text

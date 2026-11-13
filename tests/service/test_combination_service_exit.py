@@ -5,8 +5,8 @@ No checkpoint/launch/stop evidence is synthesized and retry uses the normal
 production runner. Only processes created by this test are stopped.
 """
 
-import json
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -19,8 +19,9 @@ from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
 from tests.service.test_cnn_api import _wait
-from tests.service.test_cnn_temporal_api import request_body  # noqa: F401
-from tests.service.test_cnn_temporal_source import files, trained_source  # noqa: F401
+from tests.service.test_cnn_temporal_api import request_body as request_body
+from tests.service.test_cnn_temporal_source import files
+from tests.service.test_cnn_temporal_source import trained_source as trained_source
 from tests.service.test_onnx_import_hard_exit import _preserved_files
 from tests.service.test_pod_service_exit_lifecycle import _await, _observe_node
 
@@ -28,7 +29,8 @@ from tests.service.test_pod_service_exit_lifecycle import _await, _observe_node
 def _host(root, jobs, mode, epoch):
     root = Path(root)
     with TestClient(create_app(jobs_dir=Path(jobs), execution_mode=mode)) as client:
-        response = client.post("/production-orders", json=json.loads((root / "order.json").read_text()))
+        endpoint = (root / "endpoint.txt").read_text() if (root / "endpoint.txt").exists() else "/production-orders"
+        response = client.post(endpoint, json=json.loads((root / "order.json").read_text()))
         assert response.status_code == 202, response.text
         (root / "accepted.pending").write_text(json.dumps(response.json()))
         os.replace(root / "accepted.pending", root / "accepted.json")
@@ -36,14 +38,17 @@ def _host(root, jobs, mode, epoch):
         os._exit(74)
 
 
-def _interrupt(root, jobs, body, mode, epoch):
+def _interrupt(root, jobs, body, mode, epoch, *, batches=0, endpoint="/production-orders"):
+    root.mkdir(parents=True, exist_ok=True)
     (root / "order.json").write_text(json.dumps(body))
+    (root / "endpoint.txt").write_text(endpoint)
     alive, close = lambda: False, lambda: None
     owner_alive, owner_close = lambda: False, lambda: None
     env = dict(os.environ)
     env["DSNNML_TEST_EXIT_GATE_ROOT"] = str(root)
     env["DSNNML_TEST_EXIT_GATE_JOBS"] = str(jobs)
     env["DSNNML_TEST_EXIT_GATE_EPOCH"] = str(epoch)
+    env["DSNNML_TEST_EXIT_GATE_BATCHES"] = str(batches)
     gate = Path(__file__).parent / "combination_exit_site"
     env["PYTHONPATH"] = str(gate) + os.pathsep + env.get("PYTHONPATH", "")
     with (root / "host.log").open("wb") as log:
@@ -87,7 +92,7 @@ def _source_artifacts(root):
     return preserved
 
 
-def _recover(jobs, source, mode, epoch, *, temporal=False):
+def _recover(jobs, source, mode, epoch, *, temporal=False, batches=0):
     root = jobs / source
     preserved = _source_artifacts(root)
     assert preserved, "interrupted source must retain real checkpoint files"
@@ -102,6 +107,8 @@ def _recover(jobs, source, mode, epoch, *, temporal=False):
         result = _wait(client, target)
         assert result["status"] == "succeeded", result
         assert result["summary"]["resumed_from_epoch"] == epoch
+        if temporal:
+            assert result["summary"]["resumed_from_batch"] == batches
         assert result["summary"]["resume_source_job_id"] == source
         epochs = [e["epoch"] for e in client.get(f"/jobs/{target}/events").json() if e["event"] == "epoch"]
         assert epochs == list(range(epoch + 1, 3))
@@ -111,6 +118,7 @@ def _recover(jobs, source, mode, epoch, *, temporal=False):
             inspected = client.post(f"/jobs/{target}/cnn-temporal-artifacts/validate")
             assert inspected.status_code == 200 and inspected.json()["status"] == "files_verified", inspected.text
     assert _source_artifacts(root) == preserved
+    return target
 
 
 @pytest.mark.parametrize("mode", ["thread", "process"])

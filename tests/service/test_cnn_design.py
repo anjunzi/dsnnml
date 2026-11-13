@@ -3,7 +3,6 @@
 import copy
 import hashlib
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +19,14 @@ from dsnnml.service.cnn_execution import execute_cnn_field
 from dsnnml.service.cnn_incremental import validate_parent_snapshot
 from tests.domain.test_cnn_architecture import definition, draft
 from tests.service.test_cnn_api import _dataset, _request, _wait
-from tests.service.test_cnn_resume import _context, _data, _interrupted, _reject_without_updates, _same_training, _store
+from tests.service.test_cnn_resume import (
+    _context,
+    _data,
+    _interrupted,
+    _reject_without_updates,
+    _same_training,
+    _store,
+)
 
 
 def apply_definition(parameters, value=None):
@@ -225,8 +231,8 @@ def test_public_new_component_candidate_assessment_and_retrain(tmp_path):
 
 @pytest.mark.parametrize("candidate", [False, True])
 @pytest.mark.parametrize("batch", [False, True])
-def test_custom_public_retry_after_storage_failure(tmp_path, monkeypatch, candidate, batch):
-    from tests.service.test_cnn_resume_api import _inline_runner
+def test_custom_public_retry_after_storage_failure(tmp_path, candidate, batch):
+    from tests.service.checkpoint_storage_fault import supervised_storage_fault_runner
 
     path = tmp_path / "parent.npz"
     arrays = _dataset(path)
@@ -236,38 +242,28 @@ def test_custom_public_retry_after_storage_failure(tmp_path, monkeypatch, candid
     params = apply_definition(request["recipe_snapshot"]["nodes"][0]["parameters"])
     params.update(epochs=2, checkpoint_interval_batches=int(batch))
     jobs = tmp_path / "jobs"
-    failure = {"enabled": not candidate}
-    real_replace = os.replace
-
-    def fail_pointer(source, destination, *args, **kwargs):
-        target = Path(destination)
-        if failure["enabled"] and target.parent.name == "in_progress" and target.name.endswith("-resume.json"):
-            if json.loads(Path(source).read_text(encoding="utf-8"))["completed_epoch"] == 2:
-                raise OSError("injected custom CNN checkpoint outage")
-        return real_replace(source, destination, *args, **kwargs)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", fail_pointer)
-        with TestClient(create_app(jobs_dir=jobs, runner=_inline_runner())) as client:
-            response = client.post("/production-orders", json=request)
+    fault = tmp_path / "fault-epoch.txt"
+    fault.write_text("-1" if candidate else "2", encoding="ascii")
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_storage_fault_runner(fault))) as client:
+        response = client.post("/production-orders", json=request)
+        assert response.status_code == 202, response.text
+        source = response.json()["job_id"]
+        if candidate:
+            assert _wait(client, source)["status"] == "succeeded"
+            parent = source
+            parent_file = jobs / parent / "cnn/cnn_field.pt"
+            before = hashlib.sha256(parent_file.read_bytes()).hexdigest()
+            fault.write_text("2", encoding="ascii")
+            response = client.post(f"/jobs/{parent}/candidates", json={
+                "artifact": ArtifactRef.from_local_file("new", tmp_path / "new.npz", format="npz", kind="dataset").to_dict(),
+                "reason": "candidate retry CPU acceptance", "epochs": 2, "batch_size": 4,
+            })
             assert response.status_code == 202, response.text
             source = response.json()["job_id"]
-            if candidate:
-                assert _wait(client, source)["status"] == "succeeded"
-                parent = source
-                parent_file = jobs / parent / "cnn/cnn_field.pt"
-                before = hashlib.sha256(parent_file.read_bytes()).hexdigest()
-                failure["enabled"] = True
-                response = client.post(f"/jobs/{parent}/candidates", json={
-                    "artifact": ArtifactRef.from_local_file("new", tmp_path / "new.npz", format="npz", kind="dataset").to_dict(),
-                    "reason": "candidate retry CPU acceptance", "epochs": 2, "batch_size": 4,
-                })
-                assert response.status_code == 202, response.text
-                source = response.json()["job_id"]
-            status = _wait(client, source)
-            assert status["status"] == "failed", status
-            assert "checkpoint outage" in status["error"]
-            assert client.get(f"/jobs/{source}/checkpoint-validation").json()["status"] == "files_verified"
+        status = _wait(client, source)
+        assert status["status"] == "failed", status
+        assert "storage outage" in status["error"]
+        assert client.get(f"/jobs/{source}/checkpoint-validation").json()["status"] == "files_verified"
 
     # Restart with the actual node-process executor, retaining the same order.
     with TestClient(create_app(jobs_dir=jobs)) as client:

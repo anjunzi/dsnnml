@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,10 @@ from fastapi.testclient import TestClient
 from dsnnml.service.app import create_app
 from dsnnml.service.field_candidate_runtime import field_order_identity
 from dsnnml.service.field_surrogate_execution import execute_field_surrogate
+from dsnnml.service.node_execution_backend import (
+    NodeExecutionBackendRegistry,
+    NodeProcessExecutionBackend,
+)
 from dsnnml.service.node_runner import FunctionNodeRunner, NodeRunnerRegistry
 from dsnnml.service.parent_snapshot import _stage_snapshot_location
 from dsnnml.service.runner import DefaultJobRunner
@@ -55,6 +60,33 @@ def submit(client, parent, request):
     ref = response.json()
     info = _wait_terminal(client, ref["job_id"])
     return ref, info
+
+
+def _failed_field_node(context, point_file):
+    point = Path(point_file).read_text(encoding="utf-8")
+
+    class Fault:
+        def raise_if_requested(self, safe_point=""):
+            context.cancellation_token.raise_if_requested(safe_point)
+            if safe_point == point:
+                raise RuntimeError("injected field failure at " + point)
+
+    return execute_field_surrogate(replace(context, cancellation_token=Fault()))
+
+
+def _failed_field_registry(component, point_file):
+    assert component == "FieldSurrogate"
+    registry = NodeRunnerRegistry()
+    registry.register(FunctionNodeRunner(component, partial(_failed_field_node, point_file=point_file)))
+    return registry
+
+
+def _failed_field_runner(point_file):
+    # The real backend owns launch, wait and durable stop evidence. The
+    # injected safe-point exception never writes or substitutes credentials.
+    backends = NodeExecutionBackendRegistry()
+    backends.register(NodeProcessExecutionBackend(partial(_failed_field_registry, point_file=str(point_file))))
+    return DefaultJobRunner(execution_backends=backends)
 
 
 def test_public_two_generations_cards_events_and_download(produced, tmp_path):  # noqa: F811
@@ -111,22 +143,9 @@ def test_public_two_generations_cards_events_and_download(produced, tmp_path):  
 def test_public_retries_keep_direct_epochs_until_task_success(produced, tmp_path):  # noqa: F811
     _, _, artifact, parent = produced
     before = files(parent)
-    failures = ["field_candidate_after_epoch_save", "field_candidate_export"]
-
-    def handler(context):
-        point = failures.pop(0)
-
-        class Fault:
-            def raise_if_requested(self, safe_point=""):
-                context.cancellation_token.raise_if_requested(safe_point)
-                if safe_point == point:
-                    raise RuntimeError("injected field failure at " + point)
-
-        return execute_field_surrogate(replace(context, cancellation_token=Fault()))
-
-    registry = NodeRunnerRegistry()
-    registry.register(FunctionNodeRunner("FieldSurrogate", handler))
-    with TestClient(create_app(jobs_dir=parent.parent, runner=DefaultJobRunner(node_runners=registry))) as client:
+    point_file = tmp_path / "field-fault.txt"
+    point_file.write_text("field_candidate_after_epoch_save", encoding="utf-8")
+    with TestClient(create_app(jobs_dir=parent.parent, runner=_failed_field_runner(point_file))) as client:
         first, info = submit(client, parent.name, body(artifact))
         assert info["status"] == "failed" and "injected field failure" in info["error"], info
         source = parent.parent / first["job_id"]
@@ -135,6 +154,7 @@ def test_public_retries_keep_direct_epochs_until_task_success(produced, tmp_path
         assert check.status_code == 200, check.text
         assert check.json()["status"] == "files_verified", check.text
         saved = files(source)
+        point_file.write_text("field_candidate_export", encoding="utf-8")
         response = client.post("/jobs/" + source.name + "/retry", json={"reason": "recover first epoch"})
         assert response.status_code == 202, response.text
         second = response.json()["job_id"]
@@ -178,8 +198,8 @@ def test_public_retries_keep_direct_epochs_until_task_success(produced, tmp_path
 
 def test_public_retry_waits_for_owned_post_success_cleanup(produced, tmp_path, monkeypatch):  # noqa: F811
     """Hold real post-commit maintenance until the test joins that exact Run."""
-    from concurrent.futures import Future
     import sys
+    from concurrent.futures import Future
     from threading import Event
 
     from dsnnml.service.job_manager import JobManager
@@ -248,19 +268,18 @@ def test_public_device_rejection_precedes_probe(produced, monkeypatch, device): 
         assert before == client.get("/jobs").json()
 
 
-def test_failure_after_completed_node_keeps_progress_and_retry_republishes(produced):  # noqa: F811
+def test_failure_after_completed_node_keeps_progress_and_retry_republishes(produced, monkeypatch):  # noqa: F811
     _, _, artifact, parent = produced
-    registry = NodeRunnerRegistry()
-    registry.register(FunctionNodeRunner("FieldSurrogate", execute_field_surrogate))
-    real_runner = DefaultJobRunner(node_runners=registry)
 
-    def fail_finalization(context):
-        real_runner(context)
+    def fail_finalization(**kwargs):
         raise RuntimeError("injected after complete node before task success")
 
     request = body(artifact)
     request.update(epochs=1, assessment=None)
-    with TestClient(create_app(jobs_dir=parent.parent, runner=fail_finalization)) as client:
+    with TestClient(create_app(jobs_dir=parent.parent)) as client:
+        # Keep the actual default invocation identity; fail the host-owned
+        # post-node acceptance boundary, not an untrusted wrapper runner.
+        monkeypatch.setattr(client.app.state.manager, "_apply_acceptance", fail_finalization)
         ref, info = submit(client, parent.name, request)
         assert info["status"] == "failed" and "after complete node" in info["error"], info
         source = parent.parent / ref["job_id"]
@@ -283,23 +302,13 @@ def test_failure_after_completed_node_keeps_progress_and_retry_republishes(produ
         assert files(source) == saved
 
 
-def test_corrupt_direct_epoch_is_rejected_not_restarted(produced):  # noqa: F811
+def test_corrupt_direct_epoch_is_rejected_not_restarted(produced, tmp_path):  # noqa: F811
     _, _, artifact, parent = produced
-    registry = NodeRunnerRegistry()
-
-    def handler(context):
-        class Fault:
-            def raise_if_requested(self, point=""):
-                context.cancellation_token.raise_if_requested(point)
-                if point == "field_candidate_after_epoch_save":
-                    raise RuntimeError("injected durable epoch failure")
-
-        return execute_field_surrogate(replace(context, cancellation_token=Fault()))
-
-    registry.register(FunctionNodeRunner("FieldSurrogate", handler))
-    with TestClient(create_app(jobs_dir=parent.parent, runner=DefaultJobRunner(node_runners=registry))) as client:
+    point_file = tmp_path / "field-fault.txt"
+    point_file.write_text("field_candidate_after_epoch_save", encoding="utf-8")
+    with TestClient(create_app(jobs_dir=parent.parent, runner=_failed_field_runner(point_file))) as client:
         ref, info = submit(client, parent.name, body(artifact))
-        assert info["status"] == "failed" and "durable epoch failure" in info["error"], info
+        assert info["status"] == "failed" and "field_candidate_after_epoch_save" in info["error"], info
         source = parent.parent / ref["job_id"]
         progress = source / "checkpoints/field_candidate_in_progress"
         path = next(progress.glob("*.pt"))

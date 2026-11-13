@@ -123,7 +123,7 @@ def test_current_document_leads_match_scope_and_matrix():
     counts = {state: sum(g["status"] == state for g in groups) for state in scope["states"]}
     matrix = scope["latest_matrix"]
     candidate = scope["current_candidate"]["id"].split("-", 1)[0].upper()
-    paths = ["README.md", "组件开发台账.md", "CODEX_RECONCILIATION.md", "dsnnml/service/README.md"]
+    paths = ["项目说明与历史记录.md", "组件开发台账.md", "CODEX_RECONCILIATION.md", "dsnnml/service/README.md"]
     paths += ["design/" + name + ".md" for name in (
         "项目当前状态与交付基线", "未完成开发与待确认清单", "模型架构设计能力对照", "BASE-03b_安装交付一致性")]
     for relative in paths:
@@ -135,7 +135,7 @@ def test_current_document_leads_match_scope_and_matrix():
         if counts['failed']:
             assert f"{counts['failed']}失败待修" in lead, relative
         assert f"Windows{matrix['windows_passed']}通过、Linux{matrix['linux_passed']}通过/{matrix['linux_skipped']}跳过" in lead, relative
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "项目说明与历史记录.md").read_text(encoding="utf-8")
     active = readme.split("## 历史阶段快讯（非当前待办）", 1)[0]
     assert "冻结验收基线使用页首标明的" + candidate + "候选" in active
     assert "SAFE-01工作区增量另行验收" in active

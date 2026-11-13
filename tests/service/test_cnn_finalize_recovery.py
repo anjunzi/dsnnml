@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-import torch
+import torch  # noqa: F401 -- preserve native import order before ONNX helpers
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
@@ -26,16 +26,12 @@ def test_failed_cnn_delivery_retains_final_epoch_and_retry_skips_training(
     _dataset(path)
     jobs = tmp_path / "jobs"
     triggered = []
-    real_export = torch.onnx.export
+    from dsnnml.service.runner import DefaultJobRunner
+    from tests.service.ordinary_failure_boundary import runner
+
     real_stage_write = StageManifestStore._write
     real_card_write = Path.write_text
     real_upsert = ProductionOrderRepository.upsert_run
-
-    def export(*args, **kwargs):
-        if failure == "export" and not triggered:
-            triggered.append(failure)
-            raise OSError("injected CNN export finalization failure")
-        return real_export(*args, **kwargs)
 
     def stage_write(store, target, manifest):
         if failure == "stage_manifest" and manifest.get("status") == "succeeded" and not triggered:
@@ -57,18 +53,20 @@ def test_failed_cnn_delivery_retains_final_epoch_and_retry_skips_training(
         return real_upsert(repository, info)
 
     with monkeypatch.context() as patch:
-        patch.setattr(torch.onnx, "export", export)
         patch.setattr(StageManifestStore, "_write", stage_write)
         patch.setattr(Path, "write_text", card_write)
         patch.setattr(ProductionOrderRepository, "upsert_run", upsert)
-        app = create_app(jobs_dir=jobs, runner=_inline_runner())
+        # Export fails inside the real owned node; host persistence failures
+        # remain at their original boundary after that node has stopped.
+        app = create_app(jobs_dir=jobs, runner=runner("cnn_export") if failure == "export" else DefaultJobRunner())
         with TestClient(app) as client:
             source_id = _submit(client, _request(path))
             source = _wait(client, source_id)
             app.state.manager.shutdown(wait=True)
-            assert triggered == [failure]
+            assert triggered == ([] if failure == "export" else [failure])
             assert source["status"] == "failed", source
-            assert "finalization failure" in source["error"]
+            expected_error = "strict retry fixture export failure" if failure == "export" else "finalization failure"
+            assert expected_error in source["error"]
             manifests = _epoch_manifests(jobs, source_id)
             assert len(manifests) == 1
             manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
@@ -79,6 +77,9 @@ def test_failed_cnn_delivery_retains_final_epoch_and_retry_skips_training(
 
     app = create_app(jobs_dir=jobs)
     with TestClient(app) as client:
+        preview = client.post(f"/jobs/{source_id}/retry/validate", json={})
+        assert preview.status_code == 200 and preview.json()["eligible"], preview.text
+        assert "ordinary_recorded_processes_stopped" in preview.json()["checked"]
         response = client.post(f"/jobs/{source_id}/retry", json={"reason": "storage restored"})
         assert response.status_code == 202, response.text
         target_id = response.json()["job_id"]

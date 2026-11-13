@@ -263,7 +263,12 @@ def test_cnn_temporal_current_data_handoff_matches_capability(tmp_path):
 
 def test_current_status_documents_separate_history_and_keep_local_links():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    current, history = readme.split("## 历史阶段快讯（非当前待办）", 1)
+    assert len(readme.splitlines()) < 100
+    assert "项目说明与历史记录.md" in readme
+    assert "deployment/docker/SPLIT_DELIVERY.md" in readme
+    assert "当前批次74：" not in readme
+    preserved = (ROOT / "项目说明与历史记录.md").read_text(encoding="utf-8")
+    current, history = preserved.split("## 历史阶段快讯（非当前待办）", 1)
     assert "## 接入与分工入口" in current
     assert current.index("## 接入与分工入口") < current.index("## 当前文档与开发口径")
     # Only the live summary belongs before the navigation; old next-steps stay

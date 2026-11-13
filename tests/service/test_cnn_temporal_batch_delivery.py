@@ -1,14 +1,14 @@
 """Two failed deliveries retain complete training without extra Adam updates."""
 
 import json
+from functools import partial
 
-import pytest
 import torch
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
+from tests.service.cnn_temporal_delivery_fault import backend
 from tests.service.test_cnn_api import _wait
-from tests.service.test_cnn_temporal_api import inline_runner
 from tests.service.test_cnn_temporal_api import request_body as request_body  # noqa: F401
 from tests.service.test_cnn_temporal_batch_training import OPTIONS
 from tests.service.test_cnn_temporal_source import files
@@ -23,15 +23,13 @@ def progress(root):
 
 
 def test_two_delivery_failures_then_reopen_no_extra_training(trained_source, request_body, monkeypatch):  # noqa: F811
-    import dsnnml.service.cnn_temporal_delivery as delivery
+    from dsnnml.service import cnn_temporal_execution
 
     request_body["recipe_snapshot"]["nodes"][1]["parameters"] = dict(OPTIONS, checkpoint_interval_batches=1)
     jobs, parent_before = trained_source.parent, files(trained_source)
-    def fail(*args, **kwargs):
-        raise OSError("test native CNN delivery failure")
-    with TestClient(create_app(jobs_dir=jobs, runner=inline_runner())) as client:
+    with TestClient(create_app(jobs_dir=jobs)) as client:
         with monkeypatch.context() as patch:
-            patch.setattr(delivery, "_produce", fail)
+            patch.setattr(cnn_temporal_execution, "NodeProcessExecutionBackend", backend)
             response = client.post("/production-orders", json=request_body)
             assert response.status_code == 202, response.text
             first = response.json()["job_id"]
@@ -39,7 +37,8 @@ def test_two_delivery_failures_then_reopen_no_extra_training(trained_source, req
             assert status["status"] == "failed" and "delivery failure" in status["error"], status
             expected = progress(jobs / first)
             first_before = files(jobs / first)
-            patch.setattr(torch.optim.Adam, "step", lambda *a, **k: pytest.fail("complete training must not update"))
+            patch.setattr(cnn_temporal_execution, "NodeProcessExecutionBackend",
+                          partial(backend, forbid_updates=True))
             response = client.post(f"/jobs/{first}/retry", json={})
             assert response.status_code == 202, response.text
             second = response.json()["job_id"]
@@ -49,6 +48,8 @@ def test_two_delivery_failures_then_reopen_no_extra_training(trained_source, req
             assert not [e for e in client.get(f"/jobs/{second}/events").json() if e["event"] == "epoch"]
             assert client.get(f"/jobs/{second}/model").status_code == 409
             second_before = files(jobs / second)
+    monkeypatch.setattr(cnn_temporal_execution, "NodeProcessExecutionBackend",
+                        partial(backend, fail_delivery=False, forbid_updates=True))
     with TestClient(create_app(jobs_dir=jobs)) as client:
         response = client.post(f"/jobs/{second}/retry", json={})
         assert response.status_code == 202, response.text

@@ -2,6 +2,8 @@
 
 import copy
 import json
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +20,24 @@ from tests.service.test_cnn_api import _dataset, _request, _wait
 from tests.service.test_cnn_resume import _context, _data, _same_training
 from tests.service.test_cnn_search_partial import stop
 from tests.service.test_cnn_search_resume import read_state, state_path
+
+
+def _failed_search_node(context, batch):
+    class Fault:
+        def raise_if_requested(self, safe_point=""):
+            context.cancellation_token.raise_if_requested(safe_point)
+            if safe_point == ("cnn_batch_checkpoint_complete" if batch else "cnn_epoch_complete"):
+                raise RuntimeError("synthetic custom HPO failure")
+
+    return execute_cnn_field(replace(context, cancellation_token=Fault()))
+
+
+def _failed_search_registry(component, batch):
+    from dsnnml.service.node_runner import FunctionNodeRunner, NodeRunnerRegistry
+
+    registry = NodeRunnerRegistry()
+    registry.register(FunctionNodeRunner(component, partial(_failed_search_node, batch=batch)))
+    return registry
 
 
 @pytest.fixture(autouse=True)
@@ -155,7 +175,10 @@ def test_public_contract_rejects_bad_unselected_definition_without_admitting_job
 
 @pytest.mark.parametrize("batch", [False, True])
 def test_public_custom_search_failure_restart_retry_and_selected_fresh_retrain(tmp_path, batch):
-    from dsnnml.service.node_runner import FunctionNodeRunner, NodeRunnerRegistry
+    from dsnnml.service.node_execution_backend import (
+        NodeExecutionBackendRegistry,
+        NodeProcessExecutionBackend,
+    )
     from dsnnml.service.runner import DefaultJobRunner
 
     data = tmp_path / "data.npz"
@@ -163,19 +186,10 @@ def test_public_custom_search_failure_restart_retry_and_selected_fresh_retrain(t
     request = _request(data)
     configure(request["recipe_snapshot"]["nodes"][0]["parameters"], batch=batch)
 
-    class Fault:
-        def raise_if_requested(self, safe_point=""):
-            if safe_point == ("cnn_batch_checkpoint_complete" if batch else "cnn_epoch_complete"):
-                raise RuntimeError("synthetic custom HPO failure")
-
-    def fail(context):
-        context.cancellation_token = Fault()
-        return execute_cnn_field(context)
-
-    registry = NodeRunnerRegistry()
-    registry.register(FunctionNodeRunner("CNNFieldEncoder", fail))
+    backends = NodeExecutionBackendRegistry()
+    backends.register(NodeProcessExecutionBackend(partial(_failed_search_registry, batch=batch)))
     jobs = tmp_path / "jobs"
-    with TestClient(create_app(jobs_dir=jobs, runner=DefaultJobRunner(node_runners=registry))) as client:
+    with TestClient(create_app(jobs_dir=jobs, runner=DefaultJobRunner(execution_backends=backends))) as client:
         response = client.post("/production-orders", json=request)
         assert response.status_code == 202, response.text
         source = response.json()["job_id"]

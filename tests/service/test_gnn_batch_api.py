@@ -7,9 +7,8 @@ import torch
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
-from dsnnml.training.resume_checkpoint import RunCheckpointStore
+from tests.service.ordinary_failure_boundary import runner as failure_runner
 from tests.service.test_gnn_candidate_api import body, hashes, parent_job
-from tests.service.test_gnn_snapshot_api import inline_runner
 from tests.service.test_service_e2e import _wait_terminal
 
 
@@ -18,7 +17,7 @@ def test_candidate_batch_retry_after_service_reopen(tmp_path, monkeypatch, pinn)
     jobs = tmp_path / "jobs"
     value = body(tmp_path, assessment=True)
     value["gnn_checkpoint_interval_batches"] = 1
-    with TestClient(create_app(jobs_dir=jobs, runner=inline_runner())) as client:
+    with TestClient(create_app(jobs_dir=jobs)) as client:
         parent = parent_job(client, tmp_path, pinn=pinn)
         future = client.app.state.manager._futures.get(parent)
         if future:
@@ -26,25 +25,21 @@ def test_candidate_batch_retry_after_service_reopen(tmp_path, monkeypatch, pinn)
         parent_before = hashes(jobs / parent)
         preview = client.post(f"/jobs/{parent}/candidates/validate", json=value)
         assert preview.status_code == 200 and preview.json()["eligible"], preview.text
-        original = RunCheckpointStore.save
-
-        def fail(self, payload, **kwargs):
-            original(self, payload, **kwargs)
-            if "candidate_state" in payload and kwargs.get("completed_batches") == 1:
-                raise OSError("committed candidate first batch")
-
-        with monkeypatch.context() as patch:
-            patch.setattr(RunCheckpointStore, "save", fail)
-            response = client.post(f"/jobs/{parent}/candidates", json=value)
-            assert response.status_code == 202, response.text
-            source = response.json()["job_id"]
-            failed = _wait_terminal(client, source)
-            assert failed["status"] == "failed" and "committed candidate" in failed["error"]
-        source_before = hashes(jobs / source / "checkpoints/in_progress")
+    with TestClient(create_app(jobs_dir=jobs, runner=failure_runner("batch"))) as client:
+        response = client.post(f"/jobs/{parent}/candidates", json=value)
+        assert response.status_code == 202, response.text
+        source = response.json()["job_id"]
+        failed = _wait_terminal(client, source)
+        assert failed["status"] == "failed" and "batch pointer outage" in failed["error"], failed
+        client.app.state.manager.shutdown(wait=True)
+        source_before = hashes(jobs / source)
         manifest = next((jobs / source / "checkpoints/in_progress").glob("*-resume.json"))
         pointer = json.loads(manifest.read_text())
         assert pointer["completed_epoch"] == 0 and pointer["completed_batches"] == 1
     with TestClient(create_app(jobs_dir=jobs)) as client:
+        admission = client.post(f"/jobs/{source}/retry/validate", json={})
+        assert admission.status_code == 200 and admission.json()["eligible"], admission.text
+        assert "ordinary_recorded_processes_stopped" in admission.json()["checked"]
         direct = client.post(f"/jobs/{parent}/candidates", json=value)
         assert direct.status_code == 202, direct.text
         fresh = direct.json()["job_id"]
@@ -67,7 +62,7 @@ def test_candidate_batch_retry_after_service_reopen(tmp_path, monkeypatch, pinn)
         assert result["summary"]["candidate_assessment"]["datasets"] == fresh_result["summary"]["candidate_assessment"]["datasets"]
         assert client.get(f"/jobs/{retry}/model").status_code == 200
         assert not list((jobs / retry / "checkpoints/in_progress").glob("*-resume.json"))
-        assert hashes(jobs / source / "checkpoints/in_progress") == source_before
+        assert hashes(jobs / source) == source_before
         assert hashes(jobs / parent) == parent_before
 
 

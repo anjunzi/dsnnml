@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-from io import BytesIO
 import json
-from pathlib import Path
 import time
 import zipfile
+from io import BytesIO
+from pathlib import Path
 
 from scripts.prepare_sample_data import prepare
 
@@ -93,8 +93,9 @@ def _save_model(client, root, key, body, job):
 def build(output_dir, *, selected=None):
     """Fresh output only. Full mode builds 18 base orders plus 3 source workflows."""
     from fastapi.testclient import TestClient
-    from dsnnml.service.app import create_app
+
     from dsnnml.domain.component_registry import component_catalog
+    from dsnnml.service.app import create_app
     from scripts.prepare_cnn_temporal_requests import build_requests
     root = Path(output_dir).absolute()
     root.mkdir(parents=True, exist_ok=False)
@@ -107,9 +108,21 @@ def build(output_dir, *, selected=None):
                     'Does not cover every fine-tuning, search, recovery, analysis or GPU variant.',
                     'FMU excluded; no target Ubuntu/GPU qualification.'])
     try:
-        from importlib.metadata import version
+        from importlib.metadata import PackageNotFoundError, version
+
+        from dsnnml import __version__
+
+        # A source-only checkout can run with its dependencies already
+        # present, without installed DSNNML distribution metadata. Keep
+        # that absence explicit; a version string is not source identity.
+        try:
+            distribution_version = version('dsnnml')
+        except PackageNotFoundError:
+            distribution_version = None
         code_root = Path(__file__).resolve().parents[1]
-        result['implementation'] = dict(distribution_version=version('dsnnml'),
+        result['implementation'] = dict(distribution_version=distribution_version,
+            distribution_metadata_available=distribution_version is not None,
+            source_version=__version__, installed_distribution_matches_loaded_source_verified=False,
             files={p.relative_to(code_root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                    for folder in ('dsnnml', 'scripts') for p in sorted((code_root/folder).rglob('*.py'))})
         catalog = prepare(root / 'data')

@@ -10,7 +10,8 @@ from dsnnml.service.app import create_app
 from dsnnml.service.joint_execution import execute_joint_temporal
 from dsnnml.service.node_runner import FunctionNodeRunner, NodeRunnerRegistry
 from dsnnml.service.runner import DefaultJobRunner
-from dsnnml.training.resume_checkpoint import RunCheckpointStore
+from tests.service.supervised_checkpoint_fault import configure
+from tests.service.supervised_checkpoint_fault import runner as supervised_runner
 from tests.service.test_joint_candidate_lifecycle import terminal
 from tests.service.test_joint_parent import file_bytes
 from tests.service.test_joint_temporal import request, source
@@ -53,20 +54,16 @@ def submission(client, root, candidate):
 @pytest.mark.parametrize("candidate", [False, True])
 def test_first_batch_reopen_equals_continuous(tmp_path, monkeypatch, candidate):
     jobs = tmp_path / "jobs"
-    with TestClient(create_app(jobs_dir=jobs, runner=inline_runner())) as client:
+    control = tmp_path / "node-fault.json"
+    configure(control)
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_runner(control))) as client:
         url, value, parent = submission(client, tmp_path, candidate)
         parent_before = file_bytes(jobs / parent) if parent else None
-        original = RunCheckpointStore.save
-        def fail(self, payload, **kwargs):
-            original(self, payload, **kwargs)
-            if kwargs.get("completed_batches") == 1:
-                raise OSError("test Joint first batch committed")
-        with monkeypatch.context() as patch:
-            patch.setattr(RunCheckpointStore, "save", fail)
-            response = client.post(url, json=value)
-            assert response.status_code == 202, response.text
-            source_id = response.json()["job_id"]
-            failed = terminal(client.app.state.manager, source_id)
+        configure(control, mode="batch", message="test Joint first batch committed")
+        response = client.post(url, json=value)
+        assert response.status_code == 202, response.text
+        source_id = response.json()["job_id"]
+        failed = terminal(client.app.state.manager, source_id)
         assert failed["status"] == "failed" and "first batch committed" in failed["error"], failed
         before = file_bytes(jobs / source_id / "checkpoints/in_progress")
     with TestClient(create_app(jobs_dir=jobs)) as client:
@@ -101,7 +98,9 @@ def test_first_batch_reopen_equals_continuous(tmp_path, monkeypatch, candidate):
 def test_candidate_retrain_first_batch_reopen_matches_fresh_continuous(tmp_path, monkeypatch, candidate_failed):
     """A copied candidate config is ordinary fresh; retry resumes only that order."""
     jobs = tmp_path / "jobs"
-    with TestClient(create_app(jobs_dir=jobs, runner=inline_runner())) as client:
+    control = tmp_path / "node-fault.json"
+    configure(control)
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_runner(control))) as client:
         manager = client.app.state.manager
         url, value, parent = submission(client, tmp_path, True)
 
@@ -119,19 +118,11 @@ def test_candidate_retrain_first_batch_reopen_matches_fresh_continuous(tmp_path,
         source_files = {job: file_bytes(jobs / job) for job in (parent, candidate)}
         candidate_order = manager.require_order_snapshot(candidate)
         assert "assessment" in candidate_order["recipe_snapshot"]["nodes"][0]["parameters"]["incremental"]
-        save = RunCheckpointStore.save
-
-        def fail_first_batch(store, payload, **kwargs):
-            save(store, payload, **kwargs)
-            if kwargs.get("completed_batches") == 1:
-                raise OSError("test fresh Joint first batch committed")
-
-        with monkeypatch.context() as patch:
-            patch.setattr(RunCheckpointStore, "save", fail_first_batch)
-            response = client.post(f"/jobs/{candidate}/retrain", json={"idempotency_key": "interrupted-fresh"})
-            assert response.status_code == 202, response.text
-            fresh = response.json()["job_id"]
-            failed = terminal(manager, fresh)
+        configure(control, mode="batch", message="test fresh Joint first batch committed")
+        response = client.post(f"/jobs/{candidate}/retrain", json={"idempotency_key": "interrupted-fresh"})
+        assert response.status_code == 202, response.text
+        fresh = response.json()["job_id"]
+        failed = terminal(manager, fresh)
         assert failed["status"] == "failed" and "fresh Joint first batch committed" in failed["error"], failed
         order = manager.require_order_snapshot(fresh)
         assert order["initialization_policy"] == "fresh" and order["order_id"] != candidate_order["order_id"]

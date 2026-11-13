@@ -1,0 +1,9 @@
+services:
+  api:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${DSNNML_GPU_ID:-0}"]
+              capabilities: [gpu]

@@ -9,16 +9,15 @@ from fastapi.testclient import TestClient
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.app import create_app
-from dsnnml.training.resume_checkpoint import RunCheckpointStore
 from scripts.generate_cnn_nd_samples import arrays, parameters
+from tests.service.checkpoint_storage_fault import supervised_storage_fault_runner
 from tests.service.test_cnn_api import _request, _wait
 from tests.service.test_cnn_ewc_lifecycle import submit
-from tests.service.test_cnn_resume_api import _inline_runner
 
 
 @pytest.mark.parametrize("dimension", [1, 2, 3])
 @pytest.mark.parametrize("statistics", ["freeze", "update_selected"])
-def test_custom_nd_selected_block_ewc_resume(tmp_path, monkeypatch, dimension, statistics):
+def test_custom_nd_selected_block_ewc_resume(tmp_path, dimension, statistics):
     old_path, new_path = tmp_path / "old.npz", tmp_path / "new.npz"
     values = arrays(dimension)
     np.savez_compressed(old_path, **values)
@@ -41,7 +40,9 @@ def test_custom_nd_selected_block_ewc_resume(tmp_path, monkeypatch, dimension, s
                                   "batch_norm_statistics": statistics},
             "cnn_ewc": {"old_training_data": ref(old_path), "lambda_ewc": 2., "sample_count": 3, "batch_size": 2}}
     jobs = tmp_path / "jobs"
-    with TestClient(create_app(jobs_dir=jobs, runner=_inline_runner())) as client:
+    fault = tmp_path / "fault-ewc.txt"
+    fault.write_text("-1", encoding="ascii")
+    with TestClient(create_app(jobs_dir=jobs, runner=supervised_storage_fault_runner(fault, after_ewc_commit=True))) as client:
         parent = submit(client, "/production-orders", request)
         status = _wait(client, parent)
         assert status["status"] == "succeeded", status
@@ -50,22 +51,14 @@ def test_custom_nd_selected_block_ewc_resume(tmp_path, monkeypatch, dimension, s
         assert preview.status_code == 200 and preview.json()["eligible"], preview.text
         plan = preview.json()["cnn_update_plan"]
         assert plan["selected_modules"] == ["blocks.0"]
-        save = RunCheckpointStore.save
-        calls = []
-        def interrupt(store, payload, **kwargs):
-            path = save(store, payload, **kwargs)
-            if "ewc_state" in payload and not calls:
-                calls.append(kwargs)
-                raise OSError("injected ND EWC first-batch failure")
-            return path
-        with monkeypatch.context() as patch:
-            patch.setattr(RunCheckpointStore, "save", interrupt)
-            source = submit(client, f"/jobs/{parent}/candidates", body)
-            status = _wait(client, source)
-            assert status["status"] == "failed", status
-        assert calls == [{"completed_epoch": 0, "completed_batches": 1}]
+        fault.write_text("1", encoding="ascii")
+        source = submit(client, f"/jobs/{parent}/candidates", body)
+        status = _wait(client, source)
+        assert status["status"] == "failed", status
+        assert "injected EWC completed progress failure" in status["error"]
         directory = jobs / source / "checkpoints/in_progress"
         manifest = json.loads(next(directory.glob("*-resume.json")).read_text(encoding="utf-8"))
+        assert manifest["completed_epoch"] == 0 and manifest["completed_batches"] == 1
         saved = torch.load(directory / manifest["checkpoint_file"], map_location="cpu", weights_only=True)
         assert set(saved["ewc_state"]["anchor"]) == set(plan["trainable_parameter_names"])
         assert saved["ewc_evidence"]["batches_seen"] == 2
