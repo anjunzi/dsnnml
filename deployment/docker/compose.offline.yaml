@@ -8,7 +8,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    tmpfs: [/tmp:size=1g,mode=1777]
+    tmpfs: ["/tmp:size=1g,mode=1777"]
     pids_limit: 512
     cpus: ${DSNNML_CPUS:-2.0}
     mem_limit: ${DSNNML_MEMORY:-4g}

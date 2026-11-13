@@ -65,8 +65,12 @@ Dockerfile不得引入需在线拉取的构建前端或其他外部构建输入�
 : "${ENVIRONMENT_TAG:?填入清单中的本地环境标签}"
 : "${APPLICATION_TAG:?填入本次独立服务镜像标签}"
 test "$(docker image inspect --format '{{.Id}}' "$ENVIRONMENT_TAG")" = "$ENVIRONMENT_IMAGE_ID" || exit 1
+SOURCE_MANIFEST_SHA256=$(cat release/source-manifest.sha256)
+TORCH_VERSION=2.4.1+cpu # GPU环境改为2.4.1+cu121，必须与已批准环境一致
 docker build --pull=false --network=none \
   --build-arg RUNTIME_IMAGE="$ENVIRONMENT_TAG" \
+  --build-arg SOURCE_MANIFEST_SHA256="$SOURCE_MANIFEST_SHA256" \
+  --build-arg TORCH_VERSION="$TORCH_VERSION" \
   --file release/Dockerfile.application --tag "$APPLICATION_TAG" release
 docker image inspect --format '{{.Id}}' "$APPLICATION_TAG"
 ```
