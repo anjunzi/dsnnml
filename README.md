@@ -7,7 +7,7 @@
 
 | 要做什么 | 阅读入口 |
 |---|---|
-| 在离线 Ubuntu 服务器部署 | [离线部署入口](deployment/docker/README.md) |
+| 在离线 Ubuntu 服务器部署、修改端口 | [逐步交付说明](deployment/docker/交付说明.md)、[部署入口](deployment/docker/README.md) |
 | 理解环境包与算法包如何分开交付 | [两份式离线交付方案](deployment/docker/SPLIT_DELIVERY.md) |
 | 后端调用 API、理解请求与响应 | [API 接入总规范](design/API接入总规范.md)、[完整 HTTP 接口与示例](design/api/HTTP_API_REFERENCE.md) |
 | 前端展示参数、状态和错误 | [外部团队任务与验收清单](design/外部团队任务与验收清单.md) |

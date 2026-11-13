@@ -27,7 +27,8 @@ bash release/start-offline.sh "$PWD/environment" "$PWD/release" \
 以下目录必须全新且专用；已有目录先由运维核对，不清空、不递归改权限。
 
 ```bash
-sudo install -d -o 10001 -g 10001 /srv/dsnnml/data /srv/dsnnml/jobs
+sudo install -d -m 0755 -o 10001 -g 10001 /srv/dsnnml/data
+sudo install -d -m 0750 -o 10001 -g 10001 /srv/dsnnml/jobs
 DSNNML_IMAGE=sha256:填入应用镜像ID
 docker run --rm --pull=never --network=none --read-only \
   --cap-drop=ALL --security-opt=no-new-privileges:true \
@@ -37,9 +38,11 @@ docker run --rm --pull=never --network=none --read-only \
 cp release/offline.env.example ./deploy.env
 ```
 
-编辑 `deploy.env` 填写实际镜像ID、数据／任务绝对路径和端口。配置留在发布目录之外，不修改已封存 `release/`。样例准备不训练；仅预检及来源依赖样例遵守 `source/sample_data/WORKFLOWS.md`。历史合成模型不授予目标服务的父Run或恢复资格。
+编辑 `deploy.env` 填写实际镜像ID、数据／任务绝对路径和端口。配置放在`release/`外的解压工作目录，不修改已封存 `release/`。样例准备不训练；仅预检及来源依赖样例遵守 `release/source/sample_data/WORKFLOWS.md`。历史合成模型不授予目标服务的父Run或恢复资格。
 
 ## 3. Compose启动和检查
+
+首次部署按[交付说明](交付说明.md)先用`docker ps -a --filter label=com.docker.compose.project=dsnnml`检查同名项目；若已有容器（包括停止状态），暂停交维护者确认，不直接执行`up`覆盖。新解压目录不会隔离同名项目。
 
 ```bash
 docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.yaml config
@@ -59,5 +62,5 @@ API仅绑定回环端口，使用普通桥接网络；禁止外连由离线宿�
 ## 4. 更新和边界
 
 依赖不变只传新算法包，复用其绑定环境；错配拒绝。升级前关闭新任务准入、确认终态和停止证明、保存一致备份，再用独立目录与标签验证新版本。
-普通Compose重建不提供跨容器续训资格，不删除任务卷、不补造凭据、不自动fresh。维护者计划停机见 `source/deployment/docker/MAINTAINER_SUPERVISOR.md`，仅限固定宿主、镜像和容器。
-API示例见 `source/design/api/HTTP_API_REFERENCE.md`；前后端边界见 `source/EXTERNAL_INTEGRATION_TASKS.md`。Python3.8保留，WIN01待审、FMU暂缓；目标Ubuntu/GPU及生产批准另行确认。
+普通Compose重建不提供跨容器续训资格，不删除任务卷、不补造凭据、不自动fresh。维护者计划停机见 `release/source/deployment/docker/MAINTAINER_SUPERVISOR.md`，仅限固定宿主、镜像和容器。
+API示例见 `release/source/design/api/HTTP_API_REFERENCE.md`；前后端边界见 `release/source/EXTERNAL_INTEGRATION_TASKS.md`。Python3.8保留，WIN01待审、FMU暂缓；目标Ubuntu/GPU及生产批准另行确认。

@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.0",
+  "batch": "SPLIT-CLEANUP-20261113",
+  "status": "completed_local_scope",
+  "delivery_source_commit": "d495d90d4dff493a3dcb486d1d9fd12ca69d4bcc",
+  "delivery_directory": "dist/offline-split-20261113",
+  "latest_archives": {
+    "dsnnml-environment.zip": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+    "dsnnml-release.zip": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c"
+  },
+  "latest_archives_unchanged_after_cleanup": true,
+  "removed_files": {
+    "expanded_environment": {"path": "dist/offline-split-20261113/environment", "files": 12, "bytes": 3292668851, "zip_entries_verified_before_delete": true, "recoverable_from_retained_zip": true},
+    "old_archives": [
+      {"path": "dist/offline-split-20261113/rejected-candidate-01/dsnnml-release.zip", "bytes": 12749282, "sha256": "00761c22cdaef667e2b69828e28254a84db6782012676d4048bca9f19f1c67be"},
+      {"path": "dist/offline-split-20261113/rejected-candidate-02/dsnnml-release.zip", "bytes": 12749362, "sha256": "f5514a73a56baf9e508c9996ef7c55ee3c7f8f7efc81552468ea15e2f1f811d8"}
+    ],
+    "total_bytes": 3318167495,
+    "old_expanded_releases_and_failure_receipts_retained": true
+  },
+  "removed_image_ids": [
+    "sha256:e4e528a89ccf5469700b1c25239fc61e98c00a12a3399cfbfd70f035d00a4447",
+    "sha256:a08a79bdd27e04be6279d2a73340ee67d8e052433d33db6277614cdcbe5a446d",
+    "sha256:5ba8174c27ba3a6d7f92ed96ba14f224cffb7a436a5c43eb1f8e965c5c492330",
+    "sha256:c06c28a401571dc0153bfab33be406b512a35581f3fd28612a5231c3a0fa6e34"
+  ],
+  "removed_exited_container_ids": [
+    "d25053e605d03a700e78dee13b01b4746563641e0027f855fbe6aeb1901e4016",
+    "b8828a215536bcf3bbb2231de533bf440ba153c905d2a9a5c2a40ae38b7d8a22",
+    "c99aa5af21089f813781294548d08332f30a0cd81316489ef12a871b54602c08",
+    "fddca5a57f30ca932e67d84c3835ad77cd9c58fe37b3ea1cbd3bcbd5ddde5e88",
+    "43e4c6e6deecd7f11b15966741b60f715af66c1968ae878482f04e726ae3be86",
+    "d978f8f76b431ae0fdc0f230ab0030936e2d66240ac5a6729d99699795fe8637"
+  ],
+  "retained_image_ids": [
+    "sha256:90a6fc7d833d7200fe14aca0c257e1c7f9feb6970850e80ae88234ac3f9c6852",
+    "sha256:9efb4e845a848cc8fcda38f1749c08b7d59a47f7ebabb7d11717b4627bc40775",
+    "sha256:920380e926651f85ac65346cb38047734b85080921ef802f027b0941da39c62e",
+    "sha256:c75cc901289dcf7d3a98089ef62b411d5274378cd78df7c723c2acaa5d8c201e",
+    "sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f"
+  ],
+  "cache_cleanup": {
+    "input_records_removed": 11,
+    "old_application_records_removed": 16,
+    "exact_id_filters_only": true,
+    "approximate_reclaimed_decimal_gb": 3.60,
+    "remaining_records": 15,
+    "all_remaining_shared_with_retained_images": true,
+    "remaining_reclaimable_bytes": 0,
+    "not_additive_with_image_sizes": true
+  },
+  "protected_comparison": {
+    "entries": 17203,
+    "regular_files_sha256_unchanged": 17165,
+    "linux_test_links_metadata_only_unchanged": 38,
+    "links_not_followed": true,
+    "before_and_after_inventory_sha256": "8a19e1d9672b9d45b79255c408b6bc6644c93d86e2a6196af32139dbbd10e60b",
+    "scope": [".artifact-work/split-local-acceptance-20261113", ".artifact-work/deployment-doc-port-20261113", "dist/offline-split-20261113/release", "dist/offline-split-20261113/rejected-candidate-01/release", "dist/offline-split-20261113/rejected-candidate-02/release"]
+  },
+  "raw_evidence": {
+    ".artifact-work/cleanup-split-20261113/plan.json": "86c5e39f1cab67e0798ee166597e7b7c01baa1da434386dcea4c519634064849",
+    ".artifact-work/cleanup-split-20261113/result.json": "b6c576e6bfdb34b6ff893d27bc18e0861daa3b127023539f261a4b85e0f13797",
+    ".artifact-work/cleanup-split-20261113-old-image-cache/result.json": "691e6333ebfbc7dcb0d0754233258ce334ae245d4900727f5e0bbd0f6c24e69f",
+    ".artifact-work/deployment-doc-port-20261113/result.json": "da85cd9dac59f6e5e81b077daeaec5e013cd30a58c4bf078c319ec73bb99ea04",
+    ".artifact-work/deployment-doc-port-20261113/documentation-tests.xml": "9c9896ac4b85dc8780a3730e29d8d78737573f1b7b9800b6b9589ee17973194c",
+    ".artifact-work/deployment-doc-catalog-20261113.xml": "65f5d5474be92f8a5c8eafef1aca85b1afa1505e714d7675af4b9780a103f0dc",
+    ".artifact-work/deployment-doc-final-20261113.xml": "f5f390dd5deba30d788ce124b46e624e928149d765256518b3f585efa0547a59",
+    ".artifact-work/delivery-precommit-final-20261113.xml": "ae3cf19281ba946aa0660e90b44d09dd4e491b0618ad211c210947074aaa9316"
+  },
+  "checks": {
+    "port_recreation_http_health": {"ports": [18188, 18189], "old_port_closed": true, "container_id_changed": true, "training_submitted": false},
+    "bash_blocks_syntax_checked": 15,
+    "operator_guide_contracts_passed": 4,
+    "api_and_documentation_contracts_passed": 34,
+    "final_combined_rerun_passed_not_additive": 38,
+    "documentation_inventory_files": 223,
+    "documentation_link_errors": 0,
+    "python38_deprecation_warning_retained": true,
+    "failed_read_only_link_scan_preserved": ".artifact-work/cleanup-split-20261113-plan",
+    "successful_read_only_plan": ".artifact-work/cleanup-split-20261113-plan-02"
+  },
+  "precommit_review": {
+    "baseline_commit": "644a0f4e9a660a3dd11e3c6dbf6693e2fa0241f4",
+    "standards_findings_fixed": ["obsolete_image_archive_name_in_deployment_readme"],
+    "spec_findings_fixed": ["first_deployment_existing_compose_project_guard"],
+    "adjacent_documentation_aligned": ["quickstart_release_source_paths", "quickstart_jobs_directory_mode"],
+    "blocking_findings_remaining": 0,
+    "documentation_contracts_passed_not_additive": 38,
+    "bash_blocks_syntax_checked": 16,
+    "documentation_inventory_files": 223,
+    "documentation_errors": 0,
+    "archives_and_registered_receipts_sha256_reverified": true,
+    "retained_image_ids_reverified": true,
+    "archives_repacked": false,
+    "runtime_or_training_repeated": false,
+    "git_scope": "Documentation, cleanup summary and documentation contract only; no ZIP, runtime data, model or raw local evidence upload"
+  },
+  "prohibited_actions_not_performed": ["task_or_model_deletion", "volume_deletion", "global_prune", "dependency_upgrade", "training", "docker_wsl_restart", "vhd_compaction", "firewall_changes", "archive_repack"],
+  "pending": ["target_Ubuntu_configuration_and_full_script_run", "target_GPU_and_egress_acceptance", "production_approval", "WIN01_review", "FMU_deferred"]
+}

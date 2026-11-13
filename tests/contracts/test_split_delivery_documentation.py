@@ -1,5 +1,6 @@
 """Approved split-delivery plan stays distinct from existing tooling."""
 
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,3 +38,27 @@ def test_offline_sample_example_uses_real_file_and_container_visible_uri():
     assert "http://127.0.0.1:8080/production-orders/validate" in guide
     assert "仅预检请求不能当生产订单" in guide
     assert "旧联合交付工具" in guide
+
+
+def test_operator_guide_pins_match_frozen_delivery_and_keep_safety_boundaries():
+    guide = (ROOT / "deployment/docker/交付说明.md").read_text(encoding="utf-8")
+    receipt = json.loads((ROOT / "deployment/docker/split-delivery-acceptance-20261113.json").read_text(encoding="utf-8"))
+    for package in receipt["packages"].values():
+        assert package["sha256"] in guide
+        assert package["checksum_table_sha256"] in guide
+    for required in ("DSNNML_PORT=18080", "--force-recreate", "port api 8080",
+                     "停止新任务准入", "待恢复流程", "不自动修改宿主防火墙",
+                     "submission_ready=true", "--network=none", "--no-build --pull never",
+                     "-f release/compose.offline.gpu.yaml", "Python3.8", "目标机实跑",
+                     "不改写封存ZIP", "不递归改权限", "不清空", "SHA校验失败",
+                     "docker ps -a --filter label=com.docker.compose.project=dsnnml",
+                     "有任何输出就暂停", "统一替换", "独立任务目录"):
+        assert required in guide, required
+    for path in (ROOT / "README.md", ROOT / "deployment/docker/README.md"):
+        assert "交付说明.md" in path.read_text(encoding="utf-8")
+    deploy = (ROOT / "deployment/docker/README.md").read_text(encoding="utf-8")
+    assert "environment-images.tar" not in deploy
+    assert "environment/images.tar" in deploy and "release/start-offline.sh" in deploy
+    quick = (ROOT / "deployment/docker/QUICKSTART_OFFLINE.md").read_text(encoding="utf-8")
+    assert "com.docker.compose.project=dsnnml" in quick
+    assert "release/source/sample_data/WORKFLOWS.md" in quick
