@@ -2,7 +2,7 @@
 
 Qualified restart windows include interrupted scalar root/child training,
 registered child training before claim or execution starts,
-child terminal files whose execution commit is unconfirmed, and
+child terminal files whose execution commit is unconfirmed or failed, and
 verification/import before or after claim, including persisted failure,
 unconfirmed commits and sealed success before the next stage starts.
 Other windows stay unresolved.
@@ -271,13 +271,14 @@ def reconcile_training_interruption(repository, jobs_root, run_id):
     )
     before = repository.get_run_with_order(run_id)
     run = before["run"]
+    phase = run.get(FIELD, {}).get("phase")
     if (not sys.platform.startswith("linux") or run.get("status") != "running"
             or run.get("internal_execution_contract") != CONTRACT or not run.get("source_job_id")
-            or run.get(FIELD, {}).get("phase") not in {"prepared", "executing"}
+            or phase not in {"prepared", "executing", "failed"}
             or any(k in run for k in ("tpe_delivery_reservation", "tpe_delivery_recovery",
                                       "tpe_retry_preparation_settlement", "tpe_publication", "tpe_completion"))):
-        raise ValueError("training takeover requires its interrupted prepared or executing child")
-    preclaim = run[FIELD]["phase"] == "prepared"
+        raise ValueError("training takeover requires its stopped prepared, executing or failed child")
+    preclaim = phase == "prepared"
     root = Path(jobs_root).absolute() / run_id
     execution_paths = (root / "tpe/retry-start.json", root / "tpe/retry-terminal.json")
 
@@ -289,6 +290,8 @@ def reconcile_training_interruption(repository, jobs_root, run_id):
     _, terminal_raw = execution_raw
     if preclaim and any(raw is not None for raw in execution_raw):
         raise ValueError("unclaimed training must not have execution markers")
+    if phase == "failed" and terminal_raw is None:
+        raise ValueError("committed training failure requires its original terminal")
     if terminal_raw is not None:
         terminal = _decode(terminal_raw)
         if (not isinstance(terminal, dict) or terminal.get("phase") == "canceled"
@@ -310,8 +313,8 @@ def reconcile_training_interruption(repository, jobs_root, run_id):
 
     recheck()
     settle_retry_supervision(repository, request, before["order"], prepared,
-                             preclaim=preclaim, interrupted=not preclaim and terminal_raw is None,
-                             uncommitted=not preclaim and terminal_raw is not None,
+                             preclaim=preclaim, interrupted=phase == "executing" and terminal_raw is None,
+                             uncommitted=phase == "executing" and terminal_raw is not None,
                              _precommit_check=recheck)
     return close_training_retry_failure(repository, jobs_root, run_id,
         error="Linux original owner exited; guardian proved stopped training retry",

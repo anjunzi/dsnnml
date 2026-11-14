@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "6a28480",
+  "requirement_id": "OPT-01i",
+  "requirement": "Original Linux scalar TPE owner exits after a child failed terminal and execution transaction commit, before failure settlement and lifecycle closure",
+  "status": "qualified_six_cpu_http_chains_and_scoped_contracts_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "51370fae24be20f4b4a779f8431624737c4f1cdf2927eabae48389356ef1d87c",
+    "dsnnml/service/tpe_retry_supervision.py": "4140dd27e42dee0b3d887f62716cceaecd541c532fc2ac067011fb5547d1ebc1",
+    "tests/service/test_linux_tpe_child_takeover.py": "e526be3c96ede4727adef354b6228a7d656bc52817d5411dd4c1b0a0887b034a"
+  },
+  "changes": [
+    "Admit only the existing failed execution phase with its original terminal. Reuse committed-terminal settlement rather than interpreting it as interrupted or commit_uncertain; database, terminal, journal and cumulative budget must agree.",
+    "Original completed verification/import plus owner_lost training prefix, original owner/guardian stop, formal receipts and recorded markers remain mandatory. Canceled terminal or CancellationRequested error does not enter ordinary failure takeover.",
+    "Extend original Linux handoff/immutable closure revalidation to failed training sources before later-generation recovery. Full ancestor CAS, original checkpoints and final delivery revalidation remain intact.",
+    "No change to optimizer, new-order training policy, dependencies, API schema or public runtime gate. No fabricated terminal, receipt, billing or source upgrade."
+  ],
+  "retained_evidence": [
+    {"report": ".artifact-work/linux-tpe-training-committed-red-20261115.xml",
+     "sha256": "f96733b09ea2ed56b37f7875713541abaed486d5540db6d26cefc947def63c88",
+     "candidate_record": ".artifact-work/linux-tpe-training-committed-red-20261115.candidate.json",
+     "source_manifest_sha256": "3f8af65acd94480a35c6925e70ded83ba8101edfdafe405849fde8922b1e53d7",
+     "failed": 1, "deselected": 5, "seconds": 21.99,
+     "reason": "Expected red: actual failed terminal/SQLite commit and owner-loss receipt existed, but the restart gate never reached settlement."},
+    {"report": ".artifact-work/linux-tpe-training-committed-green-20261115.xml",
+     "sha256": "4a29094b468a9535c065c1c12119fc8337dfb0d11682f3f1dfa7a559dbb9e784",
+     "candidate_record": ".artifact-work/linux-tpe-training-committed-green-20261115.candidate.json",
+     "source_manifest_sha256": "e7a964491a72ce2035445783c339e3f60f8f3d5ad332d1af9620ba8dfae5ffe2",
+     "passed": 1, "deselected": 5, "seconds": 88.82,
+     "reason": "Initial complete third-generation CPU/HTTP chain passed. Before added missing committed-terminal and source/identity corruption checks; not added to final results."}
+  ],
+  "final_cpu_http": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-training-committed-final-20261115.xml",
+    "candidate_record": ".artifact-work/linux-tpe-training-committed-final-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-training-committed-final-oa47wnur",
+    "source_manifest_sha256": "9f6be3521c33102eeb82aee967e3fc2fd1d1399a226253e8a3236e1942d98f4f",
+    "source_files_copied": 2008, "source_bytes_copied": 14430441,
+    "passed": 6, "failed": 0, "skipped": 0, "seconds": 530.22,
+    "returncode": 0, "unchanged_sources_before_after": true,
+    "sha256": "0097274389d986110d36ce8f7c2732a239a90d682a9c2e312fddcf2ad571aba0",
+    "final_budgets": [
+      {"case": "interrupted", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 57.252114802000776, "remaining_seconds": 242.74788519799918},
+      {"case": "uncommitted-completed", "status": "succeeded", "attempt": 3, "reserved_epochs": 3,
+       "charged_seconds": 54.56026447299757, "remaining_seconds": 245.43973552700243},
+      {"case": "uncommitted-failed", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 51.95206564099724, "remaining_seconds": 248.04793435900285},
+      {"case": "preclaim", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 51.2056799440006, "remaining_seconds": 248.79432005599944},
+      {"case": "claimed-unstarted", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 51.53711030199678, "remaining_seconds": 248.4628896980032},
+      {"case": "committed-failed", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 51.89927327299821, "remaining_seconds": 248.10072672700176}
+    ],
+    "scope": "Actual owned owner kill after failure commit, original guardian receipt, restart closure and third-generation continuation/publication; regressions for interrupted, preclaim, claimed-unstarted and completed/failed uncommitted terminal windows. Corrupted/missing committed terminal, source/identity mismatch, canceled terminal, transaction-time terminal change, missing/tampered original and historical evidence refuse.",
+    "http_limit": "Actual TestClient application startup, GET failed state and retry 503/TPE_RUNTIME_UNAVAILABLE with no new Run/future; not positive public submit/retry or deployed service approval."
+  },
+  "contracts": {
+    "linux": {"report": ".artifact-work/linux-tpe-training-committed-contracts-20261115.xml",
+      "sha256": "a37427a5a202cd3c4ac1a352e2b01a1c859bdb4d4d700e4e86086a07313e331c",
+      "passed": 281, "failed": 0, "skipped": 0, "seconds": 62.03},
+    "windows": {"report": ".artifact-work/linux-tpe-training-committed-win-contracts-20261115.xml",
+      "sha256": "aa743674a26e057fd6f73eb23624f36b255316f5650a92b9397a149c9741ebf7",
+      "passed": 164, "failed": 0, "skipped": 0, "seconds": 66.03},
+    "scope": "Failure/closure, failed/completed history, preclaim, vector isolation and dispatch guards; Linux also proof reuse, runtime/identity and root HTTP refusal. Numerical leaves are simulated; Windows is not WIN01/actual process qualification. Do not sum overlapping counts."
+  },
+  "documentation_checks": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-training-committed-docs-20261115.xml",
+    "sha256": "eae5922e10189e134474f3a7d63d834ee7111002dcc435abb88044f0aebecfba",
+    "passed": 4, "failed": 0, "seconds": 3.20, "inventory_files": 236,
+    "scope": "Current/history separation, registered plan IDs, local links/JSON and deterministic inventory. Exit zero with existing pyreadline3 destructor warning, not WIN01 qualification."
+  },
+  "final_source_check": "After all CPU/HTTP and platform contract runs completed, all 2008 copied/current source and test files matched the original final manifest; zero mismatches. Ruff passed on the three changed Python files. Existing Python3.8 cryptography deprecation warning retained; no dependency change.",
+  "pending": [
+    "Worker already returned before original service exit, failure settlement/closure gaps, successful training before export and actual cancellation need separate original-prefix and restart qualification. Current new window specifically requires original guardian owner_lost stop.",
+    "Root terminal and export/publication owner-loss windows; time/epoch exhaustion, deeper ancestry, real queue restart and positive HTTP before scalar public opening. Seeded/vector/GPU/parallel/cross-host remain separate."
+  ],
+  "preservation": "Original 300-second cumulative chain budgets, actual tasks/models, partial artifacts, both sealed ZIPs and red/green evidence retained. Python3.8 and dependencies unchanged. No install/deploy, cleanup/repack, GPU/stress or push. WIN01 pending, FMU deferred; continuous goal active, hourly task paused."
+}
