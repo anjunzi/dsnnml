@@ -5,6 +5,7 @@ must verify/import the completed candidate and deliver it without training.
 """
 
 import hashlib
+import os
 import sys
 from pathlib import Path
 
@@ -26,7 +27,7 @@ def completed_training_gap(run):
     """Routing hint only. It neither proves a stop nor authorizes recovery."""
     bill = run.get(BILL)
     return (run.get("internal_execution_contract") == CONTRACT and bool(run.get("source_job_id"))
-            and isinstance(bill, dict) and bill.get("phase") == "trials_completed"
+            and isinstance(bill, dict) and bill.get("phase") in {"trials_completed", "committed_interrupted"}
             and not any(key in run for key in ("tpe_delivery_reservation", "tpe_delivery_recovery",
                         "tpe_export_settlement", "tpe_publication", "tpe_publication_settlement")))
 
@@ -55,8 +56,33 @@ def _completed_handoff(root, binding):
     return proof, response, [hashlib.sha256(value).hexdigest() for value in raw]
 
 
+def inspect_committed_training_handoff(root, binding):
+    """Original owner-loss stop before any response, not a deleted success reply."""
+    from dsnnml.service.linux_tpe_binding import _digest as binding_digest
+    from dsnnml.service.linux_tpe_reconcile import _training_handoff
+
+    if not sys.platform.startswith("linux") or binding.get("version") != "tpe-retry-supervision-v1":
+        raise ValueError("committed interruption requires original Linux scalar training supervision")
+    proof = _training_handoff(root, binding)
+    stopped = proof[-1][2]
+    response_path = root / ".linux-tpe-stages" / binding_digest(binding) / "response.json"
+    if stopped["response_sha256"] is not None or stopped["tree"]["exitcode"] == 0 or os.path.lexists(response_path):
+        raise ValueError("committed interruption cannot replace an existing or successful response")
+    paths = (root / "tpe/retry-start.json", root / "tpe/retry-terminal.json")
+    raw = [_read(path) for path in paths]
+    terminal = _decode(raw[1])
+    if type(terminal) is not dict or terminal.get("phase") != "trials_completed" or terminal.get("error_type") is not None:
+        raise ValueError("committed interruption lacks its original successful terminal")
+    if (_training_handoff(root, binding) != proof or [_read(path) for path in paths] != raw
+            or os.path.lexists(response_path)):
+        raise ValueError("committed interruption original evidence changed")
+    return proof, None, [hashlib.sha256(value).hexdigest() for value in raw]
+
+
 def reconcile_preexport_interruption(repository, jobs_root, run_id):
-    """Settle a returned successful worker once, then close only its failed owner."""
+    """Settle committed training once; retain returned/interrupted stop semantics."""
+    from dsnnml.service import linux_tpe_process as process
+    from dsnnml.service.linux_tpe_binding import _digest as binding_digest
     from dsnnml.service.node_runner import NodeExecutionRequest
     from dsnnml.service.tpe_order_contract import prepare_tpe_order
     from dsnnml.service.tpe_retry_preparation_supervision import SUCCESS
@@ -83,26 +109,64 @@ def reconcile_preexport_interruption(repository, jobs_root, run_id):
     request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
     prepared = load_retry_prepared(repository, request, before["order"])
     _, binding = _retry_binding(request, before["order"], prepared)
-    original = _completed_handoff(root, binding)
+    interrupted = process._json(root / ".linux-tpe-stages" / binding_digest(binding) / "stopped.json").get("reason") == "owner_lost"
+    handoff = inspect_committed_training_handoff if interrupted else _completed_handoff
+    original = handoff(root, binding)
     token = DurableTPECancellation(repository, jobs_root, run_id)
 
     def recheck():
         if token.is_requested:
             raise ValueError("preexport cancellation requires its separate lifecycle")
         require_export_unstarted(root, run)
-        if repository.get_run_with_order(run_id) != before or _completed_handoff(root, binding) != original:
+        if repository.get_run_with_order(run_id) != before or handoff(root, binding) != original:
             raise ValueError("successful training changed before settlement commit")
 
     recheck()
-    settle_retry_supervision(repository, request, before["order"], prepared, _precommit_check=recheck)
+    settle_retry_supervision(repository, request, before["order"], prepared,
+                             committed_interrupted=interrupted, _precommit_check=recheck)
     return close_preexport_failure(repository, jobs_root, run_id,
         error="Linux original owner exited after completed training, before delivery")[0]
+
+
+def _source(repository, jobs_root, run_id, token, *, closed):
+    """Read stopped committed results for failure closure, never ordinary export."""
+    from dsnnml.service.node_runner import NodeExecutionRequest
+    from dsnnml.service.tpe_delivery_reservation import _delivery_source
+    from dsnnml.service.tpe_order_contract import prepare_tpe_order
+    from dsnnml.service.tpe_retry_supervision import (
+        inspect_committed_interrupted_retry,
+        load_retry_prepared,
+    )
+
+    before = repository.get_run_with_order(run_id)
+    run = before["run"]
+    if run[BILL].get("phase") != "committed_interrupted":
+        return _delivery_source(repository, jobs_root, run_id, token, _historical=closed)
+    root = Path(jobs_root).absolute() / run_id
+    raw_order, raw_status = _read(root / "order.json"), _read(root / "status.json")
+    replica = _decode(raw_status)
+    keys = ("job_id", "order_id", "status", "device", "source_job_id", "root_job_id", "attempt",
+            "internal_execution_contract", "delivery_options")
+    if (_decode(raw_order) != before["order"] or type(replica) is not dict
+            or any(replica.get(key) != run.get(key) for key in keys)
+            or run.get("delivery_options") != before["order"].get("delivery_options", {})):
+        raise ValueError("committed interruption order or status replica differs")
+    spec = prepare_tpe_order(before["order"], root, run_id)
+    context = spec["context"]
+    context.cancellation_token = token
+    request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    prepared = load_retry_prepared(repository, request, before["order"])
+    report = inspect_committed_interrupted_retry(repository, request, before["order"], prepared, cancellation_token=token)
+    if (run[BILL] != {**report, "settlement_performed": True}
+            or repository.get_run_with_order(run_id) != before
+            or _read(root / "order.json") != raw_order or _read(root / "status.json") != raw_status):
+        raise ValueError("committed interruption source or cumulative bill changed")
+    return spec, report
 
 
 def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed):
     from dsnnml.service.node_runner import NodeExecutionRequest
     from dsnnml.service.tpe_delivery_preparation_supervision import _closed_stage_status
-    from dsnnml.service.tpe_delivery_reservation import _delivery_source
     from dsnnml.service.tpe_retry_preparation_supervision import SUCCESS
     from dsnnml.service.tpe_retry_reservation import FIELD
     from dsnnml.service.tpe_retry_supervision import _retry_binding, load_retry_prepared
@@ -127,14 +191,15 @@ def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed):
         require_export_unstarted(root, run)
 
     unstarted()
-    spec, bill = _delivery_source(repository, jobs_root, run_id, cancellation_token, _historical=closed)
+    spec, bill = _source(repository, jobs_root, run_id, cancellation_token, closed=closed)
     context = spec["context"]
     request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
     prepared = load_retry_prepared(repository, request, before["order"])
     _, binding = _retry_binding(request, before["order"], prepared)
 
     def handoff():
-        return _completed_handoff(root, binding)
+        reader = inspect_committed_training_handoff if bill["phase"] == "committed_interrupted" else _completed_handoff
+        return reader(root, binding)
 
     proof = handoff()
     evidence = {"version": "linux-tpe-preexport-failure-v1", "run_id": run_id, "stage": "preexport",
@@ -162,7 +227,7 @@ def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed):
     check_delivery_authorities(repository, authorities, cancellation_token=cancellation_token)
     unstarted()
     if (handoff() != proof or [_read(path) for path in paths] != raw
-            or _delivery_source(repository, jobs_root, run_id, cancellation_token, _historical=closed)[1] != bill):
+            or _source(repository, jobs_root, run_id, cancellation_token, closed=closed)[1] != bill):
         raise ValueError("preexport stopped evidence changed during inspection")
     return evidence
 

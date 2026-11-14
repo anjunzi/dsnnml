@@ -238,7 +238,8 @@ def inspect_multi_retry_settlement(repository, request, order, prepared, *, canc
                                      cancellation_token=cancellation_token, _multi=True)
 
 
-def inspect_retry_settlement(repository, request, order, prepared, *, cancellation_token=None, _uncommitted=False, _multi=False):
+def inspect_retry_settlement(repository, request, order, prepared, *, cancellation_token=None, _uncommitted=False,
+                             _multi=False, _committed_interrupted=False):
     """Reconcile committed terminal evidence and supervisor time without writing.
 
     Requires an existing terminal and matching SQLite commit. An executing Run
@@ -247,6 +248,13 @@ def inspect_retry_settlement(repository, request, order, prepared, *, cancellati
     adds the two; it is neither a persisted settlement nor recovery authority.
     """
     root, binding = _retry_binding(request, order, prepared, _multi=_multi)
+    if type(_committed_interrupted) is not bool or (_committed_interrupted and (_uncommitted or _multi)):
+        raise ValueError("committed interruption requires its separate scalar settlement mode")
+    handoff = None
+    if _committed_interrupted:
+        from dsnnml.service.linux_tpe_preexport import inspect_committed_training_handoff
+
+        handoff = inspect_committed_training_handoff(root, binding)
     source_id, child_id = prepared["source_run_id"], prepared["child_run_id"]
     identity = prepared["plan"]["authority"]["identity"]
     journal = TPEProposalJournal(root / "tpe/journal", identity)
@@ -320,26 +328,42 @@ def inspect_retry_settlement(repository, request, order, prepared, *, cancellati
         raise ValueError("retry execution or supervision time accounting differs")
     replay = next_tpe_event(state["spec"], state["history"], cancellation_token=cancellation_token)
     phase, error = terminal["phase"], terminal["error_type"]
+    if _committed_interrupted and phase != "trials_completed":
+        raise ValueError("committed interruption requires a committed successful training terminal")
     if start_raw is None and phase not in {"failed", "canceled"}:
         raise ValueError("missing retry start cannot prove completed training")
     if phase == "trials_completed":
         if (error is not None or replay["status"] != "complete" or elapsed >= prepared["remaining_seconds"]
-                or (not _uncommitted and (stopped["timed_out"] or stopped["exitcode"] != 0))):
+                or (not _uncommitted and not _committed_interrupted
+                    and (stopped["timed_out"] or stopped["exitcode"] != 0))):
             raise ValueError("retry completion conflicts with search or process outcome")
     elif phase not in {"failed", "canceled"} or not isinstance(error, str) or not 1 <= len(error) <= 128:
         raise ValueError("retry terminal phase or error is invalid")
     if observe() != observed:
         raise ValueError("retry settlement evidence changed during inspection")
+    if _committed_interrupted and inspect_committed_training_handoff(root, binding) != handoff:
+        raise ValueError("committed interruption stop proof changed during inspection")
     charged = prepared["charged_seconds"] + stopped["elapsed_seconds_upper_bound"]
     remaining = max(0., prepared["remaining_seconds"] - stopped["elapsed_seconds_upper_bound"])
-    return _check_saved_report(repository, child_id, {"version": "tpe-uncommitted-settlement-evidence-v1" if _uncommitted else "tpe-retry-settlement-evidence-v1",
+    report = {"version": ("tpe-committed-interrupted-settlement-evidence-v1" if _committed_interrupted else
+                          "tpe-uncommitted-settlement-evidence-v1" if _uncommitted else "tpe-retry-settlement-evidence-v1"),
             "identity": identity, "source_run_id": source_id, "child_run_id": child_id,
-            "phase": "commit_uncertain" if _uncommitted else phase, "terminal_phase": phase,
+            "phase": "committed_interrupted" if _committed_interrupted else "commit_uncertain" if _uncommitted else phase,
+            "terminal_phase": phase,
             "prepared_sha256": binding["prepared_sha256"], "terminal_sha256": hashlib.sha256(terminal_raw).hexdigest(),
             "stopped_receipt_sha256": stopped["receipt_sha256"], "journal_sha256": snapshot["sha256"],
             "execution_seconds_observed": elapsed, "execution_seconds_upper_bound": stopped["elapsed_seconds_upper_bound"],
             "charged_seconds": charged, "remaining_seconds": remaining, "time_budget_exhausted": remaining == 0,
-            "reserved_epochs": terminal["reserved_epochs"], "settlement_performed": False, "recovery_authorized": False})
+            "reserved_epochs": terminal["reserved_epochs"], "settlement_performed": False, "recovery_authorized": False}
+    if _committed_interrupted:
+        report.update(exitcode=stopped["exitcode"], supervisor_timed_out=stopped["timed_out"])
+    return _check_saved_report(repository, child_id, report)
+
+
+def inspect_committed_interrupted_retry(repository, request, order, prepared, *, cancellation_token=None):
+    """A committed result with abnormal owner-loss stop is not normal success."""
+    return inspect_retry_settlement(repository, request, order, prepared, cancellation_token=cancellation_token,
+                                     _committed_interrupted=True)
 
 
 def inspect_multi_uncommitted_retry(repository, request, order, prepared, *, cancellation_token=None):
@@ -582,7 +606,7 @@ def settle_multi_retry_supervision(repository, request, order, prepared, *, canc
 
 def settle_retry_supervision(repository, request, order, prepared, *, cancellation_token=None,
                              interrupted=False, uncommitted=False, preclaim=False, _multi=False,
-                             _precommit_check=None):
+                             _precommit_check=None, committed_interrupted=False):
     """Persist one verified report in the existing Run transaction, idempotently.
 
     Does not change the Run outcome, grant recovery, or rewrite worker terminal
@@ -590,7 +614,8 @@ def settle_retry_supervision(repository, request, order, prepared, *, cancellati
     not silently replace a failed complete-terminal check or permit recovery.
     """
     field = "tpe_supervised_settlement"
-    if any(type(flag) is not bool for flag in (interrupted, uncommitted, preclaim)) or sum((interrupted, uncommitted, preclaim)) > 1:
+    modes = (interrupted, uncommitted, preclaim, committed_interrupted)
+    if any(type(flag) is not bool for flag in modes) or sum(modes) > 1 or (_multi and committed_interrupted):
         raise ValueError("settlement modes must be mutually exclusive booleans")
     from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
     from dsnnml.service.tpe_order_contract import CONTRACT, MULTI_CONTRACT
@@ -604,7 +629,8 @@ def settle_retry_supervision(repository, request, order, prepared, *, cancellati
         inspector = (inspect_multi_preclaim_retry if preclaim else inspect_multi_interrupted_retry if interrupted else
                      inspect_multi_uncommitted_retry if uncommitted else inspect_multi_retry_settlement)
     else:
-        inspector = (inspect_preclaim_retry if preclaim else inspect_interrupted_retry if interrupted else
+        inspector = (inspect_committed_interrupted_retry if committed_interrupted else
+                     inspect_preclaim_retry if preclaim else inspect_interrupted_retry if interrupted else
                      inspect_uncommitted_retry if uncommitted else inspect_retry_settlement)
     report = inspector(repository, request, order, prepared, cancellation_token=cancellation_token)
     saved = {**report, "settlement_performed": True}

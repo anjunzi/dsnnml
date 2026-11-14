@@ -93,6 +93,13 @@ def _returned_failed_retry(context):
     return _uncommitted_failed_retry(context, committed=True, returned=True)
 
 
+def _committed_success_retry(context):
+    from dsnnml.service.tpe_training_dispatch import _training_worker
+
+    _training_worker(context)
+    _wait(context)  # Real successful terminal and DB commit, before worker response.
+
+
 def _child_owner(directory, run_id, mode):
     from dsnnml.service import tpe_training_dispatch as dispatch
     from dsnnml.service.order_repository import ProductionOrderRepository
@@ -119,6 +126,7 @@ def _child_owner(directory, run_id, mode):
                                  "settled-failed": _returned_failed_retry,
                                  "preexport": original_worker,
                                  "returned-success": original_worker,
+                                 "committed-success": _committed_success_retry,
                                  "preclaim": _wait, "claimed-unstarted": _claimed_unstarted_retry}[mode]
     execute_tpe_lifecycle(repo, root, run_id)
 
@@ -133,7 +141,7 @@ def _stopped(root):
     return False
 
 
-@pytest.mark.parametrize("mode", ["preexport", "returned-success"])
+@pytest.mark.parametrize("mode", ["preexport", "returned-success", "committed-success"])
 def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypatch, mode):
     from types import SimpleNamespace
 
@@ -182,8 +190,13 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
         from dsnnml.service.linux_tpe_binding import _digest
 
         stage = root / ".linux-tpe-stages" / _digest(json.loads(receipt.read_text())["binding"])
-        historical = markers + [receipt, stage / "response.json", stage / "stopped.json",
-                                 root / "tpe/retry-terminal.json"]
+        historical = markers + [receipt, stage / "stopped.json", root / "tpe/retry-terminal.json"]
+        if mode != "committed-success":
+            historical.append(stage / "response.json")
+        else:
+            stopped = json.loads((stage / "stopped.json").read_text())
+            assert stopped["reason"] == "owner_lost" and stopped["tree"]["exitcode"] != 0
+            assert stopped["response_sha256"] is None and not (stage / "response.json").exists()
         for path in historical:
             original = path.read_bytes()
             try:
@@ -194,14 +207,23 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
             finally:
                 path.write_bytes(original)
         response_path = stage / "response.json"
-        withheld = response_path.with_name("withheld-response.json")
-        response_path.rename(withheld)
-        try:
-            faulty_files = _files(root)
-            reconcile_unstarted(manager, before)
-            assert repo.get_run(root.name) == before and _files(root) == faulty_files
-        finally:
-            withheld.rename(response_path)
+        if mode != "committed-success":
+            withheld = response_path.with_name("withheld-response.json")
+            response_path.rename(withheld)
+            try:
+                faulty_files = _files(root)
+                reconcile_unstarted(manager, before)
+                assert repo.get_run(root.name) == before and _files(root) == faulty_files
+            finally:
+                withheld.rename(response_path)
+        else:
+            try:
+                response_path.write_text("{}", encoding="utf-8")
+                faulty_files = _files(root)
+                reconcile_unstarted(manager, before)
+                assert repo.get_run(root.name) == before and _files(root) == faulty_files
+            finally:
+                response_path.unlink()  # Remove only this synthetic, untrusted response.
         export_start = root / "tpe-export-supervision-start.json"
         try:
             export_start.write_text("{}", encoding="utf-8")
@@ -250,13 +272,18 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
         if bill is not None:
             assert closed["tpe_supervised_settlement"] == bill  # Never charge an existing bill twice.
         bill = closed["tpe_supervised_settlement"]
-        assert bill["phase"] == "trials_completed" and bill["settlement_performed"]
+        assert bill["phase"] == ("committed_interrupted" if mode == "committed-success" else "trials_completed")
+        assert bill["terminal_phase"] == "trials_completed" and bill["settlement_performed"]
+        if mode == "committed-success":
+            assert bill["exitcode"] != 0 and not response_path.exists()
         assert bill["reserved_epochs"] == 3 and not bill["recovery_authorized"]
         assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(300., abs=1e-9)
         after = _files(root)
         assert all(after[name] == raw for name, raw in files.items() if name != "status.json")
         reconcile_unstarted(manager, closed)
         assert repo.get_run(root.name) == closed and _files(root) == after
+        if mode == "committed-success":
+            assert not response_path.exists()  # No successful response manufactured by takeover.
         target = _queued_child(repo, tmp_path, root.name, "preexport-delivery-next")
         from dsnnml.service.node_worker import NodeWorkerError
         from dsnnml.service.tpe_delivery_recovery import inspect_delivery_recovery
