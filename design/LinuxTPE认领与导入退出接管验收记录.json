@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "66e34e3",
+  "requirement": "Linux CPU scalar TPE original-owner takeover after verification claim and during imported-but-uncommitted preparation",
+  "status": "four_current_candidate_cpu_http_chains_accepted_public_linux_closed",
+  "included_in_release": false,
+  "environment_unchanged": "ENV-PY38-LINUX-AMD64-20261113.1",
+  "current_release_unchanged": "REL-0.1.16-20261114.1",
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "ae45197947a00e65037adffd27a35b58b6c56f91e292668ad3753258c09a00aa",
+    "dsnnml/service/tpe_manager.py": "d8e5ab9a41cef39934b9de4c4c9bbbcde7fb2aff575095e82435bf31f59d601a",
+    "tests/service/test_linux_tpe_preparation_takeover.py": "cc9f91bec485ba7fc6c379875f0bcdec2ed09d5be196b5c7a55759e14d89f1e7"
+  },
+  "implementation": [
+    "One explicit-stage takeover path for unclaimed verification, verifying and preparing only. Reserved/prepared, failed-worker and committed-unconfirmed windows are not silently accepted.",
+    "Import takeover requires exactly verification-completed then preparation-owner-lost receipts, one original owner, current scope, actual owner/guardian stops and original recorded.json markers. No reconstructed recorder or substitute credential.",
+    "Reuse preparation settlement and closure with original baseline/handoff recheck inside Run/full-ancestor transactions. Failed import retains its prior epoch reservation and elapsed upper bound; no budget refund.",
+    "Keep imported bytes, raw/formal stops, original checkpoints and closure. Next-generation planning revalidates the failed parent's cumulative bill and selects the original proven numerical ancestor, not the uncommitted import directory.",
+    "Public Linux HTTP gate stays closed. Startup reconciliation and GET failed/503 retry refusal are checked, not positive public submission or deployment."
+  ],
+  "validation": {
+    "current_import_cpu_http": {
+      "report": ".artifact-work/linux-tpe-import-green-20261115.xml",
+      "sha256": "1042c6c5345978a49827bdbcdb477971457c6ff28cb071ae7ffc9de3b6fe868c",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 2,
+      "seconds": 472.60,
+      "scope": "Actual root epoch-one failure -> successful verification -> checkpoint copy/validation and journal inheritance -> hard exit before preparation settlement -> original two-stage stop -> HTTP restart closure/refusal -> current/historical marker or closure tampering refused -> third Run imports original root checkpoint, completes remaining epoch and publishes. Both ancestors and imported bytes unchanged; closed replay unchanged.",
+      "final_authority": {
+        "artifact": "/tmp/dsnnml-linux-tpe-import-20261115b/test_preparation_owner_loss_cl0/retry-d6d5a9e046db6c71683b/tpe-completion/run.json",
+        "status": "succeeded",
+        "attempt": 3,
+        "reserved_epochs": 4,
+        "charged_seconds": 253.26561280599853,
+        "remaining_seconds": 46.734387194001414,
+        "original_cumulative_seconds": 300,
+        "notes": "Completed manifest revalidated against database. Suite wall time includes parent/read-only work and is not charged worker time or an SLA."
+      }
+    },
+    "shared_cpu_regression": {
+      "report": ".artifact-work/linux-tpe-stage-regression-20261115.xml",
+      "sha256": "f53f43ab609b96380e7bb4ca5cfdc623b0a929470b81004e281476a1eedbafad",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 1276.58,
+      "scope": "Sequential current-candidate unclaimed verification, claimed verification and executing training-child owner-loss chains all completed and revalidated against the database. Four distinct current-candidate CPU/HTTP chains including the separate import test; intermediate green/red cases are not added. HTTP is startup/status/refusal, not successful public retry or TCP deployment.",
+      "final_budgets": [
+        {"case": "verification-unclaimed", "status": "succeeded", "attempt": 3,
+         "charged_seconds": 234.30847036999663, "remaining_seconds": 65.69152963000334, "reserved_epochs": 3},
+        {"case": "verification-interrupted", "status": "succeeded", "attempt": 3,
+         "charged_seconds": 228.55668760899826, "remaining_seconds": 71.4433123910017, "reserved_epochs": 3},
+        {"case": "training-interrupted", "status": "succeeded", "attempt": 3,
+         "charged_seconds": 227.04058489499798, "remaining_seconds": 72.95941510500205, "reserved_epochs": 4}
+      ],
+      "original_cumulative_seconds_per_chain": 300,
+      "preservation_checks": "Both source ancestors and their files remained byte-identical; terminal replay unchanged. Changed/missing markers, ambiguous/live stops and changed historical closure refused at the tested seams."
+    },
+    "contracts": {
+      "report": ".artifact-work/linux-tpe-stage-guards-20261115.xml",
+      "sha256": "ed1d899423868f72259cee4fd5b932c75a56db89146c28122927057a233d6220",
+      "passed": 231,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 73.02,
+      "scope": "Preparation settlement/history/ancestor transactions, failure closure, runtime gate, implementation identity and read-only audit contracts. Simulated numerical leaves are not CPU qualification."
+    }
+  },
+  "documentation_and_style": {
+    "report": ".artifact-work/linux-tpe-stage-docs-20261115.xml",
+    "sha256": "c2920ddd96cfd3e2e1f971c207902e9a02d259422a8e8724b1524bd2ae24f249",
+    "passed": 4,
+    "seconds": 3.76,
+    "inventory_files": 229,
+    "inventory_errors": [],
+    "source_hash_recheck": "Three changed source/test hashes matched the frozen candidate; no Python source edits during shared CPU regression.",
+    "ruff": "All three changed Python files pass; not repository-wide lint.",
+    "diff_check": "clean",
+    "warnings": "Existing cryptography Python 3.8 deprecation in Linux runs; documentation tests exit 0 followed by existing pyreadline3 shutdown OSError. No dependency change or WIN01 qualification."
+  },
+  "final_document_recheck": {
+    "report": ".artifact-work/linux-tpe-stage-doc-final-20261115.xml",
+    "sha256": "efd75f5060a71da4287a8c83f4c80756838a8223066c12400d7751f168014781",
+    "passed": 4,
+    "seconds": 3.25,
+    "overlaps_prior_document_checks": true,
+    "scope": "Final status, exact requirement/window plan, local links, JSON and inventory checked after all four current-candidate CPU chains completed. Not added to prior four documentation checks. All recorded source/report hashes matched; public Linux gate unchanged."
+  },
+  "retained_intermediate_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-claimed-red-20261115.xml",
+      "sha256": "37a296c00767a25b1fef6c4b532a1a237b461a6cd974e2c61a1450048d4196f1",
+      "failed": 1,
+      "seconds": 24.96,
+      "scope": "Expected red: actual verifying claim and original stop existed; GET after restart remained running."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-claimed-green-20261115.xml",
+      "sha256": "29bb6e48636d4f54fd0b678332b15a49c935641ae225a3d48ced6573f0506835",
+      "passed": 1,
+      "deselected": 1,
+      "seconds": 422.26,
+      "reconcile_source_sha256": "0966a1b850a34e8b33a60b17cba6ef55835a6e07e1227be5b8efdbb800282ac1",
+      "scope": "Claimed verification takeover through third-generation delivery passed before explicit-stage import expansion; not qualification of the later source."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-import-red-20261115.xml",
+      "sha256": "a888bf803991c39facddcb8a699a9bcbe2d4dc7d6d211fc3cb5c3f94110012bb",
+      "failed": 1,
+      "seconds": 44.89,
+      "scope": "Expected red: actual preparing claim, copied checkpoint/journal and original stop existed, but restart left the Run running. Synthetic evidence retained."
+    }
+  ],
+  "remaining_scope": [
+    "Import before claim, preparation worker failure/commit-before-and-after windows and continuous deeper failures; preserve exact admission, original receipts and cumulative accounting.",
+    "Training terminal commit windows, cancellation, export/publication owner loss and delivery-only recovery without training.",
+    "Time/epoch exhaustion, Linux queue restart and positive HTTP submit/retry/idempotency/cancel before scalar admission.",
+    "Seeded/vector/GPU/parallel/cross-host qualification stays separate; WIN01 pending, FMU deferred."
+  ],
+  "preservation": "Actual tasks/models and both sealed ZIPs untouched. Synthetic evidence/imported files retained. No dependency changes, install/deployment, GPU/stress, deletion, packaging or push. Continuous goal active; old hourly automation paused."
+}

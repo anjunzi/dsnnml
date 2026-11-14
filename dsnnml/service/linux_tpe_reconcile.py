@@ -1,7 +1,7 @@
 """Consume original guardian receipts after owner loss; never launch or mint one.
 
 Qualified restart windows include interrupted scalar root/child training and
-unclaimed child verification. Other windows stay unresolved until qualified.
+unclaimed/in-progress verification and interrupted import. Other windows stay unresolved.
 """
 import sys
 from pathlib import Path
@@ -159,32 +159,45 @@ def _training_handoff(root, binding, *, names=("tpe-retry-verification-exit.json
     return ordered
 
 
-def reconcile_verification_interruption(repository, jobs_root, run_id):
-    """Close a stopped verification before claim, without reserving or importing."""
+def reconcile_preparation_interruption(repository, jobs_root, run_id, *, stage):
+    """Settle an explicit stopped preparation stage; never reserve or import."""
     from dsnnml.service.tpe_attempt_evidence import _decode, _read
     from dsnnml.service.tpe_cancellation import DurableTPECancellation
     from dsnnml.service.tpe_failure_completion import close_training_retry_failure
     from dsnnml.service.tpe_retry_preparation_supervision import (
         SETTLEMENT,
+        SUCCESS,
         _paths,
         _stage_binding,
         settle_retry_preparation_failure,
     )
+    from dsnnml.service.tpe_retry_reservation import FIELD
+
+    if stage not in {"verification", "preparation"}:
+        raise ValueError("takeover requires an explicit verification or preparation stage")
     before = repository.get_run_with_order(run_id)
     run = before["run"]
+    reservation = run.get(FIELD)
+    allowed = {SETTLEMENT, FIELD} | ({SUCCESS} if stage == "preparation" else set())
+    unclaimed = stage == "verification" and FIELD not in run
+    phase = "verifying" if stage == "verification" else "preparing"
     if (not sys.platform.startswith("linux") or run.get("status") != "running"
             or run.get("internal_execution_contract") != CONTRACT or not run.get("source_job_id")
-            or any(k.startswith("tpe_") and k != SETTLEMENT for k in run)):
-        raise ValueError("verification takeover requires its unclaimed scalar child")
+            or any(k.startswith("tpe_") and k not in allowed for k in run)
+            or (not unclaimed and (not isinstance(reservation, dict) or reservation.get("phase") != phase))):
+        raise ValueError("preparation takeover requires its exact interrupted scalar stage")
+    mode = "unclaimed" if unclaimed else "interrupted"
     root = Path(jobs_root).absolute() / run_id
     context = prepare_tpe_order(before["order"], root, run_id)["context"]
     request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}",
                                   context.envelope, context.runtime)
-    baseline_path = _paths(root, "verification")[0]
+    baseline_path = _paths(root, stage)[0]
     raw_baseline = _read(baseline_path)
     baseline = _decode(raw_baseline)
-    _, binding = _stage_binding(request, before["order"], baseline, "verification")
+    _, binding = _stage_binding(request, before["order"], baseline, stage)
     names = ("tpe-retry-verification-exit.json",)
+    if stage == "preparation":
+        names += ("tpe-retry-preparation-exit.json",)
     original = _training_handoff(root, binding, names=names)
     token = DurableTPECancellation(repository, jobs_root, run_id)
 
@@ -193,13 +206,13 @@ def reconcile_verification_interruption(repository, jobs_root, run_id):
             raise ValueError("requested cancellation requires its separate stopped lifecycle")
         if (_read(baseline_path) != raw_baseline
                 or _training_handoff(root, binding, names=names) != original):
-            raise ValueError("verification handoff changed before transaction commit")
+            raise ValueError("preparation handoff changed before transaction commit")
 
     recheck()
     settle_retry_preparation_failure(repository, request, before["order"], baseline,
-        stage="verification", mode="unclaimed", _precommit_check=recheck)
+        stage=stage, mode=mode, _precommit_check=recheck)
     return close_training_retry_failure(repository, jobs_root, run_id,
-        error="Linux original owner exited; guardian proved stopped verification",
+        error=f"Linux original owner exited; guardian proved stopped {stage}",
         _precommit_check=recheck)[0]
 
 

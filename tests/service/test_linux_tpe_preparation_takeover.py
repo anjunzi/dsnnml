@@ -1,4 +1,4 @@
-"""Original owner exits before verification claim; no substitute credential."""
+"""Original owner exits during verification/import; no substitute credential."""
 import json
 import multiprocessing
 import sys
@@ -12,27 +12,65 @@ from tests.service.test_linux_tpe_owner_exit import _await, _wait
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux preparation takeover")
 
 
-def _preparation_owner(directory, run_id):
+def _claimed_verification(context):
+    from dsnnml.service.tpe_training_dispatch import _verification_worker
+
+    original = context.cancellation_token
+
+    class PauseAfterClaim:
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "tpe_retry_plan_time":
+                _wait(context)
+
+    context.cancellation_token = PauseAfterClaim()
+    return _verification_worker(context)
+
+
+def _claimed_preparation(context):
+    from dsnnml.service.tpe_training_dispatch import _preparation_worker
+
+    original = context.cancellation_token
+
+    class PauseBeforeImportCommit:
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "tpe_before_preparation_settlement":
+                _wait(context)
+
+    context.cancellation_token = PauseBeforeImportCommit()
+    return _preparation_worker(context)
+
+
+def _preparation_owner(directory, run_id, stage, mode):
     from dsnnml.service import tpe_training_dispatch as dispatch
     from dsnnml.service.order_repository import ProductionOrderRepository
     from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
 
     root = Path(directory)
-    dispatch._verification_worker = _wait
+    worker = _claimed_verification if stage == "verification" else _claimed_preparation
+    setattr(dispatch, "_" + stage + "_worker", _wait if mode == "unclaimed" else worker)
     execute_tpe_lifecycle(ProductionOrderRepository(root), root, run_id)
 
 
-def _stopped(root):
+def _stopped(root, stage):
     from dsnnml.service.pod_process_identity import observe_pod_process
 
-    paths = list((root / ".linux-tpe-stages").glob("*/recorded.json"))
+    paths = [p for p in (root / ".linux-tpe-stages").glob("*/recorded.json")
+             if json.loads(p.read_text())["receipt_name"] == "tpe-retry-" + stage + "-exit.json"]
     if len(paths) != 1:
         return False
     captured = json.loads((paths[0].parent / "binding.json").read_text())["guardian"]
     return observe_pod_process(captured["identity"], expected_sha256=captured["sha256"])["status"] == "stopped"
 
 
-def test_verification_owner_loss_closes_and_continues_original_checkpoint(tmp_path, monkeypatch):
+@pytest.mark.parametrize("stage,mode,epochs", [
+    ("verification", "unclaimed", 2), ("verification", "interrupted", 2),
+    ("preparation", "interrupted", 3)],
+    ids=["verification-unclaimed", "verification-interrupted", "import-interrupted"])
+def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_path, monkeypatch, stage, mode, epochs):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.tpe_completion import load_completed_tpe_run
     from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
@@ -52,18 +90,27 @@ def test_verification_owner_loss_closes_and_continues_original_checkpoint(tmp_pa
         assert execute_tpe_lifecycle(repo, tmp_path, source.name)["status"] == "failed"
     source_before, source_files = repo.get_run_with_order(source.name), _files(source)
     root = _queued_child(repo, tmp_path, source.name, "verification-owner-loss")
-    owner = multiprocessing.get_context("spawn").Process(target=_preparation_owner, args=(str(tmp_path), root.name))
+    owner = multiprocessing.get_context("spawn").Process(target=_preparation_owner,
+                                                          args=(str(tmp_path), root.name, stage, mode))
     owner.start()
     try:
         _await(lambda: (root / "worker-ready").exists(), limit=120)
         owner.kill()
         owner.join(5)
-        _await(lambda: _stopped(root))
+        _await(lambda: _stopped(root, stage))
         before, files = repo.get_run(root.name), _files(root)
-        assert before["status"] == "running" and "tpe_recovery_reservation" not in before
+        assert before["status"] == "running"
+        if mode == "unclaimed":
+            assert "tpe_recovery_reservation" not in before
+        else:
+            assert before["tpe_recovery_reservation"]["phase"] == (
+                "verifying" if stage == "verification" else "preparing")
+        if stage == "preparation":
+            assert (root / "tpe/trial-001").is_dir() and (root / "tpe/journal").is_dir()
+            assert any(name.startswith("tpe/trial-001/") for name in files)
         manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
         markers = list((root / ".linux-tpe-stages").glob("*/recorded.json"))
-        for path in markers + [root / "tpe-retry-verification-exit.json"]:
+        for path in markers + [root / ("tpe-retry-" + stage + "-exit.json")]:
             raw = path.read_bytes()
             try:
                 path.write_text("{}", encoding="utf-8")
@@ -88,8 +135,8 @@ def test_verification_owner_loss_closes_and_continues_original_checkpoint(tmp_pa
         result = repo.get_run(root.name)
         assert result["status"] == "failed"
         bill = result["tpe_retry_preparation_settlement"]
-        assert bill["stage"] == "verification" and bill["phase"] == "unclaimed"
-        assert bill["reserved_epochs"] == 2 and not bill["recovery_authorized"]
+        assert bill["stage"] == stage and bill["phase"] == mode
+        assert bill["reserved_epochs"] == epochs and not bill["recovery_authorized"]
         assert bill["charged_seconds"] > 0
         assert bill["remaining_seconds"] + bill["charged_seconds"] == pytest.approx(300., abs=1e-9)
         after = _files(root)
@@ -112,7 +159,7 @@ def test_verification_owner_loss_closes_and_continues_original_checkpoint(tmp_pa
         assert final["status"] == "succeeded" and final["attempt"] == 3
         assert load_completed_tpe_run(repo, tmp_path, target.name)["run"] == final
         final_bill = final["tpe_publication_settlement"]
-        assert final_bill["reserved_epochs"] == 3
+        assert final_bill["reserved_epochs"] == epochs + 1
         assert final_bill["charged_seconds"] > bill["charged_seconds"]
         assert final_bill["charged_seconds"] + final_bill["remaining_seconds"] == pytest.approx(300., abs=1e-9)
         assert repo.get_run_with_order(source.name) == source_before and _files(source) == source_files
