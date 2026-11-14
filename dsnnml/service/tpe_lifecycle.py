@@ -58,8 +58,11 @@ def _entry(repository, jobs_root, run_id, *, _multi=False):
 
         return execute_root_delivery
     source = authorities[-2]["run"]
-    if any(k in source for k in ("tpe_delivery_reservation", "tpe_export_settlement", "tpe_delivery_recovery",
-                                  "tpe_publication", "tpe_publication_settlement")):
+    from dsnnml.service.linux_tpe_preexport import completed_training_gap
+
+    if completed_training_gap(source) or any(k in source for k in (
+            "tpe_delivery_reservation", "tpe_export_settlement", "tpe_delivery_recovery",
+            "tpe_publication", "tpe_publication_settlement")):
         if _multi:
             from dsnnml.service.tpe_multi_delivery_dispatch import execute_multi_delivery_retry
 

@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "45de7ef",
+  "requirement_id": "OPT-01i",
+  "requirement": "Linux scalar child training settled successfully; original service exits before any delivery claim; recover in a new delivery-only Run",
+  "status": "qualified_internal_cpu_and_http_refusal_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_preexport.py": "5cd408fb87c451eb90511aec930d85254632e1431106e62c44150a0a1b19c9b4",
+    "dsnnml/service/linux_tpe_reconcile.py": "4a5d93822a1398142a9ffe1532e31518d93129420a669dd70104eb0250f77f0e",
+    "dsnnml/service/tpe_delivery_recovery.py": "7bb3d633f924f27052fd0a6c7149c92c311b56443db9b55816a96c62b8c7428b",
+    "dsnnml/service/tpe_lifecycle.py": "a157be631e606b5b951c9c0f38e0398a31e52611eb0b95b0992ee79d31940e9d",
+    "dsnnml/service/tpe_manager.py": "6e6f0a110d72ee609d5b54d59278f50c81aee14a808d9859c29fb6ca518901b2",
+    "dsnnml/service/tpe_retry_authority.py": "e0e7e1c5d52dbc799c6bc02927e8a2257da4f0d627c6b0f572038eb6d0946815",
+    "dsnnml/service/tpe_cnn_execution.py": "8b4b3a82eda0292cf61c5c16ff76ff1c27dda751133519465a30afa1c56c2b1a",
+    "tests/service/test_linux_tpe_child_takeover.py": "6b16da89bb8f1243dc20ca313d292e28bbb15d224129ee203344563f69cbc331"
+  },
+  "changes": [
+    "Introduce immutable tpe-preexport-failure-completion using the existing full-ancestor transactional closure. Keep successful tpe_supervised_settlement intact; do not invent an export failure, reservation, cancellation or stop receipt.",
+    "Revalidate exact original verification/import/training prefix, stopped original owner and guardians, successful response identity, committed terminal and cumulative bill. No later delivery claim or start is accepted.",
+    "Route the new failed source to existing supervised delivery verification/import/export/publication. Recompute selected completed candidate from its actual journal and checkpoint; forbid direct training retry and optimizer updates in acceptance workers.",
+    "Reprove the immutable original closure and full ancestors on historical recovery reads; transaction recheck rejects a late export start and preserves its evidence. Add terminal replica replay and pin the new module in search source identity.",
+    "No HTTP schema, public runtime gate, optimizer, dependency or sealed delivery archive changes. Actual tasks, models, ancestors, partial products and original/failed evidence retained."
+  ],
+  "retained_intermediate_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-preexport-red-20261115.xml",
+      "sha256": "336148ee53d87a8d354572cf82acc69f65440b49d3266f3534c3357a513baafc",
+      "source_manifest_sha256": "f0111732f042202c074347012d71a76c320d9b818bbf3f7151d1fd1f19334c47",
+      "failed": 1,
+      "seconds": 25.25,
+      "reason": "Expected red: successful settled training remains running after actual owner exit and HTTP restart."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-preexport-green-20261115.xml",
+      "sha256": "19d8e40776792018ed4358944f9caa77ab6278966676a6d1a20e01282914e233",
+      "source_manifest_sha256": "c0838a56ab25b9b7f3b10d37876d0849b1940fa37e1a5262ba6368805803ee7b",
+      "passed": 1,
+      "seconds": 102.41,
+      "reason": "Initial complete third-generation delivery-only recovery, before expanded refusal checks. Not added to final results."
+    }
+  ],
+  "candidate": {
+    "record": ".artifact-work/linux-tpe-preexport-qualified-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-preexport-qualified-uvv285tj",
+    "manifest_sha256": "6965de550a44c3f5eb9621c22d27672013ca0551082f42f33683c825e734cca1",
+    "files": 2009,
+    "bytes": 14455297,
+    "unchanged_sources": true,
+    "returncode": 0
+  },
+  "actual_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-preexport-qualified-20261115.xml",
+      "sha256": "3db816d8dda818a66ca3dc1c00e7e3eb04c8c46f06c794707297218318491b97",
+      "passed": 3,
+      "failed": 0,
+      "deselected": 13,
+      "seconds": 262.30,
+      "scope": "Actual completed-training owner exit and new delivery-only Run, returned-failed child takeover regression, existing root publication-failure delivery recovery regression; no GPU or stress tests."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-preexport-contracts-20261115.xml",
+      "sha256": "f0a3f9840025ec76a0fad70fdd181691c171a3a1579f3c749570b33c9751d2bb",
+      "passed": 361,
+      "failed": 0,
+      "seconds": 73.19,
+      "scope": "Same frozen Linux candidate: prior 281 failure/closure/audit/runtime/history/dispatch contracts plus delivery failure, ancestor authority, recovery reservation and no-training worker guards."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-preexport-win-contracts-20261115.xml",
+      "sha256": "68113449e2eb641bd6bec4cf3a9b6beb3c2f39152c4933c51d814d53a53d3fa0",
+      "passed": 242,
+      "failed": 0,
+      "seconds": 80.33,
+      "scope": "Unchanged Windows source: no-training failure, history, dispatch, delivery, ancestor CAS and reservation contracts. Not a Windows process or WIN01 acceptance."
+    }
+  ],
+  "completed_runs": [
+    {"case": "preexport_owner_exit", "run_id": "retry-aa7792d8cc0f667394fe", "status": "succeeded", "attempt": 3,
+     "reserved_epochs": 3, "charged_seconds": 60.623772178, "remaining_seconds": 239.37622782200003},
+    {"case": "returned_failed_child", "run_id": "retry-54f03b53249a91e65df0", "status": "succeeded", "attempt": 3,
+     "reserved_epochs": 4, "charged_seconds": 53.28118258700056, "remaining_seconds": 246.7188174129994},
+    {"case": "ordinary_delivery_recovery", "run_id": "retry-65c78a80cca9a60bf8c5", "status": "succeeded", "attempt": 2,
+     "reserved_epochs": 2, "charged_seconds": 37.48513728800176, "remaining_seconds": 262.5148627119983}
+  ],
+  "new_negative_checks": [
+    "Live original service: no takeover or mutation.",
+    "Missing original response; tampered recorded markers, formal receipt, original stop, response or terminal: refuse and preserve evidence.",
+    "Unexpected export start, durable cancellation, and export start introduced inside the closure transaction: refuse; transaction leaves the Run running, immutable intent may remain for exact replay.",
+    "After closure, tampered original historical evidence or closure entry refuses delivery source inspection; direct training plan refuses the completed source.",
+    "Successor verification/import/export/publication workers forbid optimizer steps; completed weights, source files, original bill and two ancestors remain unchanged."
+  ],
+  "http_boundary": "Actual TestClient restart GET /jobs/{id} observes failed closure; POST /cnn/tpe/jobs/{id}/retry remains 503 TPE_RUNTIME_UNAVAILABLE and creates no Run/future. Internal queued successor is not public positive HTTP acceptance.",
+  "documentation_checks": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-preexport-docs-20261115.xml",
+    "sha256": "a6747c145a99f0bb32e6d53761bfc8ffcc0928268ff54fc861c7bb643a8d9805",
+    "passed": 4,
+    "seconds": 3.23,
+    "catalog_files": 238,
+    "catalog_errors": [],
+    "ruff": "all 8 changed source/test files passed",
+    "git_diff_check": "passed",
+    "final_manifest_recheck": {"files": 2009, "mismatches": []},
+    "warnings": ["Existing cryptography Python 3.8 deprecation", "Windows documentation pytest exited 0; pyreadline3 destructor emitted an ignored console error, not a test failure or WIN01 qualification"]
+  },
+  "remaining": [
+    "Successful training terminal committed but supervision bill not yet settled; root successful-training gap and delivery selection/claim windows.",
+    "Separate cancellation lifecycle, remaining export/publication owner-exit and commit windows, preparation/import next-generation failures and cumulative budget exhaustion.",
+    "Public retry closure allowlist/admission remains unchanged; qualify original root interruption and the new preexport source before public HTTP opening.",
+    "Actual queue restart, deeper ancestry, positive HTTP submit/retry/idempotency/cancel and final frozen-candidate regression before Linux scalar runtime opening.",
+    "No multi/seeded/GPU/parallel/cross-host opening; WIN01 pending, FMU deferred, target production environment unverified."
+  ],
+  "preserved": ["Python 3.8 and locked dependencies", "original 300-second chain budgets", "actual tasks/models and all source/partial/failed evidence", "ENV-PY38-LINUX-AMD64-20261113.1", "REL-0.1.16-20261114.1"],
+  "operations_not_performed": ["install", "deploy", "GPU", "stress", "cleanup", "repack", "push"]
+}

@@ -106,6 +106,10 @@ def _inspect_training_authority(repository, jobs_root, source_id, child_id, *, c
         records = _inspect_retry_lineage(repository, root, source_id, child_id,
                                          cancellation_token=cancellation_token, _historical=_historical,
                                          _contract=MULTI_CONTRACT if multi else CONTRACT)
+        from dsnnml.service.linux_tpe_preexport import completed_training_gap
+
+        if completed_training_gap(records[0]["run"]):
+            raise ValueError("completed training requires delivery-only recovery, not training retry")
         if any(key in records[0]["run"] for key in ("tpe_delivery_reservation", "tpe_delivery_recovery")):
             raise ValueError("TPE consumed delivery requires separate delivery recovery accounting")
         if "tpe_delivery_recovery" in records[1]["run"]:

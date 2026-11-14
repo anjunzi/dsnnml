@@ -299,6 +299,11 @@ def reconcile_training_interruption(repository, jobs_root, run_id):
     before = repository.get_run_with_order(run_id)
     run = before["run"]
     phase = run.get(FIELD, {}).get("phase")
+    from dsnnml.service.linux_tpe_preexport import close_preexport_failure, completed_training_gap
+
+    if completed_training_gap(run):
+        return close_preexport_failure(repository, jobs_root, run_id,
+            error="Linux original owner exited after completed training, before delivery")[0]
     if (not sys.platform.startswith("linux") or run.get("status") != "running"
             or run.get("internal_execution_contract") != CONTRACT or not run.get("source_job_id")
             or phase not in {"prepared", "executing", "failed"}
