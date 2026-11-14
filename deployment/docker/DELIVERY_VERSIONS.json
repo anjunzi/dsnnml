@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "catalog_revision": "DOC-20261114.2",
+  "label_kind": "external_delivery_labels_not_embedded_package_versions",
+  "production_approved": false,
+  "environment": {
+    "delivery_version": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "archive": "dsnnml-environment.zip",
+    "sha256": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+    "size_bytes": 3292670619,
+    "manifest_sha256": "d501fef85ac6eaa68d17003a9d61d03b9d3955929453cea8ef870fd48bce8297",
+    "checksum_table_sha256": "39bb6b8d5d563d72a2e70f6b3c4956f3a9d97257d5ef786bfadeb26bca73c369",
+    "python": "3.8.20",
+    "platform": "linux/amd64",
+    "variants": ["cpu", "gpu_cuda121"],
+    "image_ids": {
+      "cpu": "sha256:920380e926651f85ac65346cb38047734b85080921ef802f027b0941da39c62e",
+      "gpu": "sha256:c75cc901289dcf7d3a98089ef62b411d5274378cd78df7c723c2acaa5d8c201e"
+    }
+  },
+  "release": {
+    "delivery_version": "REL-0.1.16-20261113.1",
+    "archive": "dsnnml-release.zip",
+    "sha256": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c",
+    "size_bytes": 12750326,
+    "manifest_sha256": "66361d70ef4d80be1121a76b8f3b4e31b43cd99c24a57938d3c14443d5d267e1",
+    "checksum_table_sha256": "ced26a97b8931580d720e06b57da0b289e9977a6705e0e73c62d41eee02ce079",
+    "package_version": "0.1.16",
+    "source_commit": "d495d90d4dff493a3dcb486d1d9fd12ca69d4bcc",
+    "requires_environment_version": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "requires_environment_manifest_sha256": "d501fef85ac6eaa68d17003a9d61d03b9d3955929453cea8ef870fd48bce8297"
+  },
+  "workspace_review": {
+    "date": "2026-11-14",
+    "head_before_review": "22fadcb9d3d5f6fcf87c04dc17256ad37b0abaad",
+    "environment_inputs_unchanged_at_review": true,
+    "existing_environment_retained": true,
+    "new_release_generated": false,
+    "post_freeze_document_changes_not_in_archive": true,
+    "report": "project-review-20261114.json"
+  },
+  "reuse_policy": {
+    "release_only_when": "Runtime dependencies and feature profiles, Python/platform, system libraries/base identity, CPU/CUDA requirements and native runtime needs remain compatible and reviewed; retain the exact approved environment binding.",
+    "environment_change_when": "Dependency addition/removal/version/profile changes, Python/platform/base/system library/CUDA changes, or newly required unavailable native runtime dependencies.",
+    "not_sufficient": "Unchanged version strings or a requirements file alone; a human-readable label is not an approval digest.",
+    "new_release_acceptance_required": true,
+    "automatic_change_detection_gate_complete": true,
+    "automatic_gate_scope": "declared_runtime_inputs_and_static_change_guard",
+    "arbitrary_dynamic_native_compatibility_proven": false,
+    "release_only_runtime_rehearsal_complete": false,
+    "gate_acceptance_report": "environment-reuse-acceptance-20261114.json",
+    "target_host_and_production_approval_separate": true
+  }
+}

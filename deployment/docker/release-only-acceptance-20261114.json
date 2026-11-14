@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-14",
+  "status": "candidate_preparation_in_progress",
+  "requested_order": ["release_only_offline_closure", "linux_cpu_serial_tpe"],
+  "environment_version": "ENV-PY38-LINUX-AMD64-20261113.1",
+  "proposed_release_version": "REL-0.1.16-20261114.1",
+  "environment_rebuilt": false,
+  "environment_exported": false,
+  "new_release_zip_generated": false,
+  "linux_gate": {
+    "python": "3.8.10",
+    "passed": 80,
+    "failed": 0,
+    "skipped": 0,
+    "junit": ".artifact-work/release-only-linux-gate-20261114.xml",
+    "docker_or_training_used": false
+  },
+  "evidence_directory": ".artifact-work/release-only-20261114",
+  "preserved": ["existing environment ZIP", "previous release ZIP", "task data", "models", "prior acceptance and failure evidence"],
+  "boundaries": ["WIN01 remains pending", "FMU remains deferred", "Linux TPE not enabled by packaging", "target Ubuntu and production approval remain separate"],
+  "production_approved": false
+}

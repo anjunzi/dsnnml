@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0",
+  "batch": "CONSERVATIVE-CLEANUP-20261114",
+  "status": "safe_cache_cleanup_complete_test_assets_pending_confirmation",
+  "source_commit": "22fadcb9d3d5f6fcf87c04dc17256ad37b0abaad",
+  "inventory": {
+    "files": 1991141,
+    "logical_bytes_before_cleanup": 36593805409,
+    "groups": 5004,
+    "skipped_links": 41323,
+    "scan_errors": 0,
+    "git_object_directory_excluded": true,
+    "external_link_targets_excluded": true,
+    "physical_allocated_space_not_measured": true,
+    "new_report_directory_excluded": true,
+    "top_locations": {
+      ".artifact-work": 27541822592,
+      ".venv38": 5108356475,
+      "dist": 3432294261,
+      ".codex-tmp": 378561918
+    }
+  },
+  "reference_review": {
+    "explicit_maintained_path_hits": 12086,
+    "pending_groups_with_explicit_reference": 303,
+    "scope": "Maintained documents, source, scripts, tests, contracts and examples; not an exhaustive runtime or historical reference graph",
+    "no_hit_is_not_deletion_authority": true,
+    "duplicate_screenshots": "Retained: historical evidence and incomplete reference search at inaccessible .codex-tmp/node_modules",
+    "duplicates_approved_and_deleted": 0,
+    "duplicate_content_hash_scope": "Historical screenshots only; no whole-workspace content deduplication claimed"
+  },
+  "deleted": {
+    "cache_files": 1830,
+    "cache_directories": 30,
+    "logical_bytes": 17640858,
+    "scope": "Verified untracked source-tree Python bytecode with corresponding source, plus root .ruff_cache only",
+    "skipped_cache_directories": ["dsnnml/tools/__pycache__", "tests/tools/__pycache__", "scripts/__pycache__"],
+    "source_hashes_before_after_equal": true,
+    "models_checkpoints_databases_deleted": false,
+    "environments_modified": false,
+    "recoverability": "Caches regenerate from retained source; deleted cache files are not in the recycle bin"
+  },
+  "test_asset_confirmation_list": {
+    "groups": 3610,
+    "containing_group_logical_bytes": 18431280108,
+    "root_test_groups_with_recognized_assets": 78,
+    "root_test_group_logical_bytes": 48051333,
+    "list": ".artifact-work/conservative-cleanup-20261114/pending-test-assets.json",
+    "complete_recognized_asset_paths": ".artifact-work/conservative-cleanup-20261114/protected-asset-paths.json.gz",
+    "all_retained": true,
+    "extension_classification_not_exhaustive": true,
+    "includes_current_evidence_linked_directories_not_automatically_deletable": true,
+    "requires": "User scope confirmation plus source/provenance, live-use and evidence-dependency review before any subsequent deletion"
+  },
+  "preservation": {
+    "latest_environment_zip_sha256": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+    "latest_release_zip_sha256": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c",
+    "zip_hashes_rechecked_before_after": true,
+    "no_repack": true,
+    "runtime_data_models_evidence_dependencies_and_environments_not_targeted": true,
+    "docker": "Engine unavailable during read-only status check; no Docker start, image cleanup or volume operation performed",
+    "windows_python_or_ruff_processes_at_cleanup": 0
+  },
+  "raw_evidence_sha256": {
+    ".artifact-work/conservative-cleanup-20261114/cache-plan.json": "c810c8dc5f92ac20d8c740f73d111b3eccde5562ea65eac19ffd23e4b3b7bd4c",
+    ".artifact-work/conservative-cleanup-20261114/cache-result.json": "d562684e6a65106f64801eeebd644eaad64f54210cc18ce5242242a1e4d51e5e",
+    ".artifact-work/conservative-cleanup-20261114/capacity.json": "0c83ee4d8e176eea1a20a0f855d982bccc8e86fcc0cefb415094057892f01c1e",
+    ".artifact-work/conservative-cleanup-20261114/pending-test-assets.json": "073285714e99089edeafa5b11c01d6888fea98511685e5a52094cf465626d6dd",
+    ".artifact-work/conservative-cleanup-20261114/protected-asset-paths.json.gz": "0509a9b5523d547bc35542e13a0f7473c01f828e6e760451e02118f38a4d7c89"
+  },
+  "report_storage": {
+    "asset_list_uncompressed_bytes": 41579006,
+    "asset_list_gzip_bytes": 2587267,
+    "uncompressed_sha256": "b1a95d0cff0aa64d4f838120362f58c4e4bf6b9efa9d5d2a98f59ef018de20cf",
+    "decoded_hash_verified_before_removing_generated_plain_copy": true,
+    "compression_is_inventory_only_not_delivery_repack": true,
+    "deleted_cache_bytes_are_not_net_disk_space_gain_after_reports": true
+  }
+}

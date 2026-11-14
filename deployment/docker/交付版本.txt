@@ -1,0 +1,19 @@
+DSNNML 当前两份交付包（外置版本标记；资料修订 DOC-20261114.2）
+
+环境包：ENV-PY38-LINUX-AMD64-20261113.1
+文件：dsnnml-environment.zip
+SHA-256：10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed
+范围：Python 3.8.20，linux/amd64，CPU 与 CUDA 12.1 两种环境镜像。
+
+算法包：REL-0.1.16-20261113.1
+文件：dsnnml-release.zip
+SHA-256：9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c
+源码：d495d90d4dff493a3dcb486d1d9fd12ca69d4bcc
+绑定环境：ENV-PY38-LINUX-AMD64-20261113.1
+
+完整身份见 DELIVERY_VERSIONS.json；部署步骤见 交付说明.md。
+本次仅标记原包，不修改ZIP，不表示原包包含2026-11-14新增资料。
+已核对当前环境输入未变，原环境包继续保留。依赖和运行条件兼容时，下一次只更新release。
+新增或变更依赖、Python、系统库、平台、基础镜像、CPU/CUDA或启用特性时，必须重新判定环境版本。
+新release仍须独立验收；版本标签不能替代独立批准摘要。目标Ubuntu与生产批准另行确认。
+本轮已增加声明运行输入的复用门禁和独立版本校验；仅为源码/资料增量，旧包不自动获得新工具。

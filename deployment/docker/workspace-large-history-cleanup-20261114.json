@@ -1,0 +1,1281 @@
+{
+  "schema_version": "1.0",
+  "batch": "B04-large-history-duplicates",
+  "date": "2026-11-14",
+  "scope": {
+    "root_test_directories": 74,
+    "large_artifact_directories_selected": 35,
+    "artifact_directories_rescanned": 28,
+    "protected_directories_using_prior_capacity_only": 7,
+    "ranking": "Prior inventory used to prioritize existing large directories, not a fresh global disk ranking",
+    "dependency_limit": "No complete global runtime reference proof; only exact duplicate synthetic-test files and reproducible placeholder removed"
+  },
+  "result": {
+    "passed": true,
+    "deleted_files": 13,
+    "deleted_logical_bytes": 233361802.0,
+    "deleted_directories": 0,
+    "deleted_links": 0,
+    "protected_file_count": 1218,
+    "protected_hashes_unchanged": true,
+    "latest_archives_unchanged": true,
+    "databases_deleted": 0,
+    "trained_models_deleted": 0,
+    "remaining_root_test_directories": 74,
+    "plan_sha256": "fd400d8e46496f130324ecee6089a90bf68bf2c1a50cc189d241b0f34548a4e0",
+    "repacked": false,
+    "physical_allocation_not_measured": true
+  },
+  "deleted_files": [
+    {
+      "path": ".artifact-work/q215-a77fcb66/packaging-work/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8503963,
+      "sha256": "ce2b837f8c78765ecc13edbd2dd851706368dc9cbadaa984ddfc79a0c114d94d",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q215-a77fcb66/packaging-work/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q203-33de4e33/packaging-work/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8450679,
+      "sha256": "7a1c3b4ea98ceb701741fd2be9d66f14aedb1ea52fe48141e016a9da52c9eee2",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q203-33de4e33/packaging-work/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q229-710a92db/packaging-work/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8563852,
+      "sha256": "bbaa1db4c93cfd6ac8ff74fda7db0d3384fd8ed1e752c31081f52631bc604a8f",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q229-710a92db/packaging-work/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q68docs-5b5f20d8/contracts-966c6d7d/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8023565,
+      "sha256": "9158d666e0f05789d75e9e8feb2b1a3e23b425e71ea7f432a9f2f6c571f5b546",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q68docs-5b5f20d8/contracts-966c6d7d/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q196-e506afd8/release-work/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8417360,
+      "sha256": "5e7b937793d6c3ec094e4d6ea875a32b5e2fd5763e67ac1b5b9cd0995707ecfd",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q196-e506afd8/release-work/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q68-5eeb874f/contracts-0d587cec/test_release_bundle_is_determi0/second.zip",
+      "bytes": 7974332,
+      "sha256": "5295328c124d887a8ae17e76402fc5240b257c06e267fff28a545006b8d29ed1",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q68-5eeb874f/contracts-0d587cec/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q94-8c656280/archive-work/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8110279,
+      "sha256": "242be1328e1c5a566c4a088bda44f6117201792d271ce3797c67c8b2a6f44336",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q94-8c656280/archive-work/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q105-1387deb8/release-work/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8142285,
+      "sha256": "5446da72574d3eafc8ff873aa289b16a069500ace4ec90ffc31cb913c569b9ee",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q105-1387deb8/release-work/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q157-d8b62f33/release-work/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8319340,
+      "sha256": "363b87b31abd431df8c1fbb53952c7c3cda015593ef4e7ce95900dc85e2c7b73",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q157-d8b62f33/release-work/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q157-a1195e06/release-work/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8319340,
+      "sha256": "363b87b31abd431df8c1fbb53952c7c3cda015593ef4e7ce95900dc85e2c7b73",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q157-a1195e06/release-work/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q136-c6ef35c0/source_contracts-work/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8265402,
+      "sha256": "756d9689e16587bd911eb8d6b9c9ab48cafc945803c5b9ecd0411e4dec3c7d9b",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q136-c6ef35c0/source_contracts-work/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/q74docs-be7230e8/contracts-8577df32/test_release_bundle_is_determi0/second.zip",
+      "bytes": 8053676,
+      "sha256": "3c7300c1eda91bde7f8d9d60404decf484a9570517f875d45c6144832afa3120",
+      "recovery": "copy_identical_retained_file",
+      "retained": ".artifact-work/q74docs-be7230e8/contracts-8577df32/test_release_bundle_is_determi0/first.zip"
+    },
+    {
+      "path": ".artifact-work/i6m-candidate-registration/test_invalid_parent_is_consist5/parent-run/onnx/blackbox_step.onnx",
+      "bytes": 134217729,
+      "sha256": "713124bb3f1c60932b5f5248c69364c9f61d5da58fcc479e569f4291f5e0add3",
+      "recovery": "reconstruct_134217728_zero_bytes_then_byte_120",
+      "retained": null
+    }
+  ],
+  "directory_decisions": [
+    {
+      "path": ".t02571c93",
+      "files_before": 50,
+      "logical_bytes_before": 525785.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t027263e8",
+      "files_before": 26,
+      "logical_bytes_before": 373203.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t0373ac78",
+      "files_before": 80,
+      "logical_bytes_before": 626555.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t0416eeee",
+      "files_before": 127,
+      "logical_bytes_before": 1049571.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t070fa376",
+      "files_before": 80,
+      "logical_bytes_before": 499680.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t10856b8b",
+      "files_before": 34,
+      "logical_bytes_before": 354558.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t11ce43b6",
+      "files_before": 26,
+      "logical_bytes_before": 234087.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t14931fca",
+      "files_before": 82,
+      "logical_bytes_before": 954411.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t19994655",
+      "files_before": 191,
+      "logical_bytes_before": 1317711.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t19df7ff3",
+      "files_before": 51,
+      "logical_bytes_before": 4332.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t1ee3b6c8",
+      "files_before": 46,
+      "logical_bytes_before": 282587.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t22236044",
+      "files_before": 15,
+      "logical_bytes_before": 354884.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t22370af5",
+      "files_before": 66,
+      "logical_bytes_before": 607511.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t22f5e6b5",
+      "files_before": 148,
+      "logical_bytes_before": 1169648.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t2a19993e",
+      "files_before": 95,
+      "logical_bytes_before": 861990.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t2bbf1025",
+      "files_before": 648,
+      "logical_bytes_before": 5418544.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t2c8d7df7",
+      "files_before": 37,
+      "logical_bytes_before": 292510.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t3340f456",
+      "files_before": 42,
+      "logical_bytes_before": 298859.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t3929b136",
+      "files_before": 3,
+      "logical_bytes_before": 71088.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t3c48812d",
+      "files_before": 40,
+      "logical_bytes_before": 539636.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t421ef780",
+      "files_before": 94,
+      "logical_bytes_before": 939500.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t4320d695",
+      "files_before": 9,
+      "logical_bytes_before": 13098.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t4671464b",
+      "files_before": 64,
+      "logical_bytes_before": 478092.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t472764d6",
+      "files_before": 12,
+      "logical_bytes_before": 66394.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t48b5cdc1",
+      "files_before": 0,
+      "logical_bytes_before": null,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t517e1a21",
+      "files_before": 50,
+      "logical_bytes_before": 487292.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t55d7f6c5",
+      "files_before": 40,
+      "logical_bytes_before": 539636.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t5c0f3370",
+      "files_before": 16,
+      "logical_bytes_before": 130483.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t6038e1b2",
+      "files_before": 48,
+      "logical_bytes_before": 403012.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t62a1fc8a",
+      "files_before": 50,
+      "logical_bytes_before": 283764.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t6cde92fe",
+      "files_before": 40,
+      "logical_bytes_before": 263061.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t6e5f509a",
+      "files_before": 46,
+      "logical_bytes_before": 543375.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t77fb86ac",
+      "files_before": 95,
+      "logical_bytes_before": 783480.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t797978ae",
+      "files_before": 95,
+      "logical_bytes_before": 593370.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t7dc6bb7c",
+      "files_before": 261,
+      "logical_bytes_before": 1901983.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t97cc38d3",
+      "files_before": 9,
+      "logical_bytes_before": 880.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t981f9e17",
+      "files_before": 68,
+      "logical_bytes_before": 683845.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".t99b690da",
+      "files_before": 1,
+      "logical_bytes_before": 4450456.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".ta1bfdf2a",
+      "files_before": 253,
+      "logical_bytes_before": 1825500.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".ta33e1d87",
+      "files_before": 70,
+      "logical_bytes_before": 763091.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".ta5f3ab97",
+      "files_before": 100,
+      "logical_bytes_before": 597895.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tad5e781d",
+      "files_before": 32,
+      "logical_bytes_before": 227131.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tad93cfce",
+      "files_before": 40,
+      "logical_bytes_before": 1310720.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tb309f833",
+      "files_before": 6,
+      "logical_bytes_before": 68094.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tb63ac5bf",
+      "files_before": 70,
+      "logical_bytes_before": 149999.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tb7693a1f",
+      "files_before": 158,
+      "logical_bytes_before": 1177465.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tb7a0e6d2",
+      "files_before": 220,
+      "logical_bytes_before": 1490876.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tbbfb9ff0",
+      "files_before": 10,
+      "logical_bytes_before": 62460.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tc2e462c8",
+      "files_before": 34,
+      "logical_bytes_before": 354561.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tc5e218e8",
+      "files_before": 379,
+      "logical_bytes_before": 2868421.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tcd43e8ad",
+      "files_before": 171,
+      "logical_bytes_before": 1420197.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tceea8359",
+      "files_before": 50,
+      "logical_bytes_before": 505772.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".td2b7213c",
+      "files_before": 104,
+      "logical_bytes_before": 1340491.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".td45f21d7",
+      "files_before": 36,
+      "logical_bytes_before": 356308.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".td8959c9c",
+      "files_before": 102,
+      "logical_bytes_before": 674488.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tdd61c1f3",
+      "files_before": 34,
+      "logical_bytes_before": 343442.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tde37ea07",
+      "files_before": 62,
+      "logical_bytes_before": 113814.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tea2ba8ad",
+      "files_before": 80,
+      "logical_bytes_before": 114130.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tee2c99f0",
+      "files_before": 16,
+      "logical_bytes_before": 143389.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".teec6320f",
+      "files_before": 120,
+      "logical_bytes_before": 1011179.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tef834f8a",
+      "files_before": 18,
+      "logical_bytes_before": 204738.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tf1e58b9f",
+      "files_before": 0,
+      "logical_bytes_before": null,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tf5b6f446",
+      "files_before": 55,
+      "logical_bytes_before": 76604.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tfa2aeb46",
+      "files_before": 75,
+      "logical_bytes_before": 641584.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".tfb5b35c6",
+      "files_before": 26,
+      "logical_bytes_before": 373204.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": "tmp_h34_0c823ccc8ec844ceb02cf084be34dbed",
+      "files_before": 57,
+      "logical_bytes_before": 162896.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": "tmp_h35_1b6ad59a8137483397e7a22a47a7094d",
+      "files_before": 42,
+      "logical_bytes_before": 227457.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": "tmp_h35_reg_905f3936f23a4d0d9214bb62234b4067",
+      "files_before": 10,
+      "logical_bytes_before": 4421.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": "tmp_h36_46c8ac631a6045b28d74eff71043b065",
+      "files_before": 35,
+      "logical_bytes_before": 238425.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": "tmp_h37_919d42ee255e403c90867e7beae101a7",
+      "files_before": 71,
+      "logical_bytes_before": 462055.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": "tmp_h37_chain_9937a95cf08e4fa581e743114b35acae",
+      "files_before": 38,
+      "logical_bytes_before": 268496.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": "tmp_h38_chain_547b2bab3ec8427095d5490e603c5496",
+      "files_before": 178,
+      "logical_bytes_before": 982339.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": "tmp_h38_chain_d22dce77aca842db925961ae5767d45f",
+      "files_before": 25,
+      "logical_bytes_before": 208402.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": "tmp_shape_check",
+      "files_before": 2,
+      "logical_bytes_before": 65536.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/cuda121-candidates-complete-20261112",
+      "files_before": 31,
+      "logical_bytes_before": 2816710605,
+      "capacity_basis": "prior_inventory_not_rescanned",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_environment_dependencies_current_delivery_or_WIN01_evidence",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/base03ap-clean-env",
+      "files_before": 42125,
+      "logical_bytes_before": 1823822762,
+      "capacity_basis": "prior_inventory_not_rescanned",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_environment_dependencies_current_delivery_or_WIN01_evidence",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/network-dependency-candidates-d0026cec8dc044b496b775777b348050",
+      "files_before": 279,
+      "logical_bytes_before": 380169863,
+      "capacity_basis": "prior_inventory_not_rescanned",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_environment_dependencies_current_delivery_or_WIN01_evidence",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/wheelhouse-py3820-grpc-optuna",
+      "files_before": 60,
+      "logical_bytes_before": 364809168,
+      "capacity_basis": "prior_inventory_not_rescanned",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_environment_dependencies_current_delivery_or_WIN01_evidence",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/p1-services-win-tests",
+      "files_before": 19901,
+      "logical_bytes_before": 174697206.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/p1w-wide-tests",
+      "files_before": 16607,
+      "logical_bytes_before": 154766451.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/p1-models-closure-win-tests",
+      "files_before": 16279,
+      "logical_bytes_before": 142151420.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/i6m-candidate-registration",
+      "files_before": 471,
+      "logical_bytes_before": 137771977.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 134217729.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/i6m-cnn",
+      "files_before": 18800,
+      "logical_bytes_before": 132764532.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/base03am-optional-env",
+      "files_before": 4342,
+      "logical_bytes_before": 102997734,
+      "capacity_basis": "prior_inventory_not_rescanned",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_environment_dependencies_current_delivery_or_WIN01_evidence",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q215-a77fcb66",
+      "files_before": 4107,
+      "logical_bytes_before": 77586063.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8503963.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/close231-system-402d7660",
+      "files_before": 37,
+      "logical_bytes_before": 76437625,
+      "capacity_basis": "prior_inventory_not_rescanned",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_environment_dependencies_current_delivery_or_WIN01_evidence",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q203-33de4e33",
+      "files_before": 3587,
+      "logical_bytes_before": 71720292.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8450679.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q229-710a92db",
+      "files_before": 3273,
+      "logical_bytes_before": 67761642.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8563852.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/graph02-composition-final-tmp",
+      "files_before": 11715,
+      "logical_bytes_before": 67373248.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/p1-final-win-tests",
+      "files_before": 8443,
+      "logical_bytes_before": 67024989.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/qc224-8bbe9000",
+      "files_before": 6264,
+      "logical_bytes_before": 66502542.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q68docs-5b5f20d8",
+      "files_before": 3071,
+      "logical_bytes_before": 63261180.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8023565.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/qc88-6a4d2214",
+      "files_before": 6250,
+      "logical_bytes_before": 62713694.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/split-local-acceptance-20261113",
+      "files_before": 9510,
+      "logical_bytes_before": 62679083,
+      "capacity_basis": "prior_inventory_not_rescanned",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_environment_dependencies_current_delivery_or_WIN01_evidence",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/qc37-b44b46a5",
+      "files_before": 6245,
+      "logical_bytes_before": 62210926.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q196-e506afd8",
+      "files_before": 3962,
+      "logical_bytes_before": 60761153.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8417360.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q68-5eeb874f",
+      "files_before": 2750,
+      "logical_bytes_before": 59822695.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 7974332.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q94-8c656280",
+      "files_before": 2379,
+      "logical_bytes_before": 59148171.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8110279.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q105-1387deb8",
+      "files_before": 2436,
+      "logical_bytes_before": 58759674.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8142285.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q157-d8b62f33",
+      "files_before": 2298,
+      "logical_bytes_before": 58734620.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8319340.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q157-a1195e06",
+      "files_before": 2298,
+      "logical_bytes_before": 58734620.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8319340.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q136-c6ef35c0",
+      "files_before": 2361,
+      "logical_bytes_before": 58503522.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8265402.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/qc236-4f793c05",
+      "files_before": 5296,
+      "logical_bytes_before": 56955247.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/q74docs-be7230e8",
+      "files_before": 2388,
+      "logical_bytes_before": 56821735.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 1,
+      "removed_logical_bytes": 8053676.0,
+      "decision": "retain_tree_and_evidence_remove_only_verified_individual_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/p1w08",
+      "files_before": 2634,
+      "logical_bytes_before": 55790658.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/qc68-5148683b",
+      "files_before": 5522,
+      "logical_bytes_before": 55769300.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/qc96-229bc028",
+      "files_before": 5282,
+      "logical_bytes_before": 55612921.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/qc68-e48db20c",
+      "files_before": 5508,
+      "logical_bytes_before": 54444356.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    },
+    {
+      "path": ".artifact-work/qc14-0d6ea9e9",
+      "files_before": 5501,
+      "logical_bytes_before": 53364512.0,
+      "capacity_basis": "current_nofollow_inventory",
+      "removed_files": 0,
+      "removed_logical_bytes": null,
+      "decision": "retain_mixed_historical_tree_except_individually_verified_duplicate_files",
+      "exists_after": true
+    }
+  ],
+  "raw_evidence": [
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/inventory.json",
+      "sha256": "9da8a5e32cd3fabcacb4d8ade12a8c38840f4fdcf120250906327b498457d7ce"
+    },
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/duplicate-candidates.json",
+      "sha256": "93be731a93acd9db9ee803297bed9ada7c9e98674e864df80ca6bfa6b81d6787"
+    },
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/content-verification.json",
+      "sha256": "c942384095ad3a6b4a8477bf14ec1c35933eaa7e3557c8d78315a67ac1cd0f8f"
+    },
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/plan.json",
+      "sha256": "fd400d8e46496f130324ecee6089a90bf68bf2c1a50cc189d241b0f34548a4e0"
+    },
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/result.json",
+      "sha256": "b02d24e6851a3ecb764f75f47fcc75973338e92694e8ea7adf4ea0dfbc5e25b6"
+    },
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/decisions.json",
+      "sha256": "a0b7f4e83f8eed4325d816420bbee502f3c7f4ae220249e5e168214b9a4a0cb2"
+    },
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/deletion-journal.jsonl",
+      "sha256": "0469b3933e3eef4ef1778b466c3702ab1e5fd274e4fb267913707713a4b7bb6a"
+    },
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/tracked-references.txt",
+      "sha256": "77632745f66a049f6c07dfd881cd0a6891afeb85bc4e1933aa6e9c2e956e35f4"
+    },
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/loose-references.txt",
+      "sha256": "cd82640500a1e3239a1bc1559c826a0b87afde6e1a3eb6703d44c72afc4b6c23"
+    },
+    {
+      "path": ".artifact-work/large-history-cleanup-20261114/candidate-receipt-references.txt",
+      "sha256": "a50993c0a83be109690e625248833db364ee1b0c51df045d1279c49699205c29"
+    }
+  ],
+  "latest_archives": {
+    "dsnnml-environment.zip": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+    "dsnnml-release.zip": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c"
+  },
+  "verification": {
+    "historical_test_sources_checked": 12,
+    "retained_zip_crc_and_manifest_checked": 12,
+    "paired_zip_hashes_equal": 12,
+    "empty_fixture_sqlite_readonly_checked": 2,
+    "protected_file_hashes_unchanged": 1218,
+    "recovery": "Duplicate ZIP: copy mapped retained first.zip. Synthetic placeholder: 134217728 zero bytes then decimal byte 120; verify recorded SHA256. File timestamps/permissions not guaranteed; not recycle-bin recovery or service recovery authorization.",
+    "reference_scope": "Tracked files, first-level artifact-work/codex-tmp receipts and 61 matching lib-version evidence directories; none of the selected second.zip paths or boundary fixture paths matched the candidate-receipt reference report",
+    "physical_space_released": "not measured",
+    "algorithm_tests_or_training_run": false,
+    "repacked": false,
+    "git_commit_push": false
+  },
+  "retained": {
+    "root_directories": 74,
+    "root_largest": ".t2bbf1025 copied historical source and API-test files retained; .t99b690da first.zip retained as B01 recovery source; .tc5e218e8 recovery/receipt fixtures retained",
+    "large_artifact": "P1 mixed model/recovery evidence, environments, CPU/GPU dependency candidates, WIN01 trace, current split delivery acceptance and historical candidate payloads retained",
+    "databases": "All databases retained in this batch",
+    "unknown": "Not confirmed safe remains untouched",
+    "next_priority": "Continue remaining large history groups by proof domain; remove only independently reconstructible duplicates, never whole-directory purge on age/name alone"
+  }
+}

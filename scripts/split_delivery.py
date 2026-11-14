@@ -8,6 +8,7 @@ from pathlib import Path
 
 from scripts import offline_delivery as old
 from scripts.audit_wheel_identity import audit
+from scripts.environment_reuse import check as check_reuse, source_contract, verify_wheel_reuse
 from scripts.split_delivery_verify import (
     checksum_text,
     inventory,
@@ -120,12 +121,19 @@ def environment(records, output):
     return result
 
 
-def release(preparation, plan_pin, env, env_pin, output):
+def release(preparation, plan_pin, env, env_pin, output, *, baseline_release,
+            catalog, catalog_sha256, release_version):
     preparation, env = Path(preparation).resolve(), Path(env).resolve()
     plan = old.verify(preparation, plan_pin)
     if plan["source"]["clean"] is not True:
         raise ValueError("formal release requires clean committed preparation")
-    runtime = verify_environment(env, env_pin)
+    # Refuse changed/unknown runtime requirements before inspecting Docker or
+    # creating output. The baseline and version labels are independently pinned.
+    decision = check_reuse(preparation / "context", baseline_release, env,
+                           catalog, catalog_sha256, release_version, plan["config"])
+    if not decision["reusable"] or decision["environment_sha256"] != env_pin:
+        raise ValueError("environment reuse refused: " + json.dumps(decision["differences"]))
+    runtime = old.read(old.bound(env / "environment-manifest.json", env_pin))
     cpu = runtime["images"]["cpu"]
     if old.docker_info(cpu["tag"])["Id"] != cpu["image_id"]:
         raise ValueError("CPU environment tag changed")
@@ -158,6 +166,11 @@ def release(preparation, plan_pin, env, env_pin, output):
     if len(wheels) != 1:
         raise ValueError("exactly one application wheel required")
     identity = audit(folder / "source", wheels[0])
+    decision["wheel_dependency_contract_sha256"] = verify_wheel_reuse(
+        baseline_release, wheels[0], decision["package_version"])
+    if source_contract(folder / "source")["source_snapshot_sha256"] != decision["source_snapshot_sha256"]:
+        raise ValueError("source changed after environment reuse decision")
+    old.write(folder / "environment-reuse.json", decision)
     old.write(folder / "wheel-identity.json", identity)
     for name in (
         "Dockerfile.application",
@@ -185,6 +198,14 @@ def release(preparation, plan_pin, env, env_pin, output):
         wheel_sha256=identity["wheel_sha256"],
         sample_provenance=plan["samples"],
         sample_sha256=plan["config"]["samples"]["sha256"],
+        delivery_identity=dict(
+            environment_version=decision["environment_version"],
+            release_version=decision["release_version"],
+            package_version=decision["package_version"],
+            baseline_release_sha256=decision["baseline_release_sha256"],
+            contract_sha256=decision["contract_sha256"],
+            reuse_report_sha256=old.sha(folder / "environment-reuse.json"),
+        ),
     )
 
 
@@ -214,7 +235,8 @@ def main():
     p.add_argument("--runtime-records", required=True)
     p.add_argument("--output", required=True)
     p = sub.add_parser("release")
-    for name in ("preparation", "plan-sha256", "environment", "environment-sha256", "output"):
+    for name in ("preparation", "plan-sha256", "environment", "environment-sha256", "output",
+                 "baseline-release", "catalog", "catalog-sha256", "release-version"):
         p.add_argument("--" + name, required=True)
     p = sub.add_parser("archive")
     for name in ("directory", "manifest-sha256", "output"):
@@ -225,7 +247,9 @@ def main():
         result = environment(a.runtime_records, a.output)
     elif a.command == "release":
         result = release(
-            a.preparation, a.plan_sha256, a.environment, a.environment_sha256, a.output
+            a.preparation, a.plan_sha256, a.environment, a.environment_sha256, a.output,
+            baseline_release=a.baseline_release, catalog=a.catalog,
+            catalog_sha256=a.catalog_sha256, release_version=a.release_version,
         )
     else:
         result = archive(a.directory, a.manifest_sha256, a.kind, a.output)

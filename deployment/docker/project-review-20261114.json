@@ -1,0 +1,352 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-14",
+  "scope": "Overall repository/delivery consistency review, limited nontraining regression, documentation planning and exact redundant-test-file cleanup; not an exhaustive source/security audit or full algorithm retraining.",
+  "identity_at_start": {
+    "schema_version": "1.0",
+    "date": "2026-11-14",
+    "head": "22fadcb9d3d5f6fcf87c04dc17256ad37b0abaad",
+    "frozen_source_commit": "d495d90d4dff493a3dcb486d1d9fd12ca69d4bcc",
+    "packages": {
+      "environment": {
+        "sha256": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+        "size": 3292670619,
+        "manifest_sha256": "d501fef85ac6eaa68d17003a9d61d03b9d3955929453cea8ef870fd48bce8297",
+        "checksum_table_sha256": "39bb6b8d5d563d72a2e70f6b3c4956f3a9d97257d5ef786bfadeb26bca73c369",
+        "all_zip_payloads_verified": true,
+        "archive": "dist/offline-split-20261113/dsnnml-environment.zip",
+        "checked_now": true
+      },
+      "release": {
+        "sha256": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c",
+        "size": 12750326,
+        "manifest_sha256": "66361d70ef4d80be1121a76b8f3b4e31b43cd99c24a57938d3c14443d5d267e1",
+        "checksum_table_sha256": "ced26a97b8931580d720e06b57da0b289e9977a6705e0e73c62d41eee02ce079",
+        "all_zip_payloads_verified": true,
+        "archive": "dist/offline-split-20261113/dsnnml-release.zip",
+        "checked_now": true
+      }
+    },
+    "environment_identity": {
+      "python": "3.8.20",
+      "platform": "linux/amd64",
+      "images": {
+        "cpu": {
+          "tag": "dsnnml-runtime:py3820-cpu-20261113",
+          "image_id": "sha256:920380e926651f85ac65346cb38047734b85080921ef802f027b0941da39c62e",
+          "layers": [
+            "sha256:8d853c8add5d1e7b0aafc4b68a3d9fb8e7a0da27970c2acf831fe63be4a0cd2c",
+            "sha256:c3772b569c3aabd505e4912b639df012470be249526cc4be60f85fe088845f8a",
+            "sha256:5d2d143f3d7f71a716eed0f9fc1581a5d946ebdc7a132390d16628dc4c14a65c",
+            "sha256:d2a2207b52a4685a5b9331277b784a49c325fa410b61f6c12f62a6b195a85806",
+            "sha256:00771dd2c541076eed5b59d743591d5dde392b019a382d53d55fc05357164f0f",
+            "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+          ]
+        },
+        "gpu": {
+          "tag": "dsnnml-runtime:py3820-gpu-20261113",
+          "image_id": "sha256:c75cc901289dcf7d3a98089ef62b411d5274378cd78df7c723c2acaa5d8c201e",
+          "layers": [
+            "sha256:8d853c8add5d1e7b0aafc4b68a3d9fb8e7a0da27970c2acf831fe63be4a0cd2c",
+            "sha256:c3772b569c3aabd505e4912b639df012470be249526cc4be60f85fe088845f8a",
+            "sha256:5d2d143f3d7f71a716eed0f9fc1581a5d946ebdc7a132390d16628dc4c14a65c",
+            "sha256:d2a2207b52a4685a5b9331277b784a49c325fa410b61f6c12f62a6b195a85806",
+            "sha256:00771dd2c541076eed5b59d743591d5dde392b019a382d53d55fc05357164f0f",
+            "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+            "sha256:6473bf23faab36941844f4d0527b304a1e7421afb3172e1b7024b94a09cb1629"
+          ]
+        }
+      },
+      "base": {
+        "reference": "python:3.8.20-slim-bookworm@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f",
+        "image_id": "sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f"
+      },
+      "dependency_inputs": {
+        "cpu": "c4dc0f6a852e8628c7a26658071a152f1977b4bcd89af4dd65a787563cb6ad98",
+        "cuda": "b5e227404cb45cd618fd257ff260f106477c6a22e30dd91e6fbc85cbcbaa0a0e",
+        "cuda_lock": "1543343f3c9f9fa039c85cd3473907cf0f9583416c73906d3edbef1b9938e430"
+      }
+    },
+    "environment_binding_valid": true,
+    "comparison": {
+      "algorithm": {
+        "frozen_files": 678,
+        "changed_or_missing": [],
+        "extra_current_files": []
+      },
+      "samples": {
+        "frozen_files": 69,
+        "changed_or_missing": [],
+        "extra_current_files": []
+      },
+      "contracts": {
+        "frozen_files": 51,
+        "changed_or_missing": [],
+        "extra_current_files": []
+      },
+      "tools": {
+        "frozen_files": 105,
+        "changed_or_missing": [],
+        "extra_current_files": []
+      }
+    },
+    "runtime_inputs": [
+      {
+        "path": "deployment/docker/Dockerfile.runtime",
+        "frozen_sha256": "3bf4e3cb3c445801a70199755c4d7f590c24e2ab82c809f03a6ed776cd04ee3b",
+        "current_sha256": "3bf4e3cb3c445801a70199755c4d7f590c24e2ab82c809f03a6ed776cd04ee3b",
+        "unchanged": true
+      },
+      {
+        "path": "deployment/docker/Dockerfile.runtime.gpu",
+        "frozen_sha256": "c6da5877abe25db378b45a61ba93a148371d6ed987fc8d7e475b6f3dfa410c44",
+        "current_sha256": "c6da5877abe25db378b45a61ba93a148371d6ed987fc8d7e475b6f3dfa410c44",
+        "unchanged": true
+      },
+      {
+        "path": "deployment/docker/requirements-fmu-py38.lock",
+        "frozen_sha256": "4cd099d113f3e342e6f696dc250c5d4890dbe53430624680dcde98bc3520bf94",
+        "current_sha256": "4cd099d113f3e342e6f696dc250c5d4890dbe53430624680dcde98bc3520bf94",
+        "unchanged": true
+      },
+      {
+        "path": "deployment/docker/requirements-grpc-py38.lock",
+        "frozen_sha256": "8fcc54332be2db028fdf8276efab68b4fc5f250d272c3ecb8cf5b91ec789db3d",
+        "current_sha256": "8fcc54332be2db028fdf8276efab68b4fc5f250d272c3ecb8cf5b91ec789db3d",
+        "unchanged": true
+      },
+      {
+        "path": "deployment/docker/requirements-optuna-py38.lock",
+        "frozen_sha256": "79c0d84dd0705c13967ea4e91d05e287667453b27dad5718611c210b48395074",
+        "current_sha256": "79c0d84dd0705c13967ea4e91d05e287667453b27dad5718611c210b48395074",
+        "unchanged": true
+      },
+      {
+        "path": "deployment/docker/requirements-service-py38.lock",
+        "frozen_sha256": "12175b0f2a6d5074bfa5fc8bc230acce3110e3aa95f9e7e610b82451ff4dd642",
+        "current_sha256": "12175b0f2a6d5074bfa5fc8bc230acce3110e3aa95f9e7e610b82451ff4dd642",
+        "unchanged": true
+      },
+      {
+        "path": "pyproject.toml",
+        "frozen_sha256": "04105c1214d39bdc32eec2190b0762c7bca84ed9c81989bce76b6c923e5f4fff",
+        "current_sha256": "04105c1214d39bdc32eec2190b0762c7bca84ed9c81989bce76b6c923e5f4fff",
+        "unchanged": true
+      },
+      {
+        "path": "requirements-cuda-py38.txt",
+        "frozen_sha256": "1eb5c67574d3c888722eb8717cdca4c06736fbf28e5f2fa86f4dff247a1ffeff",
+        "current_sha256": "1eb5c67574d3c888722eb8717cdca4c06736fbf28e5f2fa86f4dff247a1ffeff",
+        "unchanged": true
+      },
+      {
+        "path": "requirements-py38.txt",
+        "frozen_sha256": "e2793066fcb746e68bbff4b742f3f315f9b60a9670da68c946903412153a7e80",
+        "current_sha256": "e2793066fcb746e68bbff4b742f3f315f9b60a9670da68c946903412153a7e80",
+        "unchanged": true
+      },
+      {
+        "path": "requirements.txt",
+        "frozen_sha256": "23cda25f5ef5906f9488e954583a5ee5bc7dfe67b3557c5f4965efe45445c638",
+        "current_sha256": "23cda25f5ef5906f9488e954583a5ee5bc7dfe67b3557c5f4965efe45445c638",
+        "unchanged": true
+      }
+    ],
+    "environment_inputs_unchanged": true,
+    "python38_syntax_errors": [],
+    "registered_http_paths_in_snapshot": 133,
+    "tracked_changes_since_delivery": [
+      "README.md",
+      "deployment/docker/QUICKSTART_OFFLINE.md",
+      "deployment/docker/README.md",
+      "deployment/docker/SPLIT_DELIVERY.md",
+      "deployment/docker/split-delivery-acceptance-20261113.json",
+      "deployment/docker/workspace-cleanup-split-20261113.json",
+      "deployment/docker/����˵��.md",
+      "deployment/docker/������¼.md",
+      "design/Git�����˶Լ�¼.md",
+      "design/�ĵ��嵥��ά������.md",
+      "design/δ��ɿ������ȷ���嵥.md",
+      "design/�㷨�����ݽ��ƻ�.md",
+      "design/��Ŀ��ǰ״̬�뽻������.md",
+      "tests/contracts/test_split_delivery_documentation.py"
+    ],
+    "limits": [
+      "No image load/build/start, no training/GPU/full algorithm regression, no installation or deployment.",
+      "Input identity equality supports reuse of the current environment; future new runtime imports or feature profiles still require compatibility review.",
+      "No target Ubuntu or production approval."
+    ]
+  },
+  "changes_after_identity_scan": {
+    "dependency_inputs_changed": false,
+    "algorithm_runtime_changed": false,
+    "sample_changes": [
+      "sample_data/README.md"
+    ],
+    "other_changes": "External version catalog, delivery guide, README, three current planning summaries, cleanup records and two documentation checks; frozen ZIPs untouched.",
+    "sample_data_bytes_changed": false
+  },
+  "checks": {
+    "final_selected_tests": {
+      "tests": 28,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0,
+      "not_added_to_prior_24": true
+    },
+    "sample_count_note": "Repository shipped requests: 16 production plus 4 preflight; preparation adds generated examples to reach documented 18 production plus 5 preflight. No generation/training in this read-only check.",
+    "api_snapshot_matches_current_app": true,
+    "sample_check": {
+      "scope": "shipped_files_only",
+      "production_orders": 16,
+      "preflight_only": 4,
+      "training_executed": false,
+      "valid": true
+    },
+    "python38_warning": "CryptographyDeprecationWarning observed; keep pinned Python 3.8 environment, no upgrade performed."
+  },
+  "findings": [
+    {
+      "status": "fixed_in_workspace_not_old_archive",
+      "item": "Stale sample README claimed split tooling unimplemented"
+    },
+    {
+      "status": "current_queue_unified_old_evidence_folded_not_deleted",
+      "item": "Overlapping old current/next-step summaries"
+    },
+    {
+      "status": "external_catalog_added_existing_zip_hashes_unchanged",
+      "item": "Missing clear independent delivery labels"
+    },
+    {
+      "status": "planned_priority_1_not_implemented_by_this_review",
+      "item": "Complete automatic environment-change/compatibility decision gate"
+    },
+    {
+      "status": "planned_priority_2_no_new_package_this_turn",
+      "item": "Same-environment release-only end-to-end update rehearsal"
+    },
+    {
+      "status": "pending_external_inputs",
+      "item": "Target Ubuntu, actual data quality and production approval"
+    }
+  ],
+  "cleanup": {
+    "passed": true,
+    "removed_files": 6,
+    "removed_logical_bytes": 48305006,
+    "directories_deleted": 0,
+    "protected_files": 468,
+    "protected_hashes_unchanged": true,
+    "latest_archives_unchanged": true,
+    "recoverable_from_retained_first_zip": true,
+    "physical_reclaimed_bytes": "not measured",
+    "plan_sha256": "e637de2b87b06629e687ce24909417effc82469a7cec8a0a3451f38c3fcdaab1"
+  },
+  "deleted_files": [
+    {
+      "removed": ".artifact-work/lib135-workspace-win/test_release_bundle_is_determi0/second.zip",
+      "retained": ".artifact-work/lib135-workspace-win/test_release_bundle_is_determi0/first.zip",
+      "sha256": "86134307dabcc9eb23f64692f3e00f87b21a9717457c201c77cc3e94a31d243a",
+      "bytes": 8261801,
+      "retained_zip_crc_and_manifest_valid": true,
+      "historical_test_function": "def test_release_bundle_is_deterministic_and_excludes_local_state(tmp_path):\n    first = tmp_path / \"first.zip\"\n    second = tmp_path / \"second.zip\"\n\n    first_result = build_bundle(ROOT, first)\n    second_result = build_bundle(ROOT, second)\n\n    assert first_result[\"sha256\"] == second_result[\"sha256\"]\n    with zipfile.ZipFile(first) as archive:\n        names = set(archive.namelist())\n        manifest = json.loads(archive.read(\"RELEASE-MANIFEST.json\"))\n        for item in manifest[\"files\"]:\n            raw = archive.read(item[\"path\"])\n            assert len(raw) == item[\"size\"]\n            assert \"sha256:\" + hashlib.sha256(raw).hexdigest() == item[\"sha256\"]\n            assert raw == (ROOT / item[\"path\"]).read_bytes()\n\n    assert \"README.md\" in names\n    for module in (\"anomaly_preview_process\", \"anomaly_preview_receipt\", \"anomaly_preview_budget\",\n                   \"anomaly_search_isolated_preview\", \"anomaly_restart_delivery\"):\n        assert f\"dsnnml/service/{module}.py\" in names\n    for example in (\"examples/cnn_temporal_preflight/graph_validation_request.json\",\n                    \"examples/cnn_temporal_preflight/validation_request.json\",\n                    \"examples/cnn_nd/conv1d/production_order.json\", \"examples/cnn_nd/conv3d/production_order.json\"):\n        assert example in names\n    for document in (\"CONTEXT.md\", \"CODEX_RECONCILIATION.md\", \"EXTERNAL_INTEGRATION_TASKS.md\"):\n        assert document in names\n        assert any(item[\"path\"] == document for item in manifest[\"files\"])\n    assert \"scripts/probe_cnn_capacity_matrix.py\" in names\n    assert \"scripts/verify_cnn_api_scheduling.py\" in names\n    assert \"scripts/_windows_job_resources.py\" in names\n    assert \"scripts/_linux_process_resources.py\" in names\n    assert \"scripts/probe_gpu_memory.py\" in names\n    assert \"scripts/_gpu_memory_session.py\" in names\n    assert \"scripts/verify_cnn_capacity.py\" in names\n    assert \"deployment/docker/compose.dsnnml.yaml\" in names\n    assert \"sample_data/minimal_field_chain/production_order.local.json\" in names\n    assert \"sample_data/minimal_field_surrogate/production_order.local.json\" in names\n    assert (\n        \"sample_data/minimal_reduction_rom/production_order.pod.local.json\" in names\n    )\n    assert \"RELEASE-MANIFEST.json\" in names\n    assert manifest[\"file_count\"] == len(names) - 1\n    assert not any(\n        forbidden in name.split(\"/\")\n        for name in names\n        for forbidden in (\".git\", \".venv\", \".venv38\", \"outputs\", \"__pycache__\")\n    )"
+    },
+    {
+      "removed": ".artifact-work/lib135-green-work/test_release_bundle_is_determi0/second.zip",
+      "retained": ".artifact-work/lib135-green-work/test_release_bundle_is_determi0/first.zip",
+      "sha256": "86134307dabcc9eb23f64692f3e00f87b21a9717457c201c77cc3e94a31d243a",
+      "bytes": 8261801,
+      "retained_zip_crc_and_manifest_valid": true,
+      "historical_test_function": "def test_release_bundle_is_deterministic_and_excludes_local_state(tmp_path):\n    first = tmp_path / \"first.zip\"\n    second = tmp_path / \"second.zip\"\n\n    first_result = build_bundle(ROOT, first)\n    second_result = build_bundle(ROOT, second)\n\n    assert first_result[\"sha256\"] == second_result[\"sha256\"]\n    with zipfile.ZipFile(first) as archive:\n        names = set(archive.namelist())\n        manifest = json.loads(archive.read(\"RELEASE-MANIFEST.json\"))\n        for item in manifest[\"files\"]:\n            raw = archive.read(item[\"path\"])\n            assert len(raw) == item[\"size\"]\n            assert \"sha256:\" + hashlib.sha256(raw).hexdigest() == item[\"sha256\"]\n            assert raw == (ROOT / item[\"path\"]).read_bytes()\n\n    assert \"README.md\" in names\n    for module in (\"anomaly_preview_process\", \"anomaly_preview_receipt\", \"anomaly_preview_budget\",\n                   \"anomaly_search_isolated_preview\", \"anomaly_restart_delivery\"):\n        assert f\"dsnnml/service/{module}.py\" in names\n    for example in (\"examples/cnn_temporal_preflight/graph_validation_request.json\",\n                    \"examples/cnn_temporal_preflight/validation_request.json\",\n                    \"examples/cnn_nd/conv1d/production_order.json\", \"examples/cnn_nd/conv3d/production_order.json\"):\n        assert example in names\n    for document in (\"CONTEXT.md\", \"CODEX_RECONCILIATION.md\", \"EXTERNAL_INTEGRATION_TASKS.md\"):\n        assert document in names\n        assert any(item[\"path\"] == document for item in manifest[\"files\"])\n    assert \"scripts/probe_cnn_capacity_matrix.py\" in names\n    assert \"scripts/verify_cnn_api_scheduling.py\" in names\n    assert \"scripts/_windows_job_resources.py\" in names\n    assert \"scripts/_linux_process_resources.py\" in names\n    assert \"scripts/probe_gpu_memory.py\" in names\n    assert \"scripts/_gpu_memory_session.py\" in names\n    assert \"scripts/verify_cnn_capacity.py\" in names\n    assert \"deployment/docker/compose.dsnnml.yaml\" in names\n    assert \"sample_data/minimal_field_chain/production_order.local.json\" in names\n    assert \"sample_data/minimal_field_surrogate/production_order.local.json\" in names\n    assert (\n        \"sample_data/minimal_reduction_rom/production_order.pod.local.json\" in names\n    )\n    assert \"RELEASE-MANIFEST.json\" in names\n    assert manifest[\"file_count\"] == len(names) - 1\n    assert not any(\n        forbidden in name.split(\"/\")\n        for name in names\n        for forbidden in (\".git\", \".venv\", \".venv38\", \"outputs\", \"__pycache__\")\n    )"
+    },
+    {
+      "removed": ".artifact-work/lib47-archive-win-work/test_release_bundle_is_determi0/second.zip",
+      "retained": ".artifact-work/lib47-archive-win-work/test_release_bundle_is_determi0/first.zip",
+      "sha256": "3cd474e4c4fe587b7ee86bcb0ab7c36ac76ff0d5847ecf0bf60089ad1ed93c3b",
+      "bytes": 7966603,
+      "retained_zip_crc_and_manifest_valid": true,
+      "historical_test_function": "def test_release_bundle_is_deterministic_and_excludes_local_state(tmp_path):\n    first = tmp_path / \"first.zip\"\n    second = tmp_path / \"second.zip\"\n\n    first_result = build_bundle(ROOT, first)\n    second_result = build_bundle(ROOT, second)\n\n    assert first_result[\"sha256\"] == second_result[\"sha256\"]\n    with zipfile.ZipFile(first) as archive:\n        names = set(archive.namelist())\n        manifest = json.loads(archive.read(\"RELEASE-MANIFEST.json\"))\n        for item in manifest[\"files\"]:\n            raw = archive.read(item[\"path\"])\n            assert len(raw) == item[\"size\"]\n            assert \"sha256:\" + hashlib.sha256(raw).hexdigest() == item[\"sha256\"]\n            assert raw == (ROOT / item[\"path\"]).read_bytes()\n\n    assert \"README.md\" in names\n    for module in (\"anomaly_preview_process\", \"anomaly_preview_receipt\", \"anomaly_preview_budget\",\n                   \"anomaly_search_isolated_preview\", \"anomaly_restart_delivery\"):\n        assert f\"dsnnml/service/{module}.py\" in names\n    for example in (\"examples/cnn_temporal_preflight/graph_validation_request.json\",\n                    \"examples/cnn_temporal_preflight/validation_request.json\",\n                    \"examples/cnn_nd/conv1d/production_order.json\", \"examples/cnn_nd/conv3d/production_order.json\"):\n        assert example in names\n    for document in (\"CONTEXT.md\", \"CODEX_RECONCILIATION.md\", \"EXTERNAL_INTEGRATION_TASKS.md\"):\n        assert document in names\n        assert any(item[\"path\"] == document for item in manifest[\"files\"])\n    assert \"scripts/probe_cnn_capacity_matrix.py\" in names\n    assert \"scripts/verify_cnn_api_scheduling.py\" in names\n    assert \"scripts/_windows_job_resources.py\" in names\n    assert \"scripts/_linux_process_resources.py\" in names\n    assert \"scripts/probe_gpu_memory.py\" in names\n    assert \"scripts/_gpu_memory_session.py\" in names\n    assert \"scripts/verify_cnn_capacity.py\" in names\n    assert \"deployment/docker/compose.dsnnml.yaml\" in names\n    assert \"sample_data/minimal_field_chain/production_order.local.json\" in names\n    assert \"sample_data/minimal_field_surrogate/production_order.local.json\" in names\n    assert (\n        \"sample_data/minimal_reduction_rom/production_order.pod.local.json\" in names\n    )\n    assert \"RELEASE-MANIFEST.json\" in names\n    assert manifest[\"file_count\"] == len(names) - 1\n    assert not any(\n        forbidden in name.split(\"/\")\n        for name in names\n        for forbidden in (\".git\", \".venv\", \".venv38\", \"outputs\", \"__pycache__\")\n    )"
+    },
+    {
+      "removed": ".artifact-work/lib47-archive-linux-work/test_release_bundle_is_determi0/second.zip",
+      "retained": ".artifact-work/lib47-archive-linux-work/test_release_bundle_is_determi0/first.zip",
+      "sha256": "a49ba6a287b1055faca922f9882edbce897bcc9b15b8f00697d04561b38def31",
+      "bytes": 7966603,
+      "retained_zip_crc_and_manifest_valid": true,
+      "historical_test_function": "def test_release_bundle_is_deterministic_and_excludes_local_state(tmp_path):\n    first = tmp_path / \"first.zip\"\n    second = tmp_path / \"second.zip\"\n\n    first_result = build_bundle(ROOT, first)\n    second_result = build_bundle(ROOT, second)\n\n    assert first_result[\"sha256\"] == second_result[\"sha256\"]\n    with zipfile.ZipFile(first) as archive:\n        names = set(archive.namelist())\n        manifest = json.loads(archive.read(\"RELEASE-MANIFEST.json\"))\n        for item in manifest[\"files\"]:\n            raw = archive.read(item[\"path\"])\n            assert len(raw) == item[\"size\"]\n            assert \"sha256:\" + hashlib.sha256(raw).hexdigest() == item[\"sha256\"]\n            assert raw == (ROOT / item[\"path\"]).read_bytes()\n\n    assert \"README.md\" in names\n    for module in (\"anomaly_preview_process\", \"anomaly_preview_receipt\", \"anomaly_preview_budget\",\n                   \"anomaly_search_isolated_preview\", \"anomaly_restart_delivery\"):\n        assert f\"dsnnml/service/{module}.py\" in names\n    for example in (\"examples/cnn_temporal_preflight/graph_validation_request.json\",\n                    \"examples/cnn_temporal_preflight/validation_request.json\",\n                    \"examples/cnn_nd/conv1d/production_order.json\", \"examples/cnn_nd/conv3d/production_order.json\"):\n        assert example in names\n    for document in (\"CONTEXT.md\", \"CODEX_RECONCILIATION.md\", \"EXTERNAL_INTEGRATION_TASKS.md\"):\n        assert document in names\n        assert any(item[\"path\"] == document for item in manifest[\"files\"])\n    assert \"scripts/probe_cnn_capacity_matrix.py\" in names\n    assert \"scripts/verify_cnn_api_scheduling.py\" in names\n    assert \"scripts/_windows_job_resources.py\" in names\n    assert \"scripts/_linux_process_resources.py\" in names\n    assert \"scripts/probe_gpu_memory.py\" in names\n    assert \"scripts/_gpu_memory_session.py\" in names\n    assert \"scripts/verify_cnn_capacity.py\" in names\n    assert \"deployment/docker/compose.dsnnml.yaml\" in names\n    assert \"sample_data/minimal_field_chain/production_order.local.json\" in names\n    assert \"sample_data/minimal_field_surrogate/production_order.local.json\" in names\n    assert (\n        \"sample_data/minimal_reduction_rom/production_order.pod.local.json\" in names\n    )\n    assert \"RELEASE-MANIFEST.json\" in names\n    assert manifest[\"file_count\"] == len(names) - 1\n    assert not any(\n        forbidden in name.split(\"/\")\n        for name in names\n        for forbidden in (\".git\", \".venv\", \".venv38\", \"outputs\", \"__pycache__\")\n    )"
+    },
+    {
+      "removed": ".artifact-work/version37-archive-linux-4f99aa7845/source-bundle-tmp/test_release_bundle_is_determi0/second.zip",
+      "retained": ".artifact-work/version37-archive-linux-4f99aa7845/source-bundle-tmp/test_release_bundle_is_determi0/first.zip",
+      "sha256": "1fdbecf1f3211be1fbf94466cc6d610ae04900cf2c21a778f6223f114a950272",
+      "bytes": 7924099,
+      "retained_zip_crc_and_manifest_valid": true,
+      "historical_test_function": "def test_release_bundle_is_deterministic_and_excludes_local_state(tmp_path):\n    first = tmp_path / \"first.zip\"\n    second = tmp_path / \"second.zip\"\n\n    first_result = build_bundle(ROOT, first)\n    second_result = build_bundle(ROOT, second)\n\n    assert first_result[\"sha256\"] == second_result[\"sha256\"]\n    with zipfile.ZipFile(first) as archive:\n        names = set(archive.namelist())\n        manifest = json.loads(archive.read(\"RELEASE-MANIFEST.json\"))\n        for item in manifest[\"files\"]:\n            raw = archive.read(item[\"path\"])\n            assert len(raw) == item[\"size\"]\n            assert \"sha256:\" + hashlib.sha256(raw).hexdigest() == item[\"sha256\"]\n            assert raw == (ROOT / item[\"path\"]).read_bytes()\n\n    assert \"README.md\" in names\n    for module in (\"anomaly_preview_process\", \"anomaly_preview_receipt\", \"anomaly_preview_budget\",\n                   \"anomaly_search_isolated_preview\", \"anomaly_restart_delivery\"):\n        assert f\"dsnnml/service/{module}.py\" in names\n    for example in (\"examples/cnn_temporal_preflight/graph_validation_request.json\",\n                    \"examples/cnn_temporal_preflight/validation_request.json\",\n                    \"examples/cnn_nd/conv1d/production_order.json\", \"examples/cnn_nd/conv3d/production_order.json\"):\n        assert example in names\n    for document in (\"CONTEXT.md\", \"CODEX_RECONCILIATION.md\", \"EXTERNAL_INTEGRATION_TASKS.md\"):\n        assert document in names\n        assert any(item[\"path\"] == document for item in manifest[\"files\"])\n    assert \"scripts/probe_cnn_capacity_matrix.py\" in names\n    assert \"scripts/verify_cnn_api_scheduling.py\" in names\n    assert \"scripts/_windows_job_resources.py\" in names\n    assert \"scripts/_linux_process_resources.py\" in names\n    assert \"scripts/probe_gpu_memory.py\" in names\n    assert \"scripts/_gpu_memory_session.py\" in names\n    assert \"scripts/verify_cnn_capacity.py\" in names\n    assert \"deployment/docker/compose.dsnnml.yaml\" in names\n    assert \"sample_data/minimal_field_chain/production_order.local.json\" in names\n    assert \"sample_data/minimal_field_surrogate/production_order.local.json\" in names\n    assert (\n        \"sample_data/minimal_reduction_rom/production_order.pod.local.json\" in names\n    )\n    assert \"RELEASE-MANIFEST.json\" in names\n    assert manifest[\"file_count\"] == len(names) - 1\n    assert not any(\n        forbidden in name.split(\"/\")\n        for name in names\n        for forbidden in (\".git\", \".venv\", \".venv38\", \"outputs\", \"__pycache__\")\n    )"
+    },
+    {
+      "removed": ".artifact-work/version37-archive-win-a697a2c236/source-bundle-tmp/test_release_bundle_is_determi0/second.zip",
+      "retained": ".artifact-work/version37-archive-win-a697a2c236/source-bundle-tmp/test_release_bundle_is_determi0/first.zip",
+      "sha256": "8e847ea226a5bbb32900ae011623daae4251d3ad242d6dd5bc68bcde7ea4d135",
+      "bytes": 7924099,
+      "retained_zip_crc_and_manifest_valid": true,
+      "historical_test_function": "def test_release_bundle_is_deterministic_and_excludes_local_state(tmp_path):\n    first = tmp_path / \"first.zip\"\n    second = tmp_path / \"second.zip\"\n\n    first_result = build_bundle(ROOT, first)\n    second_result = build_bundle(ROOT, second)\n\n    assert first_result[\"sha256\"] == second_result[\"sha256\"]\n    with zipfile.ZipFile(first) as archive:\n        names = set(archive.namelist())\n        manifest = json.loads(archive.read(\"RELEASE-MANIFEST.json\"))\n        for item in manifest[\"files\"]:\n            raw = archive.read(item[\"path\"])\n            assert len(raw) == item[\"size\"]\n            assert \"sha256:\" + hashlib.sha256(raw).hexdigest() == item[\"sha256\"]\n            assert raw == (ROOT / item[\"path\"]).read_bytes()\n\n    assert \"README.md\" in names\n    for module in (\"anomaly_preview_process\", \"anomaly_preview_receipt\", \"anomaly_preview_budget\",\n                   \"anomaly_search_isolated_preview\", \"anomaly_restart_delivery\"):\n        assert f\"dsnnml/service/{module}.py\" in names\n    for example in (\"examples/cnn_temporal_preflight/graph_validation_request.json\",\n                    \"examples/cnn_temporal_preflight/validation_request.json\",\n                    \"examples/cnn_nd/conv1d/production_order.json\", \"examples/cnn_nd/conv3d/production_order.json\"):\n        assert example in names\n    for document in (\"CONTEXT.md\", \"CODEX_RECONCILIATION.md\", \"EXTERNAL_INTEGRATION_TASKS.md\"):\n        assert document in names\n        assert any(item[\"path\"] == document for item in manifest[\"files\"])\n    assert \"scripts/probe_cnn_capacity_matrix.py\" in names\n    assert \"scripts/verify_cnn_api_scheduling.py\" in names\n    assert \"scripts/_windows_job_resources.py\" in names\n    assert \"scripts/_linux_process_resources.py\" in names\n    assert \"scripts/probe_gpu_memory.py\" in names\n    assert \"scripts/_gpu_memory_session.py\" in names\n    assert \"scripts/verify_cnn_capacity.py\" in names\n    assert \"deployment/docker/compose.dsnnml.yaml\" in names\n    assert \"sample_data/minimal_field_chain/production_order.local.json\" in names\n    assert \"sample_data/minimal_field_surrogate/production_order.local.json\" in names\n    assert (\n        \"sample_data/minimal_reduction_rom/production_order.pod.local.json\" in names\n    )\n    assert \"RELEASE-MANIFEST.json\" in names\n    assert manifest[\"file_count\"] == len(names) - 1\n    assert not any(\n        forbidden in name.split(\"/\")\n        for name in names\n        for forbidden in (\".git\", \".venv\", \".venv38\", \"outputs\", \"__pycache__\")\n    )"
+    }
+  ],
+  "raw_evidence": [
+    {
+      "path": ".artifact-work/project-review-20261114/identity.json",
+      "sha256": "a1c780a6696943a75818a123dd135c1b56bd38ce9936015144e4ca3dcc64eee1"
+    },
+    {
+      "path": ".artifact-work/project-review-20261114/sample-check.json",
+      "sha256": "63794ca1d3f5a75f4e88457e841c7340a284fedaf25cc0bfb2f06afc03c97145"
+    },
+    {
+      "path": ".artifact-work/project-review-20261114/before.xml",
+      "sha256": "474fc377e67dee6da71e94ecb0fec2a799e75eb5b2cfc00c24fa7c6afb0ba126"
+    },
+    {
+      "path": ".artifact-work/project-review-20261114/final.xml",
+      "sha256": "f879cdb489392dc9443d0862ad195f064e67ae6450f0f874bbc5daaf3f248a5e"
+    },
+    {
+      "path": ".artifact-work/project-review-20261114/cleanup-plan.json",
+      "sha256": "e637de2b87b06629e687ce24909417effc82469a7cec8a0a3451f38c3fcdaab1"
+    },
+    {
+      "path": ".artifact-work/project-review-20261114/cleanup-protected.json",
+      "sha256": "f37973492d67d1f2feee1882f4deffdf90b588f69495d3f287ca8cd4ba0af4ca"
+    },
+    {
+      "path": ".artifact-work/project-review-20261114/cleanup-result.json",
+      "sha256": "c33ebec6f9113a060d16b4b8beedd975c44e6aa8a5ddd4daf737999e42905ce7"
+    },
+    {
+      "path": ".artifact-work/project-review-20261114/cleanup-references.txt",
+      "sha256": "5671dc9f252b2ec51a3f927b4dc578937f91e214cb22e12df2de43d20a621c7d"
+    },
+    {
+      "path": ".artifact-work/project-review-20261114/cleanup-deletion-journal.jsonl",
+      "sha256": "6408c7bf1e2dd5b818f632c0f318b67ad101ccf57bb65745d7a10a10495b7074"
+    }
+  ],
+  "delivery": {
+    "environment_reuse_for_current_baseline_verified": true,
+    "catalog": "DELIVERY_VERSIONS.json",
+    "release_version": "REL-0.1.16-20261113.1",
+    "environment_version": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "new_release_generated": false,
+    "production_approved": false,
+    "original_archives_retained": true,
+    "target_ubuntu_approved": false
+  },
+  "not_performed": [
+    "Docker build/load/export/start",
+    "Training or GPU/full regression",
+    "Dependency installation or update",
+    "Production deployment",
+    "Task/model/database deletion",
+    "Commit/push"
+  ]
+}

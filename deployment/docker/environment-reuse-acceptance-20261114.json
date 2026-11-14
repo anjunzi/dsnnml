@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-14",
+  "requirement": "current_plan_P0_1_environment_reuse_and_independent_versions",
+  "status": "passed_scoped_gate_acceptance_not_new_release_runtime_acceptance",
+  "scope": "declared_runtime_inputs_and_static_change_guard",
+  "algorithm_training_behavior_changed": false,
+  "environment_rebuilt": false,
+  "new_release_generated": false,
+  "archives_modified": false,
+  "installed_or_deployed": false,
+  "task_data_or_models_deleted": false,
+  "production_approved": false,
+  "evidence_directory": ".artifact-work/environment-reuse-20261114",
+  "changed_files_this_batch": [
+    "scripts/environment_reuse.py",
+    "scripts/split_delivery.py",
+    "scripts/split_delivery_verify.py",
+    "tests/deployment/test_environment_reuse.py",
+    "tests/contracts/test_split_delivery_documentation.py",
+    "README.md",
+    "deployment/docker/README.md",
+    "deployment/docker/SPLIT_DELIVERY.md",
+    "deployment/docker/交付说明.md",
+    "deployment/docker/交付版本.txt",
+    "deployment/docker/DELIVERY_VERSIONS.json",
+    "deployment/docker/environment-reuse-acceptance-20261114.json",
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md"
+  ],
+  "source_sha256": {
+    "scripts/environment_reuse.py": "becf70859c2ea96f56a3e0f57042bc4ad98e98762325000bc7764270d1f86244",
+    "scripts/split_delivery.py": "d2585f986c54b7381c8e3d932332d94854a37ebfb29ae107a362b5d5615254c0",
+    "scripts/split_delivery_verify.py": "3ea2a48080a6fe29637aee8192966f109111b1a24eeb4236f52c3190518347b4",
+    "tests/deployment/test_environment_reuse.py": "68f9f49c43b77ee192f81bb44e51a63c921d7b70112471d453547347bbeb12ac",
+    "tests/contracts/test_split_delivery_documentation.py": "be1f4dea53333bda7eb3088f2b72913a4a76587528eba41e9a3f31e33d7cb50a"
+  },
+  "tests": {
+    "interpreter": ".artifact-work/base03ap-clean-env/Scripts/python.exe",
+    "platform": "Windows / Python 3.8.10",
+    "passed": 82,
+    "failed": 0,
+    "skipped": 0,
+    "exit_code": 0,
+    "duration_seconds": 34.71,
+    "log": ".artifact-work/environment-reuse-20261114/final-02.log",
+    "log_sha256": "2a5de521e9befb9906afbf0403e111140168cb751ae134c4c3bbad16f592b5a3",
+    "selection": [
+      "tests/deployment/test_environment_reuse.py (36)",
+      "tests/deployment/test_split_delivery.py (15)",
+      "tests/deployment/test_offline_delivery.py (22)",
+      "tests/contracts/test_split_delivery_documentation.py (7)",
+      "tests/contracts/test_documentation_catalog.py::test_current_plan_references_only_registered_backlog_ids",
+      "tests/contracts/test_documentation_catalog.py::test_current_status_documents_separate_history_and_keep_local_links"
+    ],
+    "repeated_runs_not_added_to_count": true,
+    "docker_training_installation_executed": false,
+    "positive_builder_acceptance": "mocked Docker wheel build with actual source audit, metadata check, sealing and portable verification; not a real image build"
+  },
+  "documentation_check": {
+    "files": 223,
+    "errors": 0,
+    "log_sha256": "59e3c9d425b49e29ef4bd16dc119df7b2db9a00bb9dbd770d3b05bacf70f7e07"
+  },
+  "python38_syntax_check": {"files": 5, "errors": 0},
+  "git_diff_check": {"errors": 0, "line_ending_advisories_only": true},
+  "retained_package_observation": {
+    "environment_archive": "dist/offline-split-20261113/dsnnml-environment.zip",
+    "environment_zip_sha256": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+    "release_archive": "dist/offline-split-20261113/dsnnml-release.zip",
+    "release_zip_sha256": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c",
+    "baseline_release_manifest_sha256": "66361d70ef4d80be1121a76b8f3b4e31b43cd99c24a57938d3c14443d5d267e1",
+    "existing_environment_version": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "existing_release_version": "REL-0.1.16-20261113.1",
+    "proposed_release_version_only_not_generated": "REL-0.1.16-20261114.1",
+    "reusable_within_checked_scope": true,
+    "runtime_input_count": 11,
+    "differences": [],
+    "catalog_sha256": "71d3180779d2cfe81d96d9f677397f778c03503d703281d670677291c1245090",
+    "contract_sha256": "25e1cf11b984a60ca682e1c8c893e836aa1a609da4f6c2a58151178e85044721",
+    "source_snapshot_sha256": "2e579688307f0d388cbcc77a38f8db534188de14474a4ee2fc70c4ea336eb0ed",
+    "log": ".artifact-work/environment-reuse-20261114/current-reuse-final.log",
+    "log_sha256": "9374774b50d51219ebaf0ae20e64b4efe293baf6a41921a66fde22977af8b76d",
+    "environment_verification": "full transport ZIP hash and pinned manifest; no extraction or fresh image-tar execution",
+    "baseline_release_directory_fully_verified": true,
+    "preparation_config_checked_in_this_observation": false
+  },
+  "first_pass_issues": [
+    "Initial pytest invocation lacked a parent for basetemp: 1 passed / 44 setup errors; created only the test evidence parent, no service fault.",
+    "Synthetic checksum table initially used Windows CRLF; fixture corrected to bytes. Earlier broad refusal assertions narrowed to the expected error class.",
+    "Software-version-only test exposed pyproject CRLF normalization false positive; normalized pyproject newlines before comparison. Other runtime files remain conservatively byte-bound."
+  ],
+  "warnings": [
+    "Python 3.8 Windows test interpreter emits a pyreadline3 console destructor warning after pytest completion; test process results recorded separately, environment not modified."
+  ],
+  "unverified": [
+    "Actual new release wheel/container build and offline HTTP/gRPC acceptance; synthetic builder tests do not count as Docker execution.",
+    "Formal preparation against retained wheelhouses for the next clean committed candidate.",
+    "Linux execution of the new gate and next-candidate runtime matrix; this batch is Windows stdlib/synthetic acceptance.",
+    "Target Ubuntu/GPU host and production approval.",
+    "Arbitrary runtime-computed imports, native requirements and externally supplied configuration cannot be proven by static inspection."
+  ],
+  "next": "Review the combined dirty source/document changes, prepare a clean committed candidate, reuse the retained environment, accept an independent release directory offline, and only then archive the new release. Do not re-export the environment."
+}

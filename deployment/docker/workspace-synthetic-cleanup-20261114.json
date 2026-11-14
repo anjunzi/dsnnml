@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "batch": "SYNTHETIC-CLEANUP-B01-B02-20261114",
+  "status": "two_bounded_batches_complete_uncertain_assets_retained",
+  "supersedes_availability_only_for_listed_paths": "workspace-conservative-cleanup-20261114.json; original inventory and evidence remain immutable snapshots",
+  "removed_directories": [
+    ".t076c25bb",
+    ".td66daef6",
+    ".te4effd42",
+    ".ta0465546",
+    "tmp_h34_f23ea74e9dcb42de913272e82b942228",
+    ".artifact-work/base03aq-unit-c4cb8697",
+    ".artifact-work/base03e-checkpoint-target-minimal-red-tmp",
+    ".artifact-work/base03e-checkpoint-longpath-contract-red-tmp",
+    ".artifact-work/base03e-parent-size-boundary-win-tmp"
+  ],
+  "removed_duplicate": {
+    "path": ".t99b690da/pytest-of-anjun/pytest-0/test_release_bundle_is_determi0/second.zip",
+    "retained_identical_file": ".t99b690da/pytest-of-anjun/pytest-0/test_release_bundle_is_determi0/first.zip",
+    "sha256": "93d7b094e4aa2fa2bc3d159172a4229bbc7484018a597955d4d53b8c06e96bfa"
+  },
+  "results": {
+    "root_directories_removed": 5,
+    "artifact_work_directories_removed": 4,
+    "files_removed": 43,
+    "internal_test_links_unlinked_without_following": 23,
+    "logical_bytes_removed": 138734283,
+    "physical_space_not_measured": true,
+    "empty_synthetic_database_files_removed": 2,
+    "actual_task_or_trained_model_deleted": false,
+    "root_scratch_directories_remaining": 80,
+    "all_other_roots_retained": true
+  },
+  "provenance": {
+    "literal_fixtures": ["onnx", "pod-state", "same-stage-state", "immutable-dataset", "checkpoint-copy-probe", "retained partial checkpoint"],
+    "fake_environment": "base03aq-unit-c4cb8697 contains test-generated short literal DLL/config files, not an executable Python environment; previous inventory classification refined after source inspection",
+    "size_boundary": {"zero_bytes": 134217728, "last_byte_decimal": 120, "model_validity": "synthetic invalid ONNX, matched exact expected hash"},
+    "database_inspection": {
+      "mode": "SQLite read-only immutable, no WAL present",
+      "production_orders": 0,
+      "training_runs": 0,
+      "stage_checkpoints": 0,
+      "epoch_checkpoints": 0,
+      "only_metadata_row": ["schema_version", "1"]
+    },
+    "test_sources": ["tests/domain/test_delivery.py", "tests/domain/test_artifacts.py", "tests/service/test_anomaly_import_paths.py", "tests/service/test_tpe_checkpoint_import.py", "tests/deployment/test_windows_runtime_preparation.py", "tests/deployment/test_release_bundle.py", "tests/service/test_candidate_parent.py"],
+    "sources_snapshotted_with_hashes_in_plans": true,
+    "literal_contents_and_small_databases_saved_as_base64": true,
+    "duplicate_and_large_filler_reconstruction_recorded": true,
+    "no_unpickling_or_model_loading": true
+  },
+  "references": {
+    "b01_maintained_name_hits": 0,
+    "b01_loose_root_reference_lines": 38,
+    "hits_classified_as": ["old space inventory", "preserved long-path failure XML", "current cleanup script"],
+    "not_an_exhaustive_runtime_reference_graph": true,
+    "zero_hits_not_sole_deletion_basis": true,
+    "historical_pass_fail_records_not_rewritten": true
+  },
+  "preserved": {
+    "latest_environment_zip_sha256": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+    "latest_release_zip_sha256": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c",
+    "latest_archives_hashes_reverified_after_both_batches": true,
+    "actual_environments_outputs_and_current_delivery_not_targeted": true,
+    "historical_receipts_unchanged": true,
+    "docker_or_training_operations": false,
+    "repack": false
+  },
+  "evidence_sha256": {
+    ".artifact-work/synthetic-cleanup-b01-20261114/plan.json": "8059b96e05f95172157cb2ffd2a0dd1fe73cd816faf89b3590683c2d1dfdfa51",
+    ".artifact-work/synthetic-cleanup-b01-20261114/result.json": "ef8d49e6bca428f12bf4f83defd5803ca4715ccb8e4f4b55cbf6f7d747019dec",
+    ".artifact-work/synthetic-cleanup-b01-20261114/root-decisions.json": "95a004319ef8b1a250200c690241990d33a6df09b2ba7473c235e9e1f5bc8862",
+    ".artifact-work/synthetic-cleanup-b01-20261114/size-boundary-plan.json": "166afd34769a3f0f2a6edb6895d193b042198a26f3cc48d330c5f00fa425e647",
+    ".artifact-work/synthetic-cleanup-b01-20261114/size-boundary-result.json": "bc50ed34916dfb5e15e443165efcaa647f0f8d34d1807305503990b81758bcd3"
+  },
+  "pending": "Retain remaining root scratch and artifact-work training/search/recovery trees until provenance, active use and current evidence dependencies are reconciled; no blanket deletion authorized by directory name. Recovery notes restore test file bytes only, not service Run eligibility."
+}

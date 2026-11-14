@@ -62,3 +62,50 @@ def test_operator_guide_pins_match_frozen_delivery_and_keep_safety_boundaries():
     quick = (ROOT / "deployment/docker/QUICKSTART_OFFLINE.md").read_text(encoding="utf-8")
     assert "com.docker.compose.project=dsnnml" in quick
     assert "release/source/sample_data/WORKFLOWS.md" in quick
+
+
+def test_external_versions_bind_existing_packages_without_claiming_repack():
+    folder = ROOT / "deployment/docker"
+    versions = json.loads((folder / "DELIVERY_VERSIONS.json").read_text(encoding="utf-8"))
+    receipt = json.loads((folder / "split-delivery-acceptance-20261113.json").read_text(encoding="utf-8"))
+    assert versions["label_kind"] == "external_delivery_labels_not_embedded_package_versions"
+    assert versions["production_approved"] is False
+    for kind in ("environment", "release"):
+        item = versions[kind]
+        for field in ("sha256", "manifest_sha256", "checksum_table_sha256"):
+            assert item[field] == receipt["packages"][kind][field]
+        assert item["size_bytes"] == receipt["packages"][kind]["size"]
+        assert item["delivery_version"] in (ROOT / "README.md").read_text(encoding="utf-8")
+        assert item["delivery_version"] in (folder / "交付说明.md").read_text(encoding="utf-8")
+    assert versions["release"]["source_commit"] == receipt["source_commit"]
+    assert versions["release"]["requires_environment_version"] == versions["environment"]["delivery_version"]
+    assert versions["release"]["requires_environment_manifest_sha256"] == versions["environment"]["manifest_sha256"]
+    assert versions["workspace_review"]["new_release_generated"] is False
+    assert versions["reuse_policy"]["new_release_acceptance_required"] is True
+    assert versions["reuse_policy"]["automatic_change_detection_gate_complete"] is True
+    assert versions["reuse_policy"]["automatic_gate_scope"] == "declared_runtime_inputs_and_static_change_guard"
+    assert versions["reuse_policy"]["arbitrary_dynamic_native_compatibility_proven"] is False
+    assert versions["reuse_policy"]["release_only_runtime_rehearsal_complete"] is False
+
+
+def test_reuse_documentation_contains_real_commands_and_no_implicit_repack():
+    guide = (ROOT / "deployment/docker/SPLIT_DELIVERY.md").read_text(encoding="utf-8")
+    for text in ("scripts.environment_reuse", "--baseline-release", "--catalog-sha256",
+                 "--release-version", "--environment-version", "Requires-Dist", "退出码0",
+                 "静态检查不能证明", "不代表该release已生成", "不回写旧包", "首批限定"):
+        assert text in guide
+    source = (ROOT / "scripts/split_delivery.py").read_text(encoding="utf-8")
+    assert "check_reuse" in source and "verify_wheel_reuse" in source
+
+
+def test_current_sample_and_plan_do_not_repeat_completed_delivery_todos():
+    sample = (ROOT / "sample_data/README.md").read_text(encoding="utf-8")
+    assert "两份式打包工具尚待实现" not in sample
+    assert "DELIVERY_VERSIONS.json" in sample
+    for name in ("算法服务演进计划", "未完成开发与待确认清单", "项目当前状态与交付基线"):
+        text = (ROOT / "design" / (name + ".md")).read_text(encoding="utf-8")
+        current = text.split("<details>", 1)[0]
+        assert "2026-11-14" in current and "DELIVERY_VERSIONS.json" in current
+        assert "WIN01" in current and "FMU" in current
+        assert "release" in current and "环境" in current
+        assert "P1当前剩余：" not in current

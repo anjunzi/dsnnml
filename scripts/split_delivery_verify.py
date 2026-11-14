@@ -103,7 +103,43 @@ def verify_package(root, expected, kind):
     checks = dict(expected_files, **{name: expected})
     if (root / "SHA256SUMS").read_bytes() != checksum_text(checks).encode("utf-8"):
         raise ValueError("checksum table differs")
+    if kind == "dsnnml_release" and "delivery_identity" in manifest:
+        verify_delivery_identity(root, manifest)
     return manifest
+
+
+def verify_delivery_identity(root, manifest):
+    """New releases carry independent labels; frozen legacy packages stay intact."""
+    identity = manifest["delivery_identity"]
+    version = identity["package_version"]
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(
+            r"REL-" + re.escape(version) + r"-\d{8}\.[1-9]\d*", identity["release_version"]):
+        raise ValueError("release version differs from software version")
+    if not re.fullmatch(r"ENV-PY38-LINUX-AMD64-\d{8}\.[1-9]\d*", identity["environment_version"]):
+        raise ValueError("invalid environment version")
+    for name in ("baseline_release_sha256", "contract_sha256", "reuse_report_sha256"):
+        if not re.fullmatch(r"[0-9a-f]{64}", identity[name]):
+            raise ValueError("invalid delivery identity digest")
+    if manifest["files"].get("environment-reuse.json") != identity["reuse_report_sha256"]:
+        raise ValueError("reuse decision digest differs")
+    report_path = Path(root) / "environment-reuse.json"
+    if report_path.stat().st_size > 4 * 1024 * 1024:
+        raise ValueError("oversized reuse report")
+    report = json.loads(report_path.read_text(encoding="utf-8"), object_pairs_hook=_unique)
+    if (report.get("schema_version") != "1.0" or report.get("kind") != "environment_reuse_decision"
+            or report.get("reusable") is not True or report.get("differences") != []
+            or report.get("decision") != "reuse" or report.get("preparation_config_checked") is not True
+            or report.get("offline_application_acceptance_required") is not True
+            or report.get("production_approved") is not False
+            or report.get("environment_sha256") != manifest["environment_sha256"]
+            or report.get("environment_images") != manifest["environment_images"]):
+        raise ValueError("release reuse decision/binding differs")
+    for name in ("environment_version", "release_version", "package_version",
+                 "baseline_release_sha256", "contract_sha256"):
+        if report.get(name) != identity[name]:
+            raise ValueError("release version/report identity differs")
+    if not re.fullmatch(r"[0-9a-f]{64}", report.get("wheel_dependency_contract_sha256", "")):
+        raise ValueError("wheel dependency validation missing")
 
 
 def verify_environment(root, expected):
@@ -120,22 +156,32 @@ def main(argv=None):
     parser.add_argument("--environment-sha256", required=True)
     parser.add_argument("--release", type=Path)
     parser.add_argument("--release-sha256")
+    parser.add_argument("--environment-version")
+    parser.add_argument("--release-version")
     args = parser.parse_args(argv)
     try:
         environment = verify_environment(args.environment, args.environment_sha256)
         if bool(args.release) != bool(args.release_sha256):
             raise ValueError("release directory and independent digest required together")
+        if (args.environment_version or args.release_version) and not (
+                args.release and args.environment_version and args.release_version):
+            raise ValueError("version check requires release and both independent version labels")
         if args.release:
             release = verify_package(args.release, args.release_sha256, "dsnnml_release")
             if release.get("environment_sha256") != args.environment_sha256 or release.get(
                 "environment_images"
             ) != {key: value["image_id"] for key, value in environment["images"].items()}:
                 raise ValueError("release environment binding differs")
+            if args.release_version and (release.get("delivery_identity", {}).get("release_version") != args.release_version
+                    or release.get("delivery_identity", {}).get("environment_version") != args.environment_version):
+                raise ValueError("independently expected delivery version differs")
         print(
             json.dumps(
                 dict(
                     environment_verified=True,
                     release_verified=bool(args.release),
+                    version_identity_verified=bool(args.release and "delivery_identity" in release),
+                    expected_versions_checked=bool(args.release_version),
                     production_approved=False,
                 )
             )

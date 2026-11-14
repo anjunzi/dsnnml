@@ -137,6 +137,60 @@ curl --fail -H 'Content-Type: application/json' \
 ## 7. 升级和回滚
 
 依赖不变时只传新算法包；依赖改变时同时传匹配的新环境包。任何错配都停止，不自动升级Python或依赖。
+
+环境和release使用独立交付版本，当前对应关系见[版本登记](DELIVERY_VERSIONS.json)。这是原冻结包的外置标记，不改写包内清单或运输ZIP；`0.1.16`只是软件版本，不足以唯一识别一次交付。每次release更新均需新的源码/wheel/清单/ZIP摘要及独立验收，不能沿用旧release的通过记录。
+
+| 本次变动 | 应交付什么 |
+|---|---|
+| 仅算法、API、样例、资料变化，且无新增运行依赖/原生库要求 | 复用已核验环境，只生成新release；仍需断网构建、导入/运行及受影响链路验收 |
+| Python、系统库/基础镜像、平台、CPU/CUDA、依赖增删/升级或可选特性配置变化 | 新环境版本和与其绑定的新release；先完成对应验收 |
+| 不能确定新代码是否依赖环境中缺失的库 | 保留旧包，先输出兼容性差异，不现场联网补包或放宽校验 |
+| 仅外置说明/清理记录补充，尚未发布新release | 原两包保持不变，明确资料修订与冻结包的区别 |
+
+2026-11-14已接入保守的环境复用门禁，范围为**声明的运行输入＋静态变化检查**；“只更release”的真实断网构建与运行演练尚未执行。接收方已有相同环境ZIP不必再次传输，但应保留原件及独立批准摘要，并按完整入口核验；不能把纯环境镜像直接当算法服务运行。
+
+### 7.1 维护者：先判定环境能否复用
+
+以下命令在仓库根目录、现有开发Python3.8环境中运行；不会启动Docker、安装、训练、解压环境或打包。`CATALOG_SHA`必须来自已审登记的独立摘要，不能以“对未知登记现场算一个摘要”代替审核。维护者应提供最新批准基线，不使用过期登记规避版本递增。
+
+```bash
+CATALOG_SHA=填写已审DELIVERY_VERSIONS.json的SHA256
+python -B -m scripts.environment_reuse \
+  --source . \
+  --baseline-release dist/offline-split-20261113/release \
+  --environment dist/offline-split-20261113/dsnnml-environment.zip \
+  --catalog deployment/docker/DELIVERY_VERSIONS.json \
+  --catalog-sha256 "$CATALOG_SHA" \
+  --release-version REL-0.1.16-20261114.1
+```
+
+示例版本只是拟发布值，**不代表该release已生成**。退出码0且`reusable=true`表示本次已检查范围可复用；2表示变化需审核；1表示缺件、身份/版本错误等输入无效。报告包含`differences`、环境/基线release摘要、版本、源码观察摘要和环境合同摘要；`production_approved=false`、`offline_application_acceptance_required=true`始终保留。
+
+检查项：Python/平台与CPU/GPU镜像身份；现有全部运行锁文件（包括仍暂缓的FMU声明）、requirements、环境和应用Dockerfile、pyproject（仅软件版本字段单独处理）、新增构建声明；算法源码的导入根集合、动态加载/原生库/外部进程调用及原生二进制载荷。`pyproject`与`dsnnml.__version__`须一致。新增或删除这些输入均不静默放行；纯版本递增、未引入上述变化的算法/资料修改可复用。
+
+静态检查不能证明任意间接加载、运行时配置或宿主原生需求都兼容；变化被拒绝也不一定意味着必须重建环境，先查差异、审核需求，不能改旧基线消除告警。镜像包ZIP路径只核验完整运输摘要和固定清单，不冒充本轮重新检查镜像内部；正式release构建使用完整环境目录并重验镜像归档。已有环境目录可直接复用，没有则从原ZIP恢复一次，不复制为每个release专属环境。
+
+### 7.2 维护者：通过门禁后才构建新release
+
+沿用`offline_delivery prepare/verify`获取已提交、干净源码的准备目录及计划摘要。`release`入口现在要求以下新增参数，旧的无基线构建调用会停止；此入口首批限定**复用已有环境**，更换环境/未知兼容性需先审定新基线，不绕过门禁。
+
+```bash
+python -B -m scripts.split_delivery release \
+  --preparation /绝对路径/已核验准备目录 --plan-sha256 已批准计划摘要 \
+  --environment /绝对路径/已核验environment --environment-sha256 已批准环境清单摘要 \
+  --baseline-release /绝对路径/原release \
+  --catalog deployment/docker/DELIVERY_VERSIONS.json --catalog-sha256 "$CATALOG_SHA" \
+  --release-version REL-0.1.16-20261114.1 --output /绝对路径/全新release目录
+```
+
+构建前重新计算决定，不接收手改“通过报告”；比较准备计划中的基础镜像、CPU/CUDA依赖归档和CUDA锁摘要，拒绝后不会调用Docker或创建输出。离线构建wheel后检查软件版本、Requires-Python、Requires-Dist和extras是否与基线相符，重验已复制源码观察摘要；失败保留部分输出，不封存为有效release。`environment-reuse.json`和`delivery_identity`随新清单绑定，不回写旧包。
+
+环境版本保持原值；release使用`REL-<软件版本>-YYYYMMDD.<修订号>`，日期/修订号必须晚于提供的基线，软件版本不倒退。版本唯一性以维护者提供的最新已审登记为边界，不代替全局发布注册服务。便携校验器会核对新清单内版本和复用报告；还可显式给出`--environment-version`与`--release-version`同时校验独立期望值（需要`--release`和其摘要）。旧冻结包没有内嵌版本字段，仍按原摘要校验和外置登记识别，不补造新字段。
+
+完成新候选断网构建、HTTP/gRPC及受影响样例验收后，才运行既有`archive`生成新release ZIP并更新登记、摘要和交付说明；环境未变不再运行`environment`导出。当前进展见[本批验收](environment-reuse-acceptance-20261114.json)。
+
+### 7.3 切换与回退边界
+
 升级前关闭新任务准入，确认旧任务终态及进程停止，保存一致的任务／配置备份和旧发布身份；不得把活动SQLite文件随意复制当完整备份。
 普通Compose重建只能作为部署动作，不提供运行中任务跨容器续训资格。维护者首版固定镜像和容器，升级不能借其停止回执绕过新容器限制。
 回滚也要确认代码／内部状态兼容性和任务卷排他；不自动回滚数据库、不删除新旧Run、权重或失败证据。优先用独立目录验证新版本，不能让两个实例争用同一任务卷。

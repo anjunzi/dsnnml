@@ -1,0 +1,873 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-14",
+  "batch": "B03-empty-readonly-test-stores",
+  "scope": "80 remaining root test directories inventoried; five selected artifact-work history trees inspected. Not a complete dependency audit of all artifact-work.",
+  "result": {
+    "passed": true,
+    "removed_paths": [
+      ".t0b00f76c",
+      ".t2b4589cf",
+      ".t76d05dff",
+      ".t80c309b9",
+      ".t9d132986",
+      ".tb4168d4c",
+      ".artifact-work/base03e-training-description-final-win-tmp",
+      ".artifact-work/onnx-stop-1029-capabilities",
+      ".artifact-work/base03m-71a3564a",
+      ".artifact-work/service-contract-baseline-36406daf"
+    ],
+    "removed_files": 348,
+    "removed_logical_bytes": 11403264.0,
+    "unlinked_internal_links": 51,
+    "remaining_root_test_directories": 74,
+    "database_recovery_blobs": 2,
+    "source_and_receipt_hashes_unchanged": true,
+    "latest_archives_unchanged": true,
+    "trained_models_or_nonempty_task_databases_deleted": false,
+    "repacked": false,
+    "plan_sha256": "183cedf1426cbfd1cf7d2eede96518b37a9a9983b74550000754f22901f90098"
+  },
+  "decisions": [
+    {
+      "path": ".t02571c93",
+      "files_before": 50,
+      "logical_bytes_before": 525785,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t027263e8",
+      "files_before": 26,
+      "logical_bytes_before": 373203,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t0373ac78",
+      "files_before": 80,
+      "logical_bytes_before": 626555,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t0416eeee",
+      "files_before": 127,
+      "logical_bytes_before": 1049571,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t070fa376",
+      "files_before": 80,
+      "logical_bytes_before": 499680,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t0b00f76c",
+      "files_before": 36,
+      "logical_bytes_before": 1179648,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t10856b8b",
+      "files_before": 34,
+      "logical_bytes_before": 354558,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t11ce43b6",
+      "files_before": 26,
+      "logical_bytes_before": 234087,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t14931fca",
+      "files_before": 82,
+      "logical_bytes_before": 954411,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t19994655",
+      "files_before": 191,
+      "logical_bytes_before": 1317711,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t19df7ff3",
+      "files_before": 51,
+      "logical_bytes_before": 4332,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t1ee3b6c8",
+      "files_before": 46,
+      "logical_bytes_before": 282587,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t22236044",
+      "files_before": 15,
+      "logical_bytes_before": 354884,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t22370af5",
+      "files_before": 66,
+      "logical_bytes_before": 607511,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t22f5e6b5",
+      "files_before": 148,
+      "logical_bytes_before": 1169648,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t2a19993e",
+      "files_before": 95,
+      "logical_bytes_before": 861990,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t2b4589cf",
+      "files_before": 2,
+      "logical_bytes_before": 65536,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t2bbf1025",
+      "files_before": 648,
+      "logical_bytes_before": 5418544,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t2c8d7df7",
+      "files_before": 37,
+      "logical_bytes_before": 292510,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t3340f456",
+      "files_before": 42,
+      "logical_bytes_before": 298859,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t3929b136",
+      "files_before": 3,
+      "logical_bytes_before": 71088,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t3c48812d",
+      "files_before": 40,
+      "logical_bytes_before": 539636,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t421ef780",
+      "files_before": 94,
+      "logical_bytes_before": 939500,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t4320d695",
+      "files_before": 9,
+      "logical_bytes_before": 13098,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t4671464b",
+      "files_before": 64,
+      "logical_bytes_before": 478092,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t472764d6",
+      "files_before": 12,
+      "logical_bytes_before": 66394,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t48b5cdc1",
+      "files_before": 0,
+      "logical_bytes_before": 0,
+      "decision": "retained_empty_tree_pending_failure_evidence_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t517e1a21",
+      "files_before": 50,
+      "logical_bytes_before": 487292,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t55d7f6c5",
+      "files_before": 40,
+      "logical_bytes_before": 539636,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t5c0f3370",
+      "files_before": 16,
+      "logical_bytes_before": 130483,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t6038e1b2",
+      "files_before": 48,
+      "logical_bytes_before": 403012,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t62a1fc8a",
+      "files_before": 50,
+      "logical_bytes_before": 283764,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t6cde92fe",
+      "files_before": 40,
+      "logical_bytes_before": 263061,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t6e5f509a",
+      "files_before": 46,
+      "logical_bytes_before": 543375,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t76d05dff",
+      "files_before": 54,
+      "logical_bytes_before": 1769472,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t77fb86ac",
+      "files_before": 95,
+      "logical_bytes_before": 783480,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t797978ae",
+      "files_before": 95,
+      "logical_bytes_before": 593370,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t7dc6bb7c",
+      "files_before": 261,
+      "logical_bytes_before": 1901983,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t80c309b9",
+      "files_before": 4,
+      "logical_bytes_before": 131072,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t97cc38d3",
+      "files_before": 9,
+      "logical_bytes_before": 880,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t981f9e17",
+      "files_before": 68,
+      "logical_bytes_before": 683845,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t99b690da",
+      "files_before": 1,
+      "logical_bytes_before": 4450456,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".t9d132986",
+      "files_before": 2,
+      "logical_bytes_before": 65536,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    },
+    {
+      "path": ".ta1bfdf2a",
+      "files_before": 253,
+      "logical_bytes_before": 1825500,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".ta33e1d87",
+      "files_before": 70,
+      "logical_bytes_before": 763091,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".ta5f3ab97",
+      "files_before": 100,
+      "logical_bytes_before": 597895,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tad5e781d",
+      "files_before": 32,
+      "logical_bytes_before": 227131,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tad93cfce",
+      "files_before": 40,
+      "logical_bytes_before": 1310720,
+      "decision": "retained_empty_database_but_test_provenance_not_fully_resolved",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tb309f833",
+      "files_before": 6,
+      "logical_bytes_before": 68094,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tb4168d4c",
+      "files_before": 2,
+      "logical_bytes_before": 65536,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tb63ac5bf",
+      "files_before": 70,
+      "logical_bytes_before": 149999,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tb7693a1f",
+      "files_before": 158,
+      "logical_bytes_before": 1177465,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tb7a0e6d2",
+      "files_before": 220,
+      "logical_bytes_before": 1490876,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tbbfb9ff0",
+      "files_before": 10,
+      "logical_bytes_before": 62460,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tc2e462c8",
+      "files_before": 34,
+      "logical_bytes_before": 354561,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tc5e218e8",
+      "files_before": 379,
+      "logical_bytes_before": 2868421,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tcd43e8ad",
+      "files_before": 171,
+      "logical_bytes_before": 1420197,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tceea8359",
+      "files_before": 50,
+      "logical_bytes_before": 505772,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".td2b7213c",
+      "files_before": 104,
+      "logical_bytes_before": 1340491,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".td45f21d7",
+      "files_before": 36,
+      "logical_bytes_before": 356308,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".td8959c9c",
+      "files_before": 102,
+      "logical_bytes_before": 674488,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tdd61c1f3",
+      "files_before": 34,
+      "logical_bytes_before": 343442,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tde37ea07",
+      "files_before": 62,
+      "logical_bytes_before": 113814,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tea2ba8ad",
+      "files_before": 80,
+      "logical_bytes_before": 114130,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tee2c99f0",
+      "files_before": 16,
+      "logical_bytes_before": 143389,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".teec6320f",
+      "files_before": 120,
+      "logical_bytes_before": 1011179,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tef834f8a",
+      "files_before": 18,
+      "logical_bytes_before": 204738,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tf1e58b9f",
+      "files_before": 0,
+      "logical_bytes_before": 0,
+      "decision": "retained_empty_tree_pending_failure_evidence_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tf5b6f446",
+      "files_before": 55,
+      "logical_bytes_before": 76604,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tfa2aeb46",
+      "files_before": 75,
+      "logical_bytes_before": 641584,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".tfb5b35c6",
+      "files_before": 26,
+      "logical_bytes_before": 373204,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": "tmp_h34_0c823ccc8ec844ceb02cf084be34dbed",
+      "files_before": 57,
+      "logical_bytes_before": 162896,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": "tmp_h35_1b6ad59a8137483397e7a22a47a7094d",
+      "files_before": 42,
+      "logical_bytes_before": 227457,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": "tmp_h35_reg_905f3936f23a4d0d9214bb62234b4067",
+      "files_before": 10,
+      "logical_bytes_before": 4421,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": "tmp_h36_46c8ac631a6045b28d74eff71043b065",
+      "files_before": 35,
+      "logical_bytes_before": 238425,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": "tmp_h37_919d42ee255e403c90867e7beae101a7",
+      "files_before": 71,
+      "logical_bytes_before": 462055,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": "tmp_h37_chain_9937a95cf08e4fa581e743114b35acae",
+      "files_before": 38,
+      "logical_bytes_before": 268496,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": "tmp_h38_chain_547b2bab3ec8427095d5490e603c5496",
+      "files_before": 178,
+      "logical_bytes_before": 982339,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": "tmp_h38_chain_d22dce77aca842db925961ae5767d45f",
+      "files_before": 25,
+      "logical_bytes_before": 208402,
+      "decision": "retained_mixed_files_or_task_artifacts_pending_identity_and_dependency_review",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": "tmp_shape_check",
+      "files_before": 2,
+      "logical_bytes_before": 65536,
+      "decision": "retained_empty_database_but_test_provenance_not_fully_resolved",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".artifact-work/base03e-training-description-final-win-tmp",
+      "files_before": 88,
+      "logical_bytes_before": 2883584,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    },
+    {
+      "path": ".artifact-work/base03e-training-description-fixed-tmp",
+      "files_before": 86,
+      "logical_bytes_before": 2818048,
+      "decision": "retained_empty_database_but_test_provenance_not_fully_resolved",
+      "exists_after": true,
+      "inspection_errors": []
+    },
+    {
+      "path": ".artifact-work/onnx-stop-1029-capabilities",
+      "files_before": 36,
+      "logical_bytes_before": 1179648,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    },
+    {
+      "path": ".artifact-work/base03m-71a3564a",
+      "files_before": 62,
+      "logical_bytes_before": 2031616,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    },
+    {
+      "path": ".artifact-work/service-contract-baseline-36406daf",
+      "files_before": 62,
+      "logical_bytes_before": 2031616,
+      "decision": "removed_verified_readonly_empty_sqlite_test_fixture",
+      "exists_after": false,
+      "inspection_errors": []
+    }
+  ],
+  "raw_evidence": [
+    {
+      "path": ".artifact-work/empty-store-cleanup-20261114/audit-v2.json",
+      "sha256": "542d70eecaeb47758883b284be0c991803e661cc1cef06b996ebd313b9ad045f"
+    },
+    {
+      "path": ".artifact-work/empty-store-cleanup-20261114/plan.json",
+      "sha256": "183cedf1426cbfd1cf7d2eede96518b37a9a9983b74550000754f22901f90098"
+    },
+    {
+      "path": ".artifact-work/empty-store-cleanup-20261114/result.json",
+      "sha256": "f4ccaddc07029e744f633139f1522cb9488399b55f0b7f10ac43cf7f27a5ea11"
+    },
+    {
+      "path": ".artifact-work/empty-store-cleanup-20261114/decisions.json",
+      "sha256": "9903a91fb52c6345d52f6d9ea17f9b3c7f23bbc43b8d87bb62c9b27affeb5131"
+    },
+    {
+      "path": ".artifact-work/empty-store-cleanup-20261114/deletion-journal.jsonl",
+      "sha256": "263270a1d84bf4dd323d6dc0a5f2664b7b830dafe64b1e708964463098bfd85e"
+    },
+    {
+      "path": ".artifact-work/empty-store-cleanup-20261114/tracked-references.txt",
+      "sha256": "4a8e7dd19d071da676194d3c124edb1e93718adc579dbc84a9807e1476a74167"
+    },
+    {
+      "path": ".artifact-work/empty-store-cleanup-20261114/loose-references.txt",
+      "sha256": "b17067b64b1e0658db81bc0b90c9b772f3a0a45041b73e1997636e379d3306a0"
+    }
+  ],
+  "source_checks": {
+    "files": 8,
+    "hashes_unchanged_after_cleanup": true,
+    "synthetic_test_functions_reviewed": true
+  },
+  "retained_receipts": [
+    {
+      "path": ".artifact-work/onnx-stop-1029-closeout.json",
+      "sha256": "6f984270c8f93a0bcb284017ddd3e590ebccf68ff2cc963c05b9fca8297b53f8"
+    },
+    {
+      "path": ".artifact-work/space-inventory-20261112.json",
+      "sha256": "26b3bcffd954c77b202f034d8b608d69abe593634b41f0ace389a30f86012f0d"
+    },
+    {
+      "path": ".artifact-work\\base03e-training-description-api-docs.xml",
+      "sha256": "b3cf46c44a5783b14bf6217b6734339b840390977b2661323ff381536d4ab8ec"
+    },
+    {
+      "path": ".artifact-work\\base03e-training-description-contract-red.xml",
+      "sha256": "84905d6378f5b8bd53fb3dd5817ec273e0ef7e236241d0f81a0946f238af946b"
+    },
+    {
+      "path": ".artifact-work\\base03e-training-description-final-linux.xml",
+      "sha256": "5369ce2c36174d353e6055372af5a54cad7cc6ae86a6954a40d69680076b767f"
+    },
+    {
+      "path": ".artifact-work\\base03e-training-description-final-win.xml",
+      "sha256": "63e28d44c1973de879c09ec9e7d65d8c43ebb32cf881ef0830e7b258222f4463"
+    },
+    {
+      "path": ".artifact-work\\base03e-training-description-fixed.xml",
+      "sha256": "332ce84a20051fc90ebd8f024a3fbdbd1838f50680e52bf16a0d15daab6ced15"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-admission-final.xml",
+      "sha256": "921c81f9b095f3f4edde4d99c3a7b9d0070bb23f206abfc3438692ad19ddc72f"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-capabilities.xml",
+      "sha256": "dbd8eb30f65d83d17e49035ad6c038c9b1c338fc429c51cb2ef9d47fa38a4c4e"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-closeout.json",
+      "sha256": "6f984270c8f93a0bcb284017ddd3e590ebccf68ff2cc963c05b9fca8297b53f8"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-continuous.xml",
+      "sha256": "556925f9a7fc92aa7cfbf7c7e248657b211175b1cff794859027c063586bbafd"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-docs-close-final.xml",
+      "sha256": "a910b01c0a996ad84059437cd5da35887d4ad88008005929f518fc02f6289201"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-linux-admission-final.xml",
+      "sha256": "07dd636b2c56036e607de23f260232e4a9e683245707ceb4e0dfb401a5883684"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-linux-complete.xml",
+      "sha256": "fe83ac4cf27301a0cb766640d125bff9819c8b3ad078c10926e25d74581e3a91"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-linux-final.xml",
+      "sha256": "5b07bbe4df9659f447c369e855d8016a408e611cafba25e793c57c92830199b7"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-linux-lifecycle.xml",
+      "sha256": "704ba4afc3d98f98298bba776b8a9e0385d11d85d822a9447de6c87c214866cc"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-linux.xml",
+      "sha256": "98c33d66bfad9f9e4dfab4672c37f6a8b56161b4e1e3b0c5e14df8a342c0df34"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-order.xml",
+      "sha256": "74613a45a8413a0a13a62b6324a84034b12e3e46bf6d35d17e611748f8a730e2"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-queued.xml",
+      "sha256": "fc01e2390ae42f487bd6eff1b69769b9b9496bbaf928df7b514b17b9cf913b50"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-shared.xml",
+      "sha256": "97d311dd69cdb6d8f6802a66818eed0c3d9e1adfd0f279678e3f47fd0aa69571"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-win-chain.xml",
+      "sha256": "4dfd0ab1ba87f9967d141265cb5af22bb686fdf3ab0cd2fcd4b6bcb974cbb5fe"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-win-final.xml",
+      "sha256": "28550d11769b6e88db6df3bd4bd2e65a07afcfaead8e86429ee8920a8a3c89e5"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-win-lifecycle.xml",
+      "sha256": "7d064a466844552cafe68e0c1a3a773fb20b982983b8d0eb7090f3bd3183b7a3"
+    },
+    {
+      "path": ".artifact-work\\onnx-stop-1029-win.xml",
+      "sha256": "b4abae3cf18fad8417f54a14b8badcc670fb3359c4880161280b5fda4ae7fffb"
+    },
+    {
+      "path": "deployment/docker/split-delivery-acceptance-20261113.json",
+      "sha256": "12df225ac6d1e9d70552fc60c4fc824edb8fef91ba57a2dc03567440bdbb2212"
+    }
+  ],
+  "latest_archives": {
+    "dsnnml-environment.zip": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+    "dsnnml-release.zip": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c"
+  },
+  "checks": {
+    "sqlite_access": "mode=ro&immutable=1 plus query_only; exact known schemas; zero orders, runs, stage/epoch checkpoints; schema_version metadata only",
+    "file_identity": "Every deleted file hash matches audited database and lossless recovery blob",
+    "tree_checks": "Exact file, directory and internal symlink manifest rechecked immediately before removal; no traversal into symlinks",
+    "recovery": "Two deduplicated GZip Base64 database blobs in plan.json; decompress and verify SHA-256, then restore only explicitly requested mapped paths. Not service recovery authorization.",
+    "reference_limit": "Tracked source/docs and first-level artifact-work/codex-tmp text receipts checked; not a global cross-run reference proof. No populated job/ancestry store removed.",
+    "physical_space_released": "not measured",
+    "training_or_algorithm_tests_run": false,
+    "repacked": false,
+    "environment_changed": false,
+    "docker_changed": false,
+    "git_commit_push": false
+  },
+  "retained_prior_findings": [
+    "WIN01 pending review",
+    "FMU hold unchanged",
+    "Real task/model data and development environments untouched",
+    "Unmatched empty stores .tad93cfce, tmp_shape_check and base03e-training-description-fixed-tmp retained"
+  ]
+}
