@@ -41,8 +41,8 @@ def test_publication_owner_failure_never_reuses_export_stop(tmp_path, monkeypatc
     assert repo.get_run(root.name) == before and _files(root) == files
 
 
-def _setup(tmp_path, *, timeout_seconds=120):
-    order, _, root = prepared(tmp_path, timeout_seconds=timeout_seconds)
+def _setup(tmp_path, *, timeout_seconds=120, max_reserved_epochs=256):
+    order, _, root = prepared(tmp_path, timeout_seconds=timeout_seconds, max_reserved_epochs=max_reserved_epochs)
     repo = ProductionOrderRepository(tmp_path)
     run = {"job_id": "run", "order_id": order["order_id"], "status": "pending", "device": "cpu",
            "root_job_id": "run", "source_job_id": "", "attempt": 1,

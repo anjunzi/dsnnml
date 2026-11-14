@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-14",
+  "base_commit": "de12f1b",
+  "status": "private_root_owner_takeover_and_checkpoint_retry_accepted_public_linux_runtime_closed",
+  "included_in_release": false,
+  "current_release_unchanged": "REL-0.1.16-20261114.1",
+  "environment_unchanged": "ENV-PY38-LINUX-AMD64-20261113.1",
+  "source_files": {
+    "dsnnml/service/linux_tpe_binding.py": "354c86baa4e6a258f66ece90a8ddcfed7caacfe18f3c63c49d13a1cc432a7d54",
+    "dsnnml/service/linux_tpe_process.py": "54a45ffc5c232d792bcf7882efca1853dca7df0309d315beba8a557413e6ca46",
+    "dsnnml/service/linux_tpe_reconcile.py": "7ded808a8ac31b2be26bd02ca2403423f44ecd53736c2d2ef347b059b4c790c7",
+    "dsnnml/service/tpe_manager.py": "e03db6f3008bdc81e9ec528457bc01cd0d18ad51c2e5c96888aa4b14f4539de3",
+    "dsnnml/service/tpe_failure_completion.py": "77ceeb4997d2563a5c99ba0dd7fc15b2313dca9c50b013cbb8553fe9c3014544",
+    "dsnnml/service/tpe_retry_authority.py": "b12d431873ac9cfbf8a89b4aab83a306ec79d94c78e0ab59f633a4af9ab3c167",
+    "dsnnml/service/tpe_supervision.py": "70e916df8edd1ef901c32c10d04d1ff87e04c49e266f07be78bb9efc34154868",
+    "tests/service/test_linux_tpe_owner_exit.py": "842867c9f87c1e27926610dce5b609f6fbae8eb603134208359d9e17ada47bed",
+    "tests/service/test_linux_tpe_failures.py": "deb61f071debbf1ecb581cf5395e459b54c0ef095d5ec0588fff941b92ccfd98",
+    "tests/service/test_linux_tpe_binding.py": "8375880a1946a5e261e97eea70d963a25b315b59e150daa17317c2d14b6f7e3f",
+    "tests/service/test_tpe_root_dispatch.py": "bda04a5ded84b13a0ffb186bc17cb57d54f56e59948f0a8baf0c806124c19261"
+  },
+  "implementation": [
+    "The original guardian receives the already-armed server-side scalar stage recorder at spawn; numerical workers and restarted services cannot reconstruct it from JSON.",
+    "After reaping owned descendants, the guardian writes the formal stage receipt and recorded.json while checking current Run/order and unchanged ancestors under BEGIN IMMEDIATE.",
+    "The surviving original owner only consumes this completed handoff, never creates a replacement receipt.",
+    "Restart reconciliation is limited to a scalar root interrupted during search, in the original Linux boot/PID/mount scope, with both original owner and guardian proved stopped.",
+    "Missing formal receipt, completion marker, valid journal, or process-stop proof remains unresolved. No generic orphan failure or automatic redispatch.",
+    "Historical recovery has an explicit supervised_root_interruption source kind, revalidates committed closure and original guardian proof, and leaves terminal_sha256 null. No missing worker terminal is manufactured.",
+    "Normal numerical checkpoint validation/import and cumulative replay reservation remain mandatory; completed epoch 1 is inherited and only epoch 2 is trained in a new Run.",
+    "No new API, dependency, database table, install, deployment, Docker build or packaging. Public Linux TPE runtime admission remains closed."
+  ],
+  "final_linux_matrix": {
+    "report": ".artifact-work/linux-tpe-handoff-final-20261114.xml",
+    "status": "passed_with_explicit_platform_skips",
+    "sha256": "9316ba2ef7b2c6b7c9ab0126ed975947164ce844b3179021b2b40152476a4b13",
+    "collected": 141,
+    "passed": 137,
+    "failed": 0,
+    "skipped": 4,
+    "seconds": 667.812,
+    "skipped_cases": [
+      "tests.service.test_tpe_queue::test_real_queue_start_runs_through_lifecycle",
+      "tests.service.test_tpe_queue_coordination::test_real_restart_explicit_requeue_completes_same_run",
+      "tests.service.test_tpe_queue_coordination::test_real_two_managers_compete_for_one_execution[False]",
+      "tests.service.test_tpe_queue_coordination::test_real_two_managers_compete_for_one_execution[True]"
+    ],
+    "skip_reason": "Existing Windows-only owned process scenarios; do not count these as Linux queue restart acceptance.",
+    "scope": "Root owner-loss closure and actual checkpoint retry; HTTP restart GET and retry refusal; four verification/import failure settlements; exhausted replay epochs; raw owned process/binding/scope checks; queue, authority, closure and runtime contracts.",
+    "limits": "Fresh synthetic local CPU workspaces only. One candidate, two epochs. Existing root 120-second and lineage 300-second configured budgets are not increased in response to failures. This is not a latency or production SLA qualification."
+  },
+  "separate_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-handoff-doc-final-20261114.xml",
+      "passed": 3,
+      "seconds": 0.67,
+      "scope": "Final status/plan text and inventory recheck after result update; overlaps the 11 document/sample checks, not added to them."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-handoff-win-static-20261114.xml",
+      "sha256": "33804685c47835a68fc6247dd9ebd1f61f286a8ded4c25b8730f81e21b719d6f",
+      "passed": 9,
+      "seconds": 6.97,
+      "scope": "Existing runtime dependency/platform refusal contracts only; no WIN01 normal-path or timing rerun.",
+      "notes": "Existing Python 3.8 cryptography deprecation warning and pyreadline3 shutdown OSError after exit 0 retained; no dependencies changed."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-handoff-docs-20261114.xml",
+      "sha256": "9621e2e204ac1637315eff136e491d440ba70b866802a68e172eabcbb06c5802",
+      "passed": 11,
+      "failed": 0,
+      "seconds": 18.35,
+      "scope": "Sample preparation/relocation, read-only HTTP, source preservation and document contracts. No numerical training. Document inventory: 226 files, no link/JSON errors."
+    },
+    {
+      "command": "python -B -m scripts.prepare_sample_data --check",
+      "scope": "shipped_files_only",
+      "production_orders": 16,
+      "preflight_only": 4,
+      "training_executed": false,
+      "valid": true
+    }
+  ],
+  "retained_intermediate_evidence": [
+    {"report": ".artifact-work/linux-tpe-handoff-20261114a.xml", "passed": 17, "failed": 0, "seconds": 127.51, "scope": "Initial formal handoff and refusal checks; superseded, not added to final count."},
+    {"report": ".artifact-work/linux-tpe-handoff-20261114b.xml", "passed": 4, "failed": 1, "seconds": 256.93, "scope": "Four real preparation/import failure closures passed. Exhaustion correctly raised TimeoutError; test expected ValueError. Only test expectation corrected; no budget loosened."},
+    {"report": ".artifact-work/linux-tpe-handoff-20261114c.xml", "passed": 0, "failed": 1, "seconds": 17.50, "scope": "Red test reproduced missing worker-terminal assumption after actual owner kill. Fixed by explicit interrupted-source reader, not fabricated terminal."},
+    {"report": ".artifact-work/linux-tpe-handoff-20261114d.xml", "passed": 2, "failed": 1, "seconds": 216.59, "scope": "Actual checkpoint retry and delivery passed. HTTP GET then found synthetic low-level fixture lacked required submitted_at; fixture fixed, JobInfo unchanged."}
+  ],
+  "remaining_in_priority_order": [
+    "Original-owner exit takeover for training child, verification/import, export/publication and committed/uncommitted gaps, with stage-specific existing settlement rather than invented old credentials.",
+    "Next-generation continuation after preparation/import failure, exhausted wall-time budget, queue restart and deeper interrupted ancestry; no budget reset or silent retraining.",
+    "Positive HTTP submission/retry/idempotency and remaining failure-chain acceptance before opening scalar Linux capability and runnable samples.",
+    "Seeded and fixed multi-objective Linux TPE qualify separately. WIN01 remains pending and FMU remains deferred."
+  ],
+  "preservation": "Actual tasks, models, checkpoints, prior reports and the two sealed delivery archives retained. New raw/formal/closure evidence is not disposable cache."
+}

@@ -2,6 +2,7 @@
 
 import logging
 import os
+import sys
 
 from dsnnml.domain.cancellation import CancellationToken
 from dsnnml.service.order_repository import OrderConflictError
@@ -238,6 +239,11 @@ def reconcile_unstarted(manager, info):
     root = manager.jobs_dir / run_id
     try:
         if any(p.name.startswith("tpe") for p in root.iterdir()):
+            if (sys.platform.startswith("linux") and info.get("internal_execution_contract") == CONTRACT
+                    and not info.get("source_job_id") and not any(k.startswith("tpe_") for k in info)
+                    and os.path.lexists(root / ".linux-tpe-stages")):
+                from dsnnml.service.linux_tpe_reconcile import reconcile_root_interruption
+                reconcile_root_interruption(manager._orders, manager.jobs_dir, run_id)
             return
         if os.path.lexists(root / "queue-transition.json"):
             result = _queue(info)(manager._orders, manager.jobs_dir, run_id, start=True)

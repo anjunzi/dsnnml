@@ -173,7 +173,8 @@ def close_root_training_cancellation(repository, jobs_root, run_id, *, reason, c
         inspect_closed=inspect_closed_root_training_cancellation, terminal_status="canceled")
 
 
-def close_root_training_interruption(repository, jobs_root, run_id, *, error, cancellation_token=None):
+def close_root_training_interruption(repository, jobs_root, run_id, *, error, cancellation_token=None,
+                                     _precommit_check=None):
     """Close an owned abnormal stop; missing terminal never authorizes recovery."""
     from dsnnml.service.tpe_failure import (
         inspect_closed_root_training_interruption,
@@ -182,7 +183,7 @@ def close_root_training_interruption(repository, jobs_root, run_id, *, error, ca
 
     return _close_failure(repository, jobs_root, run_id, error=error, cancellation_token=cancellation_token,
         directory_name="tpe-root-interruption-completion", inspect_running=inspect_root_training_interruption,
-        inspect_closed=inspect_closed_root_training_interruption)
+        inspect_closed=inspect_closed_root_training_interruption, precommit_check=_precommit_check)
 
 
 def close_multi_root_training_failure(repository, jobs_root, run_id, *, error, mode="failed", cancellation_token=None):

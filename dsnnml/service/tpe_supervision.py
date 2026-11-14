@@ -211,7 +211,7 @@ def _inspect_stopped_training_retry(repository, jobs_root, source_id, child_id, 
                                            cancellation_token=cancellation_token, _historical=_historical)
 
     authority = inspect_authority()
-    if authority.get("source_kind") in {"supervised_retry", "supervised_retry_preparation"}:
+    if authority.get("source_kind") in {"supervised_retry", "supervised_retry_preparation", "supervised_root_interruption"}:
         # The direct source already has a revalidated cumulative supervisor bill;
         # do not replace it with a fresh-attempt time or add its elapsed twice.
         return authority

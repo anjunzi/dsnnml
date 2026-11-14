@@ -58,7 +58,7 @@ def _worker(registry, raw, cancel, start, response, parent, bootstrap):
         _write_response(response, request_id, "failed", error="%s: %s" % (type(exc).__name__, exc))
 
 
-def _guardian(registry, raw, cancel, lifeline, directory, launch):
+def _guardian(registry, raw, cancel, lifeline, directory, launch, recorder=None):
     from dsnnml.service._linux_preview_guardian import _arm, _stop_owned_children
     from dsnnml.service.process_tree import isolate_current_process_group
     directory = Path(directory)
@@ -122,6 +122,10 @@ def _guardian(registry, raw, cancel, lifeline, directory, launch):
             tree=dict(backend="linux_tpe_subreaper", active_processes=0, reaped_processes=len(reaped),
                       supervisor_pid=os.getpid(), child_pid=worker.pid, exitcode=reaped[worker.pid]))
         write_once(directory / "stopped.json", encoded(receipt))
+        if recorder is not None:
+            # The original armed recorder travels only to this guardian, never
+            # to the numerical worker or a later service reconstructed from disk.
+            recorder.record(receipt, launch)
     finally:
         if worker.pid is not None and not cleaned:
             _stop_owned_children(reaped)
@@ -186,14 +190,19 @@ def inspect_stopped(directory, request, launch, guardian_pid):
 
 def execute(registry, request, *, directory, timeout_seconds, remaining_budget,
             before_process_start, on_process_stopped=None, cancellation_token=None,
-            supervision_binding_sha256=None):
+            supervision_binding_sha256=None, guardian_recorder=None):
     """Trusted internal seam; all evidence goes into a new owned stage directory.
 
-Callbacks stay in the caller. A single sampled deadline is transported; neither
+Only the private armed recorder travels to the guardian; caller callbacks stay
+in the caller. A single sampled deadline is transported; neither
 spawn nor retries reset it. No integration with public TPE admission yet.
 """
     if not sys.platform.startswith("linux") or request.runtime.device != "cpu":
         raise ValueError("Linux owned stage requires Linux CPU")
+    if guardian_recorder is not None:
+        from dsnnml.service.linux_tpe_binding import _GuardianRecorder
+        if type(guardian_recorder) is not _GuardianRecorder:
+            raise ValueError("Linux stage requires its trusted guardian recorder")
     request.validate()
     if supervision_binding_sha256 is not None:
         import re
@@ -229,7 +238,8 @@ spawn nor retries reset it. No integration with public TPE admission yet.
     mp = multiprocessing.get_context("spawn")
     reader, writer = mp.Pipe(duplex=False)
     cancel = mp.Event()
-    process = mp.Process(target=_guardian, args=(registry, raw, cancel, reader, str(directory), launch), daemon=False)
+    process = mp.Process(target=_guardian,
+        args=(registry, raw, cancel, reader, str(directory), launch, guardian_recorder), daemon=False)
     try:
         process.start()
         reader.close()

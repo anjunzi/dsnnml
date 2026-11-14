@@ -64,7 +64,8 @@ def _lose_authority(context):
 
 def test_late_terminal_authority_refuses_receipt_without_removing_raw_proof(tmp_path):
     repo, root, _, request, owner = _owned(tmp_path)
-    with pytest.raises(ValueError, match="lost its running authority"):
+    from dsnnml.service.node_worker import NodeWorkerError
+    with pytest.raises(NodeWorkerError, match="guardian failed"):
         dispatch._execute(request, _lose_authority, owner, 30, None)
     assert repo.get_run(root.name)["status"] == "failed"
     assert not owner.recorded and not (root / "tpe-supervised-exit.json").exists()

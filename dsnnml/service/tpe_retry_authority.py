@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 import re
 from pathlib import Path
 
@@ -119,6 +120,10 @@ def _inspect_training_authority(repository, jobs_root, source_id, child_id, *, c
                                       prepared["max_reserved_epochs"])
     def source_evidence():
         if before[0]["run"]["attempt"] == 1:
+            if not multi and os.path.lexists(root / source_id / "tpe-root-interruption-completion"):
+                from dsnnml.service.linux_tpe_reconcile import inspect_closed_root_source
+                return inspect_closed_root_source(repository, root, source_id, identity,
+                                                  cancellation_token=cancellation_token)
             return inspect_tpe_attempt(root / source_id / "tpe", identity, source_id,
                                        cancellation_token=cancellation_token)
         from dsnnml.service.tpe_retry_supervision import (
