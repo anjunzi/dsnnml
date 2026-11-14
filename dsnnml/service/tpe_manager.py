@@ -248,6 +248,10 @@ def reconcile_unstarted(manager, info):
                     and info.get("source_job_id") and os.path.lexists(root / "tpe-retry-supervision-start.json")):
                 from dsnnml.service.linux_tpe_reconcile import reconcile_training_interruption
                 reconcile_training_interruption(manager._orders, manager.jobs_dir, run_id)
+            elif (sys.platform.startswith("linux") and info.get("internal_execution_contract") == CONTRACT
+                    and info.get("source_job_id") and os.path.lexists(root / "tpe-retry-verification-start.json")):
+                from dsnnml.service.linux_tpe_reconcile import reconcile_verification_interruption
+                reconcile_verification_interruption(manager._orders, manager.jobs_dir, run_id)
             return
         if os.path.lexists(root / "queue-transition.json"):
             result = _queue(info)(manager._orders, manager.jobs_dir, run_id, start=True)

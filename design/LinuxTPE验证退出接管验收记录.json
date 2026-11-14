@@ -1,0 +1,114 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "f6a1cb2",
+  "requirement": "Linux CPU serial scalar TPE: original owner exits before retry verification claims the Run",
+  "status": "unclaimed_verification_takeover_and_three_generation_delivery_accepted_public_linux_closed",
+  "included_in_release": false,
+  "current_release_unchanged": "REL-0.1.16-20261114.1",
+  "environment_unchanged": "ENV-PY38-LINUX-AMD64-20261113.1",
+  "continuous_goal": "active; original hourly DSNNML automation remains paused",
+  "implementation": [
+    "Consume the original guardian's verification formal receipt and recorded.json; require original owner/guardian stopped, exact single-stage prefix, original baseline, scope and unchanged Run/full ancestry.",
+    "Reuse existing unclaimed preparation settlement and database-first failure closure. Recheck original evidence inside both transactions, including settlement replay. Do not construct a recorder, launch work, reserve epochs, import, grant recovery or refund budget during takeover.",
+    "Historical owner-loss preparation reads revalidate the original stage prefix, committed closure, full ancestor authority, cumulative bill and source checkpoint proof. Missing or altered completion markers and closure evidence refuse planning.",
+    "The closure check reuses the caller's already-validated report, not another recursive numerical traversal. Shared training closure validation keeps the same original evidence requirements.",
+    "The new public runtime remains unavailable on Linux. HTTP checks cover startup reconciliation, GET status and retry refusal, not successful public submission.",
+    "Prior candidate's import-order and string-format findings are fixed with this source candidate; historical CPU results are not relabeled as current. No dependencies or algorithm training behavior changed."
+  ],
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "b29f467b544751c1c456db3fc1edc1ed2fda630d939f5370d621abf919c95da6",
+    "dsnnml/service/tpe_manager.py": "e80c7a9ed54a863df1a858eb60441e59dcdf8f30484ac5082cf2c098d1edd278",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "d627da981146d27c32da698916e9fbe0548a63ba88bf191c3be496d41dcf7e53",
+    "dsnnml/service/tpe_retry_supervision.py": "bacbc820449ca4e4bf83c76e4082bfb23ee9baf75842b5f150ef500277d612e3",
+    "dsnnml/service/tpe_failure.py": "50eefe9d3428049bb89d11dc7b883dedd093bc25a1cdbf9611d45fde422f1afa",
+    "dsnnml/service/tpe_failure_completion.py": "a324ed8b185dfe77836e928a25239dc314bbda81ff1c8a0e59b5a961d2a9dd25",
+    "dsnnml/service/tpe_delivery_audit.py": "cc554255b2591366cdc3b99d58b018bc8c7d0bd82eb77f8f3150262780963350",
+    "tests/service/test_linux_tpe_preparation_takeover.py": "02943058e673e1f27d7dc130835ae14921fa3795a9ba53ea8af2e4e4627f06f0",
+    "tests/service/test_linux_tpe_child_takeover.py": "acb3b2c288a679d43c5f68f1061eeb515dbaa9f76d18a0d175c9a125554a4d91",
+    "tests/service/test_tpe_retry_preparation_failure_settlement.py": "00adabd44be1d88c0c5dfe2e6a17da4dc6bd341e94fcd0efb9d22bd9489a6dd7"
+  },
+  "validation": {
+    "contracts": {
+      "report": ".artifact-work/linux-tpe-preparation-guards-20261115.xml",
+      "sha256": "0f8be61b9d9e3ba21e92966c6370a723b775b35200d89be6be2128e701dec2b2",
+      "passed": 229,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 72.53,
+      "scope": "Preparation failures, protected settlement/history/numeric ancestor selection, failure closure, runtime gate, implementation identity and read-only audit contracts. Simulated numerical leaves in transaction fixtures are not real CPU training evidence."
+    },
+    "additional_precommit_checks": {
+      "report": ".artifact-work/linux-tpe-preparation-precommit-20261115.xml",
+      "sha256": "927ce63696b4ccd92ae137a25b24ede2506d06ac6ef743a3dbe9bf3f24d09af7",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 14,
+      "seconds": 7.80,
+      "scope": "Original handoff guard refuses initial settlement and replay without changing the actual SQLite Run or evidence. Two new cases do not overlap the earlier 229."
+    },
+    "cpu_http": {
+      "report": ".artifact-work/linux-tpe-preparation-history-green-20261115.xml",
+      "sha256": "15634033ce3e827e63fd85ec91fce2b2097fb5986185eb11de2eda89b397c0d8",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 429.95,
+      "scope": "Real root epoch-one failure -> original verification owner hard exit before claim -> formal guardian stop -> HTTP startup/GET failed and 503 retry refusal -> idempotent closure -> tampered historical marker and closure refused -> new third Run imports root checkpoint, completes only remaining epoch and exports/publishes. Both ancestors unchanged. HTTP uses in-process ASGI client, not network deployment or successful public retry.",
+      "final_authority": {
+        "artifact": "/tmp/dsnnml-linux-tpe-preparation-20261115d/test_verification_owner_loss_c0/retry-d6d5a9e046db6c71683b/tpe-completion/run.json",
+        "status": "succeeded",
+        "attempt": 3,
+        "reserved_epochs": 3,
+        "charged_seconds": 236.10765337000575,
+        "remaining_seconds": 63.89234662999422,
+        "original_cumulative_seconds": 300,
+        "note": "Full completed-manifest reader matched the database in the test. Suite wall time includes parent/read-only checks and is not charged worker time or an SLA."
+      },
+      "warnings": "Existing cryptography Python 3.8 deprecation; exit 0. No dependency upgrade."
+    }
+  },
+  "documentation_and_style": {
+    "report": ".artifact-work/linux-tpe-verification-docs-20261115.xml",
+    "sha256": "708d0495cb57919b2b6ce17ef73be08b1c473d357cc25738c0abdd6204d44bbd",
+    "passed": 4,
+    "seconds": 3.33,
+    "inventory_files": 228,
+    "inventory_errors": [],
+    "source_test_hashes_matched": 10,
+    "ruff": "All six changed Python source/test files pass; prior import/string-format findings resolved. Not a repository-wide lint claim.",
+    "diff_check": "clean",
+    "warnings": "Windows documentation test exit 0 followed by existing pyreadline3 Console.__del__ OSError; not a CPU/Linux or WIN01 acceptance claim."
+  },
+  "retained_intermediate_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-preparation-red-20261115.xml",
+      "sha256": "458a76777ef944eccfc1249cd953ee5a132a841b472caa42379c217387229810",
+      "failed": 1,
+      "seconds": 20.36,
+      "scope": "Expected red: original guardian emitted its stop, but service restart left the unclaimed verification child running."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-preparation-first-20261115.xml",
+      "sha256": "b73b5dda99e0566439a2c02badf0532ac061fa987725536d14b4630b8054c349",
+      "passed": 1,
+      "seconds": 423.47,
+      "scope": "Initial takeover, idempotent closure, cumulative accounting and third-generation checkpoint continuation through delivery passed. Predates the additional historical marker/closure guard and formatting; not acceptance of later source. Wall time is not charged worker time or a production SLA."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-preparation-history-red-20261115.xml",
+      "sha256": "7363200606a56fb7de8c3811866611f47b74c83d692498642b97f7ae65d2f7f7",
+      "failed": 1,
+      "seconds": 43.46,
+      "scope": "Expected red: startup rejected altered evidence and HTTP reported failed/refused retry, but next-generation planning still accepted an altered historical completion marker. Test restored original bytes."
+    }
+  ],
+  "remaining_scope": [
+    "Verification after claim, import stages and committed-unconfirmed preparation windows; current takeover only admits unclaimed verification, not a reserved/importing child.",
+    "Training commit-before/after, cancellation owner loss, export/publication and delivery-only stages. Shared training-handoff CPU regression remains separately scheduled for this source candidate.",
+    "More preparation failures through next generations, exhausted time/epoch budgets, actual Linux queue restart and deep ancestry.",
+    "Positive public Linux HTTP submit/retry/idempotency/cancel before scalar capability and executable Linux samples can open. Multi-seed/multi-objective/GPU/parallel/cross-host are not granted."
+  ],
+  "preservation": "Real tasks/models, ancestors/checkpoints, failed synthetic workspaces/reports and both sealed delivery ZIPs retained. No install, deployment, GPU/stress, cleanup, packaging or push. WIN01 pending; FMU deferred."
+}

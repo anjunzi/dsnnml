@@ -1,8 +1,8 @@
 """Actual owner death during a prepared training retry; no fabricated receipt."""
 import json
 import multiprocessing
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -47,13 +47,14 @@ def _stopped(root):
 
 def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(tmp_path, monkeypatch):
     from types import SimpleNamespace
+
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
     from dsnnml.service.tpe_manager import reconcile_unstarted
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_lifecycle import _queued_child
     from tests.service.test_tpe_root_dispatch import _setup
     from tests.service.test_tpe_supervision import _partial_tpe_failure
-    from tests.service.test_linux_tpe_lifecycle import _queued_child
-    from tests.service.test_cnn_progress_inspection import _files
     repo, source = _setup(tmp_path, timeout_seconds=300)
     state = {**repo.get_run(source.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
     repo.upsert_run(state)
@@ -101,6 +102,7 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
                 reconcile_unstarted(manager, before)
                 assert repo.get_run(root.name) == before and _files(root) == files
         from fastapi.testclient import TestClient
+
         from dsnnml.service.app import create_app
         app = create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)
         with TestClient(app) as client:
@@ -125,8 +127,8 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
         assert repo.get_run(root.name) == result and _files(root) == after
         _check_closed_source_reuse(repo, root, bill, markers[0])
         assert repo.get_run(root.name) == result and _files(root) == after
-        from dsnnml.service.tpe_retry_plan import plan_tpe_retry
         from dsnnml.service.tpe_completion import load_completed_tpe_run
+        from dsnnml.service.tpe_retry_plan import plan_tpe_retry
         target = _queued_child(repo, tmp_path, root.name, "child-owner-loss-next")
         for path in markers + [root / "tpe-failure-completion/entry.json"]:
             original = path.read_bytes()
@@ -158,6 +160,7 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
 def _check_closed_source_reuse(repo, root, bill, marker):
     """Actual historical reader: no training, writes, or persisted proof cache."""
     import torch
+
     from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
     from dsnnml.service import cnn_execution
     from dsnnml.service.tpe_delivery_audit import audit_scope

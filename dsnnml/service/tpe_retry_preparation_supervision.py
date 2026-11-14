@@ -195,6 +195,11 @@ def inspect_closed_retry_preparation_failure(repository, request, order, *, canc
     baseline = _decode(_read(_paths(root, saved.get("stage"))[0]))
     report = inspect_retry_preparation_failure(repository, request, order, baseline, stage=saved["stage"],
         mode=saved.get("phase"), cancellation_token=cancellation_token, _historical=True, _multi=_multi)
+    if not _multi and "linux" in _decode(_read(_paths(root, saved["stage"])[2]))["stopped"]:
+        from dsnnml.service.linux_tpe_reconcile import inspect_closed_preparation_handoff
+
+        inspect_closed_preparation_handoff(repository, root, request, order, baseline, report,
+                                             cancellation_token=cancellation_token)
     if repository.get_run_with_order(request.runtime.run_id) != before:
         raise ValueError("closed preparation changed during inspection")
     return report
@@ -261,7 +266,7 @@ def settle_multi_retry_preparation_failure(repository, request, order, baseline,
 
 
 def settle_retry_preparation_failure(repository, request, order, baseline, *, stage, mode,
-                                     cancellation_token=None, _multi=False):
+                                     cancellation_token=None, _multi=False, _precommit_check=None):
     """Commit one fully revalidated failure bill, preserving original evidence."""
     before = capture_delivery_authorities(repository, repository.get_run_with_order(request.runtime.run_id),
                                            cancellation_token=cancellation_token, _contract=MULTI_CONTRACT if _multi else CONTRACT)
@@ -273,6 +278,8 @@ def settle_retry_preparation_failure(repository, request, order, baseline, *, st
     with repository._connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         repository._assert_authority(connection, before)
+        if _precommit_check is not None:
+            _precommit_check()
         existing = before[-1]["run"].get(SETTLEMENT)
         if existing is not None and existing != saved:
             raise ValueError("preparation failure conflicts with committed settlement")

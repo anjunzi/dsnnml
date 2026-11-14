@@ -73,6 +73,24 @@ def test_failure_bill_cancellation_before_commit_rolls_back(tmp_path, monkeypatc
     assert repo.get_run(root.name) == before and _files(root) == files
 
 
+@pytest.mark.parametrize("replay", [False, True])
+def test_original_handoff_recheck_refuses_settlement_and_replay(tmp_path, monkeypatch, replay):
+    """The takeover guard runs inside the actual transaction, including replay."""
+    repo, order, request, root, owner, _ = setup(tmp_path, monkeypatch, "verification", "unclaimed")
+    if replay:
+        supervision.settle_retry_preparation_failure(repo, request, order, owner.baseline,
+                                                     stage="verification", mode="unclaimed")
+    before, files = repo.get_run(root.name), _files(root)
+
+    def refuse_changed_handoff():
+        raise ValueError("original handoff changed at transaction boundary")
+
+    with pytest.raises(ValueError, match="original handoff changed"):
+        supervision.settle_retry_preparation_failure(repo, request, order, owner.baseline,
+            stage="verification", mode="unclaimed", _precommit_check=refuse_changed_handoff)
+    assert repo.get_run(root.name) == before and _files(root) == files
+
+
 @pytest.mark.parametrize("changed", [None, "root", "parent", "child"])
 def test_failure_bill_transaction_pins_complete_third_generation(tmp_path, monkeypatch, changed):
     from tests.service.test_tpe_retry_registration import child
