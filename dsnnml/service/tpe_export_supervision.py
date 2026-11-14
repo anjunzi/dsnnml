@@ -56,7 +56,7 @@ class TPEExportStopRecorder:
         if not self.armed or self.recorded:
             raise ValueError("export stop requires its armed owner")
         stopped = copy.deepcopy(stopped)
-        _validate_stop(stopped)
+        _validate_stop(stopped, binding=self.binding, root=self.root)
         if (_decode(_read(self.root / "tpe-export-reserved.json")) != self.reserved
                 or _decode(_read(self.root / "tpe-export-supervision-start.json")) != self.binding):
             raise ValueError("export intent or reservation changed")
@@ -84,7 +84,7 @@ def inspect_export_stopped(request, order, reserved, *, _multi=False):
             or set(receipt) != {"binding", "stopped", "publication_authorized"}
             or receipt["binding"] != binding or receipt["publication_authorized"] is not False):
         raise ValueError("export stopped receipt differs from reserved request")
-    _validate_stop(receipt["stopped"])
+    _validate_stop(receipt["stopped"], binding=binding, root=root)
     if [_read(path) for path in paths] != raw:
         raise ValueError("export stopped evidence changed")
     return {"tree_exit_status": "observed_empty_owned_job", "publication_authorized": False,

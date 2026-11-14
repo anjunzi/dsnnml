@@ -79,7 +79,7 @@ class TPERecoveryExportStopRecorder:
         if not self.armed or self.recorded:
             raise ValueError("recovery export stop requires its armed owner")
         stopped = copy.deepcopy(stopped)
-        _validate_stop(stopped)
+        _validate_stop(stopped, binding=self.binding, root=self.root)
         if (_decode(_read(self.root / SNAPSHOT)) != self.prepared or _decode(_read(self.root / INTENT)) != self.binding):
             raise ValueError("recovery export intent or preparation changed")
         _publish(self.root / STOP, {"binding": self.binding, "stopped": stopped, "publication_authorized": False})
@@ -106,7 +106,7 @@ def inspect_recovery_export_stopped(request, order, prepared, *, _multi=False):
             or set(receipt) != {"binding", "stopped", "publication_authorized"}
             or receipt["binding"] != binding or receipt["publication_authorized"] is not False):
         raise ValueError("recovery export stopped evidence differs from prepared request")
-    _validate_stop(receipt["stopped"])
+    _validate_stop(receipt["stopped"], binding=binding, root=root)
     if [_read(path) for path in paths] != raw:
         raise ValueError("recovery export stopped evidence changed")
     return {"tree_exit_status": "observed_empty_owned_job", "publication_authorized": False,

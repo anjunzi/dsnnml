@@ -161,7 +161,7 @@ class TPEPublicationStopRecorder:
         if not self.armed or self.recorded:
             raise ValueError("publication stop requires its armed owner")
         stopped = copy.deepcopy(stopped)
-        _validate_stop(stopped)
+        _validate_stop(stopped, binding=self.binding, root=self.root)
         if (_decode(_read(self.root / "tpe-publication-source-bill.json")) != self.bill
                 or _decode(_read(self.root / "tpe-publication-supervision-start.json")) != self.binding):
             raise ValueError("publication supervision intent changed")
@@ -197,7 +197,7 @@ def inspect_publication_stopped(repository, request, order, *, cancellation_toke
             or set(receipt) != {"binding", "stopped", "run_success_authorized"}
             or receipt["binding"] != binding or receipt["run_success_authorized"] is not False):
         raise ValueError("publication stop evidence differs from settled source")
-    _validate_stop(receipt["stopped"])
+    _validate_stop(receipt["stopped"], binding=binding, root=root)
     _verify_source_bill(repository, request, order, bill, cancellation_token=cancellation_token, _multi=_multi)
     elapsed = receipt["stopped"]["elapsed_seconds"]
     if ([_read(path) for path in paths] != raw

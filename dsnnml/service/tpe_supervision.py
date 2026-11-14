@@ -1,8 +1,8 @@
 """Trusted owner hooks for request-bound TPE stopped evidence, not admission.
 
-Use arm as NodeProcessExecutor.before_process_start and record as its Windows
-on_process_stopped callback. A caller-supplied JSON tree is not proof of ownership;
-only the supervisor holding the process/Job handles may invoke record.
+Use arm/record as Windows NodeProcessExecutor callbacks or through the private
+Linux stage-binding adapter. Caller-supplied JSON is not proof of ownership;
+only the owning supervisor may invoke record, before existing settlement.
 """
 
 import copy
@@ -42,7 +42,11 @@ def _binding(request, order, *, seeded=False, multi=False):
                   "order_fingerprint": prepared["order_fingerprint"]}
 
 
-def _validate_stop(value):
+def _validate_stop(value, *, binding=None, root=None):
+    if isinstance(value, dict) and "linux" in value:
+        from dsnnml.service.linux_tpe_binding import validate
+        validate(value, binding, root)
+        return
     if (not isinstance(value, dict) or set(value) != {"tree", "timed_out", "elapsed_seconds"}
             or type(value["timed_out"]) is not bool or not _seconds(value["elapsed_seconds"])):
         raise ValueError("invalid TPE supervisor stopped observation")
@@ -75,7 +79,7 @@ class TPEStopRecorder:
         if not self.armed or self.recorded:
             raise ValueError("TPE stopped observation requires its armed owner")
         stopped = copy.deepcopy(stopped)
-        _validate_stop(stopped)
+        _validate_stop(stopped, binding=self.binding, root=self.root)
         if _decode(_read(self.root / "tpe-supervision-start.json")) != self.binding:
             raise ValueError("TPE supervision intent changed")
         _publish(self.root / "tpe-supervised-exit.json", {
@@ -162,7 +166,7 @@ def _inspect_stopped_binding(request, bound):
             or set(receipt) != {"binding", "stopped", "recovery_authorized"}
             or receipt["binding"] != binding or receipt["recovery_authorized"] is not False):
         raise ValueError("TPE stopped receipt differs from owned request")
-    _validate_stop(receipt["stopped"])
+    _validate_stop(receipt["stopped"], binding=binding, root=root)
     if _read(start_path) != start or _read(exit_path) != raw:
         raise ValueError("TPE stopped evidence changed during inspection")
     return {"tree_exit_status": "observed_empty_owned_job", "recovery_authorized": False,

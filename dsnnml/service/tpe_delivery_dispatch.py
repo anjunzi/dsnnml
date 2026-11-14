@@ -6,6 +6,7 @@ Observed process exits and independent success seals account for every stage.
 
 import copy
 import os
+import sys
 from pathlib import Path
 
 from dsnnml.service.node_runner import NodeExecutionRequest, NodeExecutionResult
@@ -108,8 +109,8 @@ def execute_delivery_retry(repository, jobs_root, child_id, *, cancellation_toke
     consumed after errors. A verified stop is accounted even when cancellation
     was requested; cancellation is checked before every next process launch.
     """
-    if os.name != "nt":
-        raise ValueError("delivery dispatch requires Windows owned process supervision")
+    if os.name != "nt" and not sys.platform.startswith("linux"):
+        raise ValueError("delivery dispatch requires owned Windows or Linux supervision")
     if cancellation_token is not None:
         cancellation_token.raise_if_requested("tpe_delivery_dispatch_entry")
     before, _, root, compiled = _retry(repository, jobs_root, child_id)

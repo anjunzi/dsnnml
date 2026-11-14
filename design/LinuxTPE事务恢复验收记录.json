@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-14",
+  "base_commit": "1939c56",
+  "status": "private_single_target_lifecycle_accepted_public_linux_runtime_closed",
+  "included_in_release": false,
+  "current_release_unchanged": "REL-0.1.16-20261114.1",
+  "source_files": {
+    "dsnnml/service/linux_tpe_binding.py": "a109e360bf87b3f1c0546d4c6ad482e18ed37406247c1a5e20e8ca640c032698",
+    "dsnnml/service/linux_tpe_process.py": "f2032d88d7f25251dfd6f299b519a088af884fb9efb8d720ef2e1541db3d8345",
+    "dsnnml/service/tpe_root_dispatch.py": "f4f2317096099d206276b5f5eac753b0c36a9745edbd128b604bd6dc1c6e33ad",
+    "dsnnml/service/tpe_training_dispatch.py": "238243eb041af62d6e29cc3cd386d4218c43b48cc0932f061c4a5e864ba3924d",
+    "dsnnml/service/tpe_delivery_dispatch.py": "934ef3015958f2f5a4e4af23f5699a94b5681b82fd19b00b7e4a3b879705c669",
+    "dsnnml/service/tpe_supervision.py": "b54f51e7a225b30f42a7d81381cf46f97d2b584149b89e879856a0e7513e1a6d",
+    "dsnnml/service/tpe_export_supervision.py": "bdb794cb026c592fa4febe7bcef9c74ae0289c069adcf4a2d06c9cbdd135d905",
+    "dsnnml/service/tpe_publication.py": "e0abb13e98c40023de56fad27cf111cd3bb8986f6e8f45a19c5a49fc45195aee",
+    "dsnnml/service/tpe_retry_supervision.py": "343c36b5fa4127ea090a09b7718e615639c9729cfac0efdd948c4bebcd1cea7f",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "6edba0c80fc13a419e1041a7c4b626362487c943e6a64c7ac7988bec7133a86d",
+    "dsnnml/service/tpe_delivery_preparation_supervision.py": "aecf9cf1058d06d08444248934f2df90c2c1c89195d057fbac09c615b079d641",
+    "dsnnml/service/tpe_delivery_recovery_supervision.py": "b718d03000fc78e330820bb4fb09335a546af5cfcc76d1b3d193571b7a92865f",
+    "tests/service/test_linux_tpe_lifecycle.py": "60a9874ce05d67357b708e3d0020feb4e15322d51c7402c7ea80d160a7d60929",
+    "tests/service/test_linux_tpe_binding.py": "6a8b784a7ebc83b4230b33a6cce56a14a2a69ed25df7490045d8cca7a1050e37",
+    "tests/service/test_linux_tpe_http_gate.py": "3d960f9ac7b663592b44d7c876c47ac9b090a0ee5a5e71463b7cf52aaa6ea646",
+    "tests/service/test_linux_tpe_owner_exit.py": "2e2c2ccbe4070f7f76f5934d2c309af5db29e3de06976cd090ca7a6f23ba572b"
+  },
+  "implementation": [
+    "Private Linux single-target stage adapter reuses registered root, verification/import, retry, export and publication owners.",
+    "Absolute deadline and raw stop observation are bound to immutable request and exact stage binding digest.",
+    "Stage receipt is recorded while holding BEGIN IMMEDIATE and rechecking current running Run, order and all ancestors.",
+    "Historical readers re-read raw request, launch, process binding, response and stopped bytes; cumulative and epoch budgets use existing settlement logic.",
+    "Current Linux boot, PID namespace and mount namespace must equal captured scope before and after inspection.",
+    "No new API, dependency, database table or migration; public Linux platform gate remains unchanged."
+  ],
+  "final_linux_matrix": {
+    "report": ".artifact-work/linux-tpe-final-20261114.xml",
+    "sha256": "2f7e442fbe67876433cb02a8564786dd6cbf2c75a4dcbc807bf6a911e89586c7",
+    "status": "passed_with_explicit_platform_skip",
+    "passed": 34,
+    "failed": 0,
+    "skipped": 1,
+    "seconds": 992.11,
+    "groups": {"real_cpu_lifecycle_and_retry": 6, "binding_and_scope": 10, "http_linux_refusal": 1, "queue_contracts": 17},
+    "skip_reason": "Existing Windows-only real queue dispatch test. This batch separately executes Linux queued training/delivery retries; do not count the skipped test as passed.",
+    "limits": "One CPU candidate with two epochs in fresh synthetic root Runs; recovery does not silently retrain. Root scenarios use existing 120-second budget, lineage scenarios explicitly configure 300 seconds as existing delivery tests do. Budgets not loosened after failures. Total suite wall time includes repeated read-only proof validation; not a latency/SLA result."
+  },
+  "separate_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-docs-final-20261114.xml",
+      "passed": 3,
+      "seconds": 3.05,
+      "scope": "Final plan/status/sample text recheck after receipt update; overlaps the 11 sample/document checks and is not added to that count. Document inventory: 225 files, no link/JSON errors."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-owner-20261114.xml",
+      "sha256": "9ffaea5d21ef3c491911f15b60dab63029fd5bdff8c90ed6d1b58137ce12c8a6",
+      "passed": 1,
+      "seconds": 12.75,
+      "scope": "Actual synthetic owner kill: descendants reaped, raw stop retained, missing Run-level receipt refuses closure without rewriting status. NOT successful restart recovery."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-windows-contract-20261114.xml",
+      "sha256": "cf61af9138babdfff54a713108147a2d6cdc1aa0535e5102767a3cfffbd11ff2",
+      "passed": 16,
+      "seconds": 9.75,
+      "scope": "Existing Windows stopped-contract refusal and runtime gate checks; not a WIN01 timing or normal-path rerun."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-sample-linux-20261114.xml",
+      "sha256": "f742bb33c21627866e3bee59aaca1f47237077ee26f8f994bffb3800b73ef22e",
+      "passed": 11,
+      "seconds": 16.25,
+      "scope": "Linux sample materialization/relocation, read-only HTTP, source preservation and documentation contracts; no training."
+    }
+  ],
+  "retained_intermediate_evidence": [
+    {"report": ".artifact-work/linux-tpe-life-20261114a.xml", "passed": 3, "seconds": 83.78, "scope": "Root success/export failure/publication failure before additional scope guard; not added to final matrix."},
+    {"report": ".artifact-work/linux-tpe-life-20261114b.xml", "passed": 2, "failed": 1, "seconds": 878.23, "scope": "Three-generation numerical delivery and final proof completed, but test failed on approximately 6e-14 second floating subtraction residue. Test now uses absolute 1e-9 comparison; production budgets and timeouts unchanged. Full matrix rerun required."},
+    {"report": ".artifact-work/linux-tpe-scope-20261114a.xml", "failed": 2, "scope": "Red tests exposed missing current boot/namespace comparison; implementation added local scope checks at the common reader, not a relaxed proof."},
+    {"report": ".artifact-work/linux-tpe-bind-20261114a.xml", "passed": 26, "skipped": 1, "scope": "Earlier binding/queue/default HTTP rejection checks; superseded by final matrix, not added."},
+    {"report": ".artifact-work/linux-tpe-http-20261114a.xml", "passed": 1, "scope": "Explicit operator flag still gets HTTP 503 TPE_RUNTIME_UNAVAILABLE without registration; superseded by final matrix."},
+    {"report": ".artifact-work/linux-tpe-sample-docs-20261114.xml", "passed": 9, "failed": 2, "scope": "Windows default sandbox path: FileNotFoundError creating long request filenames. Not a passing Windows sample run."},
+    {"directory": ".artifact-work/ltpd14b", "status": "interrupted_without_result", "scope": "Windows short-path sample retry did not complete. Stopped only exact owned pytest processes after PID, creation time and unique arguments recheck; artifacts retained, no pass claimed. WIN01 not investigated."}
+  ],
+  "remaining_before_public_linux_admission": [
+    "Trusted guardian-to-Run receipt handoff and restart reconciliation after service owner exits; do not reconstruct old receipts from raw files.",
+    "Linux preparation/import failure continuation, explicit budget exhaustion and remaining interrupted commit windows.",
+    "End-to-end HTTP submission, failed retry and manager restart/queue recovery with original source and epoch preservation; current HTTP checks cover refusal only.",
+    "Profile deeper historical proof cost without dropping final byte revalidation or relaxing configured budgets.",
+    "Only after these pass, open single-target Linux runtime/capability/sample contracts. Multi-seed and fixed multi-objective require their own acceptance."
+  ],
+  "boundaries": {
+    "public_api_opened": false,
+    "training_algorithm_changed": false,
+    "dependency_changed": false,
+    "environment_rebuilt": false,
+    "release_regenerated": false,
+    "actual_tasks_or_models_deleted": false,
+    "WIN01": "pending_review",
+    "FMU": "deferred"
+  }
+}

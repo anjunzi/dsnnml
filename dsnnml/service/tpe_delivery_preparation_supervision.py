@@ -388,7 +388,7 @@ class TPEDeliveryPreparationStopRecorder:
         if not self.armed or self.recorded:
             raise ValueError("delivery preparation stop requires its armed owner")
         stopped = copy.deepcopy(stopped)
-        _validate_stop(stopped)
+        _validate_stop(stopped, binding=self.binding, root=self.root)
         paths = _paths(self.root, self.stage)
         if _decode(_read(paths[0])) != self.baseline or _decode(_read(paths[1])) != self.binding:
             raise ValueError("delivery preparation supervision start changed")
@@ -416,7 +416,7 @@ def inspect_delivery_preparation_stopped(request, order, baseline, *, stage, _mu
             or set(receipt) != {"binding", "stopped", "recovery_authorized"}
             or receipt["binding"] != binding or receipt["recovery_authorized"] is not False):
         raise ValueError("delivery preparation stopped evidence differs from its start")
-    _validate_stop(receipt["stopped"])
+    _validate_stop(receipt["stopped"], binding=binding, root=root)
     if [_read(path) for path in paths] != raw:
         raise ValueError("delivery preparation stopped evidence changed")
     return {"version": "tpe-delivery-preparation-stop-evidence-v1", "stage": stage,

@@ -185,7 +185,8 @@ def inspect_stopped(directory, request, launch, guardian_pid):
 
 
 def execute(registry, request, *, directory, timeout_seconds, remaining_budget,
-            before_process_start, on_process_stopped=None, cancellation_token=None):
+            before_process_start, on_process_stopped=None, cancellation_token=None,
+            supervision_binding_sha256=None):
     """Trusted internal seam; all evidence goes into a new owned stage directory.
 
 Callbacks stay in the caller. A single sampled deadline is transported; neither
@@ -194,6 +195,10 @@ spawn nor retries reset it. No integration with public TPE admission yet.
     if not sys.platform.startswith("linux") or request.runtime.device != "cpu":
         raise ValueError("Linux owned stage requires Linux CPU")
     request.validate()
+    if supervision_binding_sha256 is not None:
+        import re
+        if not isinstance(supervision_binding_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", supervision_binding_sha256):
+            raise ValueError("invalid Linux supervision binding digest")
     if (type(timeout_seconds) not in (int, float) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0
             or not callable(remaining_budget) or not callable(before_process_start)
             or on_process_stopped is not None and not callable(on_process_stopped)):
@@ -217,6 +222,8 @@ spawn nor retries reset it. No integration with public TPE admission yet.
     launch = dict(contract=CONTRACT, nonce=uuid.uuid4().hex, request_sha256=_hash(raw.encode("utf-8")),
         owner=capture_pod_process(os.getpid()), started_ns=started,
         deadline_ns=min(started + int(timeout_seconds * 1e9), sampled + int(remaining * 1e9)))
+    if supervision_binding_sha256 is not None:
+        launch["supervision_binding_sha256"] = supervision_binding_sha256
     write_once(directory / "request.json", raw.encode("utf-8"))
     write_once(directory / "launch.json", encoded(launch))
     mp = multiprocessing.get_context("spawn")

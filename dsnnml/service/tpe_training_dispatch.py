@@ -2,6 +2,7 @@
 
 import copy
 import os
+import sys
 from pathlib import Path
 
 from dsnnml.service.node_runner import NodeExecutionRequest, NodeExecutionResult
@@ -135,8 +136,8 @@ def execute_training_retry(repository, jobs_root, run_id, *, cancellation_token=
     No files or worker return value replace proof. The caller owns admission and
     outer lifecycle; an observed stop is accounted even after cancellation.
     """
-    if os.name != "nt":
-        raise ValueError("training dispatch requires Windows owned process supervision")
+    if os.name != "nt" and not sys.platform.startswith("linux"):
+        raise ValueError("training dispatch requires owned Windows or Linux supervision")
     if cancellation_token is not None:
         cancellation_token.raise_if_requested("tpe_training_dispatch_entry")
     before, _, root, compiled = _retry(repository, jobs_root, run_id)

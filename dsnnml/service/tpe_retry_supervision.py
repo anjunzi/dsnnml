@@ -80,7 +80,7 @@ class TPERetryStopRecorder:
         if not self.armed or self.recorded:
             raise ValueError("retry exit requires its armed owner")
         stopped = copy.deepcopy(stopped)
-        _validate_stop(stopped)
+        _validate_stop(stopped, binding=self.binding, root=self.root)
         if (_decode(_read(self.root / "tpe-retry-supervision-start.json")) != self.binding
                 or _decode(_read(self.root / "tpe-retry-prepared.json")) != self.prepared):
             raise ValueError("retry supervision intent changed")
@@ -115,7 +115,7 @@ def inspect_retry_stopped(request, order, prepared, *, _multi=False):
             or set(receipt) != {"binding", "stopped", "recovery_authorized"}
             or receipt["binding"] != binding or receipt["recovery_authorized"] is not False):
         raise ValueError("retry stopped evidence differs from prepared request")
-    _validate_stop(receipt["stopped"])
+    _validate_stop(receipt["stopped"], binding=binding, root=root)
     if _read(start_path) != start or _read(exit_path) != raw or _read(prepared_path) != raw_prepared:
         raise ValueError("retry stopped evidence changed")
     return {"tree_exit_status": "observed_empty_owned_job", "recovery_authorized": False,

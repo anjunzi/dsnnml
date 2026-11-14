@@ -1,11 +1,13 @@
 """Internal supervised root delivery; admission, retry and Run closing stay separate.
 
-Only Windows-owned node processes supply stop evidence. This controller never
+Windows Job owners or the private Linux owned-stage adapter supply evidence.
+Public Linux admission remains separately gated. This controller never
 relaunches an existing attempt or promotes files/worker return values to success.
 """
 
 import copy
 import os
+import sys
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -91,6 +93,9 @@ def _execute(request, runner, owner, seconds, token):
     deadline = time.monotonic() + seconds
     registry = NodeRunnerRegistry()
     registry.register(FunctionNodeRunner("CNNFieldEncoder", runner))
+    if sys.platform.startswith("linux"):
+        from dsnnml.service.linux_tpe_binding import execute
+        return execute(registry, request, owner, seconds, token)
     return NodeProcessExecutor(timeout_seconds=seconds, require_parent_death_containment=True).execute(
         registry, request, cancellation_token=token, before_process_start=owner.arm,
         on_process_stopped=owner.record, remaining_budget=lambda: max(0., deadline - time.monotonic()))
@@ -123,8 +128,8 @@ def execute_root_delivery(repository, jobs_root, run_id, *, cancellation_token=N
     Cancellation cannot launch a later stage. Accounting after an observed stop
     is non-cancelable so a stop request cannot silently erase consumed budget.
     """
-    if os.name != "nt":
-        raise ValueError("TPE root dispatch requires Windows owned process supervision")
+    if os.name != "nt" and not sys.platform.startswith("linux"):
+        raise ValueError("TPE root dispatch requires owned Windows or Linux supervision")
     if cancellation_token is not None:
         cancellation_token.raise_if_requested("tpe_root_entry")
     before, root, compiled = _root(repository, jobs_root, run_id)
