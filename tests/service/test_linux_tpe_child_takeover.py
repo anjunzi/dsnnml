@@ -26,12 +26,49 @@ def _paused_retry(context):
     return _training_worker(context)
 
 
-def _child_owner(directory, run_id):
+def _uncommitted_retry(context):
+    from dsnnml.service import tpe_retry_execution as execution
+    from dsnnml.service.tpe_training_dispatch import _training_worker
+
+    original = execution._publish
+
+    def pause_after_terminal(path, value):
+        original(path, value)
+        if Path(path).name == "retry-terminal.json":
+            _wait(context)  # Actual terminal persisted, before the SQLite transaction.
+
+    execution._publish = pause_after_terminal
+    return _training_worker(context)
+
+
+def _completed_retry_without_training(context):
+    from dsnnml.service.tpe_training_dispatch import _training_worker
+    from tests.service.test_tpe_delivery_dispatch import _without_training
+
+    return _without_training(_training_worker, context)
+
+
+def _uncommitted_failed_retry(context):
+    original = context.cancellation_token
+
+    class FailBeforeNextBatch:
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "cnn_train_batch":
+                raise OSError("owned failure before retry terminal commit")
+
+    context.cancellation_token = FailBeforeNextBatch()
+    return _uncommitted_retry(context)
+
+
+def _child_owner(directory, run_id, mode):
     from dsnnml.service import tpe_training_dispatch as dispatch
     from dsnnml.service.order_repository import ProductionOrderRepository
     from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
     root = Path(directory)
-    dispatch._training_worker = _paused_retry
+    dispatch._training_worker = {"interrupted": _paused_retry, "uncommitted": _uncommitted_retry,
+                                 "uncommitted-failed": _uncommitted_failed_retry}[mode]
     execute_tpe_lifecycle(ProductionOrderRepository(root), root, run_id)
 
 
@@ -45,7 +82,8 @@ def _stopped(root):
     return False
 
 
-def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["interrupted", "uncommitted", "uncommitted-failed"])
+def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(tmp_path, monkeypatch, mode):
     from types import SimpleNamespace
 
     from dsnnml.service import tpe_root_dispatch as dispatch
@@ -55,6 +93,7 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
     from tests.service.test_linux_tpe_lifecycle import _queued_child
     from tests.service.test_tpe_root_dispatch import _setup
     from tests.service.test_tpe_supervision import _partial_tpe_failure
+    uncommitted = mode.startswith("uncommitted")
     repo, source = _setup(tmp_path, timeout_seconds=300)
     state = {**repo.get_run(source.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
     repo.upsert_run(state)
@@ -64,16 +103,54 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
         assert execute_tpe_lifecycle(repo, tmp_path, source.name)["status"] == "failed"
     source_before, source_files = repo.get_run_with_order(source.name), _files(source)
     root = _queued_child(repo, tmp_path, source.name, "child-owner-loss")
-    owner = multiprocessing.get_context("spawn").Process(target=_child_owner, args=(str(tmp_path), root.name))
+    owner = multiprocessing.get_context("spawn").Process(target=_child_owner, args=(str(tmp_path), root.name, mode))
     owner.start()
     try:
         _await(lambda: (root / "worker-ready").exists(), limit=120)
+        if uncommitted:
+            live, live_files = repo.get_run(root.name), _files(root)
+            reconcile_unstarted(SimpleNamespace(jobs_dir=tmp_path, _orders=repo), live)
+            assert owner.is_alive() and repo.get_run(root.name) == live and _files(root) == live_files
         owner.kill()
         owner.join(5)
         _await(lambda: _stopped(root))
         before, files = repo.get_run(root.name), _files(root)
         assert before["status"] == "running"
+        if uncommitted:
+            assert before["tpe_recovery_reservation"]["phase"] == "executing"
+            terminal_path = root / "tpe/retry-terminal.json"
+            terminal = json.loads(terminal_path.read_text())
+            assert terminal["phase"] == ("trials_completed" if mode == "uncommitted" else "failed")
         manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
+        if uncommitted:
+            original_terminal = terminal_path.read_bytes()
+            for changed in ({"phase": "canceled"}, {"error_type": "CancellationRequested"},
+                            {"charged_seconds": 0}, {"journal_sha256": "0" * 64},
+                            {"reserved_epochs": 2}, {"unknown": True}):
+                try:
+                    terminal_path.write_text(json.dumps({**terminal, **changed}), encoding="utf-8")
+                    faulty_files = _files(root)
+                    reconcile_unstarted(manager, before)
+                    assert repo.get_run(root.name) == before and _files(root) == faulty_files
+                finally:
+                    terminal_path.write_bytes(original_terminal)
+            checked = []
+            original_assert = repo._assert_authority
+
+            def change_terminal_during_transaction(connection, observations):
+                original_assert(connection, observations)
+                checked.append(True)
+                terminal_path.write_bytes(original_terminal + b"\n")
+
+            try:
+                with monkeypatch.context() as patch:
+                    patch.setattr(repo, "_assert_authority", change_terminal_during_transaction)
+                    reconcile_unstarted(manager, before)
+                assert checked and repo.get_run(root.name) == before
+                assert terminal_path.read_bytes() == original_terminal + b"\n"
+            finally:
+                terminal_path.write_bytes(original_terminal)
+            assert _files(root) == files
         # Exercise the agreed restart seam against original, actually emitted
         # receipts. Never substitute a fabricated stopped observation.
         markers = list((root / ".linux-tpe-stages").glob("*/recorded.json"))
@@ -116,7 +193,8 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
         result = repo.get_run(root.name)
         assert result["status"] == "failed"
         bill = result["tpe_supervised_settlement"]
-        assert bill["phase"] == "interrupted" and bill["reserved_epochs"] == 3
+        assert bill["phase"] == ("commit_uncertain" if uncommitted else "interrupted")
+        assert bill["reserved_epochs"] == 3
         assert bill["settlement_performed"] and not bill["recovery_authorized"]
         assert bill["charged_seconds"] > before["tpe_recovery_reservation"]["charged_seconds"]
         assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(300., abs=1e-9)
@@ -130,7 +208,10 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
         from dsnnml.service.tpe_completion import load_completed_tpe_run
         from dsnnml.service.tpe_retry_plan import plan_tpe_retry
         target = _queued_child(repo, tmp_path, root.name, "child-owner-loss-next")
-        for path in markers + [root / "tpe-failure-completion/entry.json"]:
+        historical = markers + [root / "tpe-failure-completion/entry.json"]
+        if uncommitted:
+            historical.append(root / "tpe/retry-terminal.json")
+        for path in historical:
             original = path.read_bytes()
             try:
                 path.write_text("{}", encoding="utf-8")
@@ -139,13 +220,18 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
             finally:
                 path.write_bytes(original)
         plan = plan_tpe_retry(repo, tmp_path, root.name, target.name)
-        assert plan["candidates"][0]["progress"]["completed_epoch"] == 1
-        assert plan["candidates"][0]["additional_reserved_epochs"] == 1
-        final = execute_tpe_lifecycle(repo, tmp_path, target.name)
+        assert plan["candidates"][0]["progress"]["completed_epoch"] == (2 if mode == "uncommitted" else 1)
+        assert plan["candidates"][0]["additional_reserved_epochs"] == (0 if mode == "uncommitted" else 1)
+        with monkeypatch.context() as patch:
+            if mode == "uncommitted":
+                from dsnnml.service import tpe_training_dispatch as training
+
+                patch.setattr(training, "_training_worker", _completed_retry_without_training)
+            final = execute_tpe_lifecycle(repo, tmp_path, target.name)
         assert final["status"] == "succeeded" and final["attempt"] == 3
         assert load_completed_tpe_run(repo, tmp_path, target.name)["run"] == final
         last_bill = final["tpe_publication_settlement"]
-        assert last_bill["reserved_epochs"] == 4
+        assert last_bill["reserved_epochs"] == (3 if mode == "uncommitted" else 4)
         assert last_bill["charged_seconds"] > bill["charged_seconds"]
         assert last_bill["charged_seconds"] + last_bill["remaining_seconds"] == pytest.approx(300., abs=1e-9)
         assert repo.get_run_with_order(source.name) == source_before and _files(source) == source_files

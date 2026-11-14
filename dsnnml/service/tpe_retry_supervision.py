@@ -558,7 +558,7 @@ def _inspect_closed_retry_source(repository, workspace, source_id, expected_iden
     if inspector is None:
         raise ValueError("unsupported settled retry source phase")
     report = inspector(repository, request, before["order"], prepared, cancellation_token=cancellation_token)
-    if not multi and report["phase"] in {"interrupted", "claimed_unstarted"}:
+    if not multi and report["phase"] in {"interrupted", "claimed_unstarted", "commit_uncertain"}:
         root = request.runtime.local_workspace()
         receipt = _decode(_read(root / "tpe-retry-supervised-exit.json"))
         if "linux" in receipt["stopped"]:

@@ -1,10 +1,12 @@
 """Consume original guardian receipts after owner loss; never launch or mint one.
 
-Qualified restart windows include interrupted scalar root/child training and
+Qualified restart windows include interrupted scalar root/child training,
+child terminal files whose execution commit is unconfirmed, and
 verification/import before or after claim, including persisted failure,
 unconfirmed commits and sealed success before the next stage starts.
 Other windows stay unresolved.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -257,6 +259,7 @@ def reconcile_preparation_interruption(repository, jobs_root, run_id, *, stage):
 
 def reconcile_training_interruption(repository, jobs_root, run_id):
     """Settle/close an interrupted child; never import, train or grant retry."""
+    from dsnnml.service.tpe_attempt_evidence import _decode
     from dsnnml.service.tpe_cancellation import DurableTPECancellation
     from dsnnml.service.tpe_failure_completion import close_training_retry_failure
     from dsnnml.service.tpe_retry_reservation import FIELD
@@ -274,8 +277,17 @@ def reconcile_training_interruption(repository, jobs_root, run_id):
                                       "tpe_retry_preparation_settlement", "tpe_publication", "tpe_completion"))):
         raise ValueError("training takeover requires its interrupted executing child")
     root = Path(jobs_root).absolute() / run_id
-    if (root / "tpe/retry-terminal.json").exists():
-        raise ValueError("terminal-bearing child requires separate commit-window reconciliation")
+    terminal_path = root / "tpe/retry-terminal.json"
+
+    def terminal_snapshot():
+        return process._read(terminal_path, 8 * 1024 * 1024) if os.path.lexists(terminal_path) else None
+
+    terminal_raw = terminal_snapshot()
+    if terminal_raw is not None:
+        terminal = _decode(terminal_raw)
+        if (not isinstance(terminal, dict) or terminal.get("phase") == "canceled"
+                or terminal.get("error_type") == "CancellationRequested"):
+            raise ValueError("canceled or invalid terminal requires its separate stopped lifecycle")
     context = prepare_tpe_order(before["order"], root, run_id)["context"]
     request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}",
                                    context.envelope, context.runtime)
@@ -287,12 +299,13 @@ def reconcile_training_interruption(repository, jobs_root, run_id):
     def recheck():
         if token.is_requested:
             raise ValueError("requested cancellation requires its separate stopped lifecycle")
-        if _training_handoff(root, binding) != original:
+        if _training_handoff(root, binding) != original or terminal_snapshot() != terminal_raw:
             raise ValueError("training handoff changed before transaction commit")
 
     recheck()
     settle_retry_supervision(repository, request, before["order"], prepared,
-                             interrupted=True, _precommit_check=recheck)
+                             interrupted=terminal_raw is None, uncommitted=terminal_raw is not None,
+                             _precommit_check=recheck)
     return close_training_retry_failure(repository, jobs_root, run_id,
         error="Linux original owner exited; guardian proved stopped training retry",
         _precommit_check=recheck)[0]
