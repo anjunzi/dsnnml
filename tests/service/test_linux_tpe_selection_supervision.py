@@ -1,4 +1,4 @@
-"""Original selection guardian survives owner death; no settlement or recovery."""
+"""Original selection guardian survives owner death; exact cost, no recovery permit."""
 import json
 import multiprocessing
 import sys
@@ -63,13 +63,16 @@ def _selection_owner(directory, kind):
 
 
 @pytest.mark.parametrize("kind", ["root", "child"])
-def test_selection_owner_exit_keeps_original_stop_without_recovery_authority(tmp_path, kind):
+def test_selection_owner_exit_settles_cost_without_recovery_authority(tmp_path, kind):
     from dsnnml.service.node_runner import NodeExecutionRequest
     from dsnnml.service.node_worker import NodeWorkerError
     from dsnnml.service.order_repository import ProductionOrderRepository
     from dsnnml.service.pod_process_identity import observe_pod_process
     from dsnnml.service.tpe_order_contract import prepare_tpe_order
-    from dsnnml.service.tpe_selection_supervision import inspect_selection_stopped
+    from dsnnml.service.tpe_selection_supervision import (
+        inspect_selection_stopped,
+        settle_interrupted_selection,
+    )
     from tests.service.test_cnn_progress_inspection import _files
 
     owner = multiprocessing.get_context("spawn").Process(target=_selection_owner, args=(str(tmp_path), kind))
@@ -127,8 +130,73 @@ def test_selection_owner_exit_keeps_original_stop_without_recovery_authority(tmp
         assert inspect_selection_stopped(repo, request, order) == report
         assert _files(root) == original and repo.get_run_with_order(root.name) == record
         assert "tpe_selection_settlement" not in run and not (root / "tpe-delivery").exists()
+        _check_settlement(repo, request, order, record, original, report, settle_interrupted_selection)
     finally:
         if owner.is_alive():
             owner.kill()
             owner.join(5)
         owner.close()
+
+
+def _check_settlement(repo, request, order, record, original, report, settle):
+    from dsnnml.service.tpe_cancellation import request_tpe_cancellation
+    from dsnnml.service.tpe_selection_supervision import inspect_interrupted_selection
+    from tests.service.test_cnn_progress_inspection import _files
+
+    root = request.runtime.local_workspace()
+    run = record["run"]
+    field = "tpe_selection_settlement"
+    # Ordinary status writers cannot mint the new owned budget field.
+    repo.upsert_run({**run, field: {"charged_seconds": 0}})
+    assert repo.get_run_with_order(root.name) == record
+    preview = inspect_interrupted_selection(repo, request, order)
+    assert preview["settlement_performed"] is False and preview["recovery_authorized"] is False
+    source = json.loads((root / "tpe-selection-baseline.json").read_text())["source"]
+    assert preview["charged_seconds"] - source["charged_seconds"] == pytest.approx(report["elapsed_seconds_upper_bound"])
+    assert preview["remaining_seconds"] + preview["charged_seconds"] == pytest.approx(300)
+    assert preview["reserved_epochs"] == source["reserved_epochs"]
+    assert preview["phase"] == "interrupted" and not preview["time_budget_exhausted"]
+
+    request_tpe_cancellation(repo, root.parent, root.name, reason="owned test cancellation")
+    try:
+        with pytest.raises(ValueError):
+            settle(repo, request, order)
+        assert repo.get_run_with_order(root.name) == record
+    finally:
+        (root / "cancel-request.json").unlink()
+
+    # Later work appearing while the settlement lock is held must roll back.
+    marker = root / "tpe-export-supervision-start.json"
+    try:
+        with pytest.raises(ValueError):
+            settle(repo, request, order, _precommit_check=lambda: marker.write_text("{}"))
+        assert repo.get_run_with_order(root.name) == record
+    finally:
+        marker.unlink(missing_ok=True)
+    extra = root / ".linux-tpe-stages/unexpected-stage"
+    extra.mkdir()
+    try:
+        with pytest.raises(ValueError):
+            settle(repo, request, order)
+    finally:
+        extra.rmdir()
+    assert _files(root) == original
+    bill, reused = settle(repo, request, order)
+    assert not reused and bill == {**preview, "settlement_performed": True}
+    saved = {**run, field: bill}
+    assert repo.get_run(root.name) == saved
+    assert settle(repo, request, order) == (bill, True)
+    assert inspect_interrupted_selection(repo, request, order) == bill
+    repo.upsert_run({**saved, field: {**bill, "charged_seconds": 0}})
+    assert repo.get_run(root.name) == saved
+    try:
+        with repo._connect() as connection:
+            repo._upsert_run(connection, {**saved, field: {**bill, "charged_seconds": 0}})
+        with pytest.raises(ValueError):
+            settle(repo, request, order)
+    finally:
+        with repo._connect() as connection:
+            repo._upsert_run(connection, saved)
+    assert settle(repo, request, order) == (bill, True)
+    assert _files(root) == original
+    assert repo.get_run(root.name)["tpe_delivery_reservation"] == run["tpe_delivery_reservation"]

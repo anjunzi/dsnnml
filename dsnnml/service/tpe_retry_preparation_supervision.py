@@ -986,8 +986,16 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
             expected["tpe_supervised_settlement"] = run["tpe_supervised_settlement"]
         # Later delivery stages do not rewrite training preparation. Their own
         # inspectors prove delivery; recognizing these fields approves none of it.
-        delivery_fields = ("tpe_delivery_reservation", "tpe_export_settlement",
+        delivery_fields = ("tpe_delivery_reservation", "tpe_selection_settlement", "tpe_export_settlement",
                            "tpe_publication", "tpe_publication_settlement")
+        if "tpe_selection_settlement" in run:
+            # Recognize only the new running scalar selection window. Its own
+            # inspector proves original stop, prefix and cost; this preparation
+            # reader must neither recurse into it nor authorize that later bill.
+            claim = {"version": "tpe-delivery-reservation-v1", "phase": "verifying",
+                     "run_id": root.name, "delivery_authorized": False}
+            if _multi or run.get("status") != "running" or run.get("tpe_delivery_reservation") != claim:
+                raise ValueError("selection bill is outside its qualified preparation lifecycle")
         if any(key in run for key in delivery_fields):
             bill = run.get("tpe_supervised_settlement")
             if (current.get("phase") != "trials_completed" or not isinstance(bill, dict)

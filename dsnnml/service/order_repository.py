@@ -216,6 +216,8 @@ class ProductionOrderRepository:
                     "order or idempotency key was reserved concurrently"
                 ) from exc
             if initial_run is not None:
+                if "tpe_selection_settlement" in initial_run:
+                    raise ValueError("selection accounting belongs to the service owner")
                 if any(field in initial_run for field in ("maintainer_launch", "linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "onnx_launch_authority", "restart_stop_unverified")):
                     raise ValueError("imported CNN launch journal belongs to the service owner")
                 existing_run = connection.execute(
@@ -468,7 +470,7 @@ class ProductionOrderRepository:
             # status writers can neither introduce nor erase/replace it.
             info = {key: value for key, value in info.items()
                     if key not in ("maintainer_launch", "linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "restart_stop_unverified", "onnx_launch_authority", "pod_launch_authority", "pod_retry_claim", "pod_dispatch_gate", "cnn_control_budget", "cnn_control_recovery", "cnn_control_dispatch_gate",
-                                   "tpe_recovery_reservation", "tpe_supervised_settlement", "tpe_delivery_reservation",
+                                   "tpe_recovery_reservation", "tpe_supervised_settlement", "tpe_delivery_reservation", "tpe_selection_settlement",
                                    "tpe_seed_recovery_reservation", "tpe_seed_supervised_settlement",
                                    "tpe_seed_delivery_reservation",
                                    "tpe_seed_delivery_recovery",
@@ -493,6 +495,7 @@ class ProductionOrderRepository:
                           "cnn_control_budget", "cnn_control_recovery", "cnn_control_dispatch_gate",
                           "tpe_recovery_reservation",
                           "tpe_supervised_settlement",
+                          "tpe_selection_settlement",
                           "tpe_seed_recovery_reservation", "tpe_seed_supervised_settlement",
                           "tpe_seed_delivery_reservation",
                           "tpe_seed_delivery_recovery",

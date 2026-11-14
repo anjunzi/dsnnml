@@ -1,0 +1,134 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "f5a185f",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_interrupted_selection_accounting_closure_and_recovery_pending",
+  "included_in_release": false,
+  "documentation_files": [
+    "README.md", "design/算法服务演进计划.md", "design/项目当前状态与交付基线.md",
+    "design/未完成开发与待确认清单.md", "design/API接入总规范.md", "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md", "design/文档清单与维护规则.md", "design/LinuxTPE选择中断结算验收记录.json"
+  ],
+  "source_files": {
+    "dsnnml/service/order_repository.py": "da5aee4e6821779848b3c0ef855e1e9ed66533b774b7414c0ad4f135959099d6",
+    "dsnnml/service/tpe_selection_supervision.py": "b2ab1aa625b61d89076b4a957f9f84febbd716ae81dceec2b97056175c091115",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "55f546480a307d9b560f698d62fae0f5a9e10df410c9e68458cfa314a2a8a3c4",
+    "tests/service/test_linux_tpe_selection_supervision.py": "abd661e519bc1f6b061985a1b33fb33a4075d31a6d9f00ba1903007f3bc5720b",
+    "tests/service/test_order_repository.py": "66b02c654a27ebc46914e28cffc7865e2b4b9b09af9a9c78e98872b9d1236c35"
+  },
+  "changes": [
+    "Only exact verifying claim, original owner_lost stop without returned response, exact same-owner stage prefix and stopped guardians qualify. Unknown later stages, delivery intent and durable cancellation reject.",
+    "Add actual original supervised selection elapsed to completed source cost, preserve reserved epochs, clamp remaining time at zero and report exhaustion. Keep original verifying claim and all original source artifacts unchanged.",
+    "Persist tpe_selection_settlement under full ancestor CAS with repeated source, prefix, cancellation and file revalidation inside the transaction. Replays reprove the same bill; conflicts refuse, not refund or duplicate charge.",
+    "Ordinary status writes cannot introduce, replace or erase the bill; initial registration cannot prefill it. TPE retry registration already rejects inherited tpe_* fields.",
+    "Preparation history recognizes only the running scalar verifying window. Its preparation proof does not approve the later bill; selection inspector independently verifies actual cost and provenance, avoiding recursive self-approval.",
+    "No failure closure, historical failed-Run reader, new-Run selection recovery or default controller activation yet. No public request/response or runtime gate changes."
+  ],
+  "failed_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-bill-red-20261115.xml",
+      "sha256": "28a9a6fd5553dd077369d2b803bde0be2463ea0334b6048fbe46d31cbd39a57b",
+      "manifest_sha256": "12b87f1101ab9e5b10b87095aa5283a7e0c3c4cf86a4dda5c111643fe16457e9",
+      "failed": 2,
+      "reason": "Test-first missing settle_interrupted_selection before numerical setup."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-bill-green-20261115.xml",
+      "sha256": "289d5041817f813ebbb87d043c13929efd26646f01130fa14545c416e7dc9aa7",
+      "manifest_sha256": "c3c8e567493c66fdbf543c83a4c70cdac6e3bf043c074f810cc2e20a67d12126",
+      "passed": 1,
+      "failed": 1,
+      "seconds": 59.50,
+      "reason": "Root passed. Child first commit succeeded, but replay rejected the new later bill in preparation-history lifecycle comparison. Added narrow running scalar verifying-stage recognition; original preparation evidence remains mandatory."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-initial-red-20261115.xml",
+      "sha256": "ed99386d1b6c713e3fa7040dea79c83d1990d2a728c9aa982272685a6d986730",
+      "passed": 1,
+      "failed": 1,
+      "reason": "Test-first root registration accepted prefilled new bill. Added explicit rejection within initial registration transaction."
+    }
+  ],
+  "intermediate_cpu": {
+    "report": ".artifact-work/linux-tpe-selection-bill-history-20261115.xml",
+    "sha256": "bfed11e19eba4c7d6a3ebadc289938133ea26ab2a0075aa5e4161dda33b78ba2",
+    "manifest_sha256": "b646a62aa97f41f0ebda950f02414be70923b7116062a9bc5390b6c7a20ff9a1",
+    "passed": 2,
+    "seconds": 74.61,
+    "note": "Before final initial-registration rejection; not counted as final candidate evidence."
+  },
+  "final_candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-bill-final-wykqvu0k",
+    "source_manifest_sha256": "890a9186488d10e92528d260e5c7001ee54b969bbebb10e326f130b622147d52",
+    "files": 2011,
+    "bytes": 14496064,
+    "actual_cpu_status": "passed",
+    "source_unchanged_after_actual_cpu": true,
+    "final_candidate_and_workspace_recheck": {"files": 2011, "mismatches": []}
+  },
+  "final_actual_cpu": {
+    "report": ".artifact-work/linux-tpe-selection-bill-final-20261115.xml",
+    "sha256": "afb5e61a0ae7d5e5d9cfa87219a64a06ce9534097e03f5fc477f0510b73f802f",
+    "passed": 4,
+    "deselected": 17,
+    "seconds": 237.12,
+    "coverage": [
+      "Two new actual owner-loss chains: root and trained child selection still verifying; original stop, raw proof tamper, child ancestor change, cost, replay, cancellation, unknown stage, precommit export intent and bill tamper checks.",
+      "Existing completed-reservation owner-exit three-generation delivery-only recovery, including HTTP startup read and Linux retry 503 refusal. Not positive public HTTP, and not recovery from the new uncommitted-selection bill.",
+      "Existing normal root CPU training, selection, export, publication and completed-Run reread."
+    ],
+    "new_selection_bills": [
+      {"kind": "root", "run_id": "run", "reserved_epochs": 2, "charged_seconds": 5.747587156,
+       "remaining_seconds": 294.25241284400005, "supervised_elapsed_seconds": 2.510132986},
+      {"kind": "training_child", "run_id": "retry-e6b096553015d32c960d", "reserved_epochs": 3,
+       "charged_seconds": 20.384499878, "remaining_seconds": 279.61550012199996,
+       "supervised_elapsed_seconds": 4.228087642}
+    ],
+    "bill_scope": "Both original budgets remain 300 seconds, Run status remains running and selection claim verifying; recovery_authorized=false. These are stopped test-owned private Runs awaiting the not-yet-implemented failure closure, not open production recovery."
+  },
+  "windows_repository": {
+    "report": ".artifact-work/linux-tpe-selection-repository-20261115.xml",
+    "sha256": "8c9a4c9f48d022bebb114d8f0e0379ac770e24b787771fdcaa16087d93f35381",
+    "passed": 13,
+    "seconds": 3.81,
+    "scope": "No training; ordinary SQLite repository and initial field rejection. Not Windows process or WIN01 acceptance."
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-bill-contracts-20261115.xml",
+    "sha256": "ec51680240c25105979e58db7a06f9630ab2b8b42cdb1ab182bee315b2ec8b25",
+    "passed": 410,
+    "deselected": 4,
+    "seconds": 67.80,
+    "scope": "Same final candidate no-training contracts, real SQLite/file transactions and Linux HTTP 503 refusal. Four platform-owner cases explicitly excluded, not skipped."
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-bill-win-contracts-20261115.xml",
+    "sha256": "b99da0f51e703be1e028baf12c5d30615066fe1664f2b9da5f371696779cdfdc",
+    "passed": 291,
+    "deselected": 4,
+    "seconds": 78.40,
+    "scope": "Same source no-training shared contracts. Includes the 13 repository cases above, not added to them. No Windows real process, GPU or WIN01 qualification."
+  },
+  "documentation": {
+    "report": ".artifact-work/linux-tpe-selection-bill-docs-20261115.xml",
+    "sha256": "181cea10c7d8ad5ce200f9318355f8b4a53524ae61c66b7445c5872d1c45cae8",
+    "passed": 4,
+    "seconds": 3.33,
+    "catalog_files": 243,
+    "catalog_errors": [],
+    "warnings": "Windows checks exit 0 followed by existing ignored pyreadline3 destructor warning; existing Python 3.8 cryptography deprecation in Linux runtime tests. Neither authorizes dependency upgrades or changes WIN01 status."
+  },
+  "remaining": [
+    "Selection interruption failure closure, immutable closed-history reread and new-Run delivery-only continuation.",
+    "Normal successful/failed/canceled selection supervised cost and default root/child controller integration after qualification.",
+    "Actual exhausted budget, cancellation, further root/export/publication exit windows, queue restart and full ancestor/retry admission qualification.",
+    "Positive Linux HTTP submit/retry/idempotency/cancel and final frozen coverage before opening scalar runtime."
+  ],
+  "constraints": [
+    "No installation, dependency change, deployment, GPU, stress, cleanup, repack or push.",
+    "Original source evidence and partial artifacts retained; no silent retraining or forged stop proof.",
+    "Both sealed archives and real tasks/models retained; WIN01 pending, FMU deferred.",
+    "No multi-seed/multi-objective/parallel/GPU/cross-host admission."
+  ]
+}

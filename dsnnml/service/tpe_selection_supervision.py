@@ -1,4 +1,4 @@
-"""Original Linux selection-owner evidence; not a settlement or retry permit.
+"""Original Linux selection supervision and interrupted cost, never a retry permit.
 
 The ordinary controllers do not use this stage until cost settlement and all
 recovery windows are qualified. Never reconstruct an owner from saved files.
@@ -18,6 +18,8 @@ from dsnnml.service.tpe_delivery_reservation import FIELD, _delivery_source
 from dsnnml.service.tpe_journal import _bytes
 from dsnnml.service.tpe_order_contract import CONTRACT
 from dsnnml.service.tpe_supervision import _binding, _validate_stop
+
+BILL = "tpe_selection_settlement"
 
 
 def _paths(root):
@@ -95,6 +97,13 @@ class TPESelectionStopRecorder:
 
 def inspect_selection_stopped(repository, request, order):
     """Read exact original guardian evidence, without settling or authorizing."""
+    details = _inspect_stopped(repository, request, order)
+    if BILL in details[1]["run"]:
+        _interrupted_bill(repository, *details)
+    return details[-1]
+
+
+def _inspect_stopped(repository, request, order):
     from dsnnml.service.linux_tpe_binding import read_formal
 
     root, _ = _binding(request, order)
@@ -112,7 +121,7 @@ def inspect_selection_stopped(repository, request, order):
     before = repository.get_run_with_order(root.name)
     authorities = capture_delivery_authorities(repository, before)
     original = baseline["authorities"]
-    current_run = {key: value for key, value in before["run"].items() if key != FIELD}
+    current_run = {key: value for key, value in before["run"].items() if key not in (FIELD, BILL)}
     if (list(authorities[:-1]) != original[:-1] or before["order"] != order
             or original[-1] != {"order": order, "run": current_run}
             or current_run.get("status") != "running"):
@@ -125,10 +134,85 @@ def inspect_selection_stopped(repository, request, order):
     if ([_read(path) for path in paths] != raw or read_formal(root, binding, paths[2].name) != formal
             or _delivery_source(repository, root.parent, root.name, None)[1] != source):
         raise ValueError("selection stopped evidence changed during inspection")
-    return {"version": "tpe-selection-stop-evidence-v1", "run_id": root.name,
+    report = {"version": "tpe-selection-stop-evidence-v1", "run_id": root.name,
             "baseline_sha256": binding["baseline_sha256"], "receipt_sha256": hashlib.sha256(raw[2]).hexdigest(),
             "source_sha256": hashlib.sha256(_bytes(source)).hexdigest(),
             "elapsed_seconds_upper_bound": stopped["elapsed_seconds"],
             "exitcode": stopped["tree"]["exitcode"], "timed_out": stopped["timed_out"],
             "settlement_performed": False, "recovery_authorized": False,
             "pending_checks": ["selection_terminal_and_budget_settlement", "failure_closure", "retry_admission"]}
+    return root, before, baseline, binding, report
+
+
+def _interrupted_bill(repository, root, before, baseline, binding, stopped):
+    """Only the exact uncommitted claim and original owner-loss prefix qualify."""
+    from dsnnml.service.linux_tpe_binding import _digest
+    from dsnnml.service.linux_tpe_reconcile import _training_handoff
+    from dsnnml.service.tpe_cancellation import DurableTPECancellation
+    from dsnnml.service.tpe_stage_cancellation import require_export_unstarted
+
+    run, source = before["run"], baseline["source"]
+    claim = {"version": "tpe-delivery-reservation-v1", "phase": "verifying",
+             "run_id": root.name, "delivery_authorized": False}
+    if (run.get(FIELD) != claim or stopped["exitcode"] == 0
+            or DurableTPECancellation(repository, root.parent, root.name).is_requested):
+        raise ValueError("selection interruption requires its uncommitted non-canceled claim")
+    # The exact verifying claim above is not an export reservation. Reuse only
+    # the existing no-later-delivery guard, not its completed-selection rule.
+    require_export_unstarted(root, {key: value for key, value in run.items() if key != FIELD})
+    names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
+             ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
+    prefix = _training_handoff(root, binding, names=(*names, "tpe-selection-exit.json"))
+    if (prefix[-1][2]["response_sha256"] is not None
+            or os.path.lexists(root / ".linux-tpe-stages" / _digest(binding) / "response.json")):
+        raise ValueError("selection interruption cannot replace a returned response")
+    upper = stopped["elapsed_seconds_upper_bound"]
+    charged = source["charged_seconds"] + upper
+    if not _seconds(charged):
+        raise ValueError("selection cumulative cost is not finite")
+    report = {"version": "tpe-selection-settlement-v1", "run_id": root.name,
+              "phase": "interrupted", "source_identity": source["identity"],
+              "source_sha256": stopped["source_sha256"], "baseline_sha256": stopped["baseline_sha256"],
+              "stopped_receipt_sha256": stopped["receipt_sha256"],
+              "stage_prefix_sha256": hashlib.sha256(_bytes(prefix)).hexdigest(),
+              "supervised_elapsed_seconds": upper, "charged_seconds": charged,
+              "remaining_seconds": max(0., source["remaining_seconds"] - upper),
+              "reserved_epochs": source["reserved_epochs"],
+              "time_budget_exhausted": upper >= source["remaining_seconds"],
+              "exitcode": stopped["exitcode"], "timed_out": stopped["timed_out"],
+              "settlement_performed": BILL in run, "recovery_authorized": False}
+    if BILL in run and run[BILL] != report:
+        raise ValueError("selection settlement differs from original stopped accounting")
+    return report
+
+
+def inspect_interrupted_selection(repository, request, order):
+    """Reprove stopped selection cost and any persisted bill, without writing."""
+    details = _inspect_stopped(repository, request, order)
+    report = _interrupted_bill(repository, *details)
+    if _inspect_stopped(repository, request, order) != details or _interrupted_bill(repository, *details) != report:
+        raise ValueError("selection accounting evidence changed during inspection")
+    return report
+
+
+def settle_interrupted_selection(repository, request, order, *, _precommit_check=None):
+    """Commit original interrupted selection cost once; no failure closure or retry."""
+    before = copy.deepcopy(repository.get_run_with_order(request.runtime.run_id))
+    authorities = capture_delivery_authorities(repository, before)
+    original = inspect_interrupted_selection(repository, request, order)
+    saved = {**original, "settlement_performed": True}
+    with repository._connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        repository._assert_authority(connection, authorities)
+        if _precommit_check is not None:
+            _precommit_check()
+        if inspect_interrupted_selection(repository, request, order) != original:
+            raise ValueError("selection accounting changed before settlement")
+        if BILL in before["run"]:
+            return saved, True
+        repository._upsert_run(connection, {**before["run"], BILL: saved})
+        # Independent readers still see the old committed Run until this
+        # transaction commits. Reprove source files, stages and all ancestors.
+        if inspect_interrupted_selection(repository, request, order) != original:
+            raise ValueError("selection accounting changed before commit")
+    return saved, False
