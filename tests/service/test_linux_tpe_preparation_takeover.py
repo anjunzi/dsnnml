@@ -85,6 +85,36 @@ def _failed_preparation(context):
     return _failed_stage(context, "preparation")
 
 
+def _committed_stage(context, stage, *, worker_exit=False):
+    from dsnnml.service import tpe_training_dispatch as dispatch
+    from tests.service.test_cnn_progress_inspection import _forbid_writes
+
+    worker = dispatch._verification_worker if stage == "verification" else dispatch._preparation_worker
+    with pytest.MonkeyPatch.context() as patch:
+        _forbid_writes(patch)
+        worker(context)  # Commit the real result, without claiming a normal stop.
+        if worker_exit:
+            import os
+            os._exit(85)
+        _wait(context)
+
+
+def _committed_verification(context):
+    return _committed_stage(context, "verification")
+
+
+def _committed_preparation(context):
+    return _committed_stage(context, "preparation")
+
+
+def _exit_after_verification(context):
+    return _committed_stage(context, "verification", worker_exit=True)
+
+
+def _exit_after_preparation(context):
+    return _committed_stage(context, "preparation", worker_exit=True)
+
+
 def _preparation_owner(directory, run_id, stage, mode):
     from dsnnml.service import tpe_training_dispatch as dispatch
     from dsnnml.service.order_repository import ProductionOrderRepository
@@ -94,6 +124,8 @@ def _preparation_owner(directory, run_id, stage, mode):
     worker = _claimed_verification if stage == "verification" else _claimed_preparation
     if mode == "failed":
         worker = _failed_verification if stage == "verification" else _failed_preparation
+    elif mode == "committed_unconfirmed":
+        worker = _committed_verification if stage == "verification" else _committed_preparation
     setattr(dispatch, "_" + stage + "_worker", _wait if mode == "unclaimed" else worker)
     execute_tpe_lifecycle(ProductionOrderRepository(root), root, run_id)
 
@@ -112,9 +144,10 @@ def _stopped(root, stage):
 @pytest.mark.parametrize("stage,mode,epochs", [
     ("verification", "unclaimed", 2), ("verification", "interrupted", 2),
     ("preparation", "interrupted", 3), ("preparation", "unclaimed", 3),
-    ("verification", "failed", 2), ("preparation", "failed", 3)],
+    ("verification", "failed", 2), ("preparation", "failed", 3),
+    ("verification", "committed_unconfirmed", 3), ("preparation", "committed_unconfirmed", 3)],
     ids=["verification-unclaimed", "verification-interrupted", "import-interrupted", "import-unclaimed",
-         "verification-failed", "import-failed"])
+         "verification-failed", "import-failed", "verification-committed", "import-committed"])
 def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_path, monkeypatch, stage, mode, epochs):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.tpe_completion import load_completed_tpe_run
@@ -149,11 +182,12 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
             assert "tpe_recovery_reservation" not in before
         else:
             phase = (stage + "_failed" if mode == "failed" else
+                     ("reserved" if stage == "verification" else "prepared") if mode == "committed_unconfirmed" else
                      "verifying" if stage == "verification" else "reserved" if mode == "unclaimed" else "preparing")
             assert before["tpe_recovery_reservation"]["phase"] == phase
             if mode == "failed":
                 assert before["tpe_recovery_reservation"]["error_type"] == "OSError"
-        if stage == "preparation" and mode == "interrupted":
+        if stage == "preparation" and mode in {"interrupted", "committed_unconfirmed"}:
             assert (root / "tpe/trial-001").is_dir() and (root / "tpe/journal").is_dir()
             assert any(name.startswith("tpe/trial-001/") for name in files)
         elif stage == "preparation" and mode == "failed":
@@ -162,6 +196,22 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
         elif stage == "preparation":
             assert not (root / "tpe").exists()
         manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
+        if mode == "committed_unconfirmed":
+            assert set(before.get("tpe_retry_preparation_success", {})) == (
+                set() if stage == "verification" else {"verification"})
+            for changed in ({"charged_seconds": 0}, {"reserved_epochs": 2},
+                            {"version": "tpe-multi-retry-reservation-v1"},
+                            {stage + "_elapsed_seconds": 301}, {"unknown_result": True}):
+                altered = {**before, "tpe_recovery_reservation": {**before["tpe_recovery_reservation"], **changed}}
+                try:
+                    with repo._connect() as connection:
+                        repo._upsert_run(connection, altered)
+                    assert repo.get_run(root.name) == altered
+                    reconcile_unstarted(manager, altered)
+                    assert repo.get_run(root.name) == altered and _files(root) == files
+                finally:
+                    with repo._connect() as connection:
+                        repo._upsert_run(connection, before)
         if mode == "failed":
             for changed in ({"error_type": "CancellationRequested"},
                             {stage + "_elapsed_seconds": -1},
@@ -216,6 +266,9 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
         assert result["status"] == "failed"
         bill = result["tpe_retry_preparation_settlement"]
         assert bill["stage"] == stage and bill["phase"] == mode
+        if mode == "committed_unconfirmed":
+            assert len(bill["committed_result_sha256"]) == 64
+            assert 0 <= bill["stage_seconds_observed"] <= bill["stage_seconds_upper_bound"]
         if mode == "failed":
             assert bill["error_type"] == "OSError"
             assert 0 <= bill["stage_seconds_observed"] <= bill["stage_seconds_upper_bound"]
@@ -252,3 +305,68 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
             owner.kill()
             owner.join(5)
         owner.close()
+
+
+@pytest.mark.parametrize("stage", ["verification", "preparation"],
+                         ids=["verification-worker-committed", "import-worker-committed"])
+def test_worker_exit_after_commit_settles_without_restarting_preparation(tmp_path, monkeypatch, stage):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_root_dispatch as root_dispatch
+    from dsnnml.service import tpe_training_dispatch as dispatch
+    from dsnnml.service.app import create_app
+    from dsnnml.service.tpe_completion import load_completed_tpe_run
+    from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
+    from dsnnml.service.tpe_retry_plan import plan_tpe_retry
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_lifecycle import _queued_child
+    from tests.service.test_tpe_root_dispatch import _setup
+    from tests.service.test_tpe_supervision import _partial_tpe_failure
+
+    repo, source = _setup(tmp_path, timeout_seconds=300)
+    state = {**repo.get_run(source.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(state)
+    (source / "status.json").write_text(json.dumps(state), encoding="utf-8")
+    with monkeypatch.context() as patch:
+        patch.setattr(root_dispatch, "_search_worker", _partial_tpe_failure)
+        assert execute_tpe_lifecycle(repo, tmp_path, source.name)["status"] == "failed"
+    source_before, source_files = repo.get_run_with_order(source.name), _files(source)
+    root = _queued_child(repo, tmp_path, source.name, "committed-worker-exit")
+    with monkeypatch.context() as patch:
+        patch.setattr(dispatch, "_" + stage + "_worker",
+                      _exit_after_verification if stage == "verification" else _exit_after_preparation)
+        result = execute_tpe_lifecycle(repo, tmp_path, root.name)
+    assert result["status"] == "failed"
+    bill = result["tpe_retry_preparation_settlement"]
+    assert bill["stage"] == stage and bill["phase"] == "committed_unconfirmed"
+    assert bill["reserved_epochs"] == 3 and not bill["recovery_authorized"] and not bill["import_authorized"]
+    assert bill["charged_seconds"] > 0
+    assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(300., abs=1e-9)
+    receipt = json.loads((root / ("tpe-retry-" + stage + "-exit.json")).read_text())
+    assert receipt["stopped"]["tree"]["exitcode"] == 85
+    if stage == "preparation":
+        assert (root / "tpe/trial-001").is_dir() and (root / "tpe/journal").is_dir()
+    else:
+        assert not (root / "tpe").exists()
+    files = _files(root)
+    with pytest.raises(ValueError):
+        execute_tpe_lifecycle(repo, tmp_path, root.name)
+    app = create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)
+    with TestClient(app) as client:
+        assert client.get("/jobs/" + root.name).json()["status"] == "failed"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry",
+                               json={"idempotency_key": "worker-unconfirmed-http"})
+        assert response.status_code == 503 and response.json()["error"]["code"] == "TPE_RUNTIME_UNAVAILABLE"
+        assert len(app.state.manager._orders.list_runs()) == 2 and not app.state.manager._futures
+    target = _queued_child(repo, tmp_path, root.name, "worker-unconfirmed-next")
+    plan = plan_tpe_retry(repo, tmp_path, root.name, target.name)
+    assert plan["authority"]["checkpoint_source_run_id"] == source.name
+    assert plan["candidates"][0]["progress"]["completed_epoch"] == 1
+    final = execute_tpe_lifecycle(repo, tmp_path, target.name)
+    assert final["status"] == "succeeded" and final["attempt"] == 3
+    assert load_completed_tpe_run(repo, tmp_path, target.name)["run"] == final
+    final_bill = final["tpe_publication_settlement"]
+    assert final_bill["reserved_epochs"] == 4 and final_bill["charged_seconds"] > bill["charged_seconds"]
+    assert final_bill["charged_seconds"] + final_bill["remaining_seconds"] == pytest.approx(300., abs=1e-9)
+    assert repo.get_run(root.name) == result and _files(root) == files
+    assert repo.get_run_with_order(source.name) == source_before and _files(source) == source_files

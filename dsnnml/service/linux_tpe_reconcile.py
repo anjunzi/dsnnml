@@ -1,7 +1,8 @@
 """Consume original guardian receipts after owner loss; never launch or mint one.
 
 Qualified restart windows include interrupted scalar root/child training and
-verification/import before or after claim, including persisted worker failure.
+verification/import before or after claim, including persisted failure and
+committed results whose worker stop was not successful.
 Other windows stay unresolved.
 """
 import sys
@@ -183,15 +184,18 @@ def reconcile_preparation_interruption(repository, jobs_root, run_id, *, stage):
     unclaimed = ((stage == "verification" and FIELD not in run)
                  or (stage == "preparation" and isinstance(reservation, dict) and reservation.get("phase") == "reserved"))
     failed = isinstance(reservation, dict) and reservation.get("phase") == stage + "_failed"
+    committed = isinstance(reservation, dict) and reservation.get("phase") == (
+        "reserved" if stage == "verification" else "prepared")
     phase = "verifying" if stage == "verification" else "preparing"
     if (not sys.platform.startswith("linux") or run.get("status") != "running"
             or run.get("internal_execution_contract") != CONTRACT or not run.get("source_job_id")
             or any(k.startswith("tpe_") and k not in allowed for k in run)
-            or (not unclaimed and not failed and (not isinstance(reservation, dict) or reservation.get("phase") != phase))):
+            or (not unclaimed and not failed and not committed
+                and (not isinstance(reservation, dict) or reservation.get("phase") != phase))):
         raise ValueError("preparation takeover requires its exact interrupted scalar stage")
     if failed and reservation.get("error_type") == "CancellationRequested":
         raise ValueError("recorded cancellation requires its separate stopped lifecycle")
-    mode = "unclaimed" if unclaimed else "failed" if failed else "interrupted"
+    mode = "unclaimed" if unclaimed else "failed" if failed else "committed_unconfirmed" if committed else "interrupted"
     root = Path(jobs_root).absolute() / run_id
     context = prepare_tpe_order(before["order"], root, run_id)["context"]
     request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}",

@@ -123,7 +123,9 @@ def _settle_failure(repository, request, order, root, owner, stage):
     if stage in {"verification", "preparation"}:
         initial = owner.baseline["authorities"][-1]["run"]
         unclaimed = run.get(FIELD) == initial.get(FIELD) and (FIELD in run) == (FIELD in initial)
-        mode = "unclaimed" if unclaimed else "failed" if phase == stage + "_failed" else "interrupted"
+        committed = phase == ("reserved" if stage == "verification" else "prepared")
+        mode = ("unclaimed" if unclaimed else "committed_unconfirmed" if committed else
+                "failed" if phase == stage + "_failed" else "interrupted")
         return settle_retry_preparation_failure(repository, request, order, owner.baseline, stage=stage, mode=mode)
     return settle_retry_supervision(repository, request, order, owner.prepared,
         preclaim=phase == "prepared", interrupted=phase == "executing" and not os.path.lexists(root / "tpe/retry-terminal.json"),

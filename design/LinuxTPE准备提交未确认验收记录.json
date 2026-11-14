@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "fa5f208",
+  "requirement_id": "OPT-01i",
+  "requirement": "Linux scalar TPE committed verification/import result, abnormal stop before success seal, strict next-generation recovery",
+  "status": "four_current_candidate_cpu_http_chains_accepted_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "b562f4a77e9901966eb4357d08b3b688f80e3adf365363880acf5053e7182722",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "8edabd8d81b0cc617deab679db99e08f427f0362eac23e0a27c84ab2063cdb5a",
+    "dsnnml/service/tpe_training_dispatch.py": "d9ac5d41f5ba40f4dead40d8f057c46d5909edc0808724774968d7233e2bf5d4",
+    "tests/service/test_linux_tpe_preparation_takeover.py": "17bbd995e031976b6f4c6ed1bb66922fa8c0604ca1a1fc05f09bd243290c0d00",
+    "tests/service/test_tpe_training_dispatch_guards.py": "f0ad057dd504ed4638c06fc4fb2cc24b1168be2e60fe6036b32eeeecb45ab2b4"
+  },
+  "changes": [
+    "Scalar committed_unconfirmed inspection uses the scalar reservation version, full source/numerical plan and original abnormal stop. It retains committed epoch reservations and charges the supervised elapsed upper bound; result hash is bound to the failure bill.",
+    "Original-owner takeover recognizes verification reserved / import prepared only with the exact original stage-prefix, launch/stop/recorded proof and actual owner/guardian stop. A successful sealed stage is not accepted through this abnormal-stop branch.",
+    "Existing scalar dispatch classifies a worker that exits after commit as committed_unconfirmed, reusing failure settlement and lifecycle closure. A committed result never grants successful stage, import or training permission.",
+    "Worker tests prohibit optimizer updates, checkpoint/index/log writes and export while verifying/importing. Real imported bytes are retained; next-generation training uses the original numerical ancestor, not unapproved imported state.",
+    "Corrected an outdated non-Windows guard test to explicitly simulate an unsupported platform; Windows/Linux owned internal supervision behavior and the public Linux gate are unchanged."
+  ],
+  "cpu_http": {
+    "report": ".artifact-work/linux-tpe-unconfirmed-final-20261115.xml",
+    "sha256": "29391f62380edc7db3c16daf64ae922fd4f783245634eb851298cd55dfa36465",
+    "candidate_record": ".artifact-work/linux-tpe-unconfirmed-final-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-unconfirmed-final-o6l60qx2",
+    "source_manifest_sha256": "7250ec11d6d852ce49dedb6e06408ca15b29b84ffc502150a256e2aa15d50a27",
+    "source_files_copied": 2008,
+    "source_bytes_copied": 14412830,
+    "unchanged_sources_before_after": true,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 6,
+    "seconds": 306.61,
+    "scope": "Real root epoch-one failure -> committed verification/import -> original service-owner exit or worker hard exit 85 -> authentic original stop and failure closure -> new third Run from root checkpoint -> remaining epoch and delivery -> completed manifest revalidated against DB. Owner-loss cases also reject changed costs, epoch refund, vector version, excessive elapsed, extra fields, markers/receipt and historical closure tampering. All four retain both ancestors/files, charge prior reservations and refuse reuse of a consumed Run.",
+    "http_limit": "Real app startup/status and retry 503/TPE_RUNTIME_UNAVAILABLE with no extra Run/future; not positive public submission/retry or TCP deployment.",
+    "original_cumulative_seconds_per_chain": 300,
+    "final_budgets": [
+      {"case": "verification-committed-owner-loss", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 4, "charged_seconds": 43.45225652899629, "remaining_seconds": 256.54774347100374},
+      {"case": "import-committed-owner-loss", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 4, "charged_seconds": 51.95224853500043, "remaining_seconds": 248.04775146499958},
+      {"case": "verification-committed-worker-exit", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 4, "charged_seconds": 42.41743171599632, "remaining_seconds": 257.5825682840037},
+      {"case": "import-committed-worker-exit", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 4, "charged_seconds": 49.55481498499887, "remaining_seconds": 250.44518501500107}
+    ]
+  },
+  "contracts": {
+    "linux": {"report": ".artifact-work/linux-tpe-unconfirmed-guards-20261115.xml",
+      "sha256": "01944d8bb934acf63d214cdaddf2c926f98ae3115443f2d368a6fb244dbbbb1d",
+      "passed": 306, "failed": 0, "skipped": 0, "seconds": 53.28},
+    "windows": {"report": ".artifact-work/linux-tpe-unconfirmed-windows-approved-20261115.xml",
+      "sha256": "2c09d8590c015deb787f707f7f1aecaf1ac0da197ee4f5e14fad6f626bd73d3a",
+      "passed": 111, "failed": 0, "skipped": 0, "seconds": 41.18},
+    "scope": "Current candidate scalar/vector separation, protected costs, history/source/closure, full-ancestor CAS, cancellation rollback and dispatch boundaries; Linux additionally runtime/identity/proof-reuse guards. Numerical leaves are simulated in contract fixtures, not CPU qualification. Windows is no-training contract testing, not WIN01, normal numerical repeat or Windows real-process commit-window acceptance. Platform/earlier batches overlap and are not added."
+  },
+  "retained_evidence": [
+    {"report": ".artifact-work/linux-tpe-unconfirmed-red-20261115.xml",
+     "sha256": "8c574405ce18b909d6a32def7e38b7b70dde2aef92e0dca85032394924924a32",
+     "failed": 2, "seconds": 29.40, "reason": "Expected red: real committed results and owner-loss stop existed, but HTTP restart remained running."},
+    {"report": ".artifact-work/linux-tpe-unconfirmed-green-20261115.xml",
+     "sha256": "d5e22df5c85fce9e2a0ed7ec3615200377fef912159ca5d354347713303e5231",
+     "passed": 2, "seconds": 149.60, "reason": "Intermediate owner-loss candidate, before scalar worker-exit dispatch change. Not added to final four chains."},
+    {"report": ".artifact-work/linux-tpe-unconfirmed-worker-red-20261115.xml",
+     "sha256": "83db26981f8e4efc5ba0a366b1fff572ee0134660e7fcba3e25a9cb34f8cd96d",
+     "failed": 2, "seconds": 25.05, "reason": "Expected red: actual worker exit after commit was classified as interrupted, leaving lifecycle unresolved."},
+    {"report": ".artifact-work/linux-tpe-guard-wording-red-20261115.xml",
+     "sha256": "3b96665ba74b011f56b57487ce24a454b26b3ae83b95b519d67f5d0084845c19",
+     "failed": 1, "seconds": 6.43, "reason": "Outdated guard expectation, corrected without changing supported platforms."},
+    {"report": ".artifact-work/linux-tpe-unconfirmed-windows-contracts-20261115.xml",
+     "sha256": "715ac8b4542b3750c3809f4e6ebeaed03f0ae24c9c3e9f3134f0693aa90f24e8",
+     "failed": 64, "passed": 47, "seconds": 25.56,
+     "reason": "Restricted execution denied os.link while creating original fixture baselines (WinError 5), before affected ledger checks. Full batch passed in approved execution environment without source, path-length policy or writer changes; initial failures retained."},
+    {"report": ".artifact-work/linux-tpe-unconfirmed-windows-probe-restricted-20261115.xml",
+     "sha256": "8e829456b5ad017aa8bc12cdbd55be13f7794c86de9b87fdd158a6a8017e8f78",
+     "failed": 1, "seconds": 5.18, "reason": "Minimized same os.link permission failure."},
+    {"report": ".artifact-work/linux-tpe-unconfirmed-windows-probe-approved-20261115.xml",
+     "sha256": "9f53155fe2c018c15ccb9a62a9d8bb1d1f0a33472465d7a558aec8648dd8aad4",
+     "passed": 1, "seconds": 4.05, "reason": "Same fixture/code in approved execution passed; diagnostic overlap, not additional qualification."}
+  ],
+  "static": "Ruff five changed Python files and git diff whitespace checks passed; no repository-wide lint or full-version claim. Existing Python3.8 cryptography warning retained; restricted Windows runs also printed existing pyreadline3 shutdown warning.",
+  "documentation_checks": {
+    "report": ".artifact-work/linux-tpe-unconfirmed-docs-20261115.xml",
+    "sha256": "24ce85388758a61dddd6a0961f434423ea773d7ce131c37feb1d83c14227f13e",
+    "passed": 4,
+    "seconds": 3.17,
+    "inventory_files": 232,
+    "scope": "Current/historical status separation, registered plan IDs, local links/JSON and deterministic inventory. Exit 0 with existing pyreadline3 shutdown warning; not numerical or WIN01 qualification."
+  },
+  "next": [
+    "Sealed successful verification/import followed by owner exit before next stage launch: reuse unstarted-stage checks but require original full-prefix stop and owner identity, not absence of files alone; do not relabel the gap as abnormal worker stop or cancellation.",
+    "Training terminal, cancellation and export/publication exit windows; time/epoch exhaustion and deeper ancestry; real Linux queue restart and positive HTTP before public gate.",
+    "Final exact-candidate regression across supported scalar windows. Prior candidate evidence remains separate; vector/seeded/GPU/parallel/cross-host scope requires its own qualification."
+  ],
+  "preservation": "Python3.8/dependencies unchanged; latest two sealed ZIPs, actual tasks/models, imported bytes and all original/failed evidence preserved. No install/deploy, cleanup, repack, GPU/stress or push. WIN01 pending, FMU deferred. Continuous goal active, hourly automation paused."
+}

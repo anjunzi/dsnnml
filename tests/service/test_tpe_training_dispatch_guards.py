@@ -75,11 +75,12 @@ def test_stage_switch_never_settles_previous_owner(tmp_path, monkeypatch, fault)
         assert settled == []
 
 
-def test_non_windows_training_dispatch_rejects_before_reading_source(tmp_path, monkeypatch):
+def test_unsupported_platform_rejects_before_reading_source(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch, "os", SimpleNamespace(name="posix"))
+    monkeypatch.setattr(dispatch, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(dispatch, "_retry", lambda *a: pytest.fail("unsupported runtime read source"))
     monkeypatch.setattr(dispatch, "_execute", lambda *a: pytest.fail("unsupported runtime dispatched"))
-    with pytest.raises(ValueError, match="requires Windows owned process supervision"):
+    with pytest.raises(ValueError, match="requires owned Windows or Linux supervision"):
         dispatch.execute_training_retry(None, tmp_path, "unread-source")
     assert not list(tmp_path.iterdir())
 

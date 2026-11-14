@@ -38,15 +38,15 @@ def inspect_retry_preparation_failure(repository, request, order, baseline, *, s
                                       cancellation_token=None, _historical=False, _closed_status="failed", _multi=False):
     """Propose stopped verification/import costs, never approve partial imports.
 
-    Explicit modes distinguish no claim, an interrupted claim and a committed
-    failure. Source numerical proof must remain valid; corrupt evidence is not
+    Explicit modes distinguish no claim, an interrupted claim, a committed
+    failure and an unconfirmed committed result. Source numerical proof remains valid; corrupt evidence is not
     converted into a zero-cost retry. This function performs no writes.
     """
     if type(_historical) is not bool:
         raise ValueError("historical preparation mode must be boolean")
     if _closed_status not in {"failed", "canceled"} or (_closed_status == "canceled" and not _historical):
         raise ValueError("closed preparation status requires an actual historical lifecycle")
-    modes = {"unclaimed", "interrupted", "failed"} | ({"committed_unconfirmed"} if _multi else set())
+    modes = {"unclaimed", "interrupted", "failed", "committed_unconfirmed"}
     if mode not in modes:
         raise ValueError("preparation failure requires a supported explicit stop mode")
     root, binding = _stage_binding(request, order, baseline, stage, _multi=_multi)
@@ -112,7 +112,7 @@ def inspect_retry_preparation_failure(repository, request, order, baseline, *, s
                 raise ValueError("unconfirmed committed preparation requires an abnormal owned stop")
             if stage == "verification":
                 committed_cost = _verification_cost_report(current, plan, stopped, binding,
-                                                             _multi=True, _allow_abnormal=True)
+                                                             _multi=_multi, _allow_abnormal=True)
             else:
                 if not isinstance(current, dict) or current.get("phase") != "prepared":
                     raise ValueError("unconfirmed import requires its committed prepared result")
