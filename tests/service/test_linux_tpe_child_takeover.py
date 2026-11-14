@@ -100,7 +100,7 @@ def _child_owner(directory, run_id, mode):
     root = Path(directory)
     repo = ProductionOrderRepository(root)
     original_worker = dispatch._training_worker
-    if mode in {"returned-failed", "settled-failed", "preexport"}:
+    if mode in {"returned-failed", "settled-failed", "preexport", "returned-success"}:
         from dsnnml.service.tpe_order_contract import prepare_tpe_order
 
         context = prepare_tpe_order(repo.get_run_with_order(run_id)["order"], root / run_id, run_id)["context"]
@@ -118,6 +118,7 @@ def _child_owner(directory, run_id, mode):
                                  "returned-failed": _returned_failed_retry,
                                  "settled-failed": _returned_failed_retry,
                                  "preexport": original_worker,
+                                 "returned-success": original_worker,
                                  "preclaim": _wait, "claimed-unstarted": _claimed_unstarted_retry}[mode]
     execute_tpe_lifecycle(repo, root, run_id)
 
@@ -132,7 +133,8 @@ def _stopped(root):
     return False
 
 
-def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["preexport", "returned-success"])
+def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypatch, mode):
     from types import SimpleNamespace
 
     from fastapi.testclient import TestClient
@@ -159,14 +161,15 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
     source_before, source_files = repo.get_run_with_order(source.name), _files(source)
     root = _queued_child(repo, tmp_path, source.name, "preexport-owner-loss")
     owner = multiprocessing.get_context("spawn").Process(
-        target=_child_owner, args=(str(tmp_path), root.name, "preexport"))
+        target=_child_owner, args=(str(tmp_path), root.name, mode))
     owner.start()
     try:
         _await(lambda: (root / "worker-ready").exists(), limit=120)
         before, files = repo.get_run(root.name), _files(root)
-        bill = before["tpe_supervised_settlement"]
-        assert before["status"] == "running" and bill["phase"] == "trials_completed"
-        assert bill["reserved_epochs"] == 3 and "tpe_delivery_reservation" not in before
+        bill = before.get("tpe_supervised_settlement")
+        assert (bill is not None) == (mode == "preexport")
+        assert before["status"] == "running" and before["tpe_recovery_reservation"]["phase"] == "trials_completed"
+        assert before["tpe_recovery_reservation"]["reserved_epochs"] == 3 and "tpe_delivery_reservation" not in before
         manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
         reconcile_unstarted(manager, before)
         assert owner.is_alive() and repo.get_run(root.name) == before and _files(root) == files
@@ -244,7 +247,12 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
             assert response.json()["error"]["code"] == "TPE_RUNTIME_UNAVAILABLE"
             assert len(app.state.manager._orders.list_runs()) == 2 and not app.state.manager._futures
         closed = repo.get_run(root.name)
-        assert closed["tpe_supervised_settlement"] == bill
+        if bill is not None:
+            assert closed["tpe_supervised_settlement"] == bill  # Never charge an existing bill twice.
+        bill = closed["tpe_supervised_settlement"]
+        assert bill["phase"] == "trials_completed" and bill["settlement_performed"]
+        assert bill["reserved_epochs"] == 3 and not bill["recovery_authorized"]
+        assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(300., abs=1e-9)
         after = _files(root)
         assert all(after[name] == raw for name, raw in files.items() if name != "status.json")
         reconcile_unstarted(manager, closed)

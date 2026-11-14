@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "462c6d0",
+  "requirement_id": "OPT-01i",
+  "requirement": "Original Linux service exits after a child worker returned successful committed training, before the supervisor bill is settled",
+  "status": "qualified_internal_cpu_and_http_refusal_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_preexport.py": "ada5e4565c64ed027ce1049208c2908c70b855413e472d9f630e045595667eb2",
+    "dsnnml/service/linux_tpe_reconcile.py": "e1bf36efaddeecae76267ab80f48c94e39e007ab33710c0599bdeecec25b29e9",
+    "tests/service/test_linux_tpe_child_takeover.py": "0e48c56c9a6d1b5015c74f82acc33673a6ccf96e5a74d65d26dea7097a983ac9"
+  },
+  "changes": [
+    "A committed trials_completed child routes through original successful-return proof before settlement, not through ordinary failed training or cancellation.",
+    "Reuse settle_retry_supervision with full ancestor CAS and a transaction callback that rechecks the unchanged Run, original stopped owner/guardians, exact completed stage prefix, original response, start/terminal bytes, no export start and no durable cancellation.",
+    "The successful response outputs must equal the actual committed terminal. Existing bills remain identical; missing bills are computed from the original stopped execution, never a fabricated receipt or zero-cost replacement.",
+    "After settlement, reuse the independent preexport closure and new-Run delivery-only verification/import/export/publication. Preserve checkpoints, original files, cumulative time/epochs and final revalidation.",
+    "No public API/schema, dependency, training algorithm, timeout, archive, runtime platform gate or retry admission whitelist changes."
+  ],
+  "red_evidence": {
+    "report": ".artifact-work/linux-tpe-successful-unsettled-red-20261115.xml",
+    "sha256": "bb8eb3f1873ac1edfc492d7b5aca5a71556c6d0967ec7c2a93700c5cfbefeff7",
+    "source_copy": "/tmp/dsnnml-tpe-successful-unsettled-red-fr9e457o",
+    "manifest_sha256": "7d74aae6d8a81f757f858f6e9290afe6c88445483952435372db41ce2b30ac64",
+    "failed": 1,
+    "seconds": 22.63,
+    "reason": "Expected red: no route for completed training without a bill; restart rejects before reaching the guarded settlement transaction. Original failure artifacts retained."
+  },
+  "candidate": {
+    "record": ".artifact-work/linux-tpe-successful-unsettled-green-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-successful-unsettled-green-4q483qb5",
+    "manifest_sha256": "8b587c3765da6527b5d9867b3c240486bdfe65ca28e278923f3e1ef15dd0492e",
+    "files": 2009,
+    "bytes": 14459085,
+    "unchanged_sources": true,
+    "returncode": 0
+  },
+  "actual_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-successful-unsettled-green-20261115.xml",
+      "sha256": "a78b4399974b082950aa38f740bb89499fb8c94db15f39cd6e06aa6b59def78f",
+      "passed": 2,
+      "failed": 0,
+      "deselected": 8,
+      "seconds": 222.04,
+      "scope": "Actual owner exit after successful return, before and after supervised settlement; each closes through HTTP restart and completes a third-generation delivery-only Run."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-successful-unsettled-contracts-20261115.xml",
+      "sha256": "fbf90575e606a310b02a5c5cbed62edd22ff6344b0fc8e780f02bd668a5ce92f",
+      "passed": 361,
+      "failed": 0,
+      "seconds": 74.60,
+      "scope": "Same frozen Linux candidate: failure/closure/history, delivery proof reuse, ancestor CAS, reservation, no-training guards and public runtime refusal."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-successful-unsettled-win-contracts-20261115.xml",
+      "sha256": "e33a764f9f5f8c78b84072631fed0fb75f479f224efc0236a18902a09b3ece97",
+      "passed": 242,
+      "failed": 0,
+      "seconds": 81.29,
+      "scope": "Unchanged Windows candidate source: no-training failure/history/dispatch/delivery/authority/reservation contracts; not actual Windows supervision or WIN01 qualification."
+    }
+  ],
+  "completed_runs": [
+    {"case": "preexport_after_settlement", "directory": "acceptance-jobs/test_completed_training_owner_0",
+     "run_id": "retry-aa7792d8cc0f667394fe", "attempt": 3, "status": "succeeded", "reserved_epochs": 3,
+     "charged_seconds": 57.95786993, "remaining_seconds": 242.04213007000004},
+    {"case": "successful_return_before_settlement", "directory": "acceptance-jobs/test_completed_training_owner_1",
+     "run_id": "retry-aa7792d8cc0f667394fe", "attempt": 3, "status": "succeeded", "reserved_epochs": 3,
+     "charged_seconds": 59.160892931, "remaining_seconds": 240.83910706900002}
+  ],
+  "negative_scope": [
+    "Live original owner, missing response, corrupted original formal/recorded/stop/response/terminal evidence refuse without changing the source Run or files.",
+    "Durable cancellation, unexpected export start and export start introduced inside the settlement transaction refuse; missing bill remains missing on rollback.",
+    "Closed historical evidence and closure tampering refuse delivery recovery; direct training planning refuses completed sources.",
+    "Each delivery worker forbids optimizer updates; all ancestors, original bills, weights, checkpoints and partial artifacts remain unchanged."
+  ],
+  "http_boundary": "Existing TestClient startup GET /jobs/{id} observes the closed failed Run; retry remains 503 TPE_RUNTIME_UNAVAILABLE with no new Run/future. Internal queued delivery is not positive public HTTP qualification.",
+  "additional_failure_regression": {
+    "status": "passed_same_candidate",
+    "report": ".artifact-work/linux-tpe-successful-unsettled-failure-regression-20261115.xml",
+    "sha256": "b23aab289ae1f1f40c16c4424e06ac6a1d7088ea62ad53435602af2afcb2e954",
+    "passed": 1,
+    "failed": 0,
+    "deselected": 9,
+    "seconds": 91.12,
+    "scope": "Original returned-failed child owner takeover, HTTP restart/refusal, third-generation remaining-training recovery and delivery; not delivery-only.",
+    "run_id": "retry-54f03b53249a91e65df0",
+    "attempt": 3,
+    "final_status": "succeeded",
+    "reserved_epochs": 4,
+    "charged_seconds": 53.29539568299688,
+    "remaining_seconds": 246.70460431700312
+  },
+  "documentation_checks": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-successful-unsettled-docs-20261115.xml",
+    "sha256": "742085c8bd2646fd6aa3cf8bf3058bc58c2345e6c3f78129c0a8e24ebcbdcbbe",
+    "passed": 4,
+    "seconds": 3.22,
+    "catalog_files": 239,
+    "catalog_errors": [],
+    "ruff": "all 3 changed source/test files passed",
+    "final_manifest_recheck": {"files": 2009, "mismatches": []},
+    "warnings": ["Existing cryptography Python 3.8 deprecation", "Windows documentation pytest exited 0; ignored pyreadline3 console destructor error, not a test failure or WIN01 result"]
+  },
+  "remaining": [
+    "Committed successful terminal while the worker has not returned and the original owner is lost: separate nonzero/unknown-response outcome, not covered by successful-return proof.",
+    "Delivery selection/claim and cancellation gaps, root successful terminal and export/publication exit/commit windows.",
+    "Preparation/import failure continuation, time/epoch exhaustion, deeper ancestor chains, actual queue restart and positive HTTP submit/retry/idempotency/cancel.",
+    "Public admission closure whitelist must qualify new preexport and prior root-interruption types before runtime opening; no gate removal in this batch.",
+    "Final exact-candidate regression, separate target production approval; multi/seeded/GPU/parallel/cross-host remain outside this scalar batch."
+  ],
+  "preserved": ["Python 3.8 and locked dependencies", "original 300-second chain budgets", "actual tasks/models and all source/failed evidence", "ENV-PY38-LINUX-AMD64-20261113.1", "REL-0.1.16-20261114.1", "WIN01 pending", "FMU deferred"],
+  "operations_not_performed": ["install", "deploy", "GPU", "stress", "cleanup", "repack", "push"]
+}

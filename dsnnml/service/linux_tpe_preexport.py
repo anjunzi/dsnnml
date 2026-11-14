@@ -4,6 +4,7 @@ The training bill remains successful. Only the outer Run failed; a later Run
 must verify/import the completed candidate and deliver it without training.
 """
 
+import hashlib
 import sys
 from pathlib import Path
 
@@ -30,11 +31,76 @@ def completed_training_gap(run):
                         "tpe_export_settlement", "tpe_publication", "tpe_publication_settlement")))
 
 
-def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed):
+def _completed_handoff(root, binding):
+    """One original successful response and committed terminal, never a stop guess."""
     from dsnnml.service import linux_tpe_process as process
     from dsnnml.service.linux_tpe_binding import _digest as binding_digest
     from dsnnml.service.linux_tpe_reconcile import _training_handoff
-    from dsnnml.service.node_runner import NodeExecutionRequest, NodeExecutionResult
+    from dsnnml.service.node_runner import NodeExecutionResult
+
+    proof = _training_handoff(root, binding, _sealed=True)
+    paths = (root / "tpe/retry-start.json", root / "tpe/retry-terminal.json")
+    raw = [_read(path) for path in paths]
+    terminal = _decode(raw[1])
+    response = process._json(root / ".linux-tpe-stages" / binding_digest(binding) / "response.json",
+                             16 * 1024 * 1024)
+    if (type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "result"}
+            or response["schema_version"] != "1.0" or response["request_id"] != binding["request_id"]
+            or response["status"] != "succeeded" or type(terminal) is not dict
+            or terminal.get("phase") != "trials_completed"
+            or NodeExecutionResult.from_transport_dict(response["result"]).outputs != terminal):
+        raise ValueError("preexport handoff lacks the original matching successful response")
+    if _training_handoff(root, binding, _sealed=True) != proof or [_read(path) for path in paths] != raw:
+        raise ValueError("successful training handoff changed during inspection")
+    return proof, response, [hashlib.sha256(value).hexdigest() for value in raw]
+
+
+def reconcile_preexport_interruption(repository, jobs_root, run_id):
+    """Settle a returned successful worker once, then close only its failed owner."""
+    from dsnnml.service.node_runner import NodeExecutionRequest
+    from dsnnml.service.tpe_order_contract import prepare_tpe_order
+    from dsnnml.service.tpe_retry_preparation_supervision import SUCCESS
+    from dsnnml.service.tpe_retry_reservation import FIELD
+    from dsnnml.service.tpe_retry_supervision import (
+        _retry_binding,
+        load_retry_prepared,
+        settle_retry_supervision,
+    )
+    from dsnnml.service.tpe_stage_cancellation import require_export_unstarted
+
+    before = repository.get_run_with_order(run_id)
+    run = before["run"]
+    if (not sys.platform.startswith("linux") or run.get("status") != "running" or run.get("device") != "cpu"
+            or run.get("internal_execution_contract") != CONTRACT or not run.get("source_job_id")
+            or any(key.startswith("tpe_") and key not in {FIELD, SUCCESS, BILL} for key in run)
+            or run.get(FIELD, {}).get("phase") != "trials_completed"):
+        raise ValueError("preexport takeover requires successful child training before delivery")
+    root = Path(jobs_root).absolute() / run_id
+    if root.resolve(strict=True) != root:
+        raise ValueError("preexport takeover workspace is redirected")
+    require_export_unstarted(root, run)
+    context = prepare_tpe_order(before["order"], root, run_id)["context"]
+    request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    prepared = load_retry_prepared(repository, request, before["order"])
+    _, binding = _retry_binding(request, before["order"], prepared)
+    original = _completed_handoff(root, binding)
+    token = DurableTPECancellation(repository, jobs_root, run_id)
+
+    def recheck():
+        if token.is_requested:
+            raise ValueError("preexport cancellation requires its separate lifecycle")
+        require_export_unstarted(root, run)
+        if repository.get_run_with_order(run_id) != before or _completed_handoff(root, binding) != original:
+            raise ValueError("successful training changed before settlement commit")
+
+    recheck()
+    settle_retry_supervision(repository, request, before["order"], prepared, _precommit_check=recheck)
+    return close_preexport_failure(repository, jobs_root, run_id,
+        error="Linux original owner exited after completed training, before delivery")[0]
+
+
+def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed):
+    from dsnnml.service.node_runner import NodeExecutionRequest
     from dsnnml.service.tpe_delivery_preparation_supervision import _closed_stage_status
     from dsnnml.service.tpe_delivery_reservation import _delivery_source
     from dsnnml.service.tpe_retry_preparation_supervision import SUCCESS
@@ -68,15 +134,7 @@ def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed):
     _, binding = _retry_binding(request, before["order"], prepared)
 
     def handoff():
-        proof = _training_handoff(root, binding, _sealed=True)
-        response = process._json(root / ".linux-tpe-stages" / binding_digest(binding) / "response.json",
-                                 16 * 1024 * 1024)
-        if (type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "result"}
-                or response["schema_version"] != "1.0" or response["request_id"] != request.request_id
-                or response["status"] != "succeeded"):
-            raise ValueError("preexport handoff lacks the original successful response")
-        NodeExecutionResult.from_transport_dict(response["result"])
-        return proof, response
+        return _completed_handoff(root, binding)
 
     proof = handoff()
     evidence = {"version": "linux-tpe-preexport-failure-v1", "run_id": run_id, "stage": "preexport",
