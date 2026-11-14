@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "49fae0c",
+  "requirement_id": "OPT-01i",
+  "status": "private_selection_stop_evidence_qualified_settlement_and_recovery_pending",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "09d2b3d1262b363f286c21569b56f91c778ffb2ee2b7e4edbb9bea9769a6d1af",
+    "dsnnml/service/linux_tpe_binding.py": "71fadd219e9bc5d0482c634e1f1fd9bffb4adeee944deb68927c09c7f3cd5c9a",
+    "dsnnml/service/tpe_cnn_execution.py": "713571ce8e874472d85acf3b0c4974d125e13d46ceb0ef2065ca21af49be846b",
+    "tests/service/test_linux_tpe_selection_supervision.py": "234a9a842e7ef6cf3e68f0a208cd9f493be82fcd558e9c7936e6f18f56af2f55"
+  },
+  "changes": [
+    "Register a private Linux scalar CPU selection stop recorder with the original guardian, pin implementation in search identity, persist one-shot baseline/start/stop files.",
+    "Baseline binds immutable order, running Run, full ancestors and completed training budget. Start uses the existing full-authority transaction; no owner is reconstructed from disk.",
+    "Read-only inspection revalidates original guardian raw evidence and completion marker, exact original baseline, training evidence and unchanged ancestors; reports actual supervised elapsed upper bound without settlement or recovery authority.",
+    "Default root/training controllers, HTTP request/response schemas, public admission gates, dependencies and sealed archives are unchanged."
+  ],
+  "failed_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-owner-red-20261115.xml",
+      "sha256": "eba6de4151dbeab7548824f7092cbef9e88457264b3c997fec6603fef9ac958c",
+      "manifest_sha256": "f74d997d3a9b88c5ae4e838d5e3c8896adfcd6b9f21b17d3bcd1e97d61603de3",
+      "failed": 2,
+      "reason": "Expected test-first missing module, before either numerical setup."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-owner-green-20261115.xml",
+      "sha256": "00dac881739671ac9ff84cc619790894f8b6f93de2bc8c706002983e400a44e2",
+      "manifest_sha256": "cb0c2b2f3b090da2448e48e0cf6a8373bc67e8d1aff0378ff9552f71064adfd6",
+      "failed": 2,
+      "reason": "Both reached valid original stop inspection; corrupt raw stopped.json was correctly rejected with NodeWorkerError, which the test did not accept. Added that exact existing exception only; production unchanged."
+    }
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-owner-fixed-5w5v7x1h",
+    "source_manifest_sha256": "4766b99e79b806497e753f3ff90054755bbc9bbaf4546626b10d4701cfb6bbf2",
+    "files": 2011,
+    "bytes": 14486818,
+    "source_unchanged_after_actual_exit_tests": true,
+    "final_candidate_and_workspace_recheck": {"files": 2011, "mismatches": []}
+  },
+  "actual_cpu": {
+    "report": ".artifact-work/linux-tpe-selection-owner-fixed-20261115.xml",
+    "sha256": "561739671d8b3ae8500b7f7e4cdb36589e201d90cdd05802fd6cedaff528957c",
+    "passed": 2,
+    "seconds": 40.80,
+    "coverage": [
+      "Root and completed training child: kill the actual original service during real verifying claim; wait for original guardian stop and recorded marker.",
+      "No stop proof while original owner remains active; reject baseline, start, formal stop, raw stop and completion marker corruption without mutating Run or source files.",
+      "Child ancestor changes reject inspection; exact restored test-owned evidence yields the same report.",
+      "Selection workers forbid optimizer steps and ONNX export. No selection settlement, failure closure, new recovery Run or delivery artifacts are produced."
+    ]
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-owner-contracts-20261115.xml",
+    "sha256": "a75641d1358d8f18e5efaacff500cea450118b58a19187fb9c7577ec9785dc19",
+    "passed": 397,
+    "deselected": 4,
+    "seconds": 59.87,
+    "scope": "No-training contract checks, real file/SQLite transactions and HTTP Linux 503 refusal; four original platform-owner tests explicitly excluded. Not 397 numerical chains or Windows acceptance."
+  },
+  "normal_controller_regression": {
+    "report": ".artifact-work/linux-tpe-selection-owner-normal-20261115.xml",
+    "sha256": "5ebffb20c4aa39ef0d3f9523ec926405919ac5c7b5ef979ef1909a370b8029f3",
+    "passed": 1,
+    "deselected": 6,
+    "seconds": 14.87,
+    "scope": "Same candidate existing root CPU training, normal selection, export, publication and final completed-Run reread. This does not activate the new selection recorder in default controllers."
+  },
+  "documentation": {
+    "report": ".artifact-work/linux-tpe-selection-owner-docs-20261115.xml",
+    "sha256": "a314a8f82f478d845052d5075d328b6bdacf68da5dcb393743ecc23f89a542a8",
+    "passed": 4,
+    "seconds": 3.20,
+    "catalog_files": 242,
+    "catalog_errors": [],
+    "note": "Windows Python 3.8 documentation checks exited 0; ignored pyreadline3 destructor error after completion recorded, not Windows process/WIN01 acceptance. Existing Python 3.8 cryptography deprecation warning in Linux contracts; no dependency change."
+  },
+  "remaining": [
+    "Qualify selection stage ordered prefix takeover, terminal and supervised elapsed budget settlement with full ancestor CAS and final revalidation.",
+    "Account normal selection outer supervised cost without losing original inner selection result/cost, then switch default controllers only after success/failure regression.",
+    "Failure closure, historical reread and new-Run delivery-only recovery; cancellation, exhausted budgets and replay/race/tamper guards.",
+    "Remaining root/export/publication exit windows, queue restart, official retry admission and positive HTTP qualification before opening Linux scalar runtime."
+  ],
+  "constraints": [
+    "Python 3.8 and locked dependencies unchanged; no install, deployment, GPU, stress, cleanup, repack or push.",
+    "Preserve real tasks/models, all failed evidence and both sealed archives. WIN01 pending; FMU deferred.",
+    "No multi-seed, multi-objective, parallel, GPU or cross-host admission."
+  ]
+}

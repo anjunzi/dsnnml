@@ -67,12 +67,14 @@ def _receipt_path(owner):
     from dsnnml.service.tpe_retry_preparation_supervision import TPERetryPreparationStopRecorder
     from dsnnml.service.tpe_delivery_preparation_supervision import TPEDeliveryPreparationStopRecorder
     from dsnnml.service.tpe_delivery_recovery_supervision import TPERecoveryExportStopRecorder
+    from dsnnml.service.tpe_selection_supervision import TPESelectionStopRecorder
 
     names = {TPERegisteredRootStopRecorder: "tpe-supervised-exit.json",
              TPEExportStopRecorder: "tpe-export-supervised-exit.json",
              TPEPublicationStopRecorder: "tpe-publication-supervised-exit.json",
              TPERetryStopRecorder: "tpe-retry-supervised-exit.json",
-             TPERecoveryExportStopRecorder: "tpe-recovery-export-exit.json"}
+             TPERecoveryExportStopRecorder: "tpe-recovery-export-exit.json",
+             TPESelectionStopRecorder: "tpe-selection-exit.json"}
     if type(owner) in names:
         return owner.root / names[type(owner)]
     if type(owner) is TPERetryPreparationStopRecorder:
