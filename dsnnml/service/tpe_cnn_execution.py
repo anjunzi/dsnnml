@@ -92,6 +92,7 @@ def tpe_search_identity(context, spec, timeout_seconds, max_reserved_epochs):
                              "tpe_failure.py", "tpe_failure_completion.py", "tpe_delivery_failure.py",
                              "tpe_stage_cancellation.py", "tpe_lifecycle.py", "tpe_queue.py",
                              "tpe_cancellation.py", "tpe_unstarted.py", "tpe_manager.py", "tpe_admission.py", "order_repository.py",
+                             "linux_tpe_process.py", "linux_tpe_binding.py", "linux_tpe_reconcile.py",
                              "tpe_data_preview.py", "tpe_data_access.py", "tpe_retry_admission.py", "tpe_queue_coordination.py", "job_manager.py")}}
     replay_path = Path(__file__).parents[1] / "training/tpe_replay.py"
     data["implementation"]["tpe_replay.py"] = hashlib.sha256(replay_path.read_bytes()).hexdigest()

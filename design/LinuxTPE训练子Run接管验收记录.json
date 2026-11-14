@@ -1,0 +1,157 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "95a1ce8",
+  "requirement": "Linux CPU serial scalar TPE original-owner exit takeover: executing training child",
+  "status": "private_training_child_takeover_and_three_generation_delivery_accepted_public_linux_closed",
+  "included_in_release": false,
+  "current_release_unchanged": "REL-0.1.16-20261114.1",
+  "environment_unchanged": "ENV-PY38-LINUX-AMD64-20261113.1",
+  "continuous_goal": "active; existing hourly DSNNML automation remains paused",
+  "previous_candidate": {
+    "report": ".artifact-work/linux-tpe-child-regression-20261115.xml",
+    "status": "failed_export_deadline_after_http_restart_and_training",
+    "collected": 83,
+    "executed": 1,
+    "failed": 1,
+    "not_executed_due_to_exitfirst": 82,
+    "seconds": 778.95,
+    "sha256": "8bbc426fcef50294190c3012ae0341570345a794bd4c38f8becc6519cc35a32f",
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "3e4fb0c8df414bc8286da8889d26228841bc1c0e2ba11cc88a31b86ce6b5f5dc",
+      "dsnnml/service/tpe_failure.py": "50eefe9d3428049bb89d11dc7b883dedd093bc25a1cdbf9611d45fde422f1afa",
+      "dsnnml/service/tpe_failure_completion.py": "a324ed8b185dfe77836e928a25239dc314bbda81ff1c8a0e59b5a961d2a9dd25",
+      "dsnnml/service/tpe_manager.py": "566d92e8ad54eb3d504d6f50c94c31a175ec082222c6e3ba8448acd10058bf4b",
+      "dsnnml/service/tpe_retry_supervision.py": "5f59f6f7dae18bfd93e80eacbd774f3a5fc61988e4acade4ee7c6e3da508e666",
+      "tests/service/test_linux_tpe_child_takeover.py": "2301d64094f76cc540c7c83771157d2186f94ddd1976ecf73b4aaf6904a6bef3"
+    }
+  },
+  "validated_candidate": {
+    "report": ".artifact-work/linux-tpe-child-numeric-20261115.xml",
+    "status": "passed_private_cpu_chains_http_restart_read_and_runtime_refusal_only",
+    "collected": 2,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 621.52,
+    "sha256": "66b7d55bb66cac2b31a78f40611d4b67d42eb50ad56bc5813abb2b3244f10781",
+    "cases": [
+      {"name": "test_training_child_owner_loss_settles_and_closes_without_changing_ancestor", "seconds": 436.147},
+      {"name": "test_handed_off_root_resumes_checkpoint_in_new_run_without_rewriting_source", "seconds": 181.671}
+    ],
+    "scope": "Actual child owner kill; original three-stage handoff; missing/tampered receipt and running/unknown process refusal; HTTP restart GET/503 retry with no new work; immutable two ancestors; inherited epoch 1, additional epoch 2 in generation 3; export/publication/full completion; source-read operation-local reuse, caller edits, identity changes, changed bytes and cancellation refusal. Root owner-loss continuation also rechecked. No positive public Linux HTTP submission/retry qualification.",
+    "three_generation_completion": {
+      "authority": "Repository Run matched by load_completed_tpe_run and tpe-completion/run.json, not status.json alone",
+      "status": "succeeded",
+      "attempt": 3,
+      "charged_seconds": 226.61608288099697,
+      "remaining_seconds": 73.38391711900309,
+      "configured_lineage_seconds": 300,
+      "reserved_epochs": 4,
+      "limits": "One candidate, two training epochs; original lineage configuration unchanged. Suite wall time includes proof inspections outside owned stages and diagnostic guards; it is not a production latency SLA."
+    },
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "3e4fb0c8df414bc8286da8889d26228841bc1c0e2ba11cc88a31b86ce6b5f5dc",
+      "dsnnml/service/tpe_failure.py": "50eefe9d3428049bb89d11dc7b883dedd093bc25a1cdbf9611d45fde422f1afa",
+      "dsnnml/service/tpe_failure_completion.py": "a324ed8b185dfe77836e928a25239dc314bbda81ff1c8a0e59b5a961d2a9dd25",
+      "dsnnml/service/tpe_manager.py": "566d92e8ad54eb3d504d6f50c94c31a175ec082222c6e3ba8448acd10058bf4b",
+      "dsnnml/service/tpe_retry_supervision.py": "bacbc820449ca4e4bf83c76e4082bfb23ee9baf75842b5f150ef500277d612e3",
+      "dsnnml/service/tpe_cnn_execution.py": "415a5a14a8d53f9d03353a6de127beea3d621558ae7f9351c1f1dc0b7bf8a802",
+      "dsnnml/service/tpe_delivery_audit.py": "cc554255b2591366cdc3b99d58b018bc8c7d0bd82eb77f8f3150262780963350",
+      "tests/service/test_linux_tpe_child_takeover.py": "661a3f3d861b91f658495efb6f128f98a0b5d397d00fa1f7674c787df273d979",
+      "tests/service/test_linux_tpe_identity.py": "ce84ff2de0b6cdc8c5f64df03d33a731756c298efa06390fa6082cc30c9c18f3"
+    }
+  },
+  "current_contract_regression": {
+    "report": ".artifact-work/linux-tpe-child-guards-20261115.xml",
+    "sha256": "60671e436c1e7d778fb508a0f2ecfd6dff8cc145064c63138d50423c20dbbf49",
+    "passed": 187,
+    "failed": 0,
+    "skipped": 3,
+    "seconds": 50.07,
+    "scope": "No-training identity/byte-guard, transaction, failure-closure, queue and runtime contracts. Not the pending actual three-generation CPU chain.",
+    "skipped_cases": [
+      "test_real_restart_explicit_requeue_completes_same_run",
+      "test_real_two_managers_compete_for_one_execution[False]",
+      "test_real_two_managers_compete_for_one_execution[True]"
+    ],
+    "skip_reason": "Existing Windows-only queue execution scenarios; no Linux queue-restart qualification from these skips.",
+    "warning": "Existing Python 3.8 cryptography deprecation warning; dependencies not upgraded."
+  },
+  "performance_diagnosis": {
+    "probe": ".artifact-work/profile_tpe_child_handoff_20261115.py",
+    "scope": "One read-only inspection of retained synthetic interrupted child; no training.",
+    "before_profile_seconds": 24.356,
+    "interrupted_inspections": 2,
+    "search_identity_calls": 84,
+    "finding": "The added closure reader recursively repeated the interrupted/source proof already revalidated by its caller. Reuse that same in-call report with the shared failure-summary formatter; keep complete raw/formal/closure/ancestor and final authority checks.",
+    "after_profile": "No comparable success claimed. The retained fixture correctly rejected the changed source identity with TPE journal identity or revision chain mismatch; no history was modified to bypass it. A fresh synthetic CPU/HTTP candidate is running instead."
+  },
+  "document_check": {
+    "files": 227,
+    "errors": [],
+    "report": ".artifact-work/linux-tpe-child-docs-20261115.xml",
+    "sha256": "a95f9a8b6dc727e138d9581d0f189c26accfc255f22f8ee67b7fb9f6604272eb",
+    "passed": 3,
+    "seconds": 4.77,
+    "scope": "Generated inventory, current status/plan links and JSON only; not numerical qualification. Windows Python 3.8 exit 0 followed by existing pyreadline3 shutdown OSError; no dependency change."
+  },
+  "style_check": {
+    "status": "pending_style_only_cleanup_with_next_source_candidate",
+    "findings": "Ruff reported 9 import-order I001 and 3 percent-format UP031 findings in linux_tpe_reconcile.py and the new child test; no other selected-file findings. Read-only --fix --diff preview made no source edits.",
+    "reason": "Keep this tested source identity intact. Apply formatting with the next implementation batch and qualify that new candidate, rather than claiming byte-changing cleanup inherits these CPU results."
+  },
+  "final_document_recheck": {
+    "report": ".artifact-work/linux-tpe-child-doc-final-20261115.xml",
+    "sha256": "9a0152cdff9ab531fd9175665ac2ec88ae52d1beed0fead8d3b8bcfaf1ebcbd8",
+    "passed": 3,
+    "seconds": 3.16,
+    "overlaps_document_check": true,
+    "notes": "Final status wording checked after numeric success. Not added to the earlier three documentation cases. Nine recorded source/test hashes and numeric/contract report digests matched; git diff --check clean."
+  },
+  "implementation": [
+    "Restart consumes original verification/import/training formal receipts and their completion markers, in order and under one original owner. Original owner and guardians must be proved stopped in the current Linux scope.",
+    "Reuse existing interrupted-training settlement and failure closure with additional in-transaction handoff/cancellation rechecks. No new credential, redispatch, retry grant, budget refund or source mutation.",
+    "Historical interrupted-child reads revalidate original handoff and committed closure rather than trusting the protected bill alone. Missing evidence remains a refusal; no repair from loose files.",
+    "Closed scalar source evidence is reusable only within one synchronous read operation, keyed by repository/workspace/source/expected identity. Every hit hashes complete ancestor trees and current implementation/data identity; no scalar borrowed guard, persistent cache, time-only shortcut or transaction skip.",
+    "Explicit search identity now includes linux_tpe_process.py, linux_tpe_binding.py and linux_tpe_reconcile.py. Three missing-key red cases reproduced the omission; three source-byte change checks passed after repair and are included in the 187-case regression.",
+    "Public Linux scalar TPE admission remains closed; positive HTTP submit/retry is not qualified by this internal test."
+  ],
+  "retained_intermediate_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-child-red-20261115.xml",
+      "passed": 0,
+      "failed": 1,
+      "seconds": 65.41,
+      "scope": "Expected red: original guardian wrote formal stopped evidence, but restart did not settle a training child and left it running."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-child-green-20261115.xml",
+      "passed": 1,
+      "failed": 0,
+      "seconds": 93.60,
+      "scope": "Initial child takeover/settlement/closure and idempotency passed; predates added historical-proof checks and does not qualify the later implementation."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-child-ancestry-red-20261115.xml",
+      "passed": 0,
+      "failed": 1,
+      "seconds": 101.30,
+      "scope": "Expected red: restart refused tampering/missing evidence and unknown stops, but next-generation planning accepted a tampered historical completion marker. Original test bytes were restored."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-child-ancestry-green-20261115.xml",
+      "passed": 0,
+      "failed": 1,
+      "seconds": 630.33,
+      "scope": "Despite its green-intended filename this run FAILED: tampered handoff/closure refused and remaining epoch completed; third-generation delivery verification exhausted the unchanged cumulative budget. TPELifecycleUnresolved retained evidence; no timeout increased or delivery claimed."
+    }
+  ],
+  "pending_checks": [
+    "Preparation/import owner-loss takeover and next-generation continuation; then export/publication, terminal commit gaps, canceled owner-loss and time-exhaustion windows with existing strict transaction/stopped proofs.",
+    "Positive Linux public HTTP submit/retry/idempotency/cancel and actual Linux queue restart before opening scalar capability. The three skipped Windows queue scenarios are not evidence for this.",
+    "Style-only cleanup and wider/deeper lineage verification with the next source candidate; no timeout relaxation or old receipt fabrication.",
+    "Other original-owner exit windows: preparation/import, terminal commit gaps, export/publication, cancellation, time exhaustion and public positive HTTP qualification."
+  ],
+  "preservation": "Actual tasks, models, source/checkpoint/ancestor evidence and both sealed delivery ZIPs unchanged. Synthetic failing reports and workspaces retained. No install, deployment, GPU/stress, packaging, deletion or push. WIN01 pending; FMU deferred."
+}

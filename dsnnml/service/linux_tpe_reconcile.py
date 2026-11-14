@@ -1,6 +1,6 @@
 """Consume original guardian receipts after owner loss; never launch or mint one.
 
-First qualified restart window: a scalar root interrupted during search. Other
+Qualified restart windows are interrupted scalar root/child training. Other
 stages remain unresolved until their phase settlement and restart tests qualify.
 """
 from pathlib import Path
@@ -116,3 +116,132 @@ def inspect_closed_root_source(repository, jobs_root, run_id, identity, *, cance
             "time_budget_exhausted": closed["charged_seconds"] >= limit,
             "epoch_budget_fully_reserved": journal["reserved_epochs"] == epochs,
             "tree_exit_status": stopped[1]["tree_exit_status"], "recovery_authorized": False}
+
+
+def _training_handoff(root, binding):
+    """Read exactly verification -> import -> training under one original owner."""
+    names = ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json",
+             "tpe-retry-supervised-exit.json")
+    directory = root / ".linux-tpe-stages"
+    entries = list(directory.iterdir())
+    if len(entries) != len(names):
+        raise ValueError("training takeover has missing or later stage evidence")
+    records = {}
+    for stage in entries:
+        marker = process._json(stage / "recorded.json", 8192)
+        name = marker.get("receipt_name")
+        if name not in names or name in records:
+            raise ValueError("training takeover has ambiguous stage receipts")
+        candidate = process._json(root / name)
+        if type(candidate) is not dict or type(candidate.get("binding")) is not dict:
+            raise ValueError("training takeover has invalid formal evidence")
+        receipt = read_formal(root, candidate["binding"], name)
+        if stage != directory / _digest(receipt["binding"]):
+            raise ValueError("training takeover stage directory differs")
+        captured = process._json(stage / "binding.json")
+        raw = process._json(stage / "stopped.json")
+        records[name] = (receipt, captured, raw)
+    ordered = [records[name] for name in names]
+    owner = ordered[-1][0]["stopped"]["linux"]["launch"]["owner"]
+    last_stop = 0
+    for index, (receipt, captured, raw) in enumerate(ordered):
+        launch = receipt["stopped"]["linux"]["launch"]
+        if (launch["owner"] != owner or launch["started_ns"] < last_stop
+                or (index < 2 and (raw["reason"] != "completed" or raw["tree"]["exitcode"] != 0))):
+            raise ValueError("training takeover lacks one ordered original owner")
+        last_stop = raw["stopped_ns"]
+        for identity in (owner, captured["guardian"]):
+            if observe_pod_process(identity["identity"], expected_sha256=identity["sha256"])["status"] != "stopped":
+                raise ValueError("training takeover owner or guardian stop unproven")
+    if ordered[-1][0]["binding"] != binding or ordered[-1][2]["reason"] != "owner_lost":
+        raise ValueError("training takeover differs from interrupted prepared execution")
+    return ordered
+
+
+def reconcile_training_interruption(repository, jobs_root, run_id):
+    """Settle/close an interrupted child; never import, train or grant retry."""
+    from dsnnml.service.tpe_retry_supervision import load_retry_prepared, _retry_binding, settle_retry_supervision
+    from dsnnml.service.tpe_failure_completion import close_training_retry_failure
+    from dsnnml.service.tpe_retry_reservation import FIELD
+    from dsnnml.service.tpe_cancellation import DurableTPECancellation
+    before = repository.get_run_with_order(run_id)
+    run = before["run"]
+    if (not sys.platform.startswith("linux") or run.get("status") != "running"
+            or run.get("internal_execution_contract") != CONTRACT or not run.get("source_job_id")
+            or run.get(FIELD, {}).get("phase") != "executing"
+            or any(k in run for k in ("tpe_delivery_reservation", "tpe_delivery_recovery",
+                                      "tpe_retry_preparation_settlement", "tpe_publication", "tpe_completion"))):
+        raise ValueError("training takeover requires its interrupted executing child")
+    root = Path(jobs_root).absolute() / run_id
+    if (root / "tpe/retry-terminal.json").exists():
+        raise ValueError("terminal-bearing child requires separate commit-window reconciliation")
+    context = prepare_tpe_order(before["order"], root, run_id)["context"]
+    request = NodeExecutionRequest("%s:%s:%s" % (run_id, context.stage_id, context.node_id),
+                                   context.envelope, context.runtime)
+    prepared = load_retry_prepared(repository, request, before["order"])
+    _, binding = _retry_binding(request, before["order"], prepared)
+    original = _training_handoff(root, binding)
+    token = DurableTPECancellation(repository, jobs_root, run_id)
+
+    def recheck():
+        if token.is_requested:
+            raise ValueError("requested cancellation requires its separate stopped lifecycle")
+        if _training_handoff(root, binding) != original:
+            raise ValueError("training handoff changed before transaction commit")
+
+    recheck()
+    settle_retry_supervision(repository, request, before["order"], prepared,
+                             interrupted=True, _precommit_check=recheck)
+    return close_training_retry_failure(repository, jobs_root, run_id,
+        error="Linux original owner exited; guardian proved stopped training retry",
+        _precommit_check=recheck)[0]
+
+
+def inspect_closed_training_handoff(repository, root, request, order, prepared, report, *, cancellation_token=None):
+    """Reprove an owner-loss child's original handoff and committed closure.
+
+    Other stop reasons keep their existing stage-specific historical inspector.
+    This adds no recovery grant and never constructs missing legacy evidence.
+    """
+    from dsnnml.service.tpe_retry_supervision import _retry_binding
+    from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities, check_delivery_authorities
+    from dsnnml.service.tpe_failure import _failure_summary
+    from dsnnml.service.tpe_delivery_preparation_supervision import _closed_stage_status
+    from dsnnml.service.tpe_failure_completion import _digest as closure_digest, _final
+    from dsnnml.service.tpe_journal import _bytes
+    _, binding = _retry_binding(request, order, prepared)
+    raw_stop = process._json(root / ".linux-tpe-stages" / _digest(binding) / "stopped.json")
+    if raw_stop["reason"] != "owner_lost":
+        return
+    before = repository.get_run_with_order(root.name)
+    authorities = capture_delivery_authorities(repository, before, cancellation_token=cancellation_token)
+    original = _training_handoff(root, binding)
+    directory = root / "tpe-failure-completion"
+    paths = (directory / "entry.json", directory / "run.json")
+    raw = [process._read(path, 8 * 1024 * 1024) for path in paths]
+    entry = process._json(paths[0])
+    if (type(entry) is not dict or set(entry) != {"version", "run_id", "before_run", "evidence", "order_sha256",
+                      "status_before_sha256", "finished_at", "error"}
+            or entry["version"] != "tpe-failure-completion-v1" or entry["run_id"] != root.name
+            or type(entry["before_run"]) is not dict or type(entry["evidence"]) is not dict
+            or entry["before_run"].get("status") != "running" or _final(entry) != before["run"]
+            or raw[1] != _bytes(before["run"]) or entry["order_sha256"] != closure_digest(order)
+            or entry["evidence"]["authority_sha256"] != closure_digest(
+                (*authorities[:-1], {"order": order, "run": entry["before_run"]}))):
+        raise ValueError("interrupted training source lacks its original committed closure")
+    # The caller just revalidated numerics, imports, journal, cumulative bill
+    # and original stop. Reuse that same in-call report, not a cached grant or
+    # a second recursive traversal of the entire ancestry. Full byte/authority
+    # and handoff rechecks still bracket this read and the caller's operation.
+    bill = before["run"].get("tpe_supervised_settlement")
+    if bill != {**report, "settlement_performed": True}:
+        raise ValueError("historical handoff differs from the revalidated report")
+    _closed_stage_status(root, before)
+    closed = _failure_summary(root.name, "training", "tpe_supervised_settlement", bill, report, authorities)
+    if {k: v for k, v in closed.items() if k != "authority_sha256"} != {
+            k: v for k, v in entry["evidence"].items() if k != "authority_sha256"}:
+        raise ValueError("interrupted training source differs from committed accounting")
+    check_delivery_authorities(repository, authorities, cancellation_token=cancellation_token)
+    if ([process._read(path, 8 * 1024 * 1024) for path in paths] != raw
+            or _training_handoff(root, binding) != original):
+        raise ValueError("interrupted training handoff changed during historical inspection")

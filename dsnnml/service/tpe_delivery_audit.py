@@ -232,6 +232,30 @@ def reuse_multi_training_plan(function):
     return wrapped
 
 
+def reuse_closed_retry_source(function):
+    """Scalar closed-source reads, with fresh full-byte guards on every hit.
+
+    No covering snapshot is lent to nested scalar readers. Reuse lasts only
+    for this synchronous read operation and binds the expected source identity.
+    """
+    @wraps(function)
+    @audit_scope
+    def wrapped(repository, workspace, source_id, expected_identity, *, cancellation_token=None):
+        root = Path(workspace).absolute()
+
+        def complete():
+            _check(cancellation_token)
+            return function(repository, workspace, source_id, expected_identity,
+                            cancellation_token=cancellation_token)
+
+        if root.name != source_id or not isinstance(expected_identity, str):
+            return complete()
+        key = (function, id(repository), str(root), source_id, expected_identity, "scalar-closed-retry")
+        return _reuse_observation(repository, key, complete,
+            lambda: _snapshot(repository, root.parent, source_id, cancellation_token))
+    return wrapped
+
+
 def reuse_multi_preparation_source(function):
     """Guard closed vector preparation reads, binding the caller's expected identity.
 

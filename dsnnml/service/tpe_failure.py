@@ -238,6 +238,12 @@ def _inspect_failure(repository, jobs_root, run_id, *, cancellation_token, close
     check_delivery_authorities(repository, authorities, cancellation_token=cancellation_token)
     if _read(root / "order.json") != raw_order or _read(root / "status.json") != raw_status:
         raise ValueError("failure lifecycle files changed during inspection")
+    return _failure_summary(run_id, stage, field, bill, report, authorities,
+                            outcome=outcome, preparation_cancel=preparation_cancel)
+
+
+def _failure_summary(run_id, stage, field, bill, report, authorities, *, outcome="failed", preparation_cancel=False):
+    """Describe an already verified report; no proof, cache or authority grant."""
     version = "tpe-training-cancellation-evidence-v1" if outcome == "canceled" else "tpe-training-failure-evidence-v1"
     return {"version": version, "run_id": run_id, "stage": stage,
             "phase": "canceled" if preparation_cancel else report["phase"], "bill_field": field, "bill_sha256": hashlib.sha256(_bytes(bill)).hexdigest(),

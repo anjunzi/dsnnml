@@ -6,7 +6,7 @@ import os
 
 from dsnnml.service.tpe_attempt_evidence import _decode, _read, _seconds
 from dsnnml.service.tpe_cnn_execution import _publish
-from dsnnml.service.tpe_delivery_audit import reuse_multi_delivery_budget
+from dsnnml.service.tpe_delivery_audit import reuse_closed_retry_source, reuse_multi_delivery_budget
 from dsnnml.service.tpe_journal import TPEProposalJournal, _bytes
 from dsnnml.service.tpe_retry_reservation import FIELD
 from dsnnml.service.tpe_supervision import (
@@ -497,6 +497,7 @@ def _inspect_unstarted_retry(repository, request, order, prepared, *, cancellati
     return _check_saved_report(repository, request.runtime.run_id, report)
 
 
+@reuse_closed_retry_source
 def inspect_closed_retry_source(repository, workspace, source_id, expected_identity, *, cancellation_token=None):
     """Read one closed direct source and revalidate its protected cumulative bill."""
     return _inspect_closed_retry_source(repository, workspace, source_id, expected_identity,
@@ -557,6 +558,13 @@ def _inspect_closed_retry_source(repository, workspace, source_id, expected_iden
     if inspector is None:
         raise ValueError("unsupported settled retry source phase")
     report = inspector(repository, request, before["order"], prepared, cancellation_token=cancellation_token)
+    if not multi and report["phase"] in {"interrupted", "claimed_unstarted"}:
+        root = request.runtime.local_workspace()
+        receipt = _decode(_read(root / "tpe-retry-supervised-exit.json"))
+        if "linux" in receipt["stopped"]:
+            from dsnnml.service.linux_tpe_reconcile import inspect_closed_training_handoff
+            inspect_closed_training_handoff(repository, root, request, before["order"], prepared, report,
+                                             cancellation_token=cancellation_token)
     if repository.get_run_with_order(source_id) != before:
         raise ValueError("settled retry source changed during inspection")
     return {**report, "phase": "failed", "source_kind": "supervised_retry", "source_run_id": source_id,
@@ -573,7 +581,8 @@ def settle_multi_retry_supervision(repository, request, order, prepared, *, canc
 
 
 def settle_retry_supervision(repository, request, order, prepared, *, cancellation_token=None,
-                             interrupted=False, uncommitted=False, preclaim=False, _multi=False):
+                             interrupted=False, uncommitted=False, preclaim=False, _multi=False,
+                             _precommit_check=None):
     """Persist one verified report in the existing Run transaction, idempotently.
 
     Does not change the Run outcome, grant recovery, or rewrite worker terminal
@@ -604,6 +613,8 @@ def settle_retry_supervision(repository, request, order, prepared, *, cancellati
     with repository._connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         repository._assert_authority(connection, before)
+        if _precommit_check is not None:
+            _precommit_check()
         existing = before[-1]["run"].get(field)
         if existing is not None:
             if existing != saved:

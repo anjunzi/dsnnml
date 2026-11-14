@@ -59,11 +59,12 @@ def _replicate(repository, root, directory, entry, token, capture=capture_delive
         os.replace(io_path(pending), io_path(status))
 
 
-def close_training_retry_failure(repository, jobs_root, run_id, *, error, cancellation_token=None):
+def close_training_retry_failure(repository, jobs_root, run_id, *, error, cancellation_token=None,
+                                 _precommit_check=None):
     """Close only settled training failure; cancellation has a separate lifecycle."""
     return _close_failure(repository, jobs_root, run_id, error=error, cancellation_token=cancellation_token,
         directory_name="tpe-failure-completion", inspect_running=inspect_training_retry_failure,
-        inspect_closed=inspect_closed_training_retry_failure)
+        inspect_closed=inspect_closed_training_retry_failure, precommit_check=_precommit_check)
 
 
 def close_multi_training_retry_failure(repository, jobs_root, run_id, *, error, canceled=False, cancellation_token=None):
