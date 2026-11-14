@@ -39,21 +39,30 @@ def inspect_retry_preparation_failure(repository, request, order, baseline, *, s
     """Propose stopped verification/import costs, never approve partial imports.
 
     Explicit modes distinguish no claim, an interrupted claim, a committed
-    failure and an unconfirmed committed result. Source numerical proof remains valid; corrupt evidence is not
-    converted into a zero-cost retry. This function performs no writes.
+    failure, an unconfirmed result and scalar Linux sealed-stage owner loss.
+    Source numerical proof remains valid; corrupt evidence is not converted
+    into a zero-cost retry. This function performs no writes.
     """
     if type(_historical) is not bool:
         raise ValueError("historical preparation mode must be boolean")
     if _closed_status not in {"failed", "canceled"} or (_closed_status == "canceled" and not _historical):
         raise ValueError("closed preparation status requires an actual historical lifecycle")
-    modes = {"unclaimed", "interrupted", "failed", "committed_unconfirmed"}
+    modes = {"unclaimed", "interrupted", "failed", "committed_unconfirmed"} | (
+        {"sealed_unstarted"} if not _multi else set())
     if mode not in modes:
         raise ValueError("preparation failure requires a supported explicit stop mode")
     root, binding = _stage_binding(request, order, baseline, stage, _multi=_multi)
+    sealed = mode == "sealed_unstarted"
+
+    def handoff():
+        from dsnnml.service.linux_tpe_reconcile import inspect_sealed_preparation_handoff
+
+        return inspect_sealed_preparation_handoff(root, binding, stage)
 
     def observe():
         if cancellation_token is not None:
             cancellation_token.raise_if_requested("tpe_retry_preparation_failure")
+        original_handoff = handoff() if sealed else None
         before = copy.deepcopy(repository.get_run_with_order(request.runtime.run_id))
         records = capture_delivery_authorities(repository, before, cancellation_token=cancellation_token,
                                                 _contract=MULTI_CONTRACT if _multi else CONTRACT)
@@ -73,6 +82,8 @@ def inspect_retry_preparation_failure(repository, request, order, baseline, *, s
             lifecycle = {"status", "finished_at", "error"}
         current = run.get(FIELD)
         expected_run = {**initial, FIELD: current} if FIELD in run else initial
+        if sealed:
+            expected_run = {**expected_run, SUCCESS: run.get(SUCCESS)}
         if SETTLEMENT in run:
             expected_run = {**expected_run, SETTLEMENT: run[SETTLEMENT]}
         expected_run = {**expected_run, **{key: run.get(key) for key in lifecycle}}
@@ -107,17 +118,28 @@ def inspect_retry_preparation_failure(repository, request, order, baseline, *, s
         elapsed, error = None, None
         expected = initial.get(FIELD) if mode == "unclaimed" else base
         committed_cost = None
-        if mode == "committed_unconfirmed":
-            if stopped["exitcode"] == 0 and not stopped["timed_out"]:
+        if mode == "committed_unconfirmed" or sealed:
+            if not sealed and stopped["exitcode"] == 0 and not stopped["timed_out"]:
                 raise ValueError("unconfirmed committed preparation requires an abnormal owned stop")
             if stage == "verification":
                 committed_cost = _verification_cost_report(current, plan, stopped, binding,
-                                                             _multi=_multi, _allow_abnormal=True)
+                                                             _multi=_multi, _allow_abnormal=not sealed)
             else:
                 if not isinstance(current, dict) or current.get("phase") != "prepared":
                     raise ValueError("unconfirmed import requires its committed prepared result")
                 _check_import_accounting(current, reserved, budget)
-                committed_cost = _import_cost_report(current, budget, stopped, binding, _allow_abnormal=True)
+                committed_cost = _import_cost_report(current, budget, stopped, binding, _allow_abnormal=not sealed)
+            if sealed:
+                if stage == "verification":
+                    expected_ledger = {"verification": _verification_entry(current, committed_cost)}
+                else:
+                    imports, inherited = _import_evidence(root, order, plan, cancellation_token)
+                    if (_bytes(current["imports"]) != _bytes(imports)
+                            or _bytes(current["inherited_journal"]) != _bytes(inherited)):
+                        raise ValueError("sealed import differs from its actual numerical evidence")
+                    expected_ledger = {**initial[SUCCESS], "preparation": _import_entry(current, committed_cost)}
+                if _bytes(run.get(SUCCESS)) != _bytes(expected_ledger):
+                    raise ValueError("sealed preparation differs from its original successful ledger")
             elapsed = committed_cost["observed_seconds"]
             expected = current  # Exact accounting checked above; imports remain unapproved.
         if mode == "failed":
@@ -143,6 +165,8 @@ def inspect_retry_preparation_failure(repository, request, order, baseline, *, s
                 or type(epochs) is not int or epochs < 0):
             raise ValueError("preparation failure cumulative budget invalid")
         check_delivery_authorities(repository, records, cancellation_token=cancellation_token)
+        if sealed and handoff() != original_handoff:
+            raise ValueError("sealed preparation handoff changed during accounting")
         report = {"version": "tpe-retry-preparation-failure-cost-v1", "stage": stage, "phase": mode,
                   "source_run_id": source_id, "child_run_id": root.name,
                   "baseline_sha256": binding["baseline_sha256"], "stopped_receipt_sha256": stopped["receipt_sha256"],

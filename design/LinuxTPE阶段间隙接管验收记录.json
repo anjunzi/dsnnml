@@ -1,0 +1,132 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "29431ba",
+  "requirement_id": "OPT-01i",
+  "requirement": "Linux scalar TPE original owner exits after verification/import success seal and before the next stage starts",
+  "status": "qualified_scoped_gap_and_child_regression_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "850c8d0120f51ee035b89d383b528e4b24af71ef683947e59ea339e2011412e9",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "b6360c0536550aba4c12be5de59917b06f9a01059fd85d6ea731bc0bfb67afcf",
+    "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007",
+    "tests/service/test_tpe_multi_retry_preparation_failure.py": "c3b82dfc61eb2be3282d4404718c8ddc33e25d1697f4838526d6ed2030329f7f"
+  },
+  "changes": [
+    "A distinct sealed_unstarted failure-accounting mode requires the original completed stage prefix, same original owner, current process scope, formal receipts and recorded markers, actual owner/guardian stop and absence of any next-stage launch evidence. It is not abnormal worker exit or cancellation.",
+    "Revalidate the exact successful stage ledger and, for a sealed import, actual numerical imports and inherited journal. Keep the original charged time and reserved epochs; neither refund nor double-charge the completed stage.",
+    "Use the existing protected settlement and full-ancestor transaction/closure. Historical reads revalidate original handoff and closure; the next Run starts from the original numerical ancestor, never from unapproved partial imports.",
+    "No API, dependency, runtime gate or algorithm-training behavior change. All imported files and original evidence are retained."
+  ],
+  "initial_cpu_http": {
+    "report": ".artifact-work/linux-tpe-sealed-gap-green-20261115.xml",
+    "sha256": "2396afff5b218cf2a53738da7b1c72772203de3ab732c2bde20396cc108aa8ff",
+    "candidate_record": ".artifact-work/linux-tpe-sealed-gap-green-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-sealed-gap-green-klzf2p5c",
+    "source_manifest_sha256": "b9ed9aa03ea472bfb1ee464fed4efa560bb6c8e59d5ff18c539a4fcda2e62c41",
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "7c2d2bd115733f578c014e23667efd8e723ce39315bf02f3caa820a4c8c06aa7",
+      "dsnnml/service/tpe_retry_preparation_supervision.py": "9058ad9befddebe206b338279bea6acdde9a36c8f87e83aedd6d49ab4aba5058",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "6f4368cc64a73d382ff69d07c91d222836737ffda2bd2d7347c19e740d296f69"
+    },
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 10,
+    "seconds": 159.147,
+    "source_verification": "JUnit reports two completed passing cases. Wrapper final metadata was not captured; after confirming no matching test process remained, a separate read-only check matched all 2008 copied/current files against the original manifest. Do not assert an observed wrapper exit code.",
+    "final_budgets": [
+      {"case": "verification-sealed-gap", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 4, "charged_seconds": 43.814182179000376, "remaining_seconds": 256.18581782099966},
+      {"case": "import-sealed-gap", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 4, "charged_seconds": 53.22935927599864, "remaining_seconds": 246.77064072400134}
+    ],
+    "scope": "Real root epoch-one failure, successful verification/import seal, original service owner exit, original normal-stop proof, startup closure, third-Run checkpoint recovery and delivery, final manifest/DB equality. Live owner, next-stage intent, forged success ledger, recorded/receipt tampering and historical closure tampering refuse without mutation. Both ancestors and partial imports remain unchanged.",
+    "http_limit": "Actual TestClient startup, GET status and retry 503/TPE_RUNTIME_UNAVAILABLE with no extra Run/future. Not positive public HTTP submission/retry, deployed TCP service or production qualification."
+  },
+  "extended_regression": {
+    "status": "passed_before_format_and_negative_test_expansion",
+    "report": ".artifact-work/linux-tpe-sealed-final-20261115.xml",
+    "candidate_record": ".artifact-work/linux-tpe-sealed-final-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-sealed-final-myv19nst",
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 872.82,
+    "returncode": 0,
+    "unchanged_sources_before_after": true,
+    "sha256": "c4f9226d6bd333092fdb2a830b66121ebfd36e7d1d05c526dc2f2c9c7b87e071",
+    "source_manifest_sha256": "b9ed9aa03ea472bfb1ee464fed4efa560bb6c8e59d5ff18c539a4fcda2e62c41",
+    "scope": "Verification/import before claim, during claim, after persisted failure, after unconfirmed result, after successful seal; plus worker exit after commit. All third-Run completions revalidated against DB, all original 300-second budgets unchanged. Three verification precommit/failure cases retain three reserved epochs; remaining cases retain four.",
+    "final_charged_seconds_in_test_order": [42.0207088080014, 41.98228338400629, 49.038074636996306, 46.74242459399739, 41.52753559499933, 47.71806373400364, 42.725967224996786, 48.504447799001035, 43.56223126400343, 52.93374024700314, 41.54095900500382, 47.688595523999126],
+    "candidate_limit": "Final production edits after this run only format imports and update docstrings; executable AST equality checked for both changed service files. Source identity nevertheless changes. Two strengthened gap chains and shared contracts are revalidated separately, not relabeled as twelve final-identity chains."
+  },
+  "final_cpu_http": {
+    "report": ".artifact-work/linux-tpe-sealed-qualified-20261115.xml",
+    "sha256": "6731ed89d6c15548bdb14f686ffd7d54b375f7dc9955a4ee566d2ee8df3da321",
+    "candidate_record": ".artifact-work/linux-tpe-sealed-qualified-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-sealed-qualified-7dhchdlv",
+    "source_manifest_sha256": "5ddac1a95917fafa51b294b439e3038457a18ae582927fcde6e8871cf9ec304e",
+    "source_files_copied": 2008,
+    "source_bytes_copied": 14420548,
+    "returncode": 0,
+    "unchanged_sources_before_after": true,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 10,
+    "seconds": 159.88,
+    "scope": "Both real sealed-gap chains, same scope as initial_cpu_http, strengthened with unknown next-stage directory and corrupted imported checkpoint refusal. Real Run/whole-file preservation, historical full-ancestor revalidation and final manifest/DB equality. HTTP remains status and 503 refusal only.",
+    "final_budgets": [
+      {"case": "verification-sealed-gap", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 4, "charged_seconds": 43.69962810799804, "remaining_seconds": 256.30037189200186},
+      {"case": "import-sealed-gap", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 4, "charged_seconds": 53.47103115299497, "remaining_seconds": 246.52896884700505}
+    ]
+  },
+  "contracts": {
+    "linux": {"report": ".artifact-work/linux-tpe-sealed-contracts-20261115.xml",
+      "sha256": "8dafe4c76291e5a4baec0947a7e1c43ccbee6c9ea8adea437b3f3cf842860b81",
+      "passed": 309, "failed": 0, "skipped": 0, "seconds": 65.93},
+    "windows": {"report": ".artifact-work/linux-tpe-sealed-win-contracts-20261115.xml",
+      "sha256": "22b9ace2866e6c831d4799a14d85f7c6abc60330e1177ed129f51a6e113f9045",
+      "passed": 113, "failed": 0, "skipped": 0, "seconds": 51.13},
+    "initial_vector_guard": {"report": ".artifact-work/linux-tpe-sealed-vector-guard-20261115.xml",
+      "sha256": "7ad91889ede657af871a10d723a35b565563efacf394d6b04b120d6d7e059a04",
+      "passed": 2, "deselected": 26, "seconds": 4.14, "overlaps_final_contracts": true},
+    "scope": "Scalar/vector protected costs, full-ancestor CAS, source/history/closure, cancellation rollback and dispatch guards; Linux includes runtime/identity/proof-reuse and actual HTTP root submission 503 with no Run/future. Added two vector inspection/settlement checks reject sealed_unstarted despite a sealed vector verification. Numerical leaves are simulated here. No numerical qualification, WIN01, Windows real-process acceptance or cross-platform summed count."
+  },
+  "final_child_regression": {
+    "report": ".artifact-work/linux-tpe-sealed-child-20261115.xml",
+    "sha256": "7cff77c01903d738a8757612cdd9123bd4fa0a2112db428584afc83a52f6edd4",
+    "passed": 1, "failed": 0, "skipped": 0, "seconds": 88.94,
+    "source_copy": "/tmp/dsnnml-tpe-sealed-qualified-7dhchdlv",
+    "scope": "Original training-child owner loss, full-prefix receipt/marker and unknown/live stop refusal, actual startup HTTP status/503, protected settlement/closure, operation-local history proof reuse with tamper/cancellation refusal, third-Run recovery to delivery and final manifest/DB equality. Ancestors and all source files unchanged.",
+    "completion": "child-regression-jobs/test_training_child_owner_loss0/retry-54f03b53249a91e65df0/tpe-completion/run.json",
+    "final_budget": {"status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+      "charged_seconds": 52.48195179199808, "remaining_seconds": 247.51804820800197},
+    "source_verification": "After final gap, Linux contracts and child regression completed, all 2008 candidate and working-tree source/test files matched the original final-candidate manifest; zero mismatches."
+  },
+  "documentation_checks": {
+    "report": ".artifact-work/linux-tpe-sealed-docs-20261115.xml",
+    "sha256": "48dfb9ba2bca10b997cd531b9ea76523e7c85f5fa2fac2ea5e15c99a9148a3e2",
+    "passed": 4, "failed": 0, "seconds": 3.32,
+    "inventory_files": 233,
+    "scope": "Current/history separation, registered plan IDs, local links/JSON and deterministic inventory. Exit zero; existing pyreadline3 shutdown warning retained. Not numerical or WIN01 qualification."
+  },
+  "retained_failures": [
+    {"report": ".artifact-work/linux-tpe-sealed-gap-red-20261115.xml",
+     "sha256": "b6d4f40b81fff7f637566465eade78f0517ce1c05ed3da5e7c73628f7f034ab0",
+     "failed": 2, "seconds": 253.70,
+     "reason": "Fixture readiness marker used jobs root rather than Run root; observer timed out. Fixed only marker location, no timeout increase or production change; original evidence retained."},
+    {"report": ".artifact-work/linux-tpe-sealed-gap-red2-20261115.xml",
+     "sha256": "4d2909daf7975721ae3c9d4bfd4112d1b42aa4adb0a5f64cb448c37d869e0a74",
+     "failed": 2, "seconds": 31.01,
+     "reason": "Expected product red after fixture correction: successful seal and original normal stop existed, owner had stopped, but startup left the Run running."}
+  ],
+  "pending": [
+    "Training terminal commit/cancellation and delivery exit windows, budget exhaustion, deeper ancestry, real Linux queue restart and positive HTTP qualification before public gate."
+  ],
+  "static": "Ruff four changed Python files and git diff whitespace checks passed after correcting one import-format finding; no repository-wide lint claim. Existing Python3.8 cryptography deprecation warning retained, dependencies unchanged.",
+  "preservation": "Original 300-second chain budgets unchanged. Python3.8/locked dependencies, actual tasks/models, latest two sealed delivery ZIPs and all failure evidence retained. Only owned synthetic conflict markers/empty directories are removed by test cleanup; injected fixture corruption is restored. No historical cleanup, install, deploy, GPU/stress, repack or push. WIN01 pending, FMU deferred. Continuous goal active; hourly task paused."
+}

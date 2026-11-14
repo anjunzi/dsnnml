@@ -1,8 +1,8 @@
 """Consume original guardian receipts after owner loss; never launch or mint one.
 
 Qualified restart windows include interrupted scalar root/child training and
-verification/import before or after claim, including persisted failure and
-committed results whose worker stop was not successful.
+verification/import before or after claim, including persisted failure,
+unconfirmed commits and sealed success before the next stage starts.
 Other windows stay unresolved.
 """
 import sys
@@ -123,7 +123,7 @@ def inspect_closed_root_source(repository, jobs_root, run_id, identity, *, cance
 
 
 def _training_handoff(root, binding, *, names=("tpe-retry-verification-exit.json",
-                       "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json")):
+                       "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"), _sealed=False):
     """Read an exact stage prefix under one original owner, never infer gaps."""
     directory = root / ".linux-tpe-stages"
     entries = list(directory.iterdir())
@@ -156,9 +156,30 @@ def _training_handoff(root, binding, *, names=("tpe-retry-verification-exit.json
         for identity in (owner, captured["guardian"]):
             if observe_pod_process(identity["identity"], expected_sha256=identity["sha256"])["status"] != "stopped":
                 raise ValueError("training takeover owner or guardian stop unproven")
-    if ordered[-1][0]["binding"] != binding or ordered[-1][2]["reason"] != "owner_lost":
+    if (ordered[-1][0]["binding"] != binding
+            or ordered[-1][2]["reason"] != ("completed" if _sealed else "owner_lost")
+            or (_sealed and ordered[-1][2]["tree"]["exitcode"] != 0)):
         raise ValueError("training takeover differs from interrupted prepared execution")
     return ordered
+
+
+def inspect_sealed_preparation_handoff(root, binding, stage):
+    """Prove an original stopped owner and exact completed prefix, not absence alone."""
+    from dsnnml.service.tpe_stage_cancellation import (
+        require_import_unstarted,
+        require_training_unstarted,
+    )
+
+    if not sys.platform.startswith("linux") or stage not in {"verification", "preparation"}:
+        raise ValueError("sealed preparation handoff requires its explicit Linux stage")
+    require_unstarted = require_import_unstarted if stage == "verification" else require_training_unstarted
+    require_unstarted(root)
+    names = ("tpe-retry-verification-exit.json",)
+    if stage == "preparation":
+        names += ("tpe-retry-preparation-exit.json",)
+    proof = _training_handoff(root, binding, names=names, _sealed=True)
+    require_unstarted(root)
+    return proof
 
 
 def reconcile_preparation_interruption(repository, jobs_root, run_id, *, stage):
@@ -180,7 +201,9 @@ def reconcile_preparation_interruption(repository, jobs_root, run_id, *, stage):
     before = repository.get_run_with_order(run_id)
     run = before["run"]
     reservation = run.get(FIELD)
-    allowed = {SETTLEMENT, FIELD} | ({SUCCESS} if stage == "preparation" else set())
+    ledger = run.get(SUCCESS)
+    sealed = isinstance(ledger, dict) and stage in ledger
+    allowed = {SETTLEMENT, FIELD} | ({SUCCESS} if stage == "preparation" or sealed else set())
     unclaimed = ((stage == "verification" and FIELD not in run)
                  or (stage == "preparation" and isinstance(reservation, dict) and reservation.get("phase") == "reserved"))
     failed = isinstance(reservation, dict) and reservation.get("phase") == stage + "_failed"
@@ -195,7 +218,10 @@ def reconcile_preparation_interruption(repository, jobs_root, run_id, *, stage):
         raise ValueError("preparation takeover requires its exact interrupted scalar stage")
     if failed and reservation.get("error_type") == "CancellationRequested":
         raise ValueError("recorded cancellation requires its separate stopped lifecycle")
-    mode = "unclaimed" if unclaimed else "failed" if failed else "committed_unconfirmed" if committed else "interrupted"
+    if sealed and not committed:
+        raise ValueError("sealed handoff requires its unchanged committed result")
+    mode = ("sealed_unstarted" if sealed else "unclaimed" if unclaimed else "failed" if failed else
+            "committed_unconfirmed" if committed else "interrupted")
     root = Path(jobs_root).absolute() / run_id
     context = prepare_tpe_order(before["order"], root, run_id)["context"]
     request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}",
@@ -207,14 +233,18 @@ def reconcile_preparation_interruption(repository, jobs_root, run_id, *, stage):
     names = ("tpe-retry-verification-exit.json",)
     if stage == "preparation":
         names += ("tpe-retry-preparation-exit.json",)
-    original = _training_handoff(root, binding, names=names)
+    def observe():
+        return (inspect_sealed_preparation_handoff(root, binding, stage) if sealed else
+                _training_handoff(root, binding, names=names))
+
+    original = observe()
     token = DurableTPECancellation(repository, jobs_root, run_id)
 
     def recheck():
         if token.is_requested:
             raise ValueError("requested cancellation requires its separate stopped lifecycle")
         if (_read(baseline_path) != raw_baseline
-                or _training_handoff(root, binding, names=names) != original):
+                or observe() != original):
             raise ValueError("preparation handoff changed before transaction commit")
 
     recheck()
@@ -308,11 +338,16 @@ def _inspect_closed_handoff(repository, root, order, binding, report, *, stage, 
     from dsnnml.service.tpe_failure_completion import _final
     from dsnnml.service.tpe_journal import _bytes
     raw_stop = process._json(root / ".linux-tpe-stages" / _digest(binding) / "stopped.json")
-    if raw_stop["reason"] != "owner_lost":
+    sealed = report.get("phase") == "sealed_unstarted"
+    if raw_stop["reason"] != "owner_lost" and not sealed:
         return
     before = repository.get_run_with_order(root.name)
     authorities = capture_delivery_authorities(repository, before, cancellation_token=cancellation_token)
-    original = _training_handoff(root, binding, names=names)
+    def observe():
+        return (inspect_sealed_preparation_handoff(root, binding, stage) if sealed else
+                _training_handoff(root, binding, names=names))
+
+    original = observe()
     directory = root / "tpe-failure-completion"
     paths = (directory / "entry.json", directory / "run.json")
     raw = [process._read(path, 8 * 1024 * 1024) for path in paths]
@@ -340,5 +375,5 @@ def _inspect_closed_handoff(repository, root, order, binding, report, *, stage, 
         raise ValueError("interrupted training source differs from committed accounting")
     check_delivery_authorities(repository, authorities, cancellation_token=cancellation_token)
     if ([process._read(path, 8 * 1024 * 1024) for path in paths] != raw
-            or _training_handoff(root, binding, names=names) != original):
+            or observe() != original):
         raise ValueError("interrupted training handoff changed during historical inspection")

@@ -108,3 +108,16 @@ def test_unconfirmed_commit_never_substitutes_for_success_or_bad_accounting(tmp_
     with pytest.raises(ValueError):
         supervision.settle_multi_retry_preparation_failure(repo, request, order, owner.baseline, stage=stage, mode="committed_unconfirmed")
     assert repo.get_run(root.name) == before and _files(root) == files
+
+
+@pytest.mark.parametrize("settle", [False, True])
+def test_sealed_scalar_handoff_does_not_open_vector_recovery(tmp_path, monkeypatch, settle):
+    repo, order, request, root, owner = fixture(tmp_path, monkeypatch, "verification", "committed_unconfirmed")
+    supervision.seal_multi_retry_verification_success(repo, request, order, owner.baseline)
+    before, files = repo.get_run(root.name), _files(root)
+    assert set(before[supervision.SUCCESS]) == {"verification"}
+    inspect = (supervision.settle_multi_retry_preparation_failure if settle else
+               supervision.inspect_multi_retry_preparation_failure)
+    with pytest.raises(ValueError, match="supported explicit stop mode"):
+        inspect(repo, request, order, owner.baseline, stage="verification", mode="sealed_unstarted")
+    assert repo.get_run(root.name) == before and _files(root) == files

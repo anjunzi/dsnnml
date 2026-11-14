@@ -121,6 +121,21 @@ def _preparation_owner(directory, run_id, stage, mode):
     from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
 
     root = Path(directory)
+    if mode == "sealed_unstarted":
+        import time
+
+        name = "seal_retry_verification_success" if stage == "verification" else "seal_retry_import_success"
+        original = getattr(dispatch, name)
+
+        def pause_after_seal(*args, **kwargs):
+            original(*args, **kwargs)
+            (root / run_id / "worker-ready").write_text("sealed", encoding="utf-8")
+            while True:
+                time.sleep(.02)
+
+        setattr(dispatch, name, pause_after_seal)
+        execute_tpe_lifecycle(ProductionOrderRepository(root), root, run_id)
+        return
     worker = _claimed_verification if stage == "verification" else _claimed_preparation
     if mode == "failed":
         worker = _failed_verification if stage == "verification" else _failed_preparation
@@ -145,9 +160,11 @@ def _stopped(root, stage):
     ("verification", "unclaimed", 2), ("verification", "interrupted", 2),
     ("preparation", "interrupted", 3), ("preparation", "unclaimed", 3),
     ("verification", "failed", 2), ("preparation", "failed", 3),
-    ("verification", "committed_unconfirmed", 3), ("preparation", "committed_unconfirmed", 3)],
+    ("verification", "committed_unconfirmed", 3), ("preparation", "committed_unconfirmed", 3),
+    ("verification", "sealed_unstarted", 3), ("preparation", "sealed_unstarted", 3)],
     ids=["verification-unclaimed", "verification-interrupted", "import-interrupted", "import-unclaimed",
-         "verification-failed", "import-failed", "verification-committed", "import-committed"])
+         "verification-failed", "import-failed", "verification-committed", "import-committed",
+         "verification-sealed-gap", "import-sealed-gap"])
 def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_path, monkeypatch, stage, mode, epochs):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.tpe_completion import load_completed_tpe_run
@@ -173,6 +190,10 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
     owner.start()
     try:
         _await(lambda: (root / "worker-ready").exists(), limit=120)
+        if mode == "sealed_unstarted":
+            live, live_files = repo.get_run(root.name), _files(root)
+            reconcile_unstarted(SimpleNamespace(jobs_dir=tmp_path, _orders=repo), live)
+            assert owner.is_alive() and repo.get_run(root.name) == live and _files(root) == live_files
         owner.kill()
         owner.join(5)
         _await(lambda: _stopped(root, stage))
@@ -182,12 +203,12 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
             assert "tpe_recovery_reservation" not in before
         else:
             phase = (stage + "_failed" if mode == "failed" else
-                     ("reserved" if stage == "verification" else "prepared") if mode == "committed_unconfirmed" else
+                     ("reserved" if stage == "verification" else "prepared") if mode in {"committed_unconfirmed", "sealed_unstarted"} else
                      "verifying" if stage == "verification" else "reserved" if mode == "unclaimed" else "preparing")
             assert before["tpe_recovery_reservation"]["phase"] == phase
             if mode == "failed":
                 assert before["tpe_recovery_reservation"]["error_type"] == "OSError"
-        if stage == "preparation" and mode in {"interrupted", "committed_unconfirmed"}:
+        if stage == "preparation" and mode in {"interrupted", "committed_unconfirmed", "sealed_unstarted"}:
             assert (root / "tpe/trial-001").is_dir() and (root / "tpe/journal").is_dir()
             assert any(name.startswith("tpe/trial-001/") for name in files)
         elif stage == "preparation" and mode == "failed":
@@ -196,6 +217,48 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
         elif stage == "preparation":
             assert not (root / "tpe").exists()
         manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
+        if mode == "sealed_unstarted":
+            ledger = before["tpe_retry_preparation_success"]
+            assert set(ledger) == ({"verification"} if stage == "verification" else {"verification", "preparation"})
+            next_start = root / ("tpe-retry-preparation-start.json" if stage == "verification"
+                                 else "tpe-retry-supervision-start.json")
+            assert not next_start.exists()
+            try:
+                next_start.write_text("{}", encoding="utf-8")
+                changed_files = _files(root)
+                reconcile_unstarted(manager, before)
+                assert repo.get_run(root.name) == before and _files(root) == changed_files
+            finally:
+                next_start.unlink()  # Only this synthetic conflicting marker.
+            unknown_stage = root / ".linux-tpe-stages" / "synthetic-next-stage"
+            assert not unknown_stage.exists()
+            unknown_stage.mkdir()
+            try:
+                reconcile_unstarted(manager, before)
+                assert repo.get_run(root.name) == before and _files(root) == files
+                assert unknown_stage.is_dir()
+            finally:
+                unknown_stage.rmdir()  # Only this owned, empty conflict directory.
+            if stage == "preparation":
+                checkpoint = next((root / "tpe/trial-001").rglob("*.pt"))
+                original_bytes = checkpoint.read_bytes()
+                try:
+                    checkpoint.write_bytes(b"synthetic corrupted imported checkpoint")
+                    changed_files = _files(root)
+                    reconcile_unstarted(manager, before)
+                    assert repo.get_run(root.name) == before and _files(root) == changed_files
+                finally:
+                    checkpoint.write_bytes(original_bytes)
+            altered = {**before, "tpe_retry_preparation_success": {**ledger, stage: {"forged": True}}}
+            try:
+                with repo._connect() as connection:
+                    repo._upsert_run(connection, altered)
+                assert repo.get_run(root.name) == altered
+                reconcile_unstarted(manager, altered)
+                assert repo.get_run(root.name) == altered and _files(root) == files
+            finally:
+                with repo._connect() as connection:
+                    repo._upsert_run(connection, before)
         if mode == "committed_unconfirmed":
             assert set(before.get("tpe_retry_preparation_success", {})) == (
                 set() if stage == "verification" else {"verification"})
@@ -266,6 +329,12 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
         assert result["status"] == "failed"
         bill = result["tpe_retry_preparation_settlement"]
         assert bill["stage"] == stage and bill["phase"] == mode
+        if mode == "sealed_unstarted":
+            original_cost = before["tpe_retry_preparation_success"][stage]["report"]
+            assert bill["charged_seconds"] == original_cost["charged_seconds"]
+            assert bill["remaining_seconds"] == original_cost["remaining_seconds"]
+            assert bill["reserved_epochs"] == original_cost["reserved_epochs"]
+            assert not bill["import_authorized"]
         if mode == "committed_unconfirmed":
             assert len(bill["committed_result_sha256"]) == 64
             assert 0 <= bill["stage_seconds_observed"] <= bill["stage_seconds_upper_bound"]
