@@ -60,7 +60,7 @@ def _source_bill_field(run):
     from dsnnml.service.linux_tpe_preexport import completed_training_gap
 
     if completed_training_gap(run):
-        return "tpe_supervised_settlement"
+        return "tpe_delivery_reservation" if "tpe_delivery_reservation" in run else "tpe_supervised_settlement"
     if "tpe_finalization" in run:
         cost = run["tpe_finalization"]
         original = cost.get("before_run") if isinstance(cost, dict) else None
@@ -514,7 +514,7 @@ def _inspect_delivery_recovery(repository, jobs_root, source_id, child_id, *, ca
     bill_field = _source_bill_field(source["run"])
 
     def inspect_bill():
-        if bill_field == "tpe_supervised_settlement":
+        if bill_field in {"tpe_supervised_settlement", "tpe_delivery_reservation"}:
             from dsnnml.service.linux_tpe_preexport import inspect_closed_preexport_failure
 
             saved = source["run"][bill_field]
@@ -593,8 +593,9 @@ def _inspect_delivery_recovery(repository, jobs_root, source_id, child_id, *, ca
     def source_selection():
         checkpoint_id = source_id
         if kind == "preexport":
-            selected = select(context, prepared["spec"], expected_journal_sha256=bill["journal_sha256"],
-                              timeout_seconds=prepared["timeout_seconds"], max_reserved_epochs=prepared["max_reserved_epochs"])
+            selected = (bill["selection"] if bill_field == "tpe_delivery_reservation" else
+                        select(context, prepared["spec"], expected_journal_sha256=bill["journal_sha256"],
+                               timeout_seconds=prepared["timeout_seconds"], max_reserved_epochs=prepared["max_reserved_epochs"]))
             expected = {key: value for key, value in selected.items() if key != "verification_elapsed_seconds"}
             snapshot, search_id = bill, source_id
             path = f"tpe/trial-{expected['selected_trial']:03d}"

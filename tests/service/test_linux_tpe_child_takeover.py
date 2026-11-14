@@ -107,6 +107,17 @@ def _child_owner(directory, run_id, mode):
     root = Path(directory)
     repo = ProductionOrderRepository(root)
     original_worker = dispatch._training_worker
+    if mode == "selected":
+        from dsnnml.service.tpe_order_contract import prepare_tpe_order
+
+        context = prepare_tpe_order(repo.get_run_with_order(run_id)["order"], root / run_id, run_id)["context"]
+        original_reserve = dispatch.reserve_tpe_delivery
+
+        def pause_after_selection(*args, **kwargs):
+            original_reserve(*args, **kwargs)
+            _wait(context)  # Actual selection and budget committed, no export launched.
+
+        dispatch.reserve_tpe_delivery = pause_after_selection
     if mode in {"returned-failed", "settled-failed", "preexport", "returned-success"}:
         from dsnnml.service.tpe_order_contract import prepare_tpe_order
 
@@ -125,6 +136,7 @@ def _child_owner(directory, run_id, mode):
                                  "returned-failed": _returned_failed_retry,
                                  "settled-failed": _returned_failed_retry,
                                  "preexport": original_worker,
+                                 "selected": original_worker,
                                  "returned-success": original_worker,
                                  "committed-success": _committed_success_retry,
                                  "preclaim": _wait, "claimed-unstarted": _claimed_unstarted_retry}[mode]
@@ -141,7 +153,7 @@ def _stopped(root):
     return False
 
 
-@pytest.mark.parametrize("mode", ["preexport", "returned-success", "committed-success"])
+@pytest.mark.parametrize("mode", ["preexport", "returned-success", "committed-success", "selected"])
 def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypatch, mode):
     from types import SimpleNamespace
 
@@ -175,9 +187,15 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
         _await(lambda: (root / "worker-ready").exists(), limit=120)
         before, files = repo.get_run(root.name), _files(root)
         bill = before.get("tpe_supervised_settlement")
-        assert (bill is not None) == (mode == "preexport")
+        assert (bill is not None) == (mode in {"preexport", "selected"})
         assert before["status"] == "running" and before["tpe_recovery_reservation"]["phase"] == "trials_completed"
-        assert before["tpe_recovery_reservation"]["reserved_epochs"] == 3 and "tpe_delivery_reservation" not in before
+        assert before["tpe_recovery_reservation"]["reserved_epochs"] == 3
+        if mode == "selected":
+            selection = before["tpe_delivery_reservation"]
+            assert selection["phase"] == "reserved" and selection["verification_elapsed_seconds"] > 0
+            assert selection["charged_seconds"] > bill["charged_seconds"]
+        else:
+            assert "tpe_delivery_reservation" not in before
         manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
         reconcile_unstarted(manager, before)
         assert owner.is_alive() and repo.get_run(root.name) == before and _files(root) == files
@@ -242,6 +260,21 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
         finally:
             (root / "cancel-request.json").unlink()  # Restore this synthetic fault, never real cancellation.
         assert _files(root) == files
+        if mode == "selected":
+            import copy
+
+            for field in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
+                damaged = copy.deepcopy(before)
+                damaged["tpe_delivery_reservation"][field] += 1
+                try:
+                    with repo._connect() as connection:
+                        repo._upsert_run(connection, damaged)
+                    faulty_files = _files(root)
+                    reconcile_unstarted(manager, damaged)
+                    assert repo.get_run(root.name) == damaged and _files(root) == faulty_files
+                finally:
+                    with repo._connect() as connection:
+                        repo._upsert_run(connection, before)
         checked = []
         original_assert = repo._assert_authority
 
@@ -291,6 +324,29 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
 
         with pytest.raises(ValueError, match="delivery-only"):
             plan_tpe_retry(repo, tmp_path, root.name, target.name)
+        if mode == "selected":
+            from dsnnml.service.node_runner import NodeExecutionRequest
+            from dsnnml.service.tpe_delivery_preparation_supervision import (
+                TPEDeliveryPreparationStopRecorder,
+            )
+            from dsnnml.service.tpe_order_contract import prepare_tpe_order
+
+            order = repo.get_run_with_order(target.name)["order"]
+            context = prepare_tpe_order(order, target, target.name)["context"]
+            request = NodeExecutionRequest(f"{target.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+            untouched = repo.get_run(target.name), _files(target)
+            baseline_owner = TPEDeliveryPreparationStopRecorder(repo, request, order, stage="verification")
+            assert not baseline_owner.armed and not baseline_owner.recorded
+            for name in ("entry.json", "run.json"):
+                path = root / "tpe-preexport-failure-completion" / name
+                original = path.read_bytes()
+                try:
+                    path.write_text("{}", encoding="utf-8")
+                    with pytest.raises((ValueError, KeyError)):
+                        TPEDeliveryPreparationStopRecorder(repo, request, order, stage="verification")
+                    assert (repo.get_run(target.name), _files(target)) == untouched
+                finally:
+                    path.write_bytes(original)
         for path in historical + [root / "tpe-preexport-failure-completion/entry.json"]:
             original = path.read_bytes()
             try:
@@ -301,7 +357,8 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
                 path.write_bytes(original)
         evidence = inspect_delivery_recovery(repo, tmp_path, root.name, target.name)
         assert evidence["bill_kind"] == "preexport" and not evidence["training_performed"]
-        assert evidence["reserved_epochs"] == 3 and evidence["charged_seconds"] == bill["charged_seconds"]
+        effective = closed["tpe_delivery_reservation"] if mode == "selected" else bill
+        assert evidence["reserved_epochs"] == 3 and evidence["charged_seconds"] == effective["charged_seconds"]
         with monkeypatch.context() as patch:
             for name, worker in (("verification", _verify), ("preparation", _prepare),
                                  ("export", _export), ("publication", _publish)):
@@ -311,7 +368,7 @@ def test_completed_training_owner_exit_recovers_delivery_only(tmp_path, monkeypa
         assert "tpe_recovery_reservation" not in final and "tpe_delivery_recovery" in final
         assert load_completed_tpe_run(repo, tmp_path, target.name)["run"] == final
         last_bill = final["tpe_publication_settlement"]
-        assert last_bill["reserved_epochs"] == 3 and last_bill["charged_seconds"] > bill["charged_seconds"]
+        assert last_bill["reserved_epochs"] == 3 and last_bill["charged_seconds"] > effective["charged_seconds"]
         assert last_bill["charged_seconds"] + last_bill["remaining_seconds"] == pytest.approx(300., abs=1e-9)
         assert repo.get_run_with_order(source.name) == source_before and _files(source) == source_files
         assert repo.get_run(root.name) == closed and _files(root) == after

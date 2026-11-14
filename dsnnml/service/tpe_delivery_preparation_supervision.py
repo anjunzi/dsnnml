@@ -316,6 +316,26 @@ def _capture(repository, request, order, stage, *, _multi=False):
                 raise ValueError("verification supervision requires protected finalization closure")
             # This is only an owner baseline. The supervised verification must
             # independently reprove all numerical evidence before reservation.
+        elif source_field == "tpe_delivery_reservation" and not _multi:
+            from dsnnml.service.tpe_failure_completion import _digest, _final
+
+            source_root = root.parent / source["job_id"]
+            _closed_stage_status(source_root, records[-2])
+            directory = source_root / "tpe-preexport-failure-completion"
+            raw = _read(directory / "entry.json")
+            entry = _decode(raw)
+            proof = entry.get("evidence") if isinstance(entry, dict) else None
+            if (not isinstance(entry, dict) or entry.get("version") != "tpe-failure-completion-v1"
+                    or entry.get("run_id") != source["job_id"] or not isinstance(entry.get("before_run"), dict)
+                    or not all(key in entry for key in ("finished_at", "error"))
+                    or source.get("status") != "failed" or _final(entry) != source
+                    or _read(directory / "run.json") != _bytes(source) or raw != _bytes(entry)
+                    or not isinstance(proof, dict) or proof.get("version") != "linux-tpe-preexport-failure-v1"
+                    or proof.get("bill_sha256") != _digest(budget)
+                    or any(proof.get(key) != budget.get(key) for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"))):
+                raise ValueError("verification supervision requires protected preexport selection closure")
+            # A selection bill has no execution-settlement flag. This binds the
+            # owner baseline only; the supervised worker must reprove it fully.
         elif not isinstance(budget, dict) or budget.get("settlement_performed") is not True:
             raise ValueError("verification supervision requires a protected source bill")
     else:

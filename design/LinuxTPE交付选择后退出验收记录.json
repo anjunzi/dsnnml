@@ -1,0 +1,146 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "f5df4e7",
+  "requirement_id": "OPT-01i",
+  "requirement": "Original Linux child owner exits after selected-delivery reservation and cost commit, before export starts",
+  "status": "qualified_internal_cpu_and_http_refusal_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_preexport.py": "53efdaf5b3d57be50990aebae0e5016f218d9c77f670a27b28aabbcc41fdb538",
+    "dsnnml/service/tpe_delivery_recovery.py": "b11f53fa7fd8b4e4ca0c399c418955ba767f9ebce535b8e7ccd39d712fd80152",
+    "dsnnml/service/tpe_delivery_preparation_supervision.py": "49a4dc4d920b0ee33eba4b1c685a7dfdc13100b961e5dc4463c30e536a796870"
+  },
+  "changes": [
+    "Recognize only completed reserved selection after normally returned successful child training, not verifying/failed selection or a running export.",
+    "Reuse original owner and guardian stop proof, full ordered stage prefix, original response and terminal, ancestor CAS and precommit recheck. Revalidate selected checkpoint/journal and exact cumulative selection cost via the existing preexport bill inspector.",
+    "Failure closure binds the effective selection bill, not the earlier training-only cost. Delivery recovery preserves that cost and the selected candidate; no refund, zero-cost replacement or extra training.",
+    "The new verification owner baseline checks the immutable preexport closure, source Run and bill digest because selection bills do not carry execution settlement flags. This is not numerical approval; the supervised verification still fully reproves provenance before import.",
+    "Original training bill, selection, ancestors and partial artifacts remain unchanged. Ordinary export still requires its original normal-success contract. Public APIs, dependencies and sealed packages are unchanged."
+  ],
+  "failed_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-selected-gap-red-20261115.xml",
+      "sha256": "96979508e190a0c9e87e876ecbef5f3d8a0db2c81f4f3ce410304c9aec0bd86c",
+      "source_copy": "/tmp/dsnnml-tpe-selected-gap-red-tanzx3n0",
+      "manifest_sha256": "c0e5d8ee4fa34693d889fe74f8f0a925505760ec254e8b8931025dd63b24c7d5",
+      "failed": 1,
+      "seconds": 24.68,
+      "reason": "Expected red: prior preexport takeover rejects a completed delivery reservation before reaching the protected settlement transaction."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selected-gap-green-20261115.xml",
+      "sha256": "ed0bf37e5110875ca140cb5acab4ad20f017737ab3c9ef41d97c48deb20017da",
+      "source_copy": "/tmp/dsnnml-tpe-selected-gap-green-qkvdj2d0",
+      "manifest_sha256": "ec4bf5d7309ee8ba178604e170f1414c1b57ff3bdff7d66757a5101071f18bf1",
+      "failed": 1,
+      "seconds": 53.15,
+      "reason": "Takeover and closure succeeded, but next Run owner baseline rejected the selection bill because it expected an execution settlement flag. The original closure and cost were consistent; fixed by binding the existing closure, not inventing that flag."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selected-gap-final-20261115.xml",
+      "sha256": "c3227c2a10ea61c5a0c4700259d5eb3bbcf1dab57786332333dc3b96c0b8ac21",
+      "source_copy": "/tmp/dsnnml-tpe-selected-gap-final-8q0fb345",
+      "manifest_sha256": "cdc374b906e40e4dd1567123941be4172b3bd4cd8975059ea94f0643deb8d680",
+      "passed": 2,
+      "failed": 1,
+      "deselected": 9,
+      "seconds": 357.69,
+      "reason": "Preexport and committed-success adjacent paths passed. The reinforced selected test failed during final process cleanup because its new baseline owner variable shadowed the original process owner. Corrected test name/import formatting only; production source unchanged. The failed selected case is not counted as passed."
+    }
+  ],
+  "initial_pass": {
+    "report": ".artifact-work/linux-tpe-selected-gap-baseline-green-20261115.xml",
+    "sha256": "d713a75d52667191ef5e9578185dd7cf47811ffbe890b333683a48d912a0b3ec",
+    "source_copy": "/tmp/dsnnml-tpe-selected-gap-baseline-green-rthysdmc",
+    "manifest_sha256": "3c0ea58cf0d65459f099ea2c38931fa0a57d1a42ca86bbf539bb285cb0330d22",
+    "passed": 1,
+    "deselected": 11,
+    "seconds": 150.67,
+    "scope": "Actual original service exit, HTTP restart/state/refusal and third-generation delivery-only success. Original 300-second cumulative budget and three reserved epochs remain; no optimizer updates."
+  },
+  "final_candidate": {
+    "record": ".artifact-work/linux-tpe-selected-gap-final-fixed-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-selected-gap-final-fixed-u8cb94lt",
+    "manifest_sha256": "f1fe98a8d9e34d4595e7145ae1f6aa314c0a215f3bd8d8960ade5143ee365980",
+    "files": 2009,
+    "bytes": 14472132,
+    "test_sha256": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+    "returncode": 0,
+    "unchanged_sources": true
+  },
+  "final_cpu_check": {
+    "report": ".artifact-work/linux-tpe-selected-gap-final-fixed-20261115.xml",
+    "sha256": "6d4fc5d6e3a199264620f6a8a8a94431f4340a02b617624f8594ea9f754f3f1b",
+    "passed": 1,
+    "failed": 0,
+    "deselected": 11,
+    "seconds": 151.12,
+    "scope": "Reinforced selected path: real owner exit, closure, preparation-owner baseline refusal for corrupt closure entry/run, historical revalidation and third-generation delivery with all optimizer updates forbidden."
+  },
+  "regression_reuse": {
+    "report": ".artifact-work/linux-tpe-selected-gap-final-20261115.xml",
+    "cases": ["preexport", "committed-success"],
+    "passed": 2,
+    "comparison": "All 2009 manifest entries compared; only tests/service/test_linux_tpe_child_takeover.py differs from the final candidate. Test-only import formatting and selected-branch baseline variable correction; all production bytes unchanged.",
+    "limitation": "These two passing cases belong to the earlier test-file identity. Do not describe them as a three-case final-manifest run or count the selected cleanup failure as passed."
+  },
+  "completed_run": {
+    "directory": "acceptance-jobs/test_completed_training_owner_0",
+    "run_id": "retry-aa7792d8cc0f667394fe",
+    "attempt": 3,
+    "status": "succeeded",
+    "original_selection_seconds": 1.4286700329976156,
+    "source_charged_seconds_including_selection": 17.321700983997616,
+    "reserved_epochs": 3,
+    "charged_seconds": 68.06146610099762,
+    "remaining_seconds": 231.93853389900238
+  },
+  "negative_scope": [
+    "Live original owner, missing/corrupt formal/recorded/stop/response/terminal evidence refuse; historical closure and evidence tampering also refuse.",
+    "Selection charged time, remaining time and reserved epoch corruption refuse; original selection and training bill are retained unchanged.",
+    "Durable cancellation, unexpected export start and export start added within the settlement transaction refuse without source mutation.",
+    "Corrupt closure entry or final Run prevents the new verification owner baseline without creating files or changing the new Run.",
+    "Direct training planning refuses the completed source; all recovery delivery workers forbid optimizer updates and preserve both ancestors."
+  ],
+  "http_boundary": "Existing TestClient startup GET /jobs/{id} sees the failed closed source; retry returns 503 TPE_RUNTIME_UNAVAILABLE without a new Run/future. Internal queued recovery is not positive public HTTP qualification.",
+  "contract_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-selected-gap-contracts-20261115.xml",
+      "sha256": "bea94d505acd3729f6a2100214f61a2d2c5b6fc2bc1f64cbe32c1cd3faf70bdb",
+      "passed": 397,
+      "failed": 0,
+      "deselected": 4,
+      "seconds": 60.47,
+      "scope": "Final Linux candidate, no-training history/closure/ancestry/proof/dispatch/runtime-refusal contracts plus selection cost, delivery transaction and preparation supervision. Four Windows real-owner cases explicitly excluded."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selected-gap-win-contracts-20261115.xml",
+      "sha256": "9453a6f436bbf72de77b7e5d071d6cde39509207cbd0e9933c700416d33bf622",
+      "passed": 278,
+      "failed": 0,
+      "deselected": 4,
+      "seconds": 72.00,
+      "scope": "Unchanged Windows workspace source, no-training shared closure/history/ancestry/reservation/dispatch, selection cost, delivery transaction and preparation supervision. Four real Windows process cases excluded; not WIN01 qualification."
+    }
+  ],
+  "final_manifest_recheck": {"files": 2009, "mismatches": []},
+  "documentation_checks": {
+    "report": ".artifact-work/linux-tpe-selected-gap-docs-20261115.xml",
+    "sha256": "cefbd22f8124c6fe2152bcf54cf0eebe452d5d87e3b8fc9ac37d3b058804c45f",
+    "passed": 4,
+    "seconds": 3.19,
+    "catalog_files": 241,
+    "catalog_errors": [],
+    "ruff": "all 4 changed source/test files passed after correcting test import formatting",
+    "warnings": ["Existing cryptography Python 3.8 deprecation", "Windows documentation pytest exited 0 with an ignored pyreadline3 console destructor error; not a test failure or WIN01 result"]
+  },
+  "remaining": [
+    "Selection verifying/incomplete commit windows and independent cancellation; no stop or elapsed-time proof may be inferred from missing files or a dead PID.",
+    "Root terminal, export/publication exit and commit windows, preparation/import failure continuation and time/epoch exhaustion.",
+    "Formal retry admission closure types, real queue restart, deeper ancestors and positive HTTP submit/retry/idempotency/cancel before scalar Linux runtime opening.",
+    "Final exact-candidate matrix and target production approval. Multi/seeded/GPU/parallel/cross-host remain outside this scalar batch."
+  ],
+  "preserved": ["Python 3.8 and locked dependencies", "actual tasks and models", "original and failed evidence and partial artifacts", "ENV-PY38-LINUX-AMD64-20261113.1", "REL-0.1.16-20261114.1", "WIN01 pending", "FMU deferred"],
+  "operations_not_performed": ["install", "deploy", "GPU", "stress", "cleanup", "repack", "push"]
+}

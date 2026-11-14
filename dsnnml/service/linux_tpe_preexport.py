@@ -1,7 +1,7 @@
-"""Stopped Linux owner after settled child training, before any delivery claim.
+"""Stopped Linux owner after completed child training, before export starts.
 
-The training bill remains successful. Only the outer Run failed; a later Run
-must verify/import the completed candidate and deliver it without training.
+Keep original training and any completed selection bills, including abnormal
+training stops. A later Run must verify/import and deliver without training.
 """
 
 import hashlib
@@ -26,9 +26,12 @@ BILL = "tpe_supervised_settlement"
 def completed_training_gap(run):
     """Routing hint only. It neither proves a stop nor authorizes recovery."""
     bill = run.get(BILL)
+    selected = run.get("tpe_delivery_reservation")
     return (run.get("internal_execution_contract") == CONTRACT and bool(run.get("source_job_id"))
             and isinstance(bill, dict) and bill.get("phase") in {"trials_completed", "committed_interrupted"}
-            and not any(key in run for key in ("tpe_delivery_reservation", "tpe_delivery_recovery",
+            and ("tpe_delivery_reservation" not in run or
+                 isinstance(selected, dict) and selected.get("phase") == "reserved" and bill.get("phase") == "trials_completed")
+            and not any(key in run for key in ("tpe_delivery_recovery",
                         "tpe_export_settlement", "tpe_publication", "tpe_publication_settlement")))
 
 
@@ -98,7 +101,8 @@ def reconcile_preexport_interruption(repository, jobs_root, run_id):
     run = before["run"]
     if (not sys.platform.startswith("linux") or run.get("status") != "running" or run.get("device") != "cpu"
             or run.get("internal_execution_contract") != CONTRACT or not run.get("source_job_id")
-            or any(key.startswith("tpe_") and key not in {FIELD, SUCCESS, BILL} for key in run)
+            or any(key.startswith("tpe_") and key not in {FIELD, SUCCESS, BILL, "tpe_delivery_reservation"} for key in run)
+            or ("tpe_delivery_reservation" in run and not completed_training_gap(run))
             or run.get(FIELD, {}).get("phase") != "trials_completed"):
         raise ValueError("preexport takeover requires successful child training before delivery")
     root = Path(jobs_root).absolute() / run_id
@@ -118,6 +122,8 @@ def reconcile_preexport_interruption(repository, jobs_root, run_id):
         if token.is_requested:
             raise ValueError("preexport cancellation requires its separate lifecycle")
         require_export_unstarted(root, run)
+        if "tpe_delivery_reservation" in run:
+            _source(repository, jobs_root, run_id, None, closed=False)
         if repository.get_run_with_order(run_id) != before or handoff(root, binding) != original:
             raise ValueError("successful training changed before settlement commit")
 
@@ -141,7 +147,12 @@ def _source(repository, jobs_root, run_id, token, *, closed):
     before = repository.get_run_with_order(run_id)
     run = before["run"]
     if run[BILL].get("phase") != "committed_interrupted":
-        return _delivery_source(repository, jobs_root, run_id, token, _historical=closed)
+        spec, report = _delivery_source(repository, jobs_root, run_id, token, _historical=closed)
+        if "tpe_delivery_reservation" in run:
+            from dsnnml.service.tpe_stage_cancellation import _preexport_bill
+
+            report = _preexport_bill(repository, Path(jobs_root).absolute() / run_id, run, token)
+        return spec, report
     root = Path(jobs_root).absolute() / run_id
     raw_order, raw_status = _read(root / "order.json"), _read(root / "status.json")
     replica = _decode(raw_status)
@@ -176,7 +187,7 @@ def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed):
     run = before["run"]
     if (not sys.platform.startswith("linux") or not completed_training_gap(run)
             or run.get("status") != ("failed" if closed else "running") or run.get("device") != "cpu"
-            or any(key.startswith("tpe_") and key not in {FIELD, SUCCESS, BILL} for key in run)
+            or any(key.startswith("tpe_") and key not in {FIELD, SUCCESS, BILL, "tpe_delivery_reservation"} for key in run)
             or run.get(FIELD, {}).get("phase") != "trials_completed"):
         raise ValueError("preexport failure requires a settled Linux child before delivery")
     root = Path(jobs_root).absolute() / run_id
@@ -202,8 +213,9 @@ def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed):
         return reader(root, binding)
 
     proof = handoff()
+    effective = run["tpe_delivery_reservation"] if "tpe_delivery_reservation" in run else run[BILL]
     evidence = {"version": "linux-tpe-preexport-failure-v1", "run_id": run_id, "stage": "preexport",
-                "phase": "failed", "authority_sha256": _digest(authorities), "bill_sha256": _digest(run[BILL]),
+                "phase": "failed", "authority_sha256": _digest(authorities), "bill_sha256": _digest(effective),
                 "handoff_sha256": _digest(proof), "charged_seconds": bill["charged_seconds"],
                 "remaining_seconds": bill["remaining_seconds"], "reserved_epochs": bill["reserved_epochs"],
                 "recovery_authorized": False, "training_performed": False}
