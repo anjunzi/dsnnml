@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-14",
+  "status": "private_owned_stage_accepted_public_runtime_closed",
+  "base_commit": "e2c3e331df8ceadb0e8415020ea7505fcd4f5f71",
+  "included_in_release": false,
+  "unchanged_current_release": "REL-0.1.16-20261114.1",
+  "runtime": "Ubuntu WSL, Python 3.8.10, existing isolated CPU environment",
+  "source_files": {
+    "dsnnml/service/linux_tpe_process.py": "8773440d64d9e6667f85873adb2eb08d9a528e6370cd942875af091c3f31fd24",
+    "tests/service/test_linux_tpe_process.py": "dc926c071f87881a465092d73fb97c45e5e21c1ba49a9849cafbc6679992c8ca",
+    "tests/service/test_tpe_runtime_gate.py": "502fb909c208da593aeb4f6be753957d2c7bfc5cc6a1b1f7edae535f349c6874",
+    "dsnnml/service/tpe_manager.py": "3d39c05c560606e259bee08c6a1cbe1c5a633493a0c0959e03cad7a074b1d113"
+  },
+  "final_acceptance": {
+    "report": ".artifact-work/linux-tpe-stage-20261114c.xml",
+    "sha256": "c215a1adf8997d2eadbd9c85385541ddea9da90128ebaec65719d3398d9ee069",
+    "passed": 36,
+    "failures": 0,
+    "skipped": 0,
+    "seconds": 82.36,
+    "groups": {"private_linux_stage": 27, "existing_runtime_gate": 9},
+    "scope": [
+      "spawned worker success, failure and abrupt exit",
+      "absolute monotonic deadline, exhausted and invalid budget refusal",
+      "uncooperative timeout and explicit cancellation",
+      "owned setsid and fork descendants reaped before stopped observation",
+      "real owner exit preserves observation without retry authority",
+      "guardian SIGKILL refuses stopped claim",
+      "request, launch, binding, response and stopped-claim corruption refusal",
+      "response rechecked after stopped callback before consumption",
+      "one real CPU CNN TPE candidate, one epoch, checkpoint retained, no delivery",
+      "same stage cannot relaunch or reset budget",
+      "existing public Linux TPE gate remains closed without dispatch"
+    ],
+    "warning": "Existing cryptography Python 3.8 deprecation warning; no dependency update performed."
+  },
+  "documentation_acceptance": {
+    "report": ".artifact-work/release-only-docs-20261114-closure.xml",
+    "sha256": "7f1facf5c60a0589bf8c0199794c14c9816b6ff30933cc94c578adb83184b559",
+    "passed": 10,
+    "failures": 0,
+    "skipped": 0,
+    "seconds": 2.63,
+    "document_inventory": {"files": 224, "errors": []},
+    "shipped_sample_check": {"production_orders": 16, "preflight_only": 4, "valid": true, "training_executed": false},
+    "scope": "Delivery version and guide contracts, current plan/backlog and sample counts",
+    "warning": "Windows pyreadline3 destructor emitted existing OSError after successful exit code 0."
+  },
+  "retained_intermediate_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-stage-20261114a.xml",
+      "sha256": "f7758ebfc48b81a78c07b9d0a53ee8ca04dc3fb04899b5560f0caedfcbec948c",
+      "passed": 19,
+      "role": "Earlier private probe candidate; not counted into final 36."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-stage-20261114b.xml",
+      "sha256": "2a6d7d2fa8684456445fe58d3442e1ef961ab25f8c12d09ec77cc341ef8f60f6",
+      "passed": 23,
+      "failed": 1,
+      "role": "Intermediate run, not final qualification. Test fixture requested two epochs with a one-epoch budget; preflight correctly refused before training. Fixed fixture, not production validation; final run uses fixed sources."
+    }
+  ],
+  "remaining": [
+    "Bind Linux process observations to transactional Run authority and historical readers; a digest alone is not a trusted retry permit.",
+    "Integrate root search and preparation, training, export, publication failure settlement without resetting cumulative budget.",
+    "Verify ancestor chains, partial artifacts, queue cancellation, service exit and multi-generation recovery via CPU/HTTP.",
+    "Only then open Linux single-target runtime and runnable samples; extend multi-seed and fixed multi-objective separately."
+  ],
+  "boundaries": {
+    "public_api_opened": false,
+    "historical_retry_authorized": false,
+    "training_behavior_changed": false,
+    "dependency_changed": false,
+    "environment_rebuilt": false,
+    "additional_release_generated_for_linux_tpe": false,
+    "production_target_accepted": false,
+    "actual_tasks_or_models_deleted": false,
+    "WIN01": "pending_review",
+    "FMU": "deferred"
+  }
+}

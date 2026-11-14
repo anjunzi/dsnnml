@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "catalog_revision": "DOC-20261114.2",
-  "label_kind": "external_delivery_labels_not_embedded_package_versions",
+  "catalog_revision": "DOC-20261114.3",
+  "label_kind": "release_embedded_version_environment_external_version",
   "production_approved": false,
   "environment": {
     "delivery_version": "ENV-PY38-LINUX-AMD64-20261113.1",
@@ -19,18 +19,18 @@
     }
   },
   "release": {
-    "delivery_version": "REL-0.1.16-20261113.1",
+    "delivery_version": "REL-0.1.16-20261114.1",
     "archive": "dsnnml-release.zip",
-    "sha256": "9c104da05baad0779729fa878abdbc972a4910776d413b9c1aca3f33781e155c",
-    "size_bytes": 12750326,
-    "manifest_sha256": "66361d70ef4d80be1121a76b8f3b4e31b43cd99c24a57938d3c14443d5d267e1",
-    "checksum_table_sha256": "ced26a97b8931580d720e06b57da0b289e9977a6705e0e73c62d41eee02ce079",
+    "sha256": "3c133467a7218cc1421440bb27faba26d0aa88206e9972167ce88aa0b08b771c",
+    "size_bytes": 12843914,
+    "manifest_sha256": "e4d3f4f8518651f7b73d03cf0624ff582435b7673ee9cdd14fb954c1ea7f85af",
+    "checksum_table_sha256": "abf8abe53241a87748853260685a89541a8b8e3af002e1388efdb30e336cf676",
     "package_version": "0.1.16",
-    "source_commit": "d495d90d4dff493a3dcb486d1d9fd12ca69d4bcc",
+    "source_commit": "e2c3e331df8ceadb0e8415020ea7505fcd4f5f71",
     "requires_environment_version": "ENV-PY38-LINUX-AMD64-20261113.1",
     "requires_environment_manifest_sha256": "d501fef85ac6eaa68d17003a9d61d03b9d3955929453cea8ef870fd48bce8297"
   },
-  "workspace_review": {
+  "previous_workspace_review": {
     "date": "2026-11-14",
     "head_before_review": "22fadcb9d3d5f6fcf87c04dc17256ad37b0abaad",
     "environment_inputs_unchanged_at_review": true,
@@ -47,8 +47,19 @@
     "automatic_change_detection_gate_complete": true,
     "automatic_gate_scope": "declared_runtime_inputs_and_static_change_guard",
     "arbitrary_dynamic_native_compatibility_proven": false,
-    "release_only_runtime_rehearsal_complete": false,
+    "release_only_runtime_rehearsal_complete": true,
     "gate_acceptance_report": "environment-reuse-acceptance-20261114.json",
     "target_host_and_production_approval_separate": true
+  },
+  "current_delivery": {
+    "new_release_generated": true,
+    "environment_retained_unchanged": true,
+    "environment_archive_path": "dist/offline-split-20261113/dsnnml-environment.zip",
+    "release_archive_path": "dist/offline-release-20261114/dsnnml-release.zip",
+    "expanded_release_path": ".artifact-work/release-only-20261114/release",
+    "acceptance_report": "release-only-acceptance-20261114.json",
+    "previous_release_retained": "dist/offline-split-20261113/dsnnml-release.zip",
+    "frozen_source_catalog_role": "build_time_baseline_not_latest_delivery_registry",
+    "target_host_and_production_approved": false
   }
 }

@@ -42,7 +42,7 @@ def test_offline_sample_example_uses_real_file_and_container_visible_uri():
 
 def test_operator_guide_pins_match_frozen_delivery_and_keep_safety_boundaries():
     guide = (ROOT / "deployment/docker/交付说明.md").read_text(encoding="utf-8")
-    receipt = json.loads((ROOT / "deployment/docker/split-delivery-acceptance-20261113.json").read_text(encoding="utf-8"))
+    receipt = json.loads((ROOT / "deployment/docker/release-only-acceptance-20261114.json").read_text(encoding="utf-8"))
     for package in receipt["packages"].values():
         assert package["sha256"] in guide
         assert package["checksum_table_sha256"] in guide
@@ -67,8 +67,8 @@ def test_operator_guide_pins_match_frozen_delivery_and_keep_safety_boundaries():
 def test_external_versions_bind_existing_packages_without_claiming_repack():
     folder = ROOT / "deployment/docker"
     versions = json.loads((folder / "DELIVERY_VERSIONS.json").read_text(encoding="utf-8"))
-    receipt = json.loads((folder / "split-delivery-acceptance-20261113.json").read_text(encoding="utf-8"))
-    assert versions["label_kind"] == "external_delivery_labels_not_embedded_package_versions"
+    receipt = json.loads((folder / "release-only-acceptance-20261114.json").read_text(encoding="utf-8"))
+    assert versions["label_kind"] == "release_embedded_version_environment_external_version"
     assert versions["production_approved"] is False
     for kind in ("environment", "release"):
         item = versions[kind]
@@ -80,12 +80,14 @@ def test_external_versions_bind_existing_packages_without_claiming_repack():
     assert versions["release"]["source_commit"] == receipt["source_commit"]
     assert versions["release"]["requires_environment_version"] == versions["environment"]["delivery_version"]
     assert versions["release"]["requires_environment_manifest_sha256"] == versions["environment"]["manifest_sha256"]
-    assert versions["workspace_review"]["new_release_generated"] is False
+    assert versions["previous_workspace_review"]["new_release_generated"] is False
+    assert versions["current_delivery"]["new_release_generated"] is True
+    assert versions["current_delivery"]["environment_retained_unchanged"] is True
     assert versions["reuse_policy"]["new_release_acceptance_required"] is True
     assert versions["reuse_policy"]["automatic_change_detection_gate_complete"] is True
     assert versions["reuse_policy"]["automatic_gate_scope"] == "declared_runtime_inputs_and_static_change_guard"
     assert versions["reuse_policy"]["arbitrary_dynamic_native_compatibility_proven"] is False
-    assert versions["reuse_policy"]["release_only_runtime_rehearsal_complete"] is False
+    assert versions["reuse_policy"]["release_only_runtime_rehearsal_complete"] is True
 
 
 def test_reuse_documentation_contains_real_commands_and_no_implicit_repack():

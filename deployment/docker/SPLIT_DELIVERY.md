@@ -2,7 +2,7 @@
 
 2026-11-13确认。交付拆成环境镜像包和算法代码资料包，运行时仍为一个完整算法服务容器。
 
-现阶段两包已生成，源码冻结于`d495d90`；环境包3.29GB、算法资料包12.75MB。本机最终CPU/GPU Compose各完成2条最小HTTP链路；独立断网专项54项基于明确登记的B镜像，675个算法／资源载荷及环境父层与最终C一致，复用范围见[实际验收记录](split-delivery-acceptance-20261113.json)。不合并成C上的54次新执行。Ubuntu脚本完整执行、目标配置／出站控制及生产批准尚未完成。之后的仓库提交只补本次验收资料，不回写已封存包。
+2026-11-14同环境仅更新release已完成本机限定验收：环境包3.29GB保持不变，新算法资料包12.84MB，源码冻结`e2c3e33`。原环境重新导入后，CPU/GPU应用断网构建、各2条HTTP链路及各7项gRPC通过，见[本次记录](release-only-acceptance-20261114.json)。不重复累计[旧54项专项](split-delivery-acceptance-20261113.json)。Ubuntu脚本完整执行、目标配置／出站控制及生产批准尚未完成；后续记录外置维护，不回写封存包。
 本页是已确认的实施合同；拆分打包器、绑定校验器、`Dockerfile.application`及`compose.offline.yaml`已加入。本轮用户确认生成两包，真实构建和验收独立登记；目标环境与生产批准不因此开放。接收方优先使用[快速操作](QUICKSTART_OFFLINE.md)。
 
 ## 1. 两份包分别包含什么
@@ -147,7 +147,7 @@ curl --fail -H 'Content-Type: application/json' \
 | 不能确定新代码是否依赖环境中缺失的库 | 保留旧包，先输出兼容性差异，不现场联网补包或放宽校验 |
 | 仅外置说明/清理记录补充，尚未发布新release | 原两包保持不变，明确资料修订与冻结包的区别 |
 
-2026-11-14已接入保守的环境复用门禁，范围为**声明的运行输入＋静态变化检查**；“只更release”的真实断网构建与运行演练尚未执行。接收方已有相同环境ZIP不必再次传输，但应保留原件及独立批准摘要，并按完整入口核验；不能把纯环境镜像直接当算法服务运行。
+2026-11-14已接入保守的环境复用门禁，范围为**声明的运行输入＋静态变化检查**；“只更release”的本机真实断网构建与独立运行演练已通过，不等于生产任务升级或目标Ubuntu批准。接收方已有相同环境ZIP不必再次传输，但应保留原件及独立批准摘要，并按完整入口核验；不能把纯环境镜像直接当算法服务运行。
 
 ### 7.1 维护者：先判定环境能否复用
 
@@ -157,11 +157,11 @@ curl --fail -H 'Content-Type: application/json' \
 CATALOG_SHA=填写已审DELIVERY_VERSIONS.json的SHA256
 python -B -m scripts.environment_reuse \
   --source . \
-  --baseline-release dist/offline-split-20261113/release \
+  --baseline-release .artifact-work/release-only-20261114/release \
   --environment dist/offline-split-20261113/dsnnml-environment.zip \
   --catalog deployment/docker/DELIVERY_VERSIONS.json \
   --catalog-sha256 "$CATALOG_SHA" \
-  --release-version REL-0.1.16-20261114.1
+  --release-version REL-0.1.16-20261114.2
 ```
 
 示例版本只是拟发布值，**不代表该release已生成**。退出码0且`reusable=true`表示本次已检查范围可复用；2表示变化需审核；1表示缺件、身份/版本错误等输入无效。报告包含`differences`、环境/基线release摘要、版本、源码观察摘要和环境合同摘要；`production_approved=false`、`offline_application_acceptance_required=true`始终保留。
@@ -180,7 +180,7 @@ python -B -m scripts.split_delivery release \
   --environment /绝对路径/已核验environment --environment-sha256 已批准环境清单摘要 \
   --baseline-release /绝对路径/原release \
   --catalog deployment/docker/DELIVERY_VERSIONS.json --catalog-sha256 "$CATALOG_SHA" \
-  --release-version REL-0.1.16-20261114.1 --output /绝对路径/全新release目录
+  --release-version REL-0.1.16-20261114.2 --output /绝对路径/全新release目录
 ```
 
 构建前重新计算决定，不接收手改“通过报告”；比较准备计划中的基础镜像、CPU/CUDA依赖归档和CUDA锁摘要，拒绝后不会调用Docker或创建输出。离线构建wheel后检查软件版本、Requires-Python、Requires-Dist和extras是否与基线相符，重验已复制源码观察摘要；失败保留部分输出，不封存为有效release。`environment-reuse.json`和`delivery_identity`随新清单绑定，不回写旧包。

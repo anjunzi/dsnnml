@@ -21,14 +21,14 @@
 - **环境镜像包**：Python 3.8、系统运行库及锁定依赖；CPU/GPU 分版本，依赖不变时复用。
 - **算法代码资料包**：算法安装包、配置、离线构建入口、Compose、样例及文档；随算法版本更新。
 
-当前交付：环境 **ENV-PY38-LINUX-AMD64-20261113.1**，算法 **REL-0.1.16-20261113.1**，见[版本与摘要登记](deployment/docker/DELIVERY_VERSIONS.json)。版本标记不改原ZIP；本轮资料修改尚未打进现有release。环境依赖及运行条件核对不变时，只发布新的release包，不重复导出环境包。
+当前交付：环境 **ENV-PY38-LINUX-AMD64-20261113.1**，算法 **REL-0.1.16-20261114.1**，见[版本与摘要登记](deployment/docker/DELIVERY_VERSIONS.json)。原环境包不变，新release已完成本机限定离线验收并封存；源码冻结`e2c3e33`，之后的结果说明外置维护，不回写ZIP。
 
 维护者现可先运行环境复用与独立版本检查（[命令和边界](deployment/docker/SPLIT_DELIVERY.md#71-维护者先判定环境能否复用)），通过后验收新候选，再封存新release；静态判定不代替断网运行验收。
 
 目标流程：**核验两包 → 导入环境镜像 → 离线构建服务镜像 → Compose 启动 → 健康和样例预检**。
 宿主运行算法不需要 Python，但需要 Docker Engine 与 Compose；GPU 另需宿主驱动及容器 GPU 支持。
 
-两份式交付包已生成；本机 CPU/GPU Compose 启动和各两条最小 HTTP 链路通过，见[交付验收记录](deployment/docker/split-delivery-acceptance-20261113.json)。
+同环境仅更release已验：新 CPU/GPU 镜像各两条最小 HTTP 链路、各七项断网 gRPC 通过，见[交付验收记录](deployment/docker/release-only-acceptance-20261114.json)。正在推进Linux CPU串行TPE：内部监督及原门禁36项通过，尚未完成Run生命周期/恢复HTTP验收，公开能力保持关闭。见[当前计划](design/算法服务演进计划.md)；新开发不回写封存release。
 现有 `scripts.offline_delivery` 仍是完整服务镜像联合包流程，不能冒充新两份式工具。
 用户已确认本轮生成两份交付包；目标 Ubuntu/GPU 配置及正式部署批准单独确认。见[快速部署](deployment/docker/QUICKSTART_OFFLINE.md)与[分步规范](deployment/docker/SPLIT_DELIVERY.md)。
 

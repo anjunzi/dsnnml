@@ -1,13 +1,53 @@
 {
   "schema_version": "1.0",
   "date": "2026-11-14",
-  "status": "candidate_preparation_in_progress",
+  "status": "local_release_only_acceptance_passed_archive_created",
+  "source_commit": "e2c3e331df8ceadb0e8415020ea7505fcd4f5f71",
   "requested_order": ["release_only_offline_closure", "linux_cpu_serial_tpe"],
   "environment_version": "ENV-PY38-LINUX-AMD64-20261113.1",
-  "proposed_release_version": "REL-0.1.16-20261114.1",
+  "release_version": "REL-0.1.16-20261114.1",
   "environment_rebuilt": false,
   "environment_exported": false,
-  "new_release_zip_generated": false,
+  "new_release_zip_generated": true,
+  "packages": {
+    "environment": {
+      "sha256": "10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed",
+      "size": 3292670619,
+      "manifest_sha256": "d501fef85ac6eaa68d17003a9d61d03b9d3955929453cea8ef870fd48bce8297",
+      "checksum_table_sha256": "39bb6b8d5d563d72a2e70f6b3c4956f3a9d97257d5ef786bfadeb26bca73c369",
+      "path": "dist/offline-split-20261113/dsnnml-environment.zip"
+    },
+    "release": {
+      "sha256": "3c133467a7218cc1421440bb27faba26d0aa88206e9972167ce88aa0b08b771c",
+      "size": 12843914,
+      "manifest_sha256": "e4d3f4f8518651f7b73d03cf0624ff582435b7673ee9cdd14fb954c1ea7f85af",
+      "checksum_table_sha256": "abf8abe53241a87748853260685a89541a8b8e3af002e1388efdb30e336cf676",
+      "path": "dist/offline-release-20261114/dsnnml-release.zip"
+    }
+  },
+  "runtime_acceptance": {
+    "cpu_image_id": "sha256:da463c5b7165a74ecba5d1ad230eaf33461692372baa260946989433d196a791",
+    "gpu_image_id": "sha256:2ad8cc99d385882306bd7511609c351943e36a2e7aa9b6485f4a2ca041158e1c",
+    "environment_parent_layers_verified": true,
+    "offline_wheel_and_cpu_gpu_builds": true,
+    "wheel_dependency_declarations_unchanged": true,
+    "cpu_http_orders_passed": 2,
+    "gpu_http_orders_passed": 2,
+    "http_models": ["LSTMBlackbox", "CNNFieldEncoder"],
+    "actual_run_devices_checked": ["cpu", "cuda:0"],
+    "grpc_cpu": {"passed": 7, "failed": 0, "skipped": 0},
+    "grpc_gpu_image": {"passed": 7, "failed": 0, "skipped": 0, "inference_provider": "CPUExecutionProvider"},
+    "portable_manifest_and_expected_versions_verified": true,
+    "zip_crc_verified": true,
+    "isolated_test_services_stopped": true,
+    "production_jobs_used": false,
+    "egress_policy_verified": false,
+    "target_ubuntu_approved": false
+  },
+  "windows_document_and_sample_contract_tests": {"passed": 10, "failed": 0, "skipped": 0},
+  "static_sample_check": {"production_orders": 16, "preflight_only": 4, "training_executed": false},
+  "materialized_sample_scope": {"production_orders": 18, "preflight_only": 5, "historical_model_attachments": 21},
+  "document_inventory": {"files": 223, "errors": 0},
   "linux_gate": {
     "python": "3.8.10",
     "passed": 80,
