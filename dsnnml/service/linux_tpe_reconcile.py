@@ -1,6 +1,7 @@
 """Consume original guardian receipts after owner loss; never launch or mint one.
 
 Qualified restart windows include interrupted scalar root/child training,
+registered child training before claim or execution starts,
 child terminal files whose execution commit is unconfirmed, and
 verification/import before or after claim, including persisted failure,
 unconfirmed commits and sealed success before the next stage starts.
@@ -272,17 +273,22 @@ def reconcile_training_interruption(repository, jobs_root, run_id):
     run = before["run"]
     if (not sys.platform.startswith("linux") or run.get("status") != "running"
             or run.get("internal_execution_contract") != CONTRACT or not run.get("source_job_id")
-            or run.get(FIELD, {}).get("phase") != "executing"
+            or run.get(FIELD, {}).get("phase") not in {"prepared", "executing"}
             or any(k in run for k in ("tpe_delivery_reservation", "tpe_delivery_recovery",
                                       "tpe_retry_preparation_settlement", "tpe_publication", "tpe_completion"))):
-        raise ValueError("training takeover requires its interrupted executing child")
+        raise ValueError("training takeover requires its interrupted prepared or executing child")
+    preclaim = run[FIELD]["phase"] == "prepared"
     root = Path(jobs_root).absolute() / run_id
-    terminal_path = root / "tpe/retry-terminal.json"
+    execution_paths = (root / "tpe/retry-start.json", root / "tpe/retry-terminal.json")
 
-    def terminal_snapshot():
-        return process._read(terminal_path, 8 * 1024 * 1024) if os.path.lexists(terminal_path) else None
+    def execution_snapshot():
+        return tuple(process._read(path, 8 * 1024 * 1024) if os.path.lexists(path) else None
+                     for path in execution_paths)
 
-    terminal_raw = terminal_snapshot()
+    execution_raw = execution_snapshot()
+    _, terminal_raw = execution_raw
+    if preclaim and any(raw is not None for raw in execution_raw):
+        raise ValueError("unclaimed training must not have execution markers")
     if terminal_raw is not None:
         terminal = _decode(terminal_raw)
         if (not isinstance(terminal, dict) or terminal.get("phase") == "canceled"
@@ -299,12 +305,13 @@ def reconcile_training_interruption(repository, jobs_root, run_id):
     def recheck():
         if token.is_requested:
             raise ValueError("requested cancellation requires its separate stopped lifecycle")
-        if _training_handoff(root, binding) != original or terminal_snapshot() != terminal_raw:
+        if _training_handoff(root, binding) != original or execution_snapshot() != execution_raw:
             raise ValueError("training handoff changed before transaction commit")
 
     recheck()
     settle_retry_supervision(repository, request, before["order"], prepared,
-                             interrupted=terminal_raw is None, uncommitted=terminal_raw is not None,
+                             preclaim=preclaim, interrupted=not preclaim and terminal_raw is None,
+                             uncommitted=not preclaim and terminal_raw is not None,
                              _precommit_check=recheck)
     return close_training_retry_failure(repository, jobs_root, run_id,
         error="Linux original owner exited; guardian proved stopped training retry",

@@ -26,6 +26,22 @@ def _paused_retry(context):
     return _training_worker(context)
 
 
+def _claimed_unstarted_retry(context):
+    from dsnnml.service.tpe_training_dispatch import _training_worker
+
+    original = context.cancellation_token
+
+    class PauseAfterClaim:
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "tpe_retry_execution_authority":
+                _wait(context)
+
+    context.cancellation_token = PauseAfterClaim()
+    return _training_worker(context)
+
+
 def _uncommitted_retry(context):
     from dsnnml.service import tpe_retry_execution as execution
     from dsnnml.service.tpe_training_dispatch import _training_worker
@@ -68,7 +84,8 @@ def _child_owner(directory, run_id, mode):
     from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
     root = Path(directory)
     dispatch._training_worker = {"interrupted": _paused_retry, "uncommitted": _uncommitted_retry,
-                                 "uncommitted-failed": _uncommitted_failed_retry}[mode]
+                                 "uncommitted-failed": _uncommitted_failed_retry,
+                                 "preclaim": _wait, "claimed-unstarted": _claimed_unstarted_retry}[mode]
     execute_tpe_lifecycle(ProductionOrderRepository(root), root, run_id)
 
 
@@ -82,7 +99,8 @@ def _stopped(root):
     return False
 
 
-@pytest.mark.parametrize("mode", ["interrupted", "uncommitted", "uncommitted-failed"])
+@pytest.mark.parametrize("mode", ["interrupted", "uncommitted", "uncommitted-failed",
+                                  "preclaim", "claimed-unstarted"])
 def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(tmp_path, monkeypatch, mode):
     from types import SimpleNamespace
 
@@ -94,6 +112,7 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
     from tests.service.test_tpe_root_dispatch import _setup
     from tests.service.test_tpe_supervision import _partial_tpe_failure
     uncommitted = mode.startswith("uncommitted")
+    before_start = mode in {"preclaim", "claimed-unstarted"}
     repo, source = _setup(tmp_path, timeout_seconds=300)
     state = {**repo.get_run(source.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
     repo.upsert_run(state)
@@ -107,7 +126,7 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
     owner.start()
     try:
         _await(lambda: (root / "worker-ready").exists(), limit=120)
-        if uncommitted:
+        if uncommitted or before_start:
             live, live_files = repo.get_run(root.name), _files(root)
             reconcile_unstarted(SimpleNamespace(jobs_dir=tmp_path, _orders=repo), live)
             assert owner.is_alive() and repo.get_run(root.name) == live and _files(root) == live_files
@@ -116,12 +135,55 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
         _await(lambda: _stopped(root))
         before, files = repo.get_run(root.name), _files(root)
         assert before["status"] == "running"
+        if before_start:
+            assert before["tpe_recovery_reservation"]["phase"] == ("prepared" if mode == "preclaim" else "executing")
+            assert not (root / "tpe/retry-start.json").exists()
+            assert not (root / "tpe/retry-terminal.json").exists()
         if uncommitted:
             assert before["tpe_recovery_reservation"]["phase"] == "executing"
             terminal_path = root / "tpe/retry-terminal.json"
             terminal = json.loads(terminal_path.read_text())
             assert terminal["phase"] == ("trials_completed" if mode == "uncommitted" else "failed")
         manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
+        if before_start:
+            checkpoint = next((root / "tpe/trial-001").rglob("*.pt"))
+            original_checkpoint = checkpoint.read_bytes()
+            try:
+                checkpoint.write_bytes(b"synthetic corrupted unstarted import")
+                faulty_files = _files(root)
+                reconcile_unstarted(manager, before)
+                assert repo.get_run(root.name) == before and _files(root) == faulty_files
+            finally:
+                checkpoint.write_bytes(original_checkpoint)
+            for name in ("retry-start.json", "retry-terminal.json"):
+                path = root / "tpe" / name
+                assert not path.exists()
+                try:
+                    path.write_text("{}", encoding="utf-8")
+                    faulty_files = _files(root)
+                    reconcile_unstarted(manager, before)
+                    assert repo.get_run(root.name) == before and _files(root) == faulty_files
+                finally:
+                    path.unlink()  # Only this owned synthetic conflicting marker.
+            start_path = root / "tpe/retry-start.json"
+            checked = []
+            original_assert = repo._assert_authority
+
+            def start_during_transaction(connection, observations):
+                original_assert(connection, observations)
+                checked.append(True)
+                start_path.write_text("{}", encoding="utf-8")
+
+            try:
+                with monkeypatch.context() as patch:
+                    patch.setattr(repo, "_assert_authority", start_during_transaction)
+                    reconcile_unstarted(manager, before)
+                assert checked and repo.get_run(root.name) == before
+                assert start_path.read_text() == "{}"
+            finally:
+                if checked:
+                    start_path.unlink()  # Only the synthetic transaction fault.
+            assert _files(root) == files
         if uncommitted:
             original_terminal = terminal_path.read_bytes()
             for changed in ({"phase": "canceled"}, {"error_type": "CancellationRequested"},
@@ -193,7 +255,8 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
         result = repo.get_run(root.name)
         assert result["status"] == "failed"
         bill = result["tpe_supervised_settlement"]
-        assert bill["phase"] == ("commit_uncertain" if uncommitted else "interrupted")
+        assert bill["phase"] == ({"preclaim": "preclaim_stopped", "claimed-unstarted": "claimed_unstarted"}
+                                  .get(mode, "commit_uncertain" if uncommitted else "interrupted"))
         assert bill["reserved_epochs"] == 3
         assert bill["settlement_performed"] and not bill["recovery_authorized"]
         assert bill["charged_seconds"] > before["tpe_recovery_reservation"]["charged_seconds"]
@@ -203,7 +266,8 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
         assert repo.get_run_with_order(source.name) == source_before and _files(source) == source_files
         reconcile_unstarted(manager, result)
         assert repo.get_run(root.name) == result and _files(root) == after
-        _check_closed_source_reuse(repo, root, bill, markers[0])
+        if not before_start:
+            _check_closed_source_reuse(repo, root, bill, markers[0])
         assert repo.get_run(root.name) == result and _files(root) == after
         from dsnnml.service.tpe_completion import load_completed_tpe_run
         from dsnnml.service.tpe_retry_plan import plan_tpe_retry

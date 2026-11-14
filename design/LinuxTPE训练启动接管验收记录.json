@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "04ec7bf",
+  "requirement_id": "OPT-01i",
+  "requirement": "Original Linux scalar TPE owner exits after training supervision registration, before worker claim or before execution start",
+  "status": "qualified_five_cpu_http_chains_and_scoped_contracts_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "578d45b21ecfedfa73e9f1ba5171ad09250337b3f6b4d638f3ff6bbba37116b0",
+    "dsnnml/service/tpe_retry_supervision.py": "ca1ce6f5aadaa0ed7f2fe6889b5ccf71135e1b1463efeaa242c6b1d0adb86ba7",
+    "tests/service/test_linux_tpe_child_takeover.py": "415f7a2173ceedefe27d899d217aac7d18ee0ba55bfece8f065665ddf9677f44"
+  },
+  "changes": [
+    "Reuse existing preclaim_stopped and claimed_unstarted settlement. Require original verification/import/training supervision prefix, actual owner/guardian stop and intact numerically verified imports; absent execution files alone never prove stopped work.",
+    "Snapshot both execution start and terminal bytes, including absence, and recheck inside settlement and closure transactions. A newly appearing start marker must roll back the bill, not merely prevent later closure.",
+    "Revalidate original Linux preclaim handoff and immutable failure closure when consuming the failed source in a later generation. Full-ancestor CAS, cumulative time/epoch reservations and final delivery revalidation remain mandatory.",
+    "No training policy, optimizer, HTTP schema, public runtime gate or dependency change. Keep source runs, checkpoints, partial outputs and failed evidence unchanged."
+  ],
+  "retained_red": {
+    "report": ".artifact-work/linux-tpe-training-start-red-20261115.xml",
+    "sha256": "884fb9e8aa2e0f697f4de733f9033a0957dda21d75ee429ecb9fec245ae3097a",
+    "candidate_record": ".artifact-work/linux-tpe-training-start-red-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-training-start-red-9gvmj4d_",
+    "source_manifest_sha256": "e228dfe55ab578cddfee33dd56ac287364fc06b4729d8baa6ea6680bb617cb62",
+    "failed": 2, "deselected": 3, "seconds": 43.005,
+    "reason": "Real preclaim owner loss never reached settlement; claimed-unstarted start-marker mutation inside authority CAS left an incorrect persisted settlement. Both regressions reproduced before production edits."
+  },
+  "final_cpu_http": {
+    "report": ".artifact-work/linux-tpe-training-start-final-20261115.xml",
+    "sha256": "4f8b6f2e8fafb07ce03cabd23a506055abf3c1b193f8f3dc972fdb8f50b22de6",
+    "candidate_record": ".artifact-work/linux-tpe-training-start-final-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-training-start-final-m2t1yrl5",
+    "source_manifest_sha256": "9bb246939695bc6a8d387d9db676317d8b1f3066c661ebeaa7f857ab468e2125",
+    "source_files_copied": 2008, "source_bytes_copied": 14429032,
+    "passed": 5, "failed": 0, "skipped": 0, "seconds": 442.86,
+    "returncode": 0, "unchanged_sources_before_after": true,
+    "final_budgets": [
+      {"case": "interrupted", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 52.726394031003025, "remaining_seconds": 247.27360596899695},
+      {"case": "uncommitted-completed", "status": "succeeded", "attempt": 3, "reserved_epochs": 3,
+       "charged_seconds": 57.10535000399899, "remaining_seconds": 242.89464999600108},
+      {"case": "uncommitted-failed", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 54.06909553199825, "remaining_seconds": 245.93090446800173},
+      {"case": "preclaim", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 51.033359965999225, "remaining_seconds": 248.96664003400073},
+      {"case": "claimed-unstarted", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 51.776650337998944, "remaining_seconds": 248.22334966200103}
+    ],
+    "scope": "Two real startup windows plus original interruption and completed/failed uncommitted terminal regressions. Actual owned service kill, original guardian/receipts, strict failure closure, checkpoint continuation, third-generation publication and completion reload; both ancestors unchanged. Startup cases additionally reject corrupted actual imports, unexpected execution markers and start-marker mutation during settlement CAS.",
+    "negative_scope": "Alive original owner, unknown/running stop observation, missing/tampered original receipt/recorded markers and historical closure tampering refuse without mutations. Existing terminal corruption and precommit race tests remain; completed candidate optimizer updates are forbidden.",
+    "http_limit": "Actual application TestClient startup, GET failed status and retry 503/TPE_RUNTIME_UNAVAILABLE without new Run/future. Not positive public submit/retry, deployed TCP service or production approval.",
+    "performance_limit": "Startup cases revalidate imported and original numerical evidence; they do not claim the single numerical-validation optimization tested for already-executing sources."
+  },
+  "contracts": {
+    "linux": {"report": ".artifact-work/linux-tpe-training-start-contracts-20261115.xml",
+      "sha256": "179416cd4ddcc42ea0c64d3c490ca4bc4e462cca52bfb466dc1e2228bc792857",
+      "passed": 281, "failed": 0, "skipped": 0, "seconds": 47.75},
+    "windows": {"report": ".artifact-work/linux-tpe-training-start-win-contracts-20261115.xml",
+      "sha256": "44f9f6286a0a6c8e300b106dd42a513252ee4185b29236e5a3ea7908947cfbc0",
+      "passed": 164, "failed": 0, "skipped": 0, "seconds": 56.53},
+    "scope": "Failure/closure, failed/completed histories, preclaim accounting, vector isolation and dispatch guards; Linux also proof reuse, runtime/identity and actual root HTTP refusal. Numerical leaves are simulated. Windows is not WIN01 or actual process qualification; overlapping counts are not summed."
+  },
+  "documentation_checks": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-training-start-docs-20261115.xml",
+    "sha256": "0c7badf4e4077509408eb0d127d81523c7f72865560ed08d33d5548fa0347cac",
+    "passed": 4, "failed": 0, "seconds": 3.25, "inventory_files": 235,
+    "scope": "Current/history separation, registered plan IDs, local links/JSON and deterministic inventory. Exit zero with existing pyreadline3 destructor warning; not numerical or WIN01 qualification."
+  },
+  "final_source_check": "After CPU/HTTP and both platform contract runs, all 2008 copied/current source/test files matched the original final manifest, zero mismatches. Ruff passed for all three changed Python files. Existing Python3.8 cryptography deprecation warning retained; dependencies unchanged.",
+  "pending": [
+    "Committed failed terminal, settled successful training before export, cancellation and root terminal windows; export/publication owner-loss and commit boundaries.",
+    "Time/epoch exhaustion, actual queue restart, deeper ancestors and positive public HTTP before scalar runtime opening; seeded/vector/GPU/parallel/cross-host remain separate."
+  ],
+  "preservation": "Original cumulative 300-second chain budgets unchanged. Python3.8, dependencies, actual tasks/models, latest two sealed ZIPs and original/failed evidence retained. No install/deploy, cleanup/repack, GPU/stress or push. WIN01 pending, FMU deferred. Continuous goal active; hourly task remains paused."
+}
