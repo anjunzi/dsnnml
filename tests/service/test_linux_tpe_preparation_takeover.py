@@ -44,6 +44,47 @@ def _claimed_preparation(context):
     return _preparation_worker(context)
 
 
+def _failed_stage(context, stage):
+    from dsnnml.service import tpe_training_dispatch as dispatch
+    from tests.service.test_cnn_progress_inspection import _forbid_writes
+
+    original = context.cancellation_token
+    point = "tpe_retry_plan_time" if stage == "verification" else "tpe_checkpoint_import_after_validation"
+
+    class FailAtBoundary:
+        raised = False
+
+        def raise_if_requested(self, observed):
+            if original is not None:
+                original.raise_if_requested(observed)
+            if observed == point:
+                self.raised = True
+                raise OSError("owned preparation fault before lifecycle closure")
+
+    token = FailAtBoundary()
+    context.cancellation_token = token
+    worker = dispatch._verification_worker if stage == "verification" else dispatch._preparation_worker
+    with pytest.MonkeyPatch.context() as patch:
+        _forbid_writes(patch)
+        try:
+            worker(context)
+        except OSError as error:
+            if not token.raised or str(error) != "owned preparation fault before lifecycle closure":
+                raise
+            # The actual worker has already persisted failure; never forge Run
+            # state or stop evidence. Keep it alive until its real owner exits.
+            _wait(context)
+    raise AssertionError("preparation fault did not execute")
+
+
+def _failed_verification(context):
+    return _failed_stage(context, "verification")
+
+
+def _failed_preparation(context):
+    return _failed_stage(context, "preparation")
+
+
 def _preparation_owner(directory, run_id, stage, mode):
     from dsnnml.service import tpe_training_dispatch as dispatch
     from dsnnml.service.order_repository import ProductionOrderRepository
@@ -51,6 +92,8 @@ def _preparation_owner(directory, run_id, stage, mode):
 
     root = Path(directory)
     worker = _claimed_verification if stage == "verification" else _claimed_preparation
+    if mode == "failed":
+        worker = _failed_verification if stage == "verification" else _failed_preparation
     setattr(dispatch, "_" + stage + "_worker", _wait if mode == "unclaimed" else worker)
     execute_tpe_lifecycle(ProductionOrderRepository(root), root, run_id)
 
@@ -68,8 +111,10 @@ def _stopped(root, stage):
 
 @pytest.mark.parametrize("stage,mode,epochs", [
     ("verification", "unclaimed", 2), ("verification", "interrupted", 2),
-    ("preparation", "interrupted", 3)],
-    ids=["verification-unclaimed", "verification-interrupted", "import-interrupted"])
+    ("preparation", "interrupted", 3), ("preparation", "unclaimed", 3),
+    ("verification", "failed", 2), ("preparation", "failed", 3)],
+    ids=["verification-unclaimed", "verification-interrupted", "import-interrupted", "import-unclaimed",
+         "verification-failed", "import-failed"])
 def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_path, monkeypatch, stage, mode, epochs):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.tpe_completion import load_completed_tpe_run
@@ -100,15 +145,50 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
         _await(lambda: _stopped(root, stage))
         before, files = repo.get_run(root.name), _files(root)
         assert before["status"] == "running"
-        if mode == "unclaimed":
+        if stage == "verification" and mode == "unclaimed":
             assert "tpe_recovery_reservation" not in before
         else:
-            assert before["tpe_recovery_reservation"]["phase"] == (
-                "verifying" if stage == "verification" else "preparing")
-        if stage == "preparation":
+            phase = (stage + "_failed" if mode == "failed" else
+                     "verifying" if stage == "verification" else "reserved" if mode == "unclaimed" else "preparing")
+            assert before["tpe_recovery_reservation"]["phase"] == phase
+            if mode == "failed":
+                assert before["tpe_recovery_reservation"]["error_type"] == "OSError"
+        if stage == "preparation" and mode == "interrupted":
             assert (root / "tpe/trial-001").is_dir() and (root / "tpe/journal").is_dir()
             assert any(name.startswith("tpe/trial-001/") for name in files)
+        elif stage == "preparation" and mode == "failed":
+            assert (root / "tpe/trial-001").is_dir() and not (root / "tpe/journal").exists()
+            assert any(name.startswith("tpe/trial-001/") for name in files)
+        elif stage == "preparation":
+            assert not (root / "tpe").exists()
         manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
+        if mode == "failed":
+            for changed in ({"error_type": "CancellationRequested"},
+                            {stage + "_elapsed_seconds": -1},
+                            {stage + "_elapsed_seconds": 301},
+                            {"phase": "preparation_failed" if stage == "verification" else "verification_failed"}):
+                altered = {**before, "tpe_recovery_reservation": {**before["tpe_recovery_reservation"], **changed}}
+                try:
+                    # Ordinary updates correctly protect this ledger. Inject
+                    # corruption only in the owned synthetic database fixture.
+                    with repo._connect() as connection:
+                        repo._upsert_run(connection, altered)
+                    assert repo.get_run(root.name) == altered
+                    reconcile_unstarted(manager, altered)
+                    assert repo.get_run(root.name) == altered and _files(root) == files
+                finally:
+                    with repo._connect() as connection:
+                        repo._upsert_run(connection, before)
+        if stage == "preparation" and mode == "unclaimed":
+            start = root / "tpe-retry-preparation-start.json"
+            withheld = start.with_name("withheld-" + start.name)
+            start.rename(withheld)
+            try:
+                changed = _files(root)
+                reconcile_unstarted(manager, before)
+                assert repo.get_run(root.name) == before and _files(root) == changed
+            finally:
+                withheld.rename(start)
         markers = list((root / ".linux-tpe-stages").glob("*/recorded.json"))
         for path in markers + [root / ("tpe-retry-" + stage + "-exit.json")]:
             raw = path.read_bytes()
@@ -136,6 +216,9 @@ def test_preparation_owner_loss_closes_and_continues_original_checkpoint(tmp_pat
         assert result["status"] == "failed"
         bill = result["tpe_retry_preparation_settlement"]
         assert bill["stage"] == stage and bill["phase"] == mode
+        if mode == "failed":
+            assert bill["error_type"] == "OSError"
+            assert 0 <= bill["stage_seconds_observed"] <= bill["stage_seconds_upper_bound"]
         assert bill["reserved_epochs"] == epochs and not bill["recovery_authorized"]
         assert bill["charged_seconds"] > 0
         assert bill["remaining_seconds"] + bill["charged_seconds"] == pytest.approx(300., abs=1e-9)

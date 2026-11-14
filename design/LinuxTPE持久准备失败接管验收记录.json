@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "10d0955",
+  "requirement": "Linux scalar TPE verification/preparation failure persisted before owner-loss lifecycle closure",
+  "status": "two_targeted_cpu_http_chains_passed_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "a336375316b4aeec57962391f3350bfcfdb75a282b6a4aad7583020f673276fe",
+    "tests/service/test_linux_tpe_preparation_takeover.py": "b61ddc9e2fa8dc7b2a32b154ff771e2bb068378ef3c4571e7e05df35174bb855"
+  },
+  "implementation": [
+    "Recognize only the matching verification_failed/preparation_failed persisted phase. Reuse original stage stop, baseline, ancestor transactions, failure settlement and closure; do not repeat failed verification/import in the same Run.",
+    "Reject recorded CancellationRequested separately, including when no durable cancellation flag is available. Existing cancellation-request, original owner/guardian/scope and complete-prefix checks remain enforced.",
+    "Actual injected OSError occurs inside existing worker after verification claim or after checkpoint copy/validation but before journal inheritance. Existing worker persists failure; original guardian writes stop after its real service owner exits. No synthetic stop or success bill is supplied.",
+    "Preparation workers prohibit optimizer updates, export and checkpoint/index/log writes. Import may copy original bytes. A new Run revalidates and imports the original numerical ancestor; failed imported files are retained, not treated as execution permission."
+  ],
+  "cpu_http": {
+    "report": ".artifact-work/linux-tpe-persisted-failure-green2-20261115.xml",
+    "sha256": "072eb419294ac237cf7232f070fd3978894a768363b89486fa0b91ca7b974956",
+    "candidate_record": ".artifact-work/linux-tpe-persisted-failure-green2-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-persisted-failure-green2-4hda4y0q",
+    "source_manifest_sha256": "b4caa265571c4e31933af2f56cb915c85e06e96d294f61ae6c620d088112f299",
+    "source_files_copied": 2008,
+    "source_bytes_copied": 14405518,
+    "unchanged_sources_before_after": true,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 4,
+    "seconds": 147.86,
+    "checks": "Real owner loss, original guardian stop, failure ledger and closure; canceled exception, negative/over-budget elapsed and mismatched stage refuse without changes. Original markers/receipt and historical closure tampering refuse. HTTP app startup closes failed Run, GET reads failed, retry remains 503 with no extra Run or future. Third Run uses root epoch-one checkpoint, completes remaining epoch, publishes and revalidates completed manifest against DB. Both ancestors remain unchanged; replay does not write.",
+    "final_budgets": [
+      {"case": "verification-failed", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 3, "charged_seconds": 42.241154804000246, "remaining_seconds": 257.7588451959997},
+      {"case": "import-failed", "status": "succeeded", "attempt": 3,
+       "reserved_epochs": 4, "charged_seconds": 48.82004800299934, "remaining_seconds": 251.17995199700067}
+    ],
+    "original_cumulative_seconds_per_chain": 300,
+    "http_limit": "Real TestClient lifecycle/status/refusal, not positive public submission/retry or TCP deployment."
+  },
+  "contract_regression": {
+    "report": ".artifact-work/linux-tpe-persisted-guards-20261115.xml",
+    "sha256": "2d306dc6c82c2315e5479ecb12f768a2231b2ec6b98a07664f6561638105a16d",
+    "passed": 231,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 35.23,
+    "scope": "Same native source candidate: failure costs, transactional settlement, history/source/closure, runtime gate, Linux identity and operation-local proof reuse. Contract fixtures simulate numerical leaves and do not substitute for the two real CPU chains. Overlaps earlier 231-case batches, not added to them."
+  },
+  "static_checks": "Selected two Python files pass Ruff. Documentation inventory: 231 files, no missing local links or invalid JSON. Existing cryptography Python 3.8 deprecation warning does not authorize dependency upgrades.",
+  "documentation_checks": {
+    "report": ".artifact-work/linux-tpe-persisted-docs-20261115.xml",
+    "sha256": "807dd2331fef0de53fbe163beeadb2f9715abdb6777e3e11ff89e24dc792dde1",
+    "passed": 4,
+    "seconds": 3.22,
+    "scope": "Current status/history separation, registered plan IDs, local links/JSON and deterministic inventory. Not numerical qualification. Exit 0; existing pyreadline3 Console destructor warning after completion retained, not WIN01 acceptance."
+  },
+  "retained_failures": [
+    {"report": ".artifact-work/linux-tpe-persisted-failure-red-20261115.xml",
+     "sha256": "f3a320db93618dc80e1ea55148ba12427593c4d61b139a0d6b01f96a99d8f2dd",
+     "failed": 2, "seconds": 29.11,
+     "reason": "Expected red: both actual failures and original stops existed, but HTTP restart left Run running."},
+    {"report": ".artifact-work/linux-tpe-persisted-failure-green-20261115.xml",
+     "sha256": "4600b5be1e268fd9ff38b8aec0b21a2823945892a4473b571e4906b258e2337b",
+     "failed": 2, "seconds": 31.34,
+     "reason": "Test injection mistake: ordinary upsert protected the ledger, so the corruption did not occur. Corrected fixture uses explicit private SQL update only in owned synthetic database, asserts injected state, then tests refusal. Production protection was retained; not counted as passing."}
+  ],
+  "read_only_path_diagnostic": {
+    "record": ".artifact-work/linux-tpe-source-path-comparison-20261115.json",
+    "sha256": "1d3afd0c7154bc30a7d2cf897b33873a6b30c5d29806058c76d3019b399e7f60",
+    "candidate": "import-unclaimed interim candidate; not the later failed-worker implementation",
+    "mounted_seconds": [8.125505791998876, 7.10971444399911],
+    "native_seconds": [4.5710132509993855, 4.007550777998404],
+    "numerical_inspections_per_observation": 1,
+    "result": "2008 tracked source/test/script files copied and hash-checked. Same identity and full report; final diagnostic observed no changed fixture files, including database and coordination files. No training/save/export permitted. Native tests use content-pinned copies without installing dependencies or weakening checks.",
+    "retained_initial_failure": "First diagnostic in /tmp/dsnnml-tpe-source-path-20261115-dp434cft failed a whole-directory byte snapshot assertion after equal reports. It did not retain a per-file difference and its cause is not proved; not counted as unchanged evidence. Rerun preserved before/after snapshots and found no changes. SQLite SHM-only exception was allowed diagnostically but not exercised; all persistent files always had to match.",
+    "limits": "Diagnostic wall time includes profiling, not production SLA. No timeout or budget was increased; no persistent cache or skipped ancestry validation was introduced."
+  },
+  "remaining": [
+    "Committed reserved/prepared result but unconfirmed stage success, and sealed-stage next-start gaps.",
+    "Training terminal windows, cancellation, export/publication owner-loss recovery, exhaustion, deep ancestry and real queue restart.",
+    "Positive Linux scalar HTTP submit/retry/idempotency before public gate opens; no seeded/vector/GPU/parallel/cross-host qualification."
+  ],
+  "preservation": "Python 3.8 and dependencies unchanged; actual tasks/models, original and failed synthetic evidence, latest environment/release ZIPs preserved. No install, deployment, cleanup, repack or push. WIN01 pending, FMU deferred; continuous goal active, hourly automation paused."
+}

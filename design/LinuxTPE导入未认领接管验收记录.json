@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "10d0955",
+  "requirement": "Linux scalar TPE preparation stage started but not claimed: original-owner takeover and next-generation recovery",
+  "status": "targeted_cpu_http_accepted_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "7df1a3da416a0b9cb314388f2d597263624d91007a4d6e2b5e1b40006fe5473c",
+    "tests/service/test_linux_tpe_preparation_takeover.py": "e96e0b4b62aa611d02eecda9e33611704dd088e4f9ec48a5f26e715c076f8639"
+  },
+  "validation": {
+    "red": {
+      "report": ".artifact-work/linux-tpe-import-unclaimed-red-20261115.xml",
+      "sha256": "03f3c5fb15bae557d196dd3b0595fffe2fa464412ef845fd0787a13d95ae2490",
+      "expected_failed": 1,
+      "seconds": 32.59,
+      "reason": "Original import owner-loss proof existed, but running Run was not reconciled at HTTP startup."
+    },
+    "green": {
+      "report": ".artifact-work/linux-tpe-import-unclaimed-green-20261115.xml",
+      "sha256": "b61281e59b7feddbc7fb882481660ae5bdcac4d1b3e3a1966931ad0121f5d2c7",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 3,
+      "seconds": 430.71,
+      "scope": "Real root epoch-one failure, completed verification, import worker before claim, original service-owner hard exit and guardian stop; missing original preparation start and tampered markers/receipt refuse without writes. Actual HTTP startup closes failed Run, GET succeeds, public retry remains 503. Historical tampering refused; third Run selects original numerical ancestor, imports checkpoint, completes remaining epoch and publishes with final revalidation. Both ancestors remain unchanged.",
+      "final_authority": {
+        "artifact": "/tmp/dsnnml-linux-tpe-import-unclaimed-20261115b/test_preparation_owner_loss_cl0/retry-d6d5a9e046db6c71683b/tpe-completion/run.json",
+        "status": "succeeded",
+        "attempt": 3,
+        "reserved_epochs": 4,
+        "charged_seconds": 225.50182768700392,
+        "remaining_seconds": 74.498172312996,
+        "original_cumulative_seconds": 300
+      }
+    },
+    "static": "Ruff selected implementation and test passed before green CPU run."
+  },
+  "boundaries": [
+    "A reserved phase alone does not establish import launch: original start, baseline, ordered verification/import receipts and recorded markers are mandatory.",
+    "No import artifact exists in this unclaimed window. Prior epoch reservation remains charged; no refund, fabricated credential or implicit fresh training.",
+    "One new candidate chain, not a rerun or sum of the four chains recorded in LinuxTPE认领与导入退出接管验收记录.json.",
+    "HTTP covers real app startup/status/refusal, not successful public submission/retry or network deployment.",
+    "Python 3.8 and dependencies unchanged. Both sealed delivery ZIPs, actual tasks/models and all failed evidence preserved; WIN01 pending, FMU deferred."
+  ],
+  "next": [
+    "Persisted verification/preparation failure before outer lifecycle closure.",
+    "Committed but unconfirmed scalar preparation, other stage exits, exhausted budgets, queue restart and positive HTTP qualification."
+  ]
+}
