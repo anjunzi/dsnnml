@@ -7,6 +7,7 @@ verification/import before or after claim, including persisted failure,
 unconfirmed commits and sealed success before the next stage starts.
 Other windows stay unresolved.
 """
+import hashlib
 import os
 import sys
 from pathlib import Path
@@ -126,8 +127,11 @@ def inspect_closed_root_source(repository, jobs_root, run_id, identity, *, cance
 
 
 def _training_handoff(root, binding, *, names=("tpe-retry-verification-exit.json",
-                       "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"), _sealed=False):
+                       "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"),
+                       _sealed=False, _owner_stopped=True):
     """Read an exact stage prefix under one original owner, never infer gaps."""
+    if not _owner_stopped and not _sealed:
+        raise ValueError("only completed historical stages may retain a live service owner")
     directory = root / ".linux-tpe-stages"
     entries = list(directory.iterdir())
     if len(entries) != len(names):
@@ -156,7 +160,7 @@ def _training_handoff(root, binding, *, names=("tpe-retry-verification-exit.json
                 or (index < len(names) - 1 and (raw["reason"] != "completed" or raw["tree"]["exitcode"] != 0))):
             raise ValueError("training takeover lacks one ordered original owner")
         last_stop = raw["stopped_ns"]
-        for identity in (owner, captured["guardian"]):
+        for identity in ((owner, captured["guardian"]) if _owner_stopped else (captured["guardian"],)):
             if observe_pod_process(identity["identity"], expected_sha256=identity["sha256"])["status"] != "stopped":
                 raise ValueError("training takeover owner or guardian stop unproven")
     if (ordered[-1][0]["binding"] != binding
@@ -164,6 +168,29 @@ def _training_handoff(root, binding, *, names=("tpe-retry-verification-exit.json
             or (_sealed and ordered[-1][2]["tree"]["exitcode"] != 0)):
         raise ValueError("training takeover differs from interrupted prepared execution")
     return ordered
+
+
+def _returned_training_failure_handoff(root, binding, *, historical=False, terminal_sha256=None):
+    """Prove a returned failure, not success; historical reads never take ownership."""
+    proof = _training_handoff(root, binding, _sealed=True, _owner_stopped=not historical)
+    directory = root / ".linux-tpe-stages" / _digest(binding)
+    response = process._json(directory / "response.json", 16 * 1024 * 1024)
+    terminal_raw = process._read(root / "tpe/retry-terminal.json", 8 * 1024 * 1024)
+    terminal = process._json(root / "tpe/retry-terminal.json")
+    if (type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "error"}
+            or response["schema_version"] != "1.0" or response["request_id"] != binding["request_id"]
+            or response["status"] != "failed" or type(response["error"]) is not str
+            or type(terminal) is not dict or terminal.get("phase") != "failed"
+            or type(terminal.get("error_type")) is not str or terminal["error_type"] == "CancellationRequested"
+            # The node boundary may wrap the original error as NodeExecutionError;
+            # text is diagnostic, never a second machine-readable error identity.
+            or not response["error"].strip()
+            or (terminal_sha256 is not None and hashlib.sha256(terminal_raw).hexdigest() != terminal_sha256)):
+        raise ValueError("returned training failure lacks its original matching failed response")
+    if (process._read(root / "tpe/retry-terminal.json", 8 * 1024 * 1024) != terminal_raw
+            or _training_handoff(root, binding, _sealed=True, _owner_stopped=not historical) != proof):
+        raise ValueError("returned training failure changed during inspection")
+    return proof, terminal_raw, response
 
 
 def inspect_sealed_preparation_handoff(root, binding, stage):
@@ -302,13 +329,20 @@ def reconcile_training_interruption(repository, jobs_root, run_id):
                                    context.envelope, context.runtime)
     prepared = load_retry_prepared(repository, request, before["order"])
     _, binding = _retry_binding(request, before["order"], prepared)
-    original = _training_handoff(root, binding)
+    returned = phase == "failed" and process._json(
+        root / ".linux-tpe-stages" / _digest(binding) / "stopped.json")["reason"] == "completed"
+
+    def observe():
+        return (_returned_training_failure_handoff(root, binding) if returned else
+                _training_handoff(root, binding))
+
+    original = observe()
     token = DurableTPECancellation(repository, jobs_root, run_id)
 
     def recheck():
         if token.is_requested:
             raise ValueError("requested cancellation requires its separate stopped lifecycle")
-        if _training_handoff(root, binding) != original or execution_snapshot() != execution_raw:
+        if observe() != original or execution_snapshot() != execution_raw:
             raise ValueError("training handoff changed before transaction commit")
 
     recheck()
@@ -362,11 +396,15 @@ def _inspect_closed_handoff(repository, root, order, binding, report, *, stage, 
     from dsnnml.service.tpe_journal import _bytes
     raw_stop = process._json(root / ".linux-tpe-stages" / _digest(binding) / "stopped.json")
     sealed = report.get("phase") == "sealed_unstarted"
-    if raw_stop["reason"] != "owner_lost" and not sealed:
+    returned = stage == "training" and report.get("phase") == "failed" and raw_stop["reason"] == "completed"
+    if raw_stop["reason"] != "owner_lost" and not sealed and not returned:
         return
     before = repository.get_run_with_order(root.name)
     authorities = capture_delivery_authorities(repository, before, cancellation_token=cancellation_token)
     def observe():
+        if returned:
+            return _returned_training_failure_handoff(root, binding, historical=True,
+                                                       terminal_sha256=report["terminal_sha256"])
         return (inspect_sealed_preparation_handoff(root, binding, stage) if sealed else
                 _training_handoff(root, binding, names=names))
 

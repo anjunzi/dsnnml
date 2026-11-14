@@ -64,7 +64,7 @@ def _completed_retry_without_training(context):
     return _without_training(_training_worker, context)
 
 
-def _uncommitted_failed_retry(context, *, committed=False):
+def _uncommitted_failed_retry(context, *, committed=False, returned=False):
     from dsnnml.service.tpe_training_dispatch import _training_worker
 
     original = context.cancellation_token
@@ -80,7 +80,7 @@ def _uncommitted_failed_retry(context, *, committed=False):
     try:
         return (_training_worker if committed else _uncommitted_retry)(context)
     except OSError:
-        if not committed:
+        if not committed or returned:
             raise
         _wait(context)  # Real failed terminal and SQLite commit; owner not yet notified.
 
@@ -89,16 +89,35 @@ def _committed_failed_retry(context):
     return _uncommitted_failed_retry(context, committed=True)
 
 
+def _returned_failed_retry(context):
+    return _uncommitted_failed_retry(context, committed=True, returned=True)
+
+
 def _child_owner(directory, run_id, mode):
     from dsnnml.service import tpe_training_dispatch as dispatch
     from dsnnml.service.order_repository import ProductionOrderRepository
     from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
     root = Path(directory)
+    repo = ProductionOrderRepository(root)
+    if mode in {"returned-failed", "settled-failed"}:
+        from dsnnml.service.tpe_order_contract import prepare_tpe_order
+
+        context = prepare_tpe_order(repo.get_run_with_order(run_id)["order"], root / run_id, run_id)["context"]
+        original_settle = dispatch.settle_retry_supervision
+
+        def pause_at_settlement(*args, **kwargs):
+            if mode == "settled-failed":
+                original_settle(*args, **kwargs)
+            _wait(context)  # Original worker/guardian returned; only owner is paused.
+
+        dispatch.settle_retry_supervision = pause_at_settlement
     dispatch._training_worker = {"interrupted": _paused_retry, "uncommitted": _uncommitted_retry,
                                  "uncommitted-failed": _uncommitted_failed_retry,
                                  "committed-failed": _committed_failed_retry,
+                                 "returned-failed": _returned_failed_retry,
+                                 "settled-failed": _returned_failed_retry,
                                  "preclaim": _wait, "claimed-unstarted": _claimed_unstarted_retry}[mode]
-    execute_tpe_lifecycle(ProductionOrderRepository(root), root, run_id)
+    execute_tpe_lifecycle(repo, root, run_id)
 
 
 def _stopped(root):
@@ -112,7 +131,8 @@ def _stopped(root):
 
 
 @pytest.mark.parametrize("mode", ["interrupted", "uncommitted", "uncommitted-failed",
-                                  "preclaim", "claimed-unstarted", "committed-failed"])
+                                  "preclaim", "claimed-unstarted", "committed-failed",
+                                  "returned-failed", "settled-failed"])
 def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(tmp_path, monkeypatch, mode):
     from types import SimpleNamespace
 
@@ -124,7 +144,8 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
     from tests.service.test_tpe_root_dispatch import _setup
     from tests.service.test_tpe_supervision import _partial_tpe_failure
     uncommitted = mode.startswith("uncommitted")
-    with_terminal = uncommitted or mode == "committed-failed"
+    committed_failure = mode in {"committed-failed", "returned-failed", "settled-failed"}
+    with_terminal = uncommitted or committed_failure
     before_start = mode in {"preclaim", "claimed-unstarted"}
     repo, source = _setup(tmp_path, timeout_seconds=300)
     state = {**repo.get_run(source.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
@@ -157,7 +178,33 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
             terminal_path = root / "tpe/retry-terminal.json"
             terminal = json.loads(terminal_path.read_text())
             assert terminal["phase"] == ("trials_completed" if mode == "uncommitted" else "failed")
+        if mode in {"returned-failed", "settled-failed"}:
+            assert ("tpe_supervised_settlement" in before) == (mode == "settled-failed")
+            training_receipt = root / "tpe-retry-supervised-exit.json"
+            from dsnnml.service.linux_tpe_binding import _digest
+
+            stage = root / ".linux-tpe-stages" / _digest(json.loads(training_receipt.read_text())["binding"])
+            assert json.loads((stage / "stopped.json").read_text())["reason"] == "completed"
+            assert json.loads((stage / "response.json").read_text())["status"] == "failed"
         manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
+        if mode in {"returned-failed", "settled-failed"}:
+            response_path = stage / "response.json"
+            original_response = response_path.read_bytes()
+            try:
+                response_path.write_text("{}", encoding="utf-8")
+                faulty_files = _files(root)
+                reconcile_unstarted(manager, before)
+                assert repo.get_run(root.name) == before and _files(root) == faulty_files
+            finally:
+                response_path.write_bytes(original_response)
+            withheld = response_path.with_name("withheld-response.json")
+            response_path.rename(withheld)
+            try:
+                faulty_files = _files(root)
+                reconcile_unstarted(manager, before)
+                assert repo.get_run(root.name) == before and _files(root) == faulty_files
+            finally:
+                withheld.rename(response_path)
         if before_start:
             checkpoint = next((root / "tpe/trial-001").rglob("*.pt"))
             original_checkpoint = checkpoint.read_bytes()
@@ -199,7 +246,7 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
             assert _files(root) == files
         if with_terminal:
             original_terminal = terminal_path.read_bytes()
-            if mode == "committed-failed":
+            if committed_failure:
                 withheld = terminal_path.with_name("withheld-" + terminal_path.name)
                 terminal_path.rename(withheld)
                 try:
@@ -278,8 +325,10 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
         result = repo.get_run(root.name)
         assert result["status"] == "failed"
         bill = result["tpe_supervised_settlement"]
+        if mode == "settled-failed":
+            assert bill == before["tpe_supervised_settlement"]  # No second billing on takeover.
         assert bill["phase"] == ({"preclaim": "preclaim_stopped", "claimed-unstarted": "claimed_unstarted",
-                                  "committed-failed": "failed"}
+                                  "committed-failed": "failed", "returned-failed": "failed", "settled-failed": "failed"}
                                   .get(mode, "commit_uncertain" if uncommitted else "interrupted"))
         assert bill["reserved_epochs"] == 3
         assert bill["settlement_performed"] and not bill["recovery_authorized"]
@@ -299,11 +348,16 @@ def test_training_child_owner_loss_settles_and_closes_without_changing_ancestor(
         historical = markers + [root / "tpe-failure-completion/entry.json"]
         if with_terminal:
             historical.append(root / "tpe/retry-terminal.json")
+        if mode in {"returned-failed", "settled-failed"}:
+            historical.append(response_path)
         for path in historical:
             original = path.read_bytes()
             try:
                 path.write_text("{}", encoding="utf-8")
-                with pytest.raises(ValueError):
+                from dsnnml.service.node_worker import NodeWorkerError
+
+                expected = NodeWorkerError if path.name == "response.json" else ValueError
+                with pytest.raises(expected):
                     plan_tpe_retry(repo, tmp_path, root.name, target.name)
             finally:
                 path.write_bytes(original)

@@ -5,12 +5,12 @@ import sys
 import pytest
 
 from dsnnml.service import tpe_root_dispatch as dispatch
-from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
 from dsnnml.service.tpe_completion import load_completed_tpe_run
-from tests.service.test_tpe_root_dispatch import _setup, _fail_export, _fail_publication
+from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
+from dsnnml.service.tpe_queue import transition_queued_tpe_run
 from tests.service.test_cnn_progress_inspection import _files
 from tests.service.test_tpe_retry_registration import child
-from dsnnml.service.tpe_queue import transition_queued_tpe_run
+from tests.service.test_tpe_root_dispatch import _fail_export, _fail_publication, _setup
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux owned lifecycle")
 
@@ -55,24 +55,38 @@ def _queued_child(repo, jobs, source_id, key):
     return root
 
 
-@pytest.mark.parametrize("mode", ["training", "delivery", "multigeneration"])
+@pytest.mark.parametrize("mode", ["training", "delivery", "multigeneration", "training-failed-child"])
 def test_real_retry_preserves_ancestors_and_cumulative_budget(tmp_path, monkeypatch, mode):
-    from tests.service.test_tpe_supervision import _partial_tpe_failure
-    from tests.service.test_tpe_delivery_dispatch import _verify, _prepare, _export, _publish
     from dsnnml.service import tpe_delivery_dispatch as delivery
+    from tests.service.test_tpe_delivery_dispatch import _export, _prepare, _publish, _verify
+    from tests.service.test_tpe_supervision import _partial_tpe_failure
+    training = mode in {"training", "training-failed-child"}
     repo, source_root = _setup(tmp_path, timeout_seconds=300)
     with monkeypatch.context() as patch:
-        patch.setattr(dispatch, "_search_worker" if mode == "training" else "_publication_worker",
-                      _partial_tpe_failure if mode == "training" else _fail_publication)
+        patch.setattr(dispatch, "_search_worker" if training else "_publication_worker",
+                      _partial_tpe_failure if training else _fail_publication)
         final = execute_tpe_lifecycle(repo, tmp_path, source_root.name)
     assert final["status"] == "failed"
     ancestors = [(source_root, repo.get_run_with_order(source_root.name), _files(source_root))]
-    if mode != "training":
+    if not training:
         # Any optimizer step in a delivery-only retry is a hard test failure.
         for name, function in (("verification", _verify), ("preparation", _prepare),
                                ("export", _export), ("publication", _publish)):
             monkeypatch.setattr(delivery, "_" + name + "_worker", function)
     target = _queued_child(repo, tmp_path, source_root.name, "generation-two")
+    if mode == "training-failed-child":
+        from dsnnml.service import tpe_training_dispatch as training_dispatch
+        from tests.service.test_linux_tpe_child_takeover import _returned_failed_retry
+
+        with monkeypatch.context() as patch:
+            patch.setattr(training_dispatch, "_training_worker", _returned_failed_retry)
+            failed = execute_tpe_lifecycle(repo, tmp_path, target.name)
+        assert failed["status"] == "failed"
+        assert failed["tpe_supervised_settlement"]["phase"] == "failed"
+        # This same original service process remains alive during source reads
+        # and next-generation continuation; no restart takeover is being granted.
+        ancestors.append((target, repo.get_run_with_order(target.name), _files(target)))
+        target = _queued_child(repo, tmp_path, target.name, "generation-three")
     if mode == "multigeneration":
         with monkeypatch.context() as patch:
             patch.setattr(delivery, "_publication_worker", _recovery_publication_failure)
@@ -95,8 +109,9 @@ def test_real_retry_preserves_ancestors_and_cumulative_budget(tmp_path, monkeypa
 
 
 def _recovery_publication_failure(context):
-    from dsnnml.service import tpe_delivery_dispatch as delivery
     import torch
+
+    from dsnnml.service import tpe_delivery_dispatch as delivery
     def forbidden(*args, **kwargs):
         raise AssertionError("delivery-only retry trained")
     torch.optim.Adam.step = forbidden

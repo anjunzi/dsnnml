@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "98140dc",
+  "requirement_id": "OPT-01i",
+  "requirement": "Linux scalar training worker returned failure, then original service exits before or after supervised settlement but before lifecycle closure",
+  "status": "qualified_three_chains_with_scoped_evidence_reuse_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "eafa24a06cf4cf726c64647dd1bf1224a8d90ea81d0c185c67827b54375c6c4c",
+    "tests/service/test_linux_tpe_child_takeover.py": "75d1a1794e24100fbf01a35426393f8733c3e8698f5733f41ec8612a36ae1386",
+    "tests/service/test_linux_tpe_lifecycle.py": "63b5f595996cecb99e7f09b3859ff62b85caee65f6e866b7407a6000d39b9f4a"
+  },
+  "changes": [
+    "Recognize only an original completed training stage with zero worker exit, original structured failed response, matching request identity and committed failed terminal. Reuse existing settlement and closure, preserving an already committed bill without charging twice.",
+    "Restart takeover still requires the original service and guardians proved stopped, ordered verification/import/training prefix, original formal receipts/recorded markers, full-ancestor CAS and unchanged start/terminal files. Missing/tampered response or terminal refuses.",
+    "Historical reading of an already closed normally returned failure revalidates the same prefix, original response and immutable closure; it need not require the ordinary service to have exited. This grants no ownership and does not relax owner_lost takeover or unknown-stop rules.",
+    "Transport NodeExecutionError may wrap the original training OSError. Error text is diagnostic, not a machine-readable identity; structured outcome, request identity and original bound hashes are checked instead.",
+    "No optimizer, dependency, HTTP schema or public admission change. Python3.8, original 300-second chain budgets, partial artifacts, tasks/models and both sealed ZIPs preserved."
+  ],
+  "retained_evidence": [
+    {"report": ".artifact-work/linux-tpe-training-returned-red-20261115.xml",
+     "sha256": "5cd8a2e888d98ad38f2364db151b7e1271398cc338b26fd1ddef8fa01801ecfa",
+     "source_manifest_sha256": "dfcb0a5f2864b13b96032d4739cb05dc0ab99f0434e3db60fbe0f1cf538678fd",
+     "failed": 2, "seconds": 42.79,
+     "reason": "Expected red: completed returned failures before/after settlement cannot pass the owner_lost-only gate."},
+    {"report": ".artifact-work/linux-tpe-training-returned-green-20261115.xml",
+     "sha256": "4b9b77b907d9b8595ab63a46953fd8047550b170f9fa4d952dbb8e90cc9410f3",
+     "source_manifest_sha256": "1ea212ac3c677fbd41209a5649f6f26d043734b065127a9e9daf5e45d088b39d",
+     "failed": 2, "seconds": 42.95,
+     "reason": "First implementation incorrectly compared diagnostic error prefixes: actual response NodeExecutionError wraps terminal OSError. Original artifacts retained; corrected structured validation, not fabricated evidence."},
+    {"report": ".artifact-work/linux-tpe-training-returned-green2-20261115.xml",
+     "sha256": "55959364987edbdd1814a3c1f58f109c3eacf0b6cdbc464dbe3c607948b3e149",
+     "source_manifest_sha256": "f14c0bdd663dbb20120d80a760ad54e398473e72fbda7a89ed24b1aed36b4af8",
+     "passed": 2, "seconds": 178.21,
+     "reason": "Initial two complete recovery chains passed; before response-specific negatives and online-service regression. Not added to final results."},
+    {"report": ".artifact-work/linux-tpe-training-returned-final-20261115.xml",
+     "sha256": "807ee8e19a3bef57e3d3340d533ffd85565c2a00d10ce4f8a1342793448103f9",
+     "candidate_record": ".artifact-work/linux-tpe-training-returned-final-20261115.candidate.json",
+     "source_copy": "/tmp/dsnnml-tpe-training-returned-final-a79265iw",
+     "source_manifest_sha256": "a89732f13f177550c8b0f65f22c77d193b1a67eb05b974f6c6805660f6bede01",
+     "passed": 4, "failed": 2, "deselected": 21, "seconds": 395.06,
+     "reusable_scope": "Committed-failure owner_lost regression, online normal failed-child continuation, verification/import sealed gaps passed. Returned/settled cases correctly refused corrupted historical responses with NodeWorkerError, but tests expected only ValueError; these two are failures, not counted as passed.",
+     "correction": "Only the response-path assertion now expects NodeWorkerError. Three inherited import-order errors in the modified lifecycle test were sorted after the run; no source edit during acceptance. Production implementation remains byte-identical."
+    }
+  ],
+  "qualified_cpu_http": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-training-returned-qualified-20261115.xml",
+    "candidate_record": ".artifact-work/linux-tpe-training-returned-qualified-20261115.candidate.json",
+    "source_copy": "/tmp/dsnnml-tpe-training-returned-qualified-8qoacy02",
+    "source_manifest_sha256": "1397623f504ae7ca83a3ee9641dab14c5cce5b3922c8f7473045e19e4d0ffe5f",
+    "source_files_copied": 2008, "source_bytes_copied": 14436959,
+    "passed": 3, "failed": 0, "deselected": 12, "seconds": 258.50,
+    "returncode": 0, "unchanged_sources_before_after": true,
+    "sha256": "f795024e268a74981797257573c1cf4921488768567552a7d397ef165d76ead3",
+    "final_budgets": [
+      {"case": "returned-failed", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 53.044631876002704, "remaining_seconds": 246.95536812399726},
+      {"case": "settled-failed", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 52.47809182300207, "remaining_seconds": 247.52190817699798},
+      {"case": "online-failed-child", "status": "succeeded", "attempt": 3, "reserved_epochs": 4,
+       "charged_seconds": 52.60025577600499, "remaining_seconds": 247.39974422399501}
+    ],
+    "scope": "Returned failure before settlement and settled failure before closure: actual service kill, original response/stop, strict closure, third-generation checkpoint continuation and final publication; existing bill unchanged. Also normally closed failed child while the original service remains alive, followed by third-generation continuation. No invented stop or fresh-training fallback.",
+    "http_limit": "Takeover cases use real TestClient startup, GET failed state and retry 503/TPE_RUNTIME_UNAVAILABLE without new Run/future. Online lifecycle regression is internal CPU, not positive HTTP. Public Linux remains closed."
+  },
+  "evidence_reuse": {
+    "compared_manifests": ["a89732f13f177550c8b0f65f22c77d193b1a67eb05b974f6c6805660f6bede01", "1397623f504ae7ca83a3ee9641dab14c5cce5b3922c8f7473045e19e4d0ffe5f"],
+    "unchanged_files": 2006,
+    "changed_files": ["tests/service/test_linux_tpe_child_takeover.py", "tests/service/test_linux_tpe_lifecycle.py"],
+    "all_production_and_scripts_identical": true,
+    "rule": "Retain original candidate identity for earlier passed regression and contract evidence. Neither claim all six passed in the earlier run nor relabel its manifest as the qualified candidate. Counts overlap and are not summed."
+  },
+  "contracts": {
+    "linux": {"report": ".artifact-work/linux-tpe-training-returned-contracts-20261115.xml",
+      "sha256": "11723fca30d5852b42789294338816f9a393fe43f77040641d7fa6521a56f1d8",
+      "passed": 281, "failed": 0, "seconds": 60.69},
+    "windows": {"report": ".artifact-work/linux-tpe-training-returned-win-contracts-20261115.xml",
+      "sha256": "9203cfdc5dae43a4c994379d25319a63ca7acdd531147928442eae9275906117",
+      "passed": 164, "failed": 0, "seconds": 65.77},
+    "source_manifest_sha256": "a89732f13f177550c8b0f65f22c77d193b1a67eb05b974f6c6805660f6bede01",
+    "scope": "Failure/closure/history, preclaim, vector isolation and dispatch guards; Linux additionally proof reuse and runtime/HTTP refusal. Simulated numerical leaves; not WIN01 or actual Windows process qualification. Selected contract files unchanged in qualified candidate."
+  },
+  "documentation_checks": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-training-returned-docs-20261115.xml",
+    "sha256": "e3d85e1ba8d70d572e7ae24cbddbdc17c4351697f584f81042f47e453ebb2002",
+    "passed": 4, "failed": 0, "seconds": 3.27, "inventory_files": 237,
+    "scope": "Current/history separation, registered plan IDs, local links/JSON and deterministic inventory. Exit zero with existing pyreadline3 destructor warning; not WIN01 qualification."
+  },
+  "final_source_check": "After qualified CPU/HTTP completed, all 2008 copied/current source/test files matched its manifest; zero mismatches. Ruff three changed Python files and diff whitespace check passed. All earlier candidate reports remain intact. Existing Python3.8 cryptography warning retained, not a dependency update.",
+  "pending": ["Successful training before export, cancellation, root terminal and export/publication exits; budget exhaustion, actual queue restart, deeper ancestry and positive HTTP before public scalar opening.", "Seeded/vector/GPU/parallel/cross-host scope and target production approval remain separate."],
+  "preservation": "No install/deploy, cleanup, repack, GPU/stress or push. WIN01 pending, FMU deferred. Continuous goal active, hourly task paused."
+}
