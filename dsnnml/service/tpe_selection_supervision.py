@@ -395,7 +395,10 @@ def _request_for(root, order):
 
 def _export_history_run(repository, request, order):
     """Bind the actual delivery lifecycle without approving its later cost."""
-    from dsnnml.service.tpe_completion import inspect_completion_binding
+    from dsnnml.service.tpe_completion import (
+        inspect_completion_binding,
+        inspect_selected_finalization_binding,
+    )
     from dsnnml.service.tpe_export_supervision import load_export_reservation
 
     root, _ = _binding(request, order)
@@ -407,7 +410,11 @@ def _export_history_run(repository, request, order):
         run = inspect_completion_binding(repository, root.parent, root.name)["before_run"]
     elif run["status"] in {"failed", "canceled"}:
         authorities = capture_delivery_authorities(repository, before)
-        run = inspect_selection_delivery_closure(root, before, authorities)["before_run"]
+        if "tpe_finalization" in run or os.path.lexists(root / "tpe-finalization-failure-completion"):
+            entry = inspect_selected_finalization_binding(root, before, authorities)
+            run = entry["before_run"]["tpe_finalization"]["before_run"]
+        else:
+            run = inspect_selection_delivery_closure(root, before, authorities)["before_run"]
         check_delivery_authorities(repository, authorities)
     load_export_reservation(repository, request, order)  # Structural actual-state binding, not cost approval.
     return run
@@ -502,6 +509,10 @@ def inspect_selection_delivery_closure(root, record, authorities):
     from dsnnml.service.tpe_failure_completion import _digest, _final
 
     run, order = record["run"], record["order"]
+    if "tpe_finalization" in run or os.path.lexists(root / "tpe-finalization-failure-completion"):
+        from dsnnml.service.tpe_completion import inspect_selected_finalization_binding
+
+        return inspect_selected_finalization_binding(root, record, authorities)
     if (run.get("status") == "canceled" and isinstance(run.get(FIELD), dict)
             and run[FIELD].get("phase") == "reserved"):
         return inspect_selection_preexport_closure(root, record, authorities)

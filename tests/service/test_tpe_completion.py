@@ -45,8 +45,15 @@ def test_completion_is_readonly_detached_and_not_success_authorization(tmp_path,
 
 
 @pytest.mark.parametrize("threshold,expected", [(.8, "passed"), (.95, "failed")])
-def test_completion_acceptance_uses_frozen_criteria_without_changing_delivery(tmp_path, monkeypatch, threshold, expected):
+@pytest.mark.parametrize("qualified", [True, False])
+def test_completion_acceptance_uses_frozen_criteria_without_changing_delivery(tmp_path, monkeypatch, threshold, expected, qualified):
+    from tests.service.test_acceptance import qualified_summary
+
     repo, order, root, report = published(tmp_path, monkeypatch)
+    if qualified:
+        (root / "card.json").write_text(json.dumps({"evaluation": qualified_summary(.9)}))
+    else:
+        expected = "error"  # A finite R2 without same-report validity cannot pass acceptance.
     order["acceptance_criteria"] = [{"criterion_id": "quality", "metric": "r2", "operator": "gte",
                                     "threshold": threshold, "scope": "end_to_end", "unit": "1", "required": True}]
     # Establish this synthetic fixture's immutable order before inspection.

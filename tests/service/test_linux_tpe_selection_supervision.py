@@ -208,7 +208,8 @@ def _selected_publication_cancel_at(context, trigger):
 @pytest.mark.parametrize("kind", ["root", "child"])
 @pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure", "export_canceled", "publication_canceled",
                                      "preexport_canceled", "bound_preexport_canceled", "prepublication_canceled", "postpublication_canceled",
-                                     "publication_during_files_canceled", "publication_after_files_canceled", "publication_rollback_failure"])
+                                     "publication_during_files_canceled", "publication_after_files_canceled", "publication_rollback_failure",
+                                     "finalization_canceled"])
 def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind, outcome):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
@@ -379,6 +380,12 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
         return
     dispatch._execute(request, _selected_publish, owner, export_bill["remaining_seconds"], None)
     publication_bill, _ = settle_publication_supervision(repo, request, order)
+    if outcome == "finalization_canceled":
+        _check_selected_finalization_cancellation(repo, request, order, budget, publication_bill)
+        if ancestor is not None:
+            path, state, files = ancestor
+            assert repo.get_run_with_order(path.name) == state and _files(path) == files
+        return
     if outcome == "postpublication_canceled":
         _check_selected_publication_gap_cancellation(repo, request, order, budget, publication_bill, after=True)
         if ancestor is not None:
@@ -404,6 +411,89 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
     if ancestor is not None:
         path, state, files = ancestor
         assert repo.get_run_with_order(path.name) == state and _files(path) == files
+
+
+def _check_selected_finalization_cancellation(repo, request, order, budget, bill):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.domain.cancellation import CancellationRequested
+    from dsnnml.service.app import create_app
+    from dsnnml.service.tpe_completion import (
+        close_tpe_finalization_failure,
+        complete_tpe_run,
+        load_completed_tpe_run,
+    )
+    from dsnnml.service.tpe_selection_supervision import load_selection_export_budget
+    from dsnnml.service.tpe_stage_cancellation import close_postpublication_cancellation
+    from tests.service.test_cnn_progress_inspection import _files
+
+    root = request.runtime.local_workspace()
+    published = _files(root)
+
+    class CancelBeforeCommit:
+        reached = False
+
+        def raise_if_requested(self, point):
+            if point == "tpe_completion_before_commit":
+                self.reached = True
+                raise CancellationRequested("cancel before success commit", point)
+
+    token = CancelBeforeCommit()
+    with pytest.raises(CancellationRequested):
+        complete_tpe_run(repo, root.parent, root.name, cancellation_token=token)
+    assert token.reached
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    cost = before["run"]["tpe_finalization"]
+    assert before["run"]["status"] == "running" and "tpe_completion" not in before["run"]
+    assert cost["phase"] == "canceled" and cost["files_may_exist"] is True
+    assert set(cost["partial_files"]) == {"card.json", "entry.json", "run.json"}
+    assert cost["reserved_epochs"] == bill["reserved_epochs"]
+    assert cost["charged_seconds"] > bill["charged_seconds"]
+    assert cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(300)
+    for operation in (
+            lambda: close_postpublication_cancellation(repo, root.parent, root.name, reason="not an unstarted gap"),
+            lambda: complete_tpe_run(repo, root.parent, root.name),
+            lambda: load_completed_tpe_run(repo, root.parent, root.name)):
+        with pytest.raises(ValueError):
+            operation()
+        assert repo.get_run_with_order(root.name) == before and _files(root) == files
+    reason = "owned selected finalization cancellation"
+    def close(repo, jobs, key, *, reason, cancellation_token=None):
+        return close_tpe_finalization_failure(repo, jobs, key, error=reason, cancellation_token=cancellation_token)
+
+    _check_selected_closure_transaction(repo, root, reason, canceled=True, close_cancellation=close)
+    final, reused = close_tpe_finalization_failure(repo, root.parent, root.name, error=reason)
+    assert reused and final["status"] == "canceled"
+    assert final["tpe_finalization"] == cost and final["tpe_publication_settlement"] == bill
+    assert close_tpe_finalization_failure(repo, root.parent, root.name, error=reason) == (final, True)
+    assert load_selection_export_budget(repo, request, order) == budget
+    _check_closed_selection_refusals(repo, request, order, directory="tpe-finalization-failure-completion",
+        inspect=lambda: close_tpe_finalization_failure(repo, root.parent, root.name, error=reason))
+    state = repo.get_run_with_order(root.name)
+    for path in (root / "tpe-completion/card.json", root / "tpe-publication.json", root / "cnn/cnn_field.pt"):
+        raw = path.read_bytes()
+        try:
+            path.write_bytes(b"{}")
+            damaged = _files(root)
+            with pytest.raises(ValueError):
+                close_tpe_finalization_failure(repo, root.parent, root.name, error=reason)
+            assert _files(root) == damaged and repo.get_run_with_order(root.name) == state
+        finally:
+            path.write_bytes(raw)
+    after = _files(root)
+    for name, raw in {**published, **files}.items():
+        if str(name).replace("\\", "/") != "status.json":
+            assert after[name] == raw
+    state, files = repo.get_run_with_order(root.name), _files(root)
+    app = create_app(jobs_dir=root.parent, tpe_data_roots=[root.parent], tpe_submission_enabled=True)
+    with TestClient(app) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "canceled"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "finalization-private"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+        for endpoint in ("card", "model"):
+            assert client.get("/jobs/" + root.name + "/" + endpoint).status_code == 409
+    assert repo.get_run_with_order(root.name) == state and _files(root) == files
 
 
 def _check_selected_delivery_recovery(repo, request, order, budget, failed_bill, *, stage="publication"):

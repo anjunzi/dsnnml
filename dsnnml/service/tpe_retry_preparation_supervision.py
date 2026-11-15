@@ -1009,7 +1009,12 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
                 )
 
                 reader = inspect_selection_delivery_closure if selection_completed else _closed_entry
-                reader(root, before, records)  # Lifecycle binding only, never later cost approval.
+                binding = reader(root, before, records)  # Lifecycle binding only, never later cost approval.
+                if selection_completed and "tpe_finalization" in run:
+                    # Only the exact original finalization closure can add this
+                    # later field. Numerical publication/cost reproof stays with
+                    # its caller; this never grants a new training opportunity.
+                    expected["tpe_finalization"] = binding["before_run"]["tpe_finalization"]
         if any(key in run for key in delivery_fields):
             bill = run.get("tpe_supervised_settlement")
             if (current.get("phase") != "trials_completed" or not isinstance(bill, dict)

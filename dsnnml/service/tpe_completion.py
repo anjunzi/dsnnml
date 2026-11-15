@@ -205,6 +205,79 @@ class _FinalizationReader:
         raise ValueError("finalization proof requested an unbound Run")
 
 
+def inspect_selected_finalization_binding(root, record, authorities):
+    """Bind original finalization closure for selection history, not retry.
+
+    The dedicated finalizer sometimes supplies its exact terminal historical
+    view without the finalization field. Accept only that projection or the
+    actual final Run, both bound to canonical closed files and all ancestors.
+    Callers must still reprove numerical publication and original stop costs.
+    """
+    from dsnnml.service.tpe_failure_completion import _final
+
+    directory = root / "tpe-finalization-failure-completion"
+    if root.resolve(strict=True) != root or directory.resolve(strict=True) != directory:
+        raise ValueError("selected finalization closure is redirected")
+    paths = (directory / "entry.json", directory / "run.json", root / "status.json")
+    raw = [_read(path) for path in paths]
+    entry = _decode(raw[0])
+    if not isinstance(entry, dict):
+        raise ValueError("selected finalization closure is missing")
+    outcome = entry.get("terminal_status", "failed")
+    keys = {"version", "run_id", "before_run", "evidence", "order_sha256",
+            "status_before_sha256", "finished_at", "error"}
+    if outcome == "canceled":
+        keys.add("terminal_status")
+    before = entry.get("before_run")
+    cost = before.get("tpe_finalization") if isinstance(before, dict) else None
+    original = cost.get("before_run") if isinstance(cost, dict) else None
+    proof = entry.get("evidence")
+    if (outcome not in {"failed", "canceled"} or set(entry) != keys
+            or entry["version"] != "tpe-failure-completion-v1" or entry["run_id"] != root.name
+            or not isinstance(original, dict) or original.get("status") != "running"
+            or original.get("job_id") != root.name or original.get("internal_execution_contract") != CONTRACT
+            or any(key in original for key in ("tpe_finalization", "tpe_completion", "tpe_delivery_recovery"))
+            or before != {**original, "tpe_finalization": cost} or cost.get("phase") != outcome
+            or not isinstance(proof, dict) or not authorities or authorities[-1] != record
+            or not isinstance(entry["error"], str) or not entry["error"].strip()
+            or not isinstance(entry["finished_at"], str)
+            or datetime.fromisoformat(entry["finished_at"]).tzinfo is None
+            or entry["order_sha256"] != _digest(record["order"])
+            or not isinstance(entry["status_before_sha256"], str) or len(entry["status_before_sha256"]) != 64
+            or any(char not in "0123456789abcdef" for char in entry["status_before_sha256"])):
+        raise ValueError("selected finalization lacks its original closure identity")
+    bill = original.get("tpe_publication_settlement", {})
+    selection = original.get("tpe_selection_settlement", {})
+    elapsed = cost.get("elapsed_seconds")
+    if (bill.get("phase") != "published" or bill.get("settlement_performed") is not True
+            or selection.get("phase") != "selected" or selection.get("settlement_performed") is not True
+            or not _seconds(elapsed) or not _seconds(bill.get("charged_seconds"))
+            or not _seconds(bill.get("remaining_seconds")) or not 0 < bill["remaining_seconds"] <= 3600
+            or not isinstance(cost.get("error_type"), str) or not cost["error_type"]
+            or len(cost["error_type"]) > 200 or (cost["error_type"] == "CancellationRequested") != (outcome == "canceled")
+            or type(cost.get("files_may_exist")) is not bool):
+        raise ValueError("selected finalization accounting is invalid")
+    expected = _finalization_cost(root.name, original, outcome, elapsed)
+    expected.update(error_type=cost["error_type"], files_may_exist=cost["files_may_exist"],
+                    partial_files=_partial_finalization_files(root))
+    final = _final(entry)
+    projected = {**original, "status": outcome, "finished_at": entry["finished_at"], "error": entry["error"]}
+    bound = (*authorities[:-1], {"order": record["order"], "run": before})
+    publication_digest = proof.get("publication_evidence_sha256")
+    evidence = dict(version="tpe-finalization-failure-evidence-v1", run_id=root.name, phase=outcome,
+                    authority_sha256=_digest(bound), finalization_sha256=_digest(cost),
+                    publication_evidence_sha256=publication_digest,
+                    **{key: expected[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs")},
+                    closure_authorized=False, recovery_authorized=False, run_success_authorized=False)
+    if (cost != expected or cost["files_may_exist"] != os.path.lexists(root / "tpe-completion")
+            or record["run"] not in (final, projected) or raw != [_bytes(entry), _bytes(final), _bytes(final)]
+            or proof != evidence or not isinstance(publication_digest, str) or len(publication_digest) != 64
+            or any(char not in "0123456789abcdef" for char in publication_digest)
+            or [_read(path) for path in paths] != raw):
+        raise ValueError("selected finalization closure changed its cost, files or ancestors")
+    return copy.deepcopy(entry)
+
+
 def _inspect_finalization_failure(repository, jobs_root, run_id, *, closed, cancellation_token=None, _multi=False):
     """Reprove a settled finalization failure without treating publication as failed."""
     token = _Deadline(3600, cancellation_token)
@@ -307,6 +380,7 @@ def close_tpe_finalization_failure(repository, jobs_root, run_id, *, error, canc
     phase = run.get("tpe_finalization", {}).get("phase")
     if phase not in {"failed", "canceled"}:
         raise ValueError("finalization has no settled stopped outcome")
+    selected = not _multi and "tpe_selection_settlement" in run
 
     def inspect_running(repo, root, key, *, cancellation_token=None):
         return _inspect_finalization_failure(repo, root, key, closed=False,
@@ -326,8 +400,17 @@ def close_tpe_finalization_failure(repository, jobs_root, run_id, *, error, canc
         if (_partial_finalization_files(root) != cost.get("partial_files")
                 or bool(os.path.lexists(root / "tpe-completion")) != cost.get("files_may_exist")):
             raise ValueError("partial finalization changed before close commit")
+        if selected:
+            inspect_running(repository, jobs_root, run_id, cancellation_token=token)
 
-    return _close_failure(repository, jobs_root, run_id, error=error, cancellation_token=token,
+    class FinalRecheck:
+        def raise_if_requested(self, point):
+            token.raise_if_requested(point)
+            if point == "tpe_failure_before_commit":
+                check_partial()
+
+    return _close_failure(repository, jobs_root, run_id, error=error,
+        cancellation_token=FinalRecheck() if selected else token,
         directory_name="tpe-finalization-failure-completion", inspect_running=inspect_running,
         inspect_closed=inspect_closed, terminal_status=phase, precommit_check=check_partial, _capture=capture)
 

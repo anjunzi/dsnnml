@@ -1,0 +1,200 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "756a53f",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_selected_finalization_cancellation_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_completion.py": "d80d5f502558160ed9db17772350ffb2eab40f32b72ff2b63786627f8a91f6b0",
+    "dsnnml/service/tpe_selection_supervision.py": "f8919160fe053c212fdb05abc946ca6e897aef7121bc37beec96b28fc942d95d",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "b8d22503986fd8da03d2dd8c8632b1f01fa121d7f1da23a4bec7a09ff3ea266b",
+    "tests/service/test_linux_tpe_selection_supervision.py": "1e30c02fffa01439f33ce9dd20716f22e20a52e7885c790ec600b40018e03b0e",
+    "tests/service/test_tpe_completion.py": "2a0b1cc9b6f85169abee89c3ddea4cd72b7bbcc357eef015bbe6643bc7f53dce"
+  },
+  "scope": [
+    "Owned scalar Linux TPE root and completed-training-child run reaches published model; cancellation is raised at the last success transaction checkpoint. Transaction rolls back and original finalization cost settles canceled with three partial completion files retained.",
+    "An already-claimed finalization is refused by the unstarted postpublication cancellation closer and cannot become success merely because model or completion files exist.",
+    "Finalization history binds the canonical original close entry, actual terminal Run/status, exact historical projection, original order/all ancestors, finalization cost and partial file hashes. Structural binding does not itself authorize recovery; existing numerical readers still reprove selected/exported/published models and original stops.",
+    "Finalization close fully rechecks original selected delivery under the ancestor transaction, including after the final cancellation callback. Changed original selection stop rolls back the database; immutable failed intent can be reused only after exact reproof.",
+    "Closed evidence authority/added cost field/Run/status/selection stop, partial final card, publication receipt and checkpoint tampering are rejected read-only. Published/partial files and ancestors remain byte-identical.",
+    "HTTP canceled state query returns 200; TPE retry and model/card download return 409. No positive public Linux submission/retry admission.",
+    "Each chain preserves 2/3 reserved epochs and original 300-second cumulative budget. Whole test wall time includes multiple full proof inspections; no timeout was extended.",
+    "Corrected only the old synthetic acceptance fixture: qualified same-report R2 can pass/fail frozen thresholds; missing metric validity still yields error. Production acceptance code unchanged."
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-finalization-cancel-qualified-424i04_m",
+    "source_manifest_sha256": "be5c6c0351f38fd31b3047596956fdc5fbff0a733bdf1e4f56d1344badbb53d6",
+    "files": 2011,
+    "bytes": 14615485,
+    "report": ".artifact-work/linux-tpe-selection-finalization-cancel-qualified-20261115.xml",
+    "sha256": "db40d1dd799e9e29629d6da7156be3b1adaf7f9c131d2fa8f6f3bd809f936dda",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 250.098,
+    "passed": 2,
+    "deselected": 30,
+    "returncode": 0,
+    "unchanged_sources": true,
+    "post_regression_full_source_audit": {
+      "files": 2011,
+      "mismatches": [],
+      "candidate_and_workspace_match": true
+    }
+  },
+  "contracts": {
+    "linux": {
+      "report": ".artifact-work/linux-tpe-finalization-cancel-final-contracts-20261115.xml",
+      "sha256": "3e15d585fa74d64a75bc9232569b460911df67bfe5da9e0efe67bfdab9848600",
+      "tests": 124,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 44.675,
+      "passed": 124
+    },
+    "windows": {
+      "report": ".artifact-work/tpe-finalization-cancel-win-final-contracts-20261115.xml",
+      "sha256": "eec2a7eb9e991314eca11e87091382c2a3f9e16703892680f2be41c8a27b0929",
+      "tests": 124,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 58.468,
+      "passed": 124
+    },
+    "scope": "Seven no-training completion, finalization, transaction, budget, historical-view and training-preparation-history suites. No platform skip or excluded case in these 124."
+  },
+  "intermediate_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-finalization-cancel-red-20261115.xml",
+      "sha256": "06467c9c915d8c0fdbf145e5918a0ecee37bd73d6e204a5a770d5a70dec8f29d",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "seconds": 30.405,
+      "meaning": "Red: terminal historical read selected the unstarted postpublication cancellation directory instead of the original finalization closure."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-finalization-cancel-binding-20261115.xml",
+      "sha256": "5bad69191dd69dd6d4d5e4ac6dc2c9d13cf717fe8026eb148be162db93555eae",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 33.245,
+      "meaning": "Intermediate root-only pass after exact original finalization binding; later strengthened checks and child chain not yet qualified."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-finalization-commit-red-20261115.xml",
+      "sha256": "acad8da1249b606a8fd276fcb82b2aab74447b911c499e169245f7fd36a10fac",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "seconds": 29.025,
+      "meaning": "Red: original selection stop changed in final close callback; post-commit inspection rejected but canceled Run had already committed. Fixed full reproof inside transaction and after final callback."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-finalization-cancel-final-20261115.xml",
+      "sha256": "697b225d99f0dbe98a45c885b46e347a11e2ec04b7bdd9317269fb354aee306b",
+      "tests": 2,
+      "failures": 1,
+      "errors": 0,
+      "seconds": 218.324,
+      "meaning": "Intermediate root pass / child fail: training preparation history still selected the postpublication gap closure."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-finalization-cancel-chain-20261115.xml",
+      "sha256": "fcb47a2b85438c8d640c2d097419d2428b058aaeb644966f593a180660be7f30",
+      "tests": 2,
+      "failures": 1,
+      "errors": 0,
+      "seconds": 230.219,
+      "meaning": "Intermediate root pass / child fail: direct original budget read rejected an exact bound finalization field in training preparation history."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-cancel-contracts-20261115.xml",
+      "sha256": "8c0bbcaffdaec4de404a86030f7bf807d788a76a7c8939679e36f09e4c895a2b",
+      "tests": 94,
+      "failures": 2,
+      "errors": 0,
+      "seconds": 35.754,
+      "meaning": "Initial Linux contracts: 92 pass, 2 fail; stale synthetic metric report omitted required metric_validity, not a production acceptance regression."
+    },
+    {
+      "report": ".artifact-work/tpe-finalization-cancel-win-contracts-20261115.xml",
+      "sha256": "80d60160803c0f9fdf94f0dc595dd0aefd455df3078af5c17306c610ef7eb341",
+      "tests": 94,
+      "failures": 41,
+      "errors": 0,
+      "seconds": 51.647,
+      "meaning": "Initial restricted Windows contracts: 53 pass, 41 fail; exactly 39 failed os.link with WinError 5 and 2 stale validity fixtures."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-acceptance-baseline-20261115.xml",
+      "sha256": "e84558a8f1317f72d0cb594326daf84ab2aed5638ca0aa61cd849d188b36b25b",
+      "tests": 2,
+      "failures": 2,
+      "errors": 0,
+      "seconds": 2.553,
+      "meaning": "Old untouched candidate reproduces both fixture failures; not caused by finalization changes."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-cancel-contracts-qualified-20261115.xml",
+      "sha256": "ecd2d283baceea0f8b2020b1f38e52ec12bedcb495f18e0e0f53245e72c95c8f",
+      "tests": 96,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 34.976,
+      "meaning": "Intermediate corrected fixture Linux contracts: 96 pass, original candidate identity retained."
+    },
+    {
+      "report": ".artifact-work/tpe-finalization-cancel-win-qualified-20261115.xml",
+      "sha256": "47f204a21d3ad09e6fe2d19d84efaaa47c6bcd9701625c6be56a161b8120c7b4",
+      "tests": 96,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 43,
+      "meaning": "Intermediate scoped-permission Windows contracts: 96 pass, original candidate identity retained."
+    }
+  ],
+  "adjacent_regression": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-finalization-cancel-adjacent-20261115.xml",
+    "scope": "Same final candidate: training-child normal success and root cancellation after publication but before finalization.",
+    "sha256": "e740d5edc4f84856309acbe028e3d6698de5299ee1c8a5fe0f949720b5afa6fc",
+    "passed": 2,
+    "seconds": 206.474,
+    "deselected": 30,
+    "returncode": 0
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-finalization-cancel-docs-20261115.xml",
+    "sha256": "c595ec133c1839e3d11f3cbd8b588c1d246375e7f5579399a2199fce2759501f",
+    "passed": 4,
+    "seconds": 3.345,
+    "status": "passed",
+    "catalog_files": 259,
+    "catalog_errors": [],
+    "scope": "Current/history separation, registered requirement, local links/JSON and API/sample boundary. Ruff and git diff --check passed.",
+    "warnings": "Existing Linux Python 3.8 cryptography deprecation; ignored Windows pyreadline3 destructor warning with exit 0. No dependency changes."
+  },
+  "updated_documentation_files": [
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md",
+    "design/API接入总规范.md",
+    "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md",
+    "design/文档清单与维护规则.md",
+    "design/LinuxTPE最终提交取消验收记录.json"
+  ],
+  "remaining": [
+    "Other finalization failures and unconfirmed hard exits require their own owner/stop qualification; this batch only closes a genuinely settled cancellation.",
+    "Original-service exit, budget exhaustion, default controller/takeover, formal registration, queues and positive HTTP before public Linux opening.",
+    "No new finalization-failure delivery-only retry is qualified by this cancellation batch."
+  ],
+  "constraints": [
+    "Active continuous goal; no hourly task. Keep actual tasks/models, all partial/failed/necessary evidence and sealed ZIPs.",
+    "Python 3.8 and locked dependencies unchanged; no install/deployment/GPU/stress/repack/push. WIN01 pending, FMU deferred.",
+    "No invented stop, silent retraining or larger budget. No multi-seed/multi-objective/parallel/cross-host qualification."
+  ]
+}
