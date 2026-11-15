@@ -166,7 +166,7 @@ def _selected_publication_cancellation(context):
 
 
 @pytest.mark.parametrize("kind", ["root", "child"])
-@pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure", "export_canceled", "publication_canceled"])
+@pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure", "export_canceled", "publication_canceled", "preexport_canceled"])
 def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind, outcome):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
@@ -215,6 +215,12 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
     dispatch._execute(request, _returned_selection, owner, owner.baseline["source"]["remaining_seconds"], None)
     selected = repo.get_run(root.name)["tpe_delivery_reservation"]
     bill, _ = settle_completed_selection(repo, request, order)
+    if outcome == "preexport_canceled":
+        _check_selected_preexport_cancellation(repo, request, order, bill)
+        if ancestor is not None:
+            path, state, files = ancestor
+            assert repo.get_run_with_order(path.name) == state and _files(path) == files
+        return
     budget, _ = prepare_selection_export_budget(repo, request, order)
     originals = _files(root)
     # The prepared budget alone must not let a direct worker bypass its owner.
@@ -404,7 +410,55 @@ def _check_selected_cancellation(repo, request, order, budget, bill, *, stage="e
     assert repo.get_run_with_order(root.name) == original and _files(root) == files
 
 
-def _check_selected_closure_transaction(repo, root, reason, *, canceled=False):
+def _check_selected_preexport_cancellation(repo, request, order, bill):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service.app import create_app
+    from dsnnml.service.tpe_cancellation import request_tpe_cancellation
+    from dsnnml.service.tpe_stage_cancellation import (
+        close_preexport_cancellation,
+        inspect_closed_preexport_cancellation,
+        inspect_preexport_cancellation,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+
+    root = request.runtime.local_workspace()
+    reason = "owned selected preexport cancellation"
+    request_tpe_cancellation(repo, root.parent, root.name, reason=reason)
+    proof = inspect_preexport_cancellation(repo, root.parent, root.name)
+    for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
+        assert proof[key] == bill[key]  # Never refund the original supervisor's full elapsed cost.
+    assert proof["previous_phase"] == "selected" and proof["next_stage_started"] is False
+    _check_selected_closure_transaction(repo, root, reason, canceled=True, close_cancellation=close_preexport_cancellation)
+    closed, reused = close_preexport_cancellation(repo, root.parent, root.name, reason=reason)
+    assert reused and closed["status"] == "canceled"
+    assert close_preexport_cancellation(repo, root.parent, root.name, reason=reason) == (closed, True)
+
+    def inspect():
+        return inspect_closed_preexport_cancellation(repo, root.parent, root.name)
+
+    historical = inspect()
+    for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
+        assert historical[key] == proof[key]
+    _check_closed_selection_refusals(repo, request, order,
+        directory="tpe-preexport-cancellation-completion", inspect=inspect)
+    assert not any((root / name).exists() for name in
+                   ("tpe-export-supervision-start.json", "tpe-delivery", "tpe-publication.json", "onnx"))
+    original, files = repo.get_run_with_order(root.name), _files(root)
+    child = {**closed, "job_id": "preexport-canceled-retry", "source_job_id": root.name, "status": "pending"}
+    with pytest.raises(ValueError, match="same failed source"):
+        repo.reserve_retry(source=original, initial_run=child)
+    assert repo.get_run(child["job_id"]) is None
+    app = create_app(jobs_dir=root.parent, tpe_data_roots=[root.parent], tpe_submission_enabled=True)
+    with TestClient(app) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "canceled"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "still-private"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+    assert repo.get_run_with_order(root.name) == original and _files(root) == files
+
+
+def _check_selected_closure_transaction(repo, root, reason, *, canceled=False, close_cancellation=None):
     from dsnnml.service.tpe_failure_completion import (
         close_delivery_cancellation,
         close_delivery_failure,
@@ -426,7 +480,8 @@ def _check_selected_closure_transaction(repo, root, reason, *, canceled=False):
     try:
         with pytest.raises(ValueError):
             if canceled:
-                close_delivery_cancellation(repo, root.parent, root.name, reason=reason, cancellation_token=token)
+                close = close_cancellation or close_delivery_cancellation
+                close(repo, root.parent, root.name, reason=reason, cancellation_token=token)
             else:
                 close_delivery_failure(repo, root.parent, root.name, error=reason, cancellation_token=token)
         assert token.changed
@@ -437,7 +492,7 @@ def _check_selected_closure_transaction(repo, root, reason, *, canceled=False):
         receipt.write_bytes(original)  # Restore only this test's injected damage.
 
 
-def _check_closed_selection_refusals(repo, request, order, *, directory="tpe-delivery-failure-completion"):
+def _check_closed_selection_refusals(repo, request, order, *, directory="tpe-delivery-failure-completion", inspect=None):
     from dsnnml.service.tpe_journal import _bytes
     from dsnnml.service.tpe_selection_supervision import load_selection_export_budget
     from tests.service.test_cnn_progress_inspection import _files
@@ -456,7 +511,10 @@ def _check_closed_selection_refusals(repo, request, order, *, directory="tpe-del
             path.write_bytes(changed)
             damaged = _files(root)
             with pytest.raises(ValueError):
-                load_selection_export_budget(repo, request, order)
+                if inspect is None:
+                    load_selection_export_budget(repo, request, order)
+                else:
+                    inspect()
             assert _files(root) == damaged and repo.get_run_with_order(root.name) == before
         finally:
             path.write_bytes(original)

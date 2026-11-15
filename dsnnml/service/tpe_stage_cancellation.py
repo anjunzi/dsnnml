@@ -52,6 +52,17 @@ def require_export_unstarted(root, run):
 
 
 def _preexport_bill(repository, root, run, token, *, _multi=False):
+    if "tpe_selection_settlement" in run:
+        from dsnnml.service.tpe_selection_supervision import (
+            _request_for,
+            inspect_completed_selection,
+        )
+
+        if _multi:
+            raise ValueError("supervised selection cancellation is scalar only")
+        order = repository.get_run_with_order(root.name)["order"]
+        return inspect_completed_selection(repository, _request_for(root, order), order,
+                                           _closed_preexport=run.get("status") == "canceled")
     if "tpe_delivery_reservation" not in run:
         from dsnnml.service.tpe_delivery_reservation import _delivery_source
 
@@ -480,10 +491,22 @@ def close_preexport_cancellation(repository, jobs_root, run_id, *, reason, cance
     """Trusted owner closes completed training before export; no budget refund."""
     from dsnnml.service.tpe_failure_completion import _close_failure
 
+    selected = "tpe_selection_settlement" in repository.get_run_with_order(run_id)["run"]
+
     def check_unstarted():
         require_export_unstarted(Path(jobs_root).absolute() / run_id, {})
+        if selected:
+            inspect_preexport_cancellation(repository, jobs_root, run_id, cancellation_token=cancellation_token)
 
-    return _close_failure(repository, jobs_root, run_id, error=reason, cancellation_token=cancellation_token,
+    class FinalRecheck:
+        def raise_if_requested(self, point):
+            if cancellation_token is not None:
+                cancellation_token.raise_if_requested(point)
+            if point == "tpe_failure_before_commit":
+                check_unstarted()
+
+    return _close_failure(repository, jobs_root, run_id, error=reason,
+        cancellation_token=FinalRecheck() if selected else cancellation_token,
         directory_name="tpe-preexport-cancellation-completion", terminal_status="canceled",
         inspect_running=inspect_preexport_cancellation, inspect_closed=inspect_closed_preexport_cancellation,
         precommit_check=check_unstarted)

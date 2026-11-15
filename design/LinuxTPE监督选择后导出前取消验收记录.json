@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "6e2d607",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_unbound_preexport_cancellation_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "910c184d87ec060db223ec25fc57deebdb6772ff35a8337fd9c951622732588b",
+    "dsnnml/service/tpe_stage_cancellation.py": "e6904c4c045e0584ef351d95939bd09cfbb7710c4c672b3cc12155a358e0854e",
+    "tests/service/test_linux_tpe_selection_supervision.py": "f27d0ae32528e4810397c10a5b7b635d8e06d794cc8333d13cf9cc2dc55e4833"
+  },
+  "scope": [
+    "Normal supervised selection is committed and settled; no export budget binding or export process has started. Root and completed-training-child cooperative cancellation uses the exact full supervisor cost rather than the lower original worker-only reservation cost.",
+    "Use existing preexport cancellation inspection/closure and original successful selection response/stops. Full ancestor transaction rechecks actual evidence after the final hook; corruption rolls back without rewriting or repairing the original receipt.",
+    "Read the actual canceled lifecycle through its canonical original preexport closure. Structural recognition is separate from numerical source/selection/budget reproof; no fake running repository, export start or export stop is created.",
+    "Replay is immutable; closure authority/bill/snapshot/status/stop tampering is rejected read-only. Original training history and failed ancestors remain. Canceled sources cannot register retries; HTTP status is 200 and retry is 409 TPE_RETRY_NOT_AVAILABLE."
+  ],
+  "failed_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-preexport-cancel-red-20261115.xml",
+      "sha256": "d19c36f5042daa8a4b131b6f142fa206f26460e7bb466d976a6f55a713fbf68e",
+      "failed": 1, "deselected": 17, "seconds": 11.14,
+      "reason": "Actual preexport cancellation used charged_seconds 3.705036316008625 instead of the original supervised bill 7.174893761. The lower worker reservation omitted supervisor overhead."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-preexport-cancel-commit-red-20261115.xml",
+      "sha256": "e705e652642eefcf8ea7d06b25635c4797a7c39b3382b08c3625da4a02793562",
+      "failed": 1, "deselected": 17, "seconds": 11.58,
+      "reason": "Cost assertions passed, but original selection receipt changed at the final hook and canceled Run still committed. Added in-transaction and post-hook full reproof before commit."
+    }
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-preexport-cancel-check-95ohqrq3",
+    "source_manifest_sha256": "5186bb8b41a9ae669213a11ab9cbe8be2bb74c7c4435c3632fab8e428bfb4478",
+    "files": 2011, "bytes": 14586347,
+    "report": ".artifact-work/linux-tpe-selection-preexport-cancel-check-20261115.xml",
+    "sha256": "a464f11a3a2f22a9a6a214f12a43e7a9d973da6bf0dff02a1baa199111743e95",
+    "passed": 2, "deselected": 16, "seconds": 99.16,
+    "returncode": 0, "unchanged_sources": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true, "mismatches": [],
+    "closed_runs": [
+      {"kind": "root", "run_id": "run", "reserved_epochs": 2,
+       "charged_seconds": 7.178356445, "remaining_seconds": 292.82164355500004, "original_timeout_seconds": 300},
+      {"kind": "training_child", "run_id": "retry-15f71b29c1ad9b39b94e", "reserved_epochs": 3,
+       "charged_seconds": 22.273760564, "remaining_seconds": 277.726239436, "original_timeout_seconds": 300}
+    ]
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-preexport-cancel-contracts-20261115.xml",
+    "sha256": "4b8eaeb3d5bff91c1b2a827d6e4f80eaf2b0949584af3d5a4b5d5ac407c7f0e8",
+    "passed": 288, "skipped": 10, "deselected": 16, "seconds": 77.75
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/tpe-selection-preexport-cancel-win-contracts-20261115.xml",
+    "sha256": "b573f498787651d6b135137ba7856d8cdb01433ec7d0df911a3d797119a473ce",
+    "passed": 278, "skipped": 10, "deselected": 16, "seconds": 80.36
+  },
+  "contract_scope": "Shared no-training recovery/closure/history/export/ancestor and preexport/durable/delivery cancellation checks; Linux adds runtime/HTTP refusal. Ten root source/grandparent variants are inapplicable. The not-real selector excluded thirteen real Windows process cases and three no-training ancestor transaction cases; the latter are separately covered below.",
+  "ancestor_transaction_supplement": {
+    "linux_report": ".artifact-work/linux-tpe-selection-preexport-cancel-authority-20261115.xml",
+    "linux_sha256": "3343e8bf30974effcba4cbeb659b40db8402c23b16b723cc1b3ece7ec541ef9a",
+    "linux_passed": 3, "linux_seconds": 1.86,
+    "windows_report": ".artifact-work/tpe-selection-preexport-cancel-authority-win-20261115.xml",
+    "windows_sha256": "f4c578c45385aee8778e09fa7de3fe41d99a5a57fc6eb9aa4cc20286d3ba5867",
+    "windows_passed": 3, "windows_seconds": 3.09,
+    "scope": "All three ancestor levels changed between observation and real database transaction; explicitly no numerical training."
+  },
+  "adjacent_cancellation_regressions": {
+    "candidate": "/tmp/dsnnml-tpe-selection-preexport-cancel-check-95ohqrq3",
+    "report": ".artifact-work/linux-tpe-selection-preexport-cancel-regressions-20261115.xml",
+    "status": "passed",
+    "sha256": "86e04f5e7fe80550e5887efee6a1d8b201844bf9991c7894b2b01bf2439c7789",
+    "passed": 4, "deselected": 14, "seconds": 378.38,
+    "scope": "Four root/child export-worker and pre-publication-receipt cancellations. Historical records are not substituted for this run."
+  },
+  "initial_documentation": {
+    "report": ".artifact-work/tpe-selection-preexport-cancel-docs-20261115.xml",
+    "sha256": "104f06fc43a5991a85242ac602d92a794b2af9f69956897d2dba140b93c14274",
+    "passed": 4, "seconds": 3.46, "catalog_files": 253, "catalog_errors": [],
+    "scope": "Current in-progress status, registered requirement, API/sample boundaries, local links and JSON inventory. Final updates require another check.",
+    "warning": "Exit 0 with existing ignored pyreadline3 destructor warning; Linux contracts report existing Python 3.8 cryptography deprecation. No environment change."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-selection-preexport-cancel-final-docs-20261115.xml",
+    "sha256": "4f09b3bac1bad33d8b66037aefb0348887d0e515b6008e27142695f1cc387539",
+    "passed": 4, "seconds": 3.24, "catalog_files": 253, "catalog_errors": [],
+    "scope": "Final current/history, registered requirement, API/sample boundaries, local links and JSON inventory; initial checks are not counted again.",
+    "warning": "Exit 0 with existing ignored pyreadline3 destructor warning. No environment change."
+  },
+  "remaining": [
+    "Export budget already bound but process unstarted, prepublication/postpublication gaps and remaining partial-publication windows require explicit qualification.",
+    "Original-service exit, exhausted budgets, default controller/automatic takeover, registration, queues and positive HTTP before public Linux opening."
+  ],
+  "constraints": [
+    "Keep Python 3.8, locked dependencies, real tasks/models, partial artifacts, failed evidence and both sealed packages. No install, deployment, GPU, stress, cleanup, repack or push.",
+    "No fabricated stop, silent retraining or cost refund. WIN01 pending; FMU deferred. No multi-seed, multi-objective, parallel or cross-host qualification."
+  ]
+}

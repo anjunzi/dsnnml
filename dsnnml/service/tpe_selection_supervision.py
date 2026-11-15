@@ -106,7 +106,7 @@ def inspect_selection_stopped(repository, request, order):
     return details[-1]
 
 
-def _inspect_stopped(repository, request, order, *, closed=False, export_history=False):
+def _inspect_stopped(repository, request, order, *, closed=False, export_history=False, preexport_closed=False):
     from dsnnml.service.linux_tpe_binding import read_formal
 
     root, _ = _binding(request, order)
@@ -123,27 +123,32 @@ def _inspect_stopped(repository, request, order, *, closed=False, export_history
         raise ValueError("selection formal receipt changed")
     before = repository.get_run_with_order(root.name)
     authorities = capture_delivery_authorities(repository, before)
-    if (type(closed) is not bool or type(export_history) is not bool or closed and export_history
-            or not export_history and before["run"].get("status") != ("failed" if closed else "running")):
+    if (any(type(flag) is not bool for flag in (closed, export_history, preexport_closed))
+            or sum((closed, export_history, preexport_closed)) > 1
+            or not export_history and before["run"].get("status") != (
+                "canceled" if preexport_closed else "failed" if closed else "running")):
         raise ValueError("selection inspection requires its exact lifecycle")
-    entry = _closed_entry(root, before, authorities) if closed else None
+    entry = (inspect_selection_preexport_closure(root, before, authorities) if preexport_closed else
+             _closed_entry(root, before, authorities) if closed else None)
     original = baseline["authorities"]
     running = (_export_history_run(repository, request, order) if export_history else
-               entry["before_run"] if closed else before["run"])
+               entry["before_run"] if closed or preexport_closed else before["run"])
     later = ("tpe_export_settlement", "tpe_publication", "tpe_publication_settlement") if export_history else ()
     current_run = {key: value for key, value in running.items() if key not in (FIELD, BILL, *later)}
     if (list(authorities[:-1]) != original[:-1] or before["order"] != order
             or original[-1] != {"order": order, "run": current_run}
             or current_run.get("status") != "running"):
         raise ValueError("selection source or ancestor authority changed")
-    _, source = _delivery_source(repository, root.parent, root.name, None, _historical=closed or export_history)
+    historical = closed or export_history or preexport_closed
+    _, source = _delivery_source(repository, root.parent, root.name, None, _historical=historical)
     if source != baseline["source"]:
         raise ValueError("selection completed training evidence changed")
     stopped = receipt["stopped"]
     check_delivery_authorities(repository, authorities)
     if ([_read(path) for path in paths] != raw or read_formal(root, binding, paths[2].name) != formal
-            or _delivery_source(repository, root.parent, root.name, None, _historical=closed or export_history)[1] != source
+            or _delivery_source(repository, root.parent, root.name, None, _historical=historical)[1] != source
             or (export_history and _export_history_run(repository, request, order) != running)
+            or (preexport_closed and inspect_selection_preexport_closure(root, before, authorities) != entry)
             or (closed and _closed_entry(root, before, authorities) != entry)):
         raise ValueError("selection stopped evidence changed during inspection")
     report = {"version": "tpe-selection-stop-evidence-v1", "run_id": root.name,
@@ -301,11 +306,12 @@ def _completed_bill(repository, root, before, baseline, binding, stopped, *, exp
     return report
 
 
-def inspect_completed_selection(repository, request, order):
+def inspect_completed_selection(repository, request, order, *, _closed_preexport=False):
     """Reprove the normal return and full elapsed cost; do not authorize delivery."""
-    details = _inspect_stopped(repository, request, order)
+    details = _inspect_stopped(repository, request, order, preexport_closed=_closed_preexport)
     report = _completed_bill(repository, *details)
-    if _inspect_stopped(repository, request, order) != details or _completed_bill(repository, *details) != report:
+    if (_inspect_stopped(repository, request, order, preexport_closed=_closed_preexport) != details
+            or _completed_bill(repository, *details) != report):
         raise ValueError("completed selection changed during inspection")
     return report
 
@@ -399,6 +405,38 @@ def _export_history_run(repository, request, order):
     return run
 
 
+def inspect_selection_preexport_closure(root, record, authorities):
+    """Bind the canceled pre-export decision; numerical proof belongs to caller."""
+    from dsnnml.service.tpe_failure_completion import _digest
+    from dsnnml.service.tpe_stage_cancellation import (
+        _closed_cancellation_binding,
+        require_export_unstarted,
+    )
+
+    run = record["run"]
+    bill = run.get(BILL)
+    directory = root / "tpe-preexport-cancellation-completion"
+    if (root.resolve(strict=True) != root or directory.resolve(strict=True) != directory
+            or run.get("status") != "canceled" or run.get("internal_execution_contract") != CONTRACT
+            or not authorities or authorities[-1] != record or type(bill) is not dict
+            or bill.get("phase") != "selected" or bill.get("settlement_performed") is not True):
+        raise ValueError("selected preexport closure lacks its exact canceled authority")
+    require_export_unstarted(root, run)
+    raw = _read(directory / "entry.json")
+    entry = _decode(raw)
+    report = {"version": "tpe-preexport-cancellation-evidence-v1", "run_id": root.name,
+              "phase": "canceled", "stage": "before_export", "previous_phase": "selected",
+              "next_stage_started": False, "bill_sha256": _digest(bill),
+              **{key: bill[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs")},
+              "closure_authorized": False, "recovery_authorized": False, "writes_performed": False}
+    _closed_cancellation_binding(root, record, authorities, report, "preexport")
+    if (type(entry["status_before_sha256"]) is not str or len(entry["status_before_sha256"]) != 64
+            or any(char not in "0123456789abcdef" for char in entry["status_before_sha256"])
+            or _read(root / "status.json") != _bytes(run) or _read(directory / "entry.json") != raw):
+        raise ValueError("selected preexport cancellation replica or decision changed")
+    return entry
+
+
 def inspect_selection_delivery_closure(root, record, authorities):
     """Bind selected delivery failure/cancellation; stop and cost need reproof.
 
@@ -410,6 +448,9 @@ def inspect_selection_delivery_closure(root, record, authorities):
     from dsnnml.service.tpe_failure_completion import _digest, _final
 
     run, order = record["run"], record["order"]
+    if (run.get("status") == "canceled" and isinstance(run.get(FIELD), dict)
+            and run[FIELD].get("phase") == "reserved"):
+        return inspect_selection_preexport_closure(root, record, authorities)
     outcome = run.get("status")
     if outcome not in {"failed", "canceled"}:
         raise ValueError("selected delivery closure requires failed or canceled lifecycle")
