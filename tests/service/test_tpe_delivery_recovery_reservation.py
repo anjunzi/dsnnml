@@ -1,5 +1,6 @@
 """Real SQLite recovery claims; numerical evidence is mocked only in this file."""
 
+import copy
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -31,6 +32,89 @@ def prepared(tmp_path, monkeypatch, depth=1):
         repository._upsert_run(connection, {**source["run"], "tpe_export_settlement": bill})
     monkeypatch.setattr("dsnnml.service.tpe_delivery_recovery.inspect_delivery_recovery", lambda *a, **k: dict(bill))
     return repository, target["job_id"]
+
+
+def _selected_finalization_source(tmp_path, monkeypatch):
+    repository, target = prepared(tmp_path, monkeypatch)
+    run = repository.get_run("root")
+    run.update(tpe_selection_settlement={"phase": "selected", "settlement_performed": True},
+               tpe_publication={"phase": "published"}, tpe_publication_settlement={
+                   "phase": "published", "settlement_performed": True,
+                   "charged_seconds": 40., "remaining_seconds": 80., "reserved_epochs": 2})
+    original = {**copy.deepcopy(run), "status": "running"}
+    run["tpe_finalization"] = dict(version="tpe-finalization-v1", phase="failed", before_run=original,
+        charged_seconds=45., remaining_seconds=75., reserved_epochs=2, run_success_authorized=False)
+    with repository._connect() as connection:
+        repository._upsert_run(connection, run)
+    return repository, target
+
+
+@pytest.mark.parametrize("exhausted", [False, True])
+def test_selected_finalization_claim_uses_latest_cost_without_refunding(tmp_path, monkeypatch, exhausted):
+    from dsnnml.service import tpe_delivery_recovery as recovery
+
+    repository, target = _selected_finalization_source(tmp_path, monkeypatch)
+    run = repository.get_run("root")
+    if exhausted:
+        run["tpe_finalization"].update(charged_seconds=120., remaining_seconds=0.)
+        with repository._connect() as connection:
+            repository._upsert_run(connection, run)
+    clock = [0.]
+    monkeypatch.setattr(recovery.time, "monotonic", lambda: clock[0])
+
+    def proof(*args, **kwargs):
+        assert not exhausted, "exhausted finalization must not reach numerical verification"
+        clock[0] = 2.
+        return dict(charged_seconds=45., remaining_seconds=75., reserved_epochs=2)
+
+    monkeypatch.setattr(recovery, "inspect_delivery_recovery", proof)
+    before = repository.get_run(target)
+    if exhausted:
+        with pytest.raises(ValueError, match="source bill with remaining budget"):
+            reserve_delivery_recovery(repository, tmp_path, "root", target)
+        assert repository.get_run(target) == before
+    else:
+        result = reserve_delivery_recovery(repository, tmp_path, "root", target)
+        assert result["charged_seconds"] == 47. and result["remaining_seconds"] == 73.
+        assert result["reserved_epochs"] == 2 and not result["recovery_authorized"]
+    assert repository.get_run("root") == run
+
+
+@pytest.mark.parametrize("fault", ["canceled", "completed", "missing", "nested", "completion",
+                                   "publication_changed", "nan_budget", "boolean_budget", "unselected", "contract"])
+def test_selected_finalization_cannot_fall_back_to_earlier_cost(tmp_path, monkeypatch, fault):
+    from dsnnml.service import tpe_delivery_recovery as recovery
+
+    repository, target = _selected_finalization_source(tmp_path, monkeypatch)
+    run = repository.get_run("root")
+    cost = run["tpe_finalization"]
+    if fault in {"canceled", "completed"}:
+        cost["phase"] = fault
+    elif fault == "missing":
+        run["tpe_finalization"] = None
+    elif fault == "nested":
+        cost["before_run"]["tpe_finalization"] = {}
+    elif fault == "completion":
+        run["tpe_completion"] = {}
+    elif fault == "publication_changed":
+        run["tpe_publication_settlement"]["charged_seconds"] += 1
+    elif fault == "unselected":
+        run.pop("tpe_selection_settlement")
+    elif fault == "contract":
+        cost["before_run"]["internal_execution_contract"] = "unqualified"
+    else:
+        cost["remaining_seconds"] = float("nan") if fault == "nan_budget" else True
+    with repository._connect() as connection:
+        repository._upsert_run(connection, run)
+    before = repository.get_run(target)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("invalid finalization reached numerical verification")
+
+    monkeypatch.setattr(recovery, "inspect_delivery_recovery", forbidden)
+    with pytest.raises(ValueError):
+        reserve_delivery_recovery(repository, tmp_path, "root", target)
+    assert repository.get_run(target) == before
 
 
 def test_grandparent_change_cannot_commit_recovery_reservation(tmp_path, monkeypatch):

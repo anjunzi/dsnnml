@@ -1,0 +1,154 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "a14b427",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_selected_finalization_failure_delivery_only_recovery_performance_margin_pending_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_completion.py": "843e2e4e8133658f620deb7bfaa240e17b98fb74cd5881358df037e88b3ea581",
+    "dsnnml/service/tpe_delivery_recovery.py": "03b8841bffd938e22edd34202abeb10a5757e46ba4cef364f9bc7f46137854c8",
+    "dsnnml/service/tpe_delivery_preparation_supervision.py": "8aeba38752f0446d876b621a65015d489e7efeb8d276ca02e747dce4d7eaee3d",
+    "tests/service/test_linux_tpe_selection_supervision.py": "313d4004187f22653d38857ad6cfcd39410183ac541faef57a4b2d28f01dcaac",
+    "tests/service/test_tpe_delivery_recovery_reservation.py": "06a57bac4415196abb61bc35525cd7a44c19c8f869ca4b758a5e5f21edb9f487"
+  },
+  "scope": [
+    "Injected I/O error at the last success-commit checkpoint rolls back success and settles failed finalization. Existing dedicated closure keeps publication and partial completion files, full ancestor proof and all latest cost.",
+    "Latest finalization bill routes before selection/export/publication; malformed/canceled/completed/nested/mismatched/unqualified sources and nonfinite/exhausted budgets never fall back to an earlier cheaper bill.",
+    "Scalar source admission is limited to the original supervised selected path. Original exact finalization binding pins the new recovery supervisor; its worker independently verifies full numerical publication, original stops and all ancestors.",
+    "Root to second-generation and training-child to third-generation recovery use existing actual lifecycle, verification/import/export/publication workers and final completed reload. Optimizer updates are forbidden in all recovery workers; source/ancestors/partial completion files remain byte-identical.",
+    "Commit-time original selection stop tampering rolls back the failure close; closure/model/checkpoint/partial-file tampering is refused read-only. Original failure close remains idempotent.",
+    "HTTP failed source and succeeded successor queries return 200; failed source model/card 409 and public Linux retry 503. No positive public Linux API admission.",
+    "Real SQLite no-training reservation tests prove the latest 45-second finalization budget, rather than 40-second publication, plus 2 seconds of verification yields 47 charged/73 remaining. Exhausted and invalid sources cannot claim a child.",
+    "Third-generation performance margin remains small: actual cumulative cost 288.859 of 300 seconds. Whole test wall time 585.65 seconds includes repeated independent validation; neither number authorizes increasing the Run limit."
+  ],
+  "root_candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-finalization-recovery-bound-axx4ew9b",
+    "source_manifest_sha256": "60fa17bdc248c6dd87d2632b16a3673f7b9c6bbf1b0403f4cfe3625c791504b2",
+    "files": 2011,
+    "bytes": 14620044,
+    "report": ".artifact-work/linux-tpe-selection-finalization-recovery-bound-20261115.xml",
+    "sha256": "106c7407229f933a7a6158602d8951e2e9736bf1e3fcf3192b27e328052f079f",
+    "tests": 1,
+    "failures": 0,
+    "seconds": 124.888,
+    "passed": 1,
+    "deselected": 33,
+    "returncode": 0,
+    "unchanged_sources": true
+  },
+  "final_candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-finalization-recovery-child-bfhsunau",
+    "source_manifest_sha256": "5e15104623c73ef757e5530bcddfb5df34274c7a4135c43caeb9402c9a951385",
+    "files": 2011,
+    "bytes": 14624119,
+    "report": ".artifact-work/linux-tpe-selection-finalization-recovery-child-20261115.xml",
+    "sha256": "f7953ba0f40c2554206e91857d289b120ef3fec0985cb72b2c867e3a96adc9cf",
+    "tests": 1,
+    "failures": 0,
+    "seconds": 585.653,
+    "passed": 1,
+    "deselected": 33,
+    "returncode": 0,
+    "unchanged_sources": true,
+    "changed_from_root_candidate": [
+      "tests/service/test_tpe_delivery_recovery_reservation.py"
+    ],
+    "post_regression_full_source_audit": {
+      "files": 2011,
+      "mismatches": [],
+      "shared_files_verified_in_both_candidates_and_workspace": 2010,
+      "root_production_and_chain_test_unchanged": true
+    }
+  },
+  "actual_completed_run_costs": [
+    {
+      "case": "root",
+      "run_id": "retry-8d72e3af402156476d48",
+      "attempt": 2,
+      "charged_seconds": 72.594794292999,
+      "remaining_seconds": 227.405205707001,
+      "reserved_epochs": 2
+    },
+    {
+      "case": "child",
+      "run_id": "retry-8e7d14884df213b73f26",
+      "attempt": 3,
+      "charged_seconds": 288.8590523960054,
+      "remaining_seconds": 11.140947603994675,
+      "reserved_epochs": 3
+    }
+  ],
+  "contracts": {
+    "linux": {
+      "report": ".artifact-work/linux-tpe-finalization-recovery-contracts-20261115.xml",
+      "sha256": "7eff8b332b09743e935e485d82cd1168a2fa95ce3efce4e463d09fbb864ea3a1",
+      "tests": 137,
+      "failures": 0,
+      "seconds": 37.042,
+      "passed": 137,
+      "deselected": 4
+    },
+    "windows": {
+      "report": ".artifact-work/tpe-finalization-recovery-win-contracts-20261115.xml",
+      "sha256": "e8668107a1f4c73e76f72b5a7b0a0fe766b3f367485408e1ceabb8f3d2df864b",
+      "tests": 137,
+      "failures": 0,
+      "seconds": 43.394,
+      "passed": 137,
+      "deselected": 4
+    },
+    "scope": "Completion, finalization failure, training-preparation history, scalar recovery reservation (12 new cases), vector finalization reservation and delivery-preparation owner contracts. Four real process tests excluded on each platform; not counted as passes or WIN01 reruns."
+  },
+  "red": {
+    "report": ".artifact-work/linux-tpe-selection-finalization-recovery-red-20261115.xml",
+    "sha256": "0d1523e5ae443ef5196eb40df74096856e4996e1bd4119f6141cdded2cc2f202",
+    "tests": 1,
+    "failures": 1,
+    "seconds": 37.46,
+    "deselected": 33,
+    "returncode": 1,
+    "reason": "Exact new chain failed in _source_bill_field: selected finalization was rejected as ambiguous later accounting. Preserve original candidate and failed artifacts."
+  },
+  "adjacent_regression": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-finalization-recovery-adjacent-20261115.xml",
+    "scope": "Same final candidate: root finalization cancellation and root publication rollback failure delivery-only recovery.",
+    "sha256": "7b9611ce7acf98036de7f753d9af7d505edfe57de356c224ad5a6c664f50842e",
+    "passed": 2,
+    "seconds": 119.002,
+    "deselected": 32,
+    "returncode": 0
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-finalization-recovery-docs-20261115.xml",
+    "sha256": "cb04023c2f0085da1c4101d322636581e01a0cba728f5bef195d9bb1cc21c6a3",
+    "passed": 4,
+    "seconds": 3.263,
+    "status": "passed",
+    "catalog_files": 260,
+    "catalog_errors": [],
+    "scope": "Current/history separation, registered requirement, API/sample boundaries, local links and JSON; Ruff and git diff --check passed.",
+    "warnings": "Existing Linux Python 3.8 cryptography deprecation; Windows ignored pyreadline3 destructor warning, exit 0. No dependency changes."
+  },
+  "updated_documentation_files": [
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md",
+    "design/API接入总规范.md",
+    "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md",
+    "design/文档清单与维护规则.md",
+    "design/LinuxTPE最终提交失败恢复验收记录.json"
+  ],
+  "remaining": [
+    "Prioritize protected operation-local reuse of repeated read-only finalization history; keep full ancestor/byte guards and final verification, do not increase budget.",
+    "Unconfirmed finalization hard exit, service exit, exhausted budget/queue and default controller/takeover/formal registration/positive HTTP remain.",
+    "This batch does not admit arbitrary scalar finalization, canceled sources, multi-seed/multi-objective/parallel/GPU/cross-host paths."
+  ],
+  "constraints": [
+    "No silent retraining or invented receipts. Preserve actual tasks/models, partial artifacts, all failed and necessary evidence and sealed delivery ZIPs.",
+    "Python 3.8 and locked dependencies unchanged. No install/deployment/GPU/stress/repack/push; WIN01 pending, FMU deferred.",
+    "Continuous goal remains active; no hourly automation."
+  ]
+}

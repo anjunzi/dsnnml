@@ -313,6 +313,12 @@ def _capture(repository, request, order, stage, *, _multi=False):
             _closed_entry(root.parent / source["job_id"], records[-2], records[:-1])
             # Bind the exact closed source and ancestors at supervisor startup;
             # the worker independently revalidates actual stop and numerical cost.
+        elif source_field == "tpe_finalization" and not _multi:
+            from dsnnml.service.tpe_completion import inspect_selected_finalization_binding
+
+            inspect_selected_finalization_binding(root.parent / source["job_id"], records[-2], records[:-1])
+            # Bind only the original failed finalization and full ancestry.
+            # The owned verifier still rechecks numerical publication and costs.
         elif source_field == "tpe_finalization" and _multi:
             from dsnnml.service.tpe_failure_completion import _final
 

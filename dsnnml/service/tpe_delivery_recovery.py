@@ -59,6 +59,23 @@ FIELD = "tpe_delivery_recovery"
 def _source_bill_field(run):
     from dsnnml.service.linux_tpe_preexport import completed_training_gap
 
+    if "tpe_finalization" in run:
+        cost = run["tpe_finalization"]
+        original = cost.get("before_run") if isinstance(cost, dict) else None
+        contract = run.get("internal_execution_contract")
+        selected_scalar = contract == CONTRACT and "tpe_selection_settlement" in run
+        if (not (contract == MULTI_CONTRACT or selected_scalar)
+                or not isinstance(cost, dict) or cost.get("version") != "tpe-finalization-v1"
+                or cost.get("phase") != "failed" or cost.get("run_success_authorized") is not False
+                or not isinstance(original, dict) or "tpe_finalization" in original
+                or original.get("internal_execution_contract") != contract
+                or "tpe_completion" in run or "tpe_completion" in original
+                or _source_bill_field(original) != "tpe_publication_settlement"
+                or original.get("tpe_publication_settlement") != run.get("tpe_publication_settlement")):
+            raise ValueError("delivery recovery requires a failed finalization source bill")
+        # Routing only. Never refund final proof work by selecting publication
+        # or the earlier selection bill; the closed inspector proves this cost.
+        return "tpe_finalization"
     if "tpe_selection_settlement" in run:
         if run.get("internal_execution_contract") != CONTRACT:
             raise ValueError("interrupted selection recovery requires the scalar contract")
@@ -77,18 +94,6 @@ def _source_bill_field(run):
         return "tpe_selection_settlement"
     if completed_training_gap(run):
         return "tpe_delivery_reservation" if "tpe_delivery_reservation" in run else "tpe_supervised_settlement"
-    if "tpe_finalization" in run:
-        cost = run["tpe_finalization"]
-        original = cost.get("before_run") if isinstance(cost, dict) else None
-        if (run.get("internal_execution_contract") != MULTI_CONTRACT
-                or not isinstance(cost, dict) or cost.get("version") != "tpe-finalization-v1"
-                or cost.get("phase") != "failed" or cost.get("run_success_authorized") is not False
-                or not isinstance(original, dict) or "tpe_finalization" in original
-                or "tpe_completion" in run or "tpe_completion" in original
-                or _source_bill_field(original) != "tpe_publication_settlement"
-                or original.get("tpe_publication_settlement") != run.get("tpe_publication_settlement")):
-            raise ValueError("delivery recovery requires a failed finalization source bill")
-        return "tpe_finalization"
     ledger = run.get("tpe_preparation_success")
     sealed = "tpe_preparation_success" in run
     if sealed and (not isinstance(ledger, dict) or not ledger
@@ -554,10 +559,13 @@ def _inspect_delivery_recovery(repository, jobs_root, source_id, child_id, *, ca
                 raise ValueError("delivery recovery has no remaining time")
             return "preexport", saved
         if bill_field == "tpe_finalization":
-            from dsnnml.service.tpe_completion import inspect_closed_multi_finalization_failure
+            from dsnnml.service.tpe_completion import (
+                inspect_closed_multi_finalization_failure,
+                inspect_closed_tpe_finalization_failure,
+            )
 
             saved = source["run"][bill_field]
-            report = inspect_closed_multi_finalization_failure(
+            report = (inspect_closed_multi_finalization_failure if multi else inspect_closed_tpe_finalization_failure)(
                 repository, root, source_id, cancellation_token=cancellation_token)
             if (report["phase"] != "failed" or report["finalization_sha256"] != hashlib.sha256(_bytes(saved)).hexdigest()
                     or any(report[key] != saved[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"))):

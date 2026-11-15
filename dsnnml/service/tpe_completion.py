@@ -364,6 +364,15 @@ def inspect_closed_multi_finalization_failure(repository, jobs_root, run_id, *, 
                                          cancellation_token=cancellation_token, _multi=True)
 
 
+def inspect_closed_tpe_finalization_failure(repository, jobs_root, run_id, *, cancellation_token=None):
+    """Reprove selected scalar finalization; no reservation or execution grant."""
+    run = repository.get_run_with_order(run_id)["run"]
+    if run.get("internal_execution_contract") != CONTRACT or "tpe_selection_settlement" not in run:
+        raise ValueError("scalar finalization source requires its original supervised selection")
+    return _inspect_finalization_failure(repository, jobs_root, run_id, closed=True,
+                                         cancellation_token=cancellation_token)
+
+
 def close_multi_tpe_finalization_failure(repository, jobs_root, run_id, *, error, cancellation_token=None):
     """Close a proven vector finalization failure with all ancestors pinned."""
     return close_tpe_finalization_failure(repository, jobs_root, run_id, error=error,
