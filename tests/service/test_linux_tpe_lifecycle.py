@@ -53,6 +53,123 @@ def _selection_unresponsive(context):
     return _without_training(_selection_worker, context)
 
 
+def _selection_cooperative_cancel(context):
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_cancellation import DurableTPECancellation, request_tpe_cancellation
+    from dsnnml.service.tpe_selection_supervision import _selection_worker
+    from tests.service.test_tpe_delivery_dispatch import _without_training
+
+    root = context.runtime.local_workspace()
+    repo = ProductionOrderRepository(root.parent)
+    original = context.cancellation_token
+    durable = DurableTPECancellation(repo, root.parent, root.name)
+
+    class CooperativeRead:
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "tpe_delivery_verification_budget":
+                request_tpe_cancellation(repo, root.parent, root.name, reason="cancel owned selection")
+            durable.raise_if_requested(point)
+
+    context.cancellation_token = CooperativeRead()
+    return _without_training(_selection_worker, context)
+
+
+@pytest.mark.parametrize("kind", ["root", "child"])
+def test_owned_selection_cooperative_cancellation_preserves_response_and_closes(tmp_path, monkeypatch, kind):
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.domain.cancellation import CancellationRequested
+    from dsnnml.service import tpe_selection_supervision as selection
+    from dsnnml.service.app import create_app
+    from dsnnml.service.linux_search_supervision import encoded
+    from dsnnml.service.tpe_journal import _bytes
+    from dsnnml.service.tpe_supervision import TPERegisteredRootStopRecorder
+
+    budget = 120 if kind == "root" else 300
+    repo, root = _setup(tmp_path, timeout_seconds=budget)
+    initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    ancestor = None
+    if kind == "child":
+        from dsnnml.service.tpe_training_dispatch import execute_training_retry
+        from tests.service.test_tpe_supervision import _partial_tpe_failure
+
+        with monkeypatch.context() as patch:
+            patch.setattr(dispatch, "_search_worker", _partial_tpe_failure)
+            assert execute_tpe_lifecycle(repo, tmp_path, root.name)["status"] == "failed"
+        ancestor = root, repo.get_run_with_order(root.name), _files(root)
+        root = _queued_child(repo, tmp_path, root.name, "cooperative-selection-child")
+        execute_training_retry(repo, tmp_path, root.name)
+    order = repo.get_run_with_order(root.name)["order"]
+    request = selection._request_for(root, order)
+    if kind == "root":
+        dispatch._execute(request, dispatch._search_worker, TPERegisteredRootStopRecorder(repo, request, order), budget, None)
+    monkeypatch.setattr(selection, "_selection_worker", _selection_cooperative_cancel)
+    # The original owner consumes the actual cooperative response. No parent
+    # cancellation polling is injected; forced termination has separate tests.
+    with pytest.raises(CancellationRequested, match="cancel owned selection"):
+        selection.execute_owned_selection(repo, request, order)
+    bill = repo.get_run(root.name)["tpe_selection_settlement"]
+    assert bill["phase"] == "canceled" and bill["settlement_performed"]
+    assert bill["reserved_epochs"] == (2 if kind == "root" else 3)
+    assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(budget)
+    receipt = json.loads((root / "tpe-selection-exit.json").read_text())
+    assert receipt["cancellation_request"] == json.loads((root / "cancel-request.json").read_text())
+    stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+    stopped = json.loads((stage / "stopped.json").read_text())
+    response = json.loads((stage / "response.json").read_text())
+    assert stopped["reason"] == "completed" and stopped["tree"]["exitcode"] == 0
+    assert response["status"] == "canceled" and response["reason"] == "cancel owned selection"
+    assert response["safe_point"] == "tpe_delivery_verification_budget"
+    assert bill["response_sha256"] == stopped["response_sha256"]
+    assert bill["supervised_elapsed_seconds"] == receipt["stopped"]["elapsed_seconds"] > 0
+    receipt_path, marker_path = root / "tpe-selection-exit.json", stage / "recorded.json"
+    stop_path, response_path = stage / "stopped.json", stage / "response.json"
+    originals = {path: path.read_bytes() for path in (receipt_path, marker_path, stop_path, response_path)}
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    for field, value in (("reason", "different cancellation"), ("request_id", "different-request"),
+                         ("status", "failed"), ("safe_point", ""), ("safe_point", []), ("safe_point", "x" * 201)):
+        try:
+            response_path.write_bytes(_bytes({**response, field: value}))
+            changed_stop = {**stopped, "response_sha256": hashlib.sha256(response_path.read_bytes()).hexdigest()}
+            stop_path.write_bytes(_bytes(changed_stop))
+            changed_receipt = json.loads(originals[receipt_path])
+            changed_receipt["stopped"]["linux"]["stopped_sha256"] = hashlib.sha256(encoded(changed_stop)).hexdigest()
+            receipt_path.write_bytes(_bytes(changed_receipt))
+            marker = json.loads(originals[marker_path])
+            marker["receipt_sha256"] = hashlib.sha256(receipt_path.read_bytes()).hexdigest()
+            marker_path.write_bytes(_bytes(marker))
+            damaged = _files(root)
+            with pytest.raises(ValueError, match="canceled response differs"):
+                selection.inspect_selection_failure(repo, tmp_path, root.name)
+            assert repo.get_run_with_order(root.name) == before and _files(root) == damaged
+        finally:
+            for path, raw in originals.items():
+                path.write_bytes(raw)
+    assert _files(root) == files
+    final, reused = selection.close_selection_failure(repo, tmp_path, root.name, error="cancel owned selection")
+    assert not reused and final["status"] == "canceled"
+    assert final["tpe_delivery_reservation"]["phase"] == "verifying"
+    assert not any(key in final for key in ("tpe_export_settlement", "tpe_publication", "tpe_completion"))
+    assert selection.inspect_closed_selection_failure(repo, tmp_path, root.name)["phase"] == "canceled"
+    assert selection.close_selection_failure(repo, tmp_path, root.name, error="cancel owned selection") == (final, True)
+    original = _files(root)
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "canceled"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "cooperative-selection"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+    assert repo.get_run(root.name) == final and _files(root) == original
+    if ancestor is not None:
+        source_root, record, source_files = ancestor
+        assert repo.get_run_with_order(source_root.name) == record and _files(source_root) == source_files
+
+
 @pytest.mark.parametrize("kind", ["root", "child"])
 def test_default_selection_forced_cancellation_closes_without_retry(tmp_path, monkeypatch, kind):
     import hashlib
@@ -159,6 +276,69 @@ def test_default_selection_forced_cancellation_closes_without_retry(tmp_path, mo
     if ancestor is not None:
         source_root, record, files = ancestor
         assert repo.get_run_with_order(source_root.name) == record and _files(source_root) == files
+
+
+@pytest.mark.parametrize("damage", [False, True])
+def test_default_cooperative_cancel_after_guardian_exit_requires_original_proof(tmp_path, monkeypatch, damage):
+    import time
+
+    from dsnnml.domain.cancellation import CancellationToken
+    from dsnnml.service import tpe_selection_supervision as selection
+    from dsnnml.service.linux_tpe_binding import _digest
+    from dsnnml.service.pod_process_identity import observe_pod_process
+    from dsnnml.service.tpe_lifecycle import TPELifecycleUnresolved
+
+    repo, root = _setup(tmp_path)
+
+    class ObserveAfterExit(CancellationToken):
+        observed = False
+        original_marker = None
+        marker = None
+
+        @property
+        def is_requested(self):
+            requested = super().is_requested
+            if requested and not self.observed:
+                # Inject a bounded owner scheduling delay, not a fabricated
+                # exit. The independent guardian keeps its original deadline.
+                binding = json.loads((root / "tpe-selection-start.json").read_text())
+                stage = root / ".linux-tpe-stages" / _digest(binding)
+                self.marker = stage / "recorded.json"
+                guardian = json.loads((stage / "binding.json").read_text())["guardian"]
+                deadline = time.monotonic() + 5
+                while not self.marker.exists() or observe_pod_process(
+                        guardian["identity"], expected_sha256=guardian["sha256"])["status"] != "stopped":
+                    if time.monotonic() >= deadline:
+                        raise AssertionError("original cooperative guardian did not stop")
+                    time.sleep(.01)
+                self.observed = True
+                if damage:
+                    self.original_marker = self.marker.read_bytes()
+                    self.marker.write_bytes(b"{}")
+            return requested
+
+    token = ObserveAfterExit()
+    monkeypatch.setattr(selection, "_selection_worker", _selection_cooperative_cancel)
+    if damage:
+        try:
+            with pytest.raises(TPELifecycleUnresolved):
+                execute_tpe_lifecycle(repo, tmp_path, root.name, cancellation_token=token)
+            assert token.observed and token.marker.read_bytes() == b"{}"
+            final = repo.get_run(root.name)
+            assert final["status"] == "running" and "tpe_selection_settlement" not in final
+            assert not (root / "tpe-selection-failure-completion").exists()
+        finally:
+            if token.original_marker is not None:
+                token.marker.write_bytes(token.original_marker)
+    else:
+        final = execute_tpe_lifecycle(repo, tmp_path, root.name, cancellation_token=token)
+        assert token.observed and final["status"] == "canceled"
+        bill = final["tpe_selection_settlement"]
+        assert bill["phase"] == "canceled" and bill["response_sha256"]
+        assert bill["reserved_epochs"] == 2
+        assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(120)
+        proof = selection.inspect_closed_selection_failure(repo, tmp_path, root.name)
+        assert proof["phase"] == "canceled" and not proof["recovery_authorized"]
 
 
 @pytest.mark.parametrize("kind", ["root", "child"])

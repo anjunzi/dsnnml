@@ -246,8 +246,15 @@ spawn nor retries reset it. No integration with public TPE admission yet.
         while process.is_alive():
             if cancellation_token is not None and cancellation_token.is_requested and not writer.closed:
                 cancel.set()
-                writer.send_bytes(b"owner_cancel")
-                writer.close()
+                try:
+                    writer.send_bytes(b"owner_cancel")
+                except BrokenPipeError:
+                    # The original guardian can exit between the alive check
+                    # and this write. A closed pipe proves nothing: still join
+                    # and validate its original stop/formal receipt below.
+                    pass
+                finally:
+                    writer.close()
             if time.monotonic_ns() > launch["deadline_ns"] + 3000000000:
                 raise NodeWorkerError("Linux stage guardian stop unproven")
             process.join(.02)

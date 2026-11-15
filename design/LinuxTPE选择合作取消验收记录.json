@@ -1,0 +1,598 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "712a569",
+  "requirement_id": "OPT-01i",
+  "status": "cooperative_and_late_owner_observation_qualified",
+  "algorithm_changed": true,
+  "public_linux_enabled": false,
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_process.py": "0a9f1a486bfc4fb9a8ab47870324dd26afe7b392589cc98a2b1601e057cad910",
+    "dsnnml/service/tpe_selection_supervision.py": "c72284d52f7a33edb793fbeaa6d600f3568441cdf76ec81bde93ce8781179e89",
+    "tests/service/test_linux_tpe_lifecycle.py": "f41dbdea5cfe200358edc4683053f56646d82b203bceac2e448e9e6e63966494"
+  },
+  "reports": [
+    {
+      "name": "selection-cooperative-red",
+      "path": ".artifact-work/linux-tpe-selection-cooperative-red-20261115.xml",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-selection-cooperative-red-8thfnus3",
+        "source_manifest_sha256": "911e052cf5dd7c95de9cc4dd95c00b8577235b7d848cec2a8600d55642f7e7a1",
+        "files": 2012,
+        "bytes": 14814299,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_lifecycle.py",
+          "-k",
+          "test_owned_selection_cooperative_cancellation_preserves_response_and_closes",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-selection-cooperative-red-8thfnus3/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-cooperative-red-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 1,
+        "unchanged_sources": true,
+        "report_sha256": "ed0d8a6f01dbc914d5213da0da4ecaf02a3b830b09a6f357a2b1f159c3f8f186"
+      },
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "seconds": 10.578,
+      "cases": [
+        {
+          "failure": "KeyError: 'tpe_selection_settlement'",
+          "name": "test_owned_selection_cooperative_cancellation_preserves_response_and_closes",
+          "seconds": 8.368
+        }
+      ]
+    },
+    {
+      "name": "selection-cooperative-green",
+      "path": ".artifact-work/linux-tpe-selection-cooperative-green-20261115.xml",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-selection-cooperative-green-5z412yv8",
+        "source_manifest_sha256": "e3ea40bbeb5d8f19696ceb735f16b94fda041b7a94b6902268a82fc4f5932653",
+        "files": 2012,
+        "bytes": 14815887,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_lifecycle.py",
+          "-k",
+          "test_owned_selection_cooperative_cancellation_preserves_response_and_closes",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-selection-cooperative-green-5z412yv8/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-cooperative-green-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "47ea9f8f92728cf76de265849830a22f1ba64080267f7f93659f9490bc3e0442"
+      },
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 12.675,
+      "cases": [
+        {
+          "failure": null,
+          "name": "test_owned_selection_cooperative_cancellation_preserves_response_and_closes",
+          "seconds": 10.464
+        }
+      ]
+    },
+    {
+      "name": "selection-cooperative-qualified",
+      "path": ".artifact-work/linux-tpe-selection-cooperative-qualified-20261115.xml",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-selection-cooperative-qualified-qhh666pf",
+        "source_manifest_sha256": "10e2921e784eb9ab15090d09fbb1e5023dd4bf47cdc80ef8c77c866e5ee60085",
+        "files": 2012,
+        "bytes": 14818876,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_lifecycle.py",
+          "-k",
+          "test_owned_selection_cooperative_cancellation_preserves_response_and_closes",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-selection-cooperative-qualified-qhh666pf/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-cooperative-qualified-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 1,
+        "unchanged_sources": true,
+        "report_sha256": "73be8afbf785f714563c67b0d2a39152312bd1232d629b1d3b50ed2afd1f775e"
+      },
+      "tests": 2,
+      "failures": 2,
+      "errors": 0,
+      "seconds": 47.338,
+      "cases": [
+        {
+          "failure": "AssertionError: Regex pattern did not match.\n Regex: 'canceled response differs'\n Input: 'Linux TPE stop or elapsed budget changed'",
+          "name": "test_owned_selection_cooperative_cancellation_preserves_response_and_closes[root]",
+          "seconds": 8.626
+        },
+        {
+          "failure": "AssertionError: Regex pattern did not match.\n Regex: 'canceled response differs'\n Input: 'Linux TPE stop or elapsed budget changed'",
+          "name": "test_owned_selection_cooperative_cancellation_preserves_response_and_closes[child]",
+          "seconds": 36.343
+        }
+      ]
+    },
+    {
+      "name": "selection-cooperative-rechecked",
+      "path": ".artifact-work/linux-tpe-selection-cooperative-rechecked-20261115.xml",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-selection-cooperative-rechecked-djn52wvo",
+        "source_manifest_sha256": "e027b429270acce9062524b4568bde7fc1b37dd848afc2a3addd02a77f311df7",
+        "files": 2012,
+        "bytes": 14818941,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_lifecycle.py",
+          "-k",
+          "test_owned_selection_cooperative_cancellation_preserves_response_and_closes",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-selection-cooperative-rechecked-djn52wvo/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-cooperative-rechecked-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "10e8a03ab468041efb0806fd3b8f56fdfb0879ab4c8ae98e7eef94b7bd367554"
+      },
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 70.02,
+      "cases": [
+        {
+          "failure": null,
+          "name": "test_owned_selection_cooperative_cancellation_preserves_response_and_closes[root]",
+          "seconds": 10.644
+        },
+        {
+          "failure": null,
+          "name": "test_owned_selection_cooperative_cancellation_preserves_response_and_closes[child]",
+          "seconds": 57.113
+        }
+      ]
+    },
+    {
+      "name": "selection-cooperative-exit-red",
+      "path": ".artifact-work/linux-tpe-selection-cooperative-exit-red-20261115.xml",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-selection-cooperative-exit-red-8lefd2e3",
+        "source_manifest_sha256": "01163a849d3a92ee7ffd6ebd402e7565bcf011377bd894dd7b5059e1727b190c",
+        "files": 2012,
+        "bytes": 14822119,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_lifecycle.py",
+          "-k",
+          "test_default_cooperative_cancel_after_guardian_exit_requires_original_proof",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-selection-cooperative-exit-red-8lefd2e3/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-cooperative-exit-red-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 1,
+        "unchanged_sources": true,
+        "report_sha256": "ee1e85da64fcf9f9054189d11f96adafe96eb167195dca3fde277e0b2b167243"
+      },
+      "tests": 2,
+      "failures": 1,
+      "errors": 0,
+      "seconds": 18.717,
+      "cases": [
+        {
+          "failure": "dsnnml.service.tpe_lifecycle.TPELifecycleUnresolved: TPE lifecycle requires owner reconciliation; evidence retained",
+          "name": "test_default_cooperative_cancel_after_guardian_exit_requires_original_proof[False]",
+          "seconds": 8.341
+        },
+        {
+          "failure": null,
+          "name": "test_default_cooperative_cancel_after_guardian_exit_requires_original_proof[True]",
+          "seconds": 8.051
+        }
+      ]
+    },
+    {
+      "name": "selection-cooperative-final",
+      "path": ".artifact-work/linux-tpe-selection-cooperative-final-20261115.xml",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-selection-cooperative-final-7x3qiv5j",
+        "source_manifest_sha256": "96ef43388c3b31c8e366ce4ee0b43437434f2f96be89f221fd7aa8aacf1c0e6a",
+        "files": 2012,
+        "bytes": 14822469,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_lifecycle.py",
+          "-k",
+          "cooperative or forced_cancellation",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-selection-cooperative-final-7x3qiv5j/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-cooperative-final-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "fc61d68baf7ac5bfdeb4332034c78661670534b2b1343560c2577d7eb936363a"
+      },
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 166.507,
+      "cases": [
+        {
+          "failure": null,
+          "name": "test_owned_selection_cooperative_cancellation_preserves_response_and_closes[root]",
+          "seconds": 10.605
+        },
+        {
+          "failure": null,
+          "name": "test_owned_selection_cooperative_cancellation_preserves_response_and_closes[child]",
+          "seconds": 56.826
+        },
+        {
+          "failure": null,
+          "name": "test_default_selection_forced_cancellation_closes_without_retry[root]",
+          "seconds": 9.744
+        },
+        {
+          "failure": null,
+          "name": "test_default_selection_forced_cancellation_closes_without_retry[child]",
+          "seconds": 65.226
+        },
+        {
+          "failure": null,
+          "name": "test_default_cooperative_cancel_after_guardian_exit_requires_original_proof[False]",
+          "seconds": 11.807
+        },
+        {
+          "failure": null,
+          "name": "test_default_cooperative_cancel_after_guardian_exit_requires_original_proof[True]",
+          "seconds": 10.049
+        }
+      ]
+    }
+  ],
+  "audit": {
+    "files_verified": 2012,
+    "candidate": "/tmp/dsnnml-tpe-selection-cooperative-final-7x3qiv5j",
+    "manifest_sha256": "96ef43388c3b31c8e366ce4ee0b43437434f2f96be89f221fd7aa8aacf1c0e6a",
+    "source_files": {
+      "dsnnml/service/linux_tpe_process.py": "0a9f1a486bfc4fb9a8ab47870324dd26afe7b392589cc98a2b1601e057cad910",
+      "dsnnml/service/tpe_selection_supervision.py": "c72284d52f7a33edb793fbeaa6d600f3568441cdf76ec81bde93ce8781179e89",
+      "tests/service/test_linux_tpe_lifecycle.py": "f41dbdea5cfe200358edc4683053f56646d82b203bceac2e448e9e6e63966494"
+    },
+    "final_race_changed_files": [
+      "dsnnml/service/linux_tpe_process.py",
+      "tests/service/test_linux_tpe_lifecycle.py"
+    ],
+    "budgets": [
+      {
+        "case": "test_default_selection_forced_1",
+        "run_id": "retry-197a3661b2e45624aa27",
+        "attempt": 2,
+        "status": "canceled",
+        "stop_reason": "owner_cancel",
+        "exitcode": -9,
+        "response_sha256": null,
+        "bill": {
+          "baseline_sha256": "510556e1732f6189ccfd3889ac74e9a9d22bc7a9a5e2875a90eaeed87b5e6262",
+          "cancellation_request_sha256": "88a1aec7593c7a489c4586b577ee4f50c0e566a020d38a3dd10cb0c8e9487ee9",
+          "charged_seconds": 22.718621847999998,
+          "exitcode": -9,
+          "phase": "canceled",
+          "recovery_authorized": false,
+          "remaining_seconds": 277.281378152,
+          "reserved_epochs": 3,
+          "run_id": "retry-197a3661b2e45624aa27",
+          "settlement_performed": true,
+          "source_identity": "cf7bf2cb19dd58697899baad9f1228bca7777e7092c501d0f22ee82542316def",
+          "source_sha256": "4562f0bf99df95508bb28ea18198d846451ed74088194682f28b996743b9db9b",
+          "stage_prefix_sha256": "db0c291f98e624ba7329f0ea986038f4baeb6639a7910555de0c7094ecfd11be",
+          "stopped_receipt_sha256": "d301bea55a0e55487cee289cfd5c1b82d3f3abd91b8a6f040f21684dfec37fb2",
+          "supervised_elapsed_seconds": 6.636363297,
+          "time_budget_exhausted": false,
+          "timed_out": false,
+          "version": "tpe-selection-settlement-v1"
+        }
+      },
+      {
+        "case": "test_default_cooperative_cance0",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "canceled",
+        "stop_reason": "completed",
+        "exitcode": 0,
+        "response_sha256": "feb8c6c8fa299835dfb8d6f3f95f6bb252071b23b181b0cb060c8e3f51a59948",
+        "bill": {
+          "baseline_sha256": "f5548df2dc39426e60517adb27277d33595a6ab924394aa9d67b9a1a7b105b3c",
+          "cancellation_request_sha256": "492e4bceb9c8e9ec7761288a7f4b4d4ac5f4f6a672a538c72530c0332e1d91bb",
+          "charged_seconds": 9.659573554000001,
+          "exitcode": 0,
+          "phase": "canceled",
+          "recovery_authorized": false,
+          "remaining_seconds": 110.34042644600001,
+          "reserved_epochs": 2,
+          "response_sha256": "feb8c6c8fa299835dfb8d6f3f95f6bb252071b23b181b0cb060c8e3f51a59948",
+          "run_id": "run",
+          "settlement_performed": true,
+          "source_identity": "f3e026d7032c79ca6e3c6ee9bd01e2834a98dfd67331eb2809cc3b15a4606751",
+          "source_sha256": "ba5b4e3332e310245766c418695cb7313c89fd86fbce1201f964e14827052844",
+          "stage_prefix_sha256": "1b975995e4225b6e2b40e8523d57b671009072927859ace408b9feac18350f09",
+          "stopped_receipt_sha256": "8c161b96c31db575026cf78f7cbd59cc5e02c42cacdbbb807a00be2b3f10154c",
+          "supervised_elapsed_seconds": 5.59185344,
+          "time_budget_exhausted": false,
+          "timed_out": false,
+          "version": "tpe-selection-settlement-v1"
+        }
+      },
+      {
+        "case": "test_owned_selection_cooperati0",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "canceled",
+        "stop_reason": "completed",
+        "exitcode": 0,
+        "response_sha256": "feb8c6c8fa299835dfb8d6f3f95f6bb252071b23b181b0cb060c8e3f51a59948",
+        "bill": {
+          "baseline_sha256": "b10c5c5ac7213d8a4caaaacea32c46416bc18e1cef82bb230e90570457f7eb46",
+          "cancellation_request_sha256": "55cff074c664cd8e69f721eafaade6cac1361955727425255bb35b45dc6bc50e",
+          "charged_seconds": 7.5064085899999995,
+          "exitcode": 0,
+          "phase": "canceled",
+          "recovery_authorized": false,
+          "remaining_seconds": 112.49359141,
+          "reserved_epochs": 2,
+          "response_sha256": "feb8c6c8fa299835dfb8d6f3f95f6bb252071b23b181b0cb060c8e3f51a59948",
+          "run_id": "run",
+          "settlement_performed": true,
+          "source_identity": "885f33be4f2d17456f43c52a7d94e03fb2e5ea0cef7a2724ad35211fc2c2e0b9",
+          "source_sha256": "98c9f87685913f9631c6e689bd19db3b12844aaeee67e4d60797d65e680ccd6f",
+          "stage_prefix_sha256": "8aaf374fb96e9cee9e2771da577f36c7dc07bcf4bca8304591277717bb33135a",
+          "stopped_receipt_sha256": "75272d1035fc785f941438d950ff8eef4aa7cac2ee06e2182aa9d06452b786e8",
+          "supervised_elapsed_seconds": 4.285622599,
+          "time_budget_exhausted": false,
+          "timed_out": false,
+          "version": "tpe-selection-settlement-v1"
+        }
+      },
+      {
+        "case": "test_default_cooperative_cance1",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "running",
+        "stop_reason": "completed",
+        "exitcode": 0,
+        "response_sha256": "feb8c6c8fa299835dfb8d6f3f95f6bb252071b23b181b0cb060c8e3f51a59948",
+        "bill": null
+      },
+      {
+        "case": "test_default_selection_forced_0",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "canceled",
+        "stop_reason": "owner_cancel",
+        "exitcode": -9,
+        "response_sha256": null,
+        "bill": {
+          "baseline_sha256": "9a6d0be8d2890de8c89a3565be9b9d3f7d80df6f39274f40b24618aeed5b1e1b",
+          "cancellation_request_sha256": "5c19ae98fd593d7799dc5896d675e979412fc05f2ba9379d3bb28c0c214b7acb",
+          "charged_seconds": 7.256680101,
+          "exitcode": -9,
+          "phase": "canceled",
+          "recovery_authorized": false,
+          "remaining_seconds": 112.743319899,
+          "reserved_epochs": 2,
+          "run_id": "run",
+          "settlement_performed": true,
+          "source_identity": "807c0e6a7e5d8aa945cbc14001a45612af4f333815489dc6be169eb88e1ba0fc",
+          "source_sha256": "3a2a884eac9bfa0d60726fef1b9ee70be4864847abd9040313bbcca8e83a3626",
+          "stage_prefix_sha256": "6a60dc11dfa82295431bebf6860de924d5f24caf681830c321cbe1704e332aff",
+          "stopped_receipt_sha256": "31377c591a40683fa6eda74339d5222a865864ccab91f6f27bbcd0bc6f62c980",
+          "supervised_elapsed_seconds": 3.901591892,
+          "time_budget_exhausted": false,
+          "timed_out": false,
+          "version": "tpe-selection-settlement-v1"
+        }
+      },
+      {
+        "case": "test_owned_selection_cooperati1",
+        "run_id": "retry-d978d9a548e61e6bd0c4",
+        "attempt": 2,
+        "status": "canceled",
+        "stop_reason": "completed",
+        "exitcode": 0,
+        "response_sha256": "eb12b4f5f12d3385a4c0227a2998a008091f30bf434e15df89799a924fd37001",
+        "bill": {
+          "baseline_sha256": "aeed5909c97cd7b0cf70fe0e893297bdd9e20a58cf86bfae6d943d9539e5869f",
+          "cancellation_request_sha256": "a68c6a928358d508a694abc561801c7c30d5a9be2646b1943d3aaac13a454105",
+          "charged_seconds": 22.773034744,
+          "exitcode": 0,
+          "phase": "canceled",
+          "recovery_authorized": false,
+          "remaining_seconds": 277.226965256,
+          "reserved_epochs": 3,
+          "response_sha256": "eb12b4f5f12d3385a4c0227a2998a008091f30bf434e15df89799a924fd37001",
+          "run_id": "retry-d978d9a548e61e6bd0c4",
+          "settlement_performed": true,
+          "source_identity": "7fbf4bab3adb4ce56fab8805be1420716fbf8d6d46c03263e3b94382466d9b32",
+          "source_sha256": "b691491da1bd73a58268c83d453c9bd388771c91de95c34d3e1eea4db20edd96",
+          "stage_prefix_sha256": "8442736162802e1d0c9779855347c92eafbd5f1428bbc3b9e38909cfaf1d2441",
+          "stopped_receipt_sha256": "29a978cab2114cf765a3a62af22832a49c9cb2a2fd07db350017b245c86babda",
+          "supervised_elapsed_seconds": 6.834481602,
+          "time_budget_exhausted": false,
+          "timed_out": false,
+          "version": "tpe-selection-settlement-v1"
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "cooperative_missing_bill": "原工作进程返回canceled、exitcode=0且完成原停止回执，但原选择结算只接受未返回的强制取消，账单缺失；初始红测KeyError tpe_selection_settlement。",
+    "response_semantics": "新增completed/exitcode=0的原canceled响应与持久请求匹配检查：请求摘要、request_id、协议版本、状态、原因、非空且最多200字符的safe_point、响应摘要、原停止及完整祖先/费用全部重验。未知混合状态仍拒绝。",
+    "late_owner_observation": "真实测试控制有界父服务观察延迟，待原guardian已停止再观察取消，复现BrokenPipeError使父服务跳过原停止凭据消费。仅捕获该写管道竞态并关闭写端；随后仍必须join、核验guardian退出码、原stop及formal完成标记，不以断管推定停止。",
+    "failed_fixture": "首次强化重签响应测试错误使用紧凑JSON计算Linux停止摘要，在到达响应语义之前被现有摘要检查拒绝。修正为原encoded格式后，保持精确错误匹配，根/子6种响应语义损坏均拒绝。两项失败证据保留，不改算法以绕过测试。",
+    "scope": "选择合作取消与默认父服务晚观察窗口；不是所有取消信号/响应交错或整个Linux公开API资格。"
+  },
+  "acceptance_scope": {
+    "main": "最终同候选6项CPU：根/训练子原合作响应两项；根/训练子强制取消两项；默认根生命周期在guardian退出后观察取消成功，以及破坏formal完成标记后保持running且无账单/闭合的拒绝对照各一项。",
+    "http": "上述根/子合作及强制取消四条链各查询GET /jobs/{id}为canceled，POST /cnn/tpe/jobs/{id}/retry返回409 TPE_RETRY_NOT_AVAILABLE；非公开Linux成功提交或重试。",
+    "refusals": "合作响应reason、request_id、status、safe_point空/类型错误/过长在重签response/stop/formal后仍被语义校验拒绝；复用强制取消请求/停止证据缺失篡改、重复闭合和事务retry拒绝检查。",
+    "budget": "根2轮/120秒、训练子3轮/300秒；最终合作根累计7.50640859秒，子22.773034744秒；默认晚观察根9.659573554秒。保留原祖先、检查点、原响应和监督完整费用，不退款、不静默重训。选择进程禁止优化器更新和导出。",
+    "supervision": "26项现有真实Linux进程监督通过，覆盖期限、取消、后代回收、主服务/guardian退出和损坏凭据；单独的真实CNN候选训练用例未执行，不计为通过。",
+    "contracts": "Linux和Windows各84项共享历史与生命周期合同通过，各7项原Windows真实生命周期用例未执行；模拟数值/真实事务不替代CPU证据。",
+    "adjacent": "同候选正常默认根交付，以及根选择返回失败后下一代仅交付恢复，两项通过；原预算、祖先及响应保留，97.085秒为测试总墙钟时间，不增加Run预算。",
+    "warning": "保留Python3.8及cryptography弃用提示，不升级依赖。"
+  },
+  "remaining": [
+    "取消信号与已返回响应交错（owner_cancel+response）、非零退出但有部分响应等窗口仍严格拒绝，需独立证据决定是否可结算；不得从本批completed合作取消推定。",
+    "真实选择预算耗尽、选择后导出前间隙；然后正式自动接管、准备/导入续接、登记/队列、多代预算耗尽、正向HTTP和最终准入。",
+    "多目标/多种子/GPU/跨宿主不由本批放行；WIN01待审、FMU暂缓。"
+  ],
+  "preservation": {
+    "tasks_models_failed_partial_and_original_response_preserved": true,
+    "dependencies_changed": false,
+    "packages_rebuilt": false,
+    "install_deploy_cleanup_push": false
+  },
+  "documentation_checks": {
+    "status": "passed",
+    "catalog_files": 279,
+    "catalog_errors": [],
+    "report": {
+      "path": ".artifact-work/selection-cooperative-docs-20261115.xml",
+      "sha256": "ffd35f4d42589267294c8de759d86ee7ee1a979f136bddd6d8376bd9e7757a91",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 2.496
+    },
+    "ruff": {
+      "selection_and_lifecycle_test": "passed",
+      "linux_tpe_process": "3 inherited warnings, baseline/current identical: I001 lines7/38, UP031 line58; no new lint issue"
+    },
+    "diff_check": "passed"
+  },
+  "regression_reports": [
+    {
+      "path": ".artifact-work/selection-cooperative-linux-contracts-20261115.xml",
+      "sha256": "a7a539816cbe4ea3ed2648a35de8225b2891cdbd9665946d3b741dd8564808a8",
+      "tests": 84,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 28.673,
+      "cases": null
+    },
+    {
+      "path": ".artifact-work/selection-cooperative-win-contracts-20261115.xml",
+      "sha256": "f50b5cbb1988bae91546c615db809837a6b60b0234f0d44c2d222210a10e1691",
+      "tests": 84,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 44.714,
+      "cases": null
+    },
+    {
+      "path": ".artifact-work/selection-cooperative-process-20261115.xml",
+      "sha256": "ce462721065b2d4c465a12072e7ce43a5bf2486e4710e80c8b84b668f05916cb",
+      "tests": 26,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 61.904,
+      "cases": null
+    },
+    {
+      "path": ".artifact-work/selection-cooperative-adjacent-20261115.xml",
+      "sha256": "6959e03275f44fc7206a0a4b960c7ee50ce6ff0482d57d13cb6f9041b1d0aee8",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 97.085,
+      "cases": [
+        {
+          "name": "test_default_lifecycle_uses_owned_selection_and_finalization",
+          "seconds": 33.689
+        },
+        {
+          "name": "test_default_selection_returned_failure_closes_and_recovers_without_training[root]",
+          "seconds": 61.155
+        }
+      ]
+    }
+  ]
+}
