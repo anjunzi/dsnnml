@@ -113,6 +113,7 @@ class _GuardianRecorder:
     def record(self, observed, launch):
         from dsnnml.service.pod_process_identity import capture_pod_process
         from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
+        from dsnnml.service.tpe_finalization_supervision import TPEFinalizationStopRecorder
         from dsnnml.service.tpe_order_contract import CONTRACT
         owner, binding, root = self.owner, self.binding, self.owner.root
         directory, repository = self.directory, owner.repository
@@ -131,7 +132,12 @@ class _GuardianRecorder:
         with repository._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current = repository.get_run_with_order(root.name)
-            if (current["order"] != owner.order or current["run"].get("status") != "running"
+            completed_finalization = (type(owner) is TPEFinalizationStopRecorder
+                                      and current["run"].get("status") == "succeeded")
+            # This exact owner's record() revalidates immutable completion and
+            # the original baseline before any formal receipt is written.
+            if (current["order"] != owner.order
+                    or (current["run"].get("status") != "running" and not completed_finalization)
                     or current["run"].get("internal_execution_contract") != CONTRACT):
                 raise ValueError("Linux stopped stage lost its running authority")
             authorities = capture_delivery_authorities(repository, current)

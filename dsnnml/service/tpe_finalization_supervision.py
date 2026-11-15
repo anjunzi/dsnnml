@@ -1,4 +1,4 @@
-"""Original Linux stop for an uncommitted selected finalization claim.
+"""Original Linux stop for selected finalization, before and after commit.
 
 Private stop observation and interrupted cost settlement; no retry grant.
 The existing lifecycle is not switched to this stage until all windows qualify.
@@ -67,8 +67,14 @@ def _current(repository, root, baseline, token=None):
     claim = dict(version="tpe-finalization-v1", phase="finalizing", run_id=root.name,
                  before_run=source, source_bill_sha256=_digest(source["tpe_publication_settlement"]),
                  run_success_authorized=False)
-    # No settled failure/success is inferred from these observations. Later
-    # windows need their own exact committed-state validation before extension.
+    if before["run"].get("status") == "succeeded":
+        from dsnnml.service.tpe_completion import inspect_completion_binding
+
+        entry = inspect_completion_binding(repository, root.parent, root.name, cancellation_token=token)
+        if entry["before_run"] != source:
+            raise ValueError("finalization completion differs from original armed source")
+        return authorities
+    # An unconfirmed claim is not a settled failure or success.
     if before["run"] not in (source, {**source, "tpe_finalization": claim}):
         raise ValueError("finalization stop is outside the uncommitted claim window")
     return authorities
@@ -292,3 +298,129 @@ def settle_interrupted_finalization(repository, request, order, *, cancellation_
         if inspect_interrupted_finalization(repository, request, order, cancellation_token=cancellation_token) != original:
             raise ValueError("interrupted finalization changed before commit")
     return original["finalization"], False
+
+
+def _completed_handoff(repository, request, order, token=None):
+    """Read committed finalization, original stop and successful stage prefix."""
+    from dsnnml.service.linux_tpe_reconcile import _training_handoff
+    from dsnnml.service.pod_process_identity import observe_pod_process
+
+    report = inspect_finalization_stopped(repository, request, order, cancellation_token=token)
+    root, _ = _binding(request, order)
+    record = repository.get_run_with_order(root.name)
+    run = record["run"]
+    if run.get("status") != "succeeded":
+        raise ValueError("completed finalization requires its actual committed success")
+    receipt = _decode(_read(_paths(root)[2]))
+    binding, stopped = receipt["binding"], receipt["stopped"]
+    names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
+             ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
+    names += ("tpe-selection-exit.json", "tpe-export-supervised-exit.json", "tpe-publication-supervised-exit.json")
+    publication = _decode(_read(root / names[-1]))["binding"]
+    prefix = _training_handoff(root, publication, names=names, _sealed=True,
+                               _owner_stopped=False, _following=(binding,))
+    launch = stopped["linux"]["launch"]
+    stage = root / ".linux-tpe-stages" / stopped["linux"]["binding_sha256"]
+    raw_stop = _decode(_read(stage / "stopped.json"))
+    guardian = _decode(_read(stage / "binding.json"))["guardian"]
+    if (launch["owner"] != prefix[-1][0]["stopped"]["linux"]["launch"]["owner"]
+            or launch["started_ns"] < prefix[-1][2]["stopped_ns"]
+            or observe_pod_process(guardian["identity"], expected_sha256=guardian["sha256"])["status"] != "stopped"
+            or raw_stop["reason"] not in {"completed", "owner_lost"} or report["timed_out"]
+            or report["remaining_seconds_lower_bound"] <= 0
+            or report["elapsed_seconds_upper_bound"] < run["tpe_finalization"]["elapsed_seconds"]):
+        raise ValueError("completed finalization lacks an ordered stop within budget")
+    if raw_stop["reason"] == "owner_lost":
+        owner = launch["owner"]
+        if observe_pod_process(owner["identity"], expected_sha256=owner["sha256"])["status"] != "stopped":
+            raise ValueError("committed finalization original service stop is unproven")
+    expected_result = dict(component=request.envelope.component, node_id=request.envelope.node_id,
+        stage_id=request.envelope.stage_id, metrics={}, artifacts={}, output_artifacts={},
+        outputs={"completed_run_sha256": _digest(run)})
+    response_observed = os.path.lexists(stage / "response.json")
+    if response_observed:
+        response_raw = _read(stage / "response.json")
+        if (raw_stop["reason"] != "completed" or report["exitcode"] != 0
+                or _decode(response_raw) != dict(schema_version="1.0", request_id=request.request_id,
+                                                status="succeeded", result=expected_result)
+                or hashlib.sha256(response_raw).hexdigest() != raw_stop["response_sha256"]):
+            raise ValueError("finalization response differs from protected completed Run")
+    elif report["exitcode"] == 0 or raw_stop["response_sha256"] is not None:
+        raise ValueError("unreturned committed finalization lacks its original abnormal exit")
+    budget = dict(version="tpe-finalization-completed-stop-v1", completed_run_sha256=_digest(run),
+                  source_bill_sha256=report["source_bill_sha256"], receipt_sha256=report["receipt_sha256"],
+                  stage_prefix_sha256=_digest(prefix),
+                  charged_seconds=report["charged_seconds_upper_bound"],
+                  remaining_seconds=report["remaining_seconds_lower_bound"],
+                  reserved_epochs=report["reserved_epochs"], time_scope="through_original_finalization_stop",
+                  run_cost_rewritten=False, recovery_authorized=False)
+    return report, budget, response_observed
+
+
+def load_completed_supervised_finalization(repository, request, order, *, cancellation_token=None):
+    """Reprove success and supplementary stop cost without rewriting either."""
+    from dsnnml.service.tpe_completion import _FinalizationReader, load_completed_tpe_run
+    from dsnnml.service.tpe_delivery_audit import observe_historical_view
+
+    root, _ = _binding(request, order)
+    before = repository.get_run_with_order(root.name)
+    authorities = capture_delivery_authorities(repository, before, cancellation_token=cancellation_token)
+    stopped, budget, response_observed = _completed_handoff(repository, request, order, cancellation_token)
+    reader = _FinalizationReader(repository, authorities, authorities, cancellation_token)
+    proved = observe_historical_view(repository, root.parent, root.name, reader, authorities, authorities,
+        lambda: load_completed_tpe_run(reader, root.parent, root.name, cancellation_token=cancellation_token),
+        cancellation_token=cancellation_token, _multi=False)
+    if (proved["run"] != before["run"]
+            or _completed_handoff(repository, request, order) != (stopped, budget, response_observed)):
+        raise ValueError("completed finalization changed during full revalidation")
+    check_delivery_authorities(repository, authorities)
+    return dict(run=proved["run"], stopped=stopped, supervised_budget=budget, response_observed=response_observed)
+
+
+def _finalization_worker(context):
+    from dsnnml.service.node_runner import NodeExecutionRequest, NodeExecutionResult
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_cnn_execution import _Deadline
+    from dsnnml.service.tpe_completion import complete_tpe_run
+
+    if not callable(context.remaining_budget):
+        raise ValueError("finalization worker requires its original owner deadline")
+    root = context.runtime.local_workspace().absolute()
+    repository = ProductionOrderRepository(root.parent)
+    before = repository.get_run_with_order(root.name)
+    request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    baseline = _decode(_read(_paths(root)[0]))
+    _, binding = _bound(request, before["order"], baseline)
+    if (baseline["authorities"][-1] != before or _read(_paths(root)[1]) != _bytes(binding)
+            or list(capture_delivery_authorities(repository, before)) != baseline["authorities"]):
+        raise ValueError("finalization worker differs from original armed authority")
+    token = _Deadline(context.remaining_budget(), context.cancellation_token)
+    run, replayed = complete_tpe_run(repository, root.parent, root.name, cancellation_token=token)
+    if replayed:
+        raise ValueError("finalization worker cannot redispatch committed work")
+    return NodeExecutionResult(outputs={"completed_run_sha256": _digest(run)})
+
+
+def execute_owned_finalization(repository, jobs_root, run_id, *, cancellation_token=None):
+    """Finalize once or re-read committed work; supplementary cost is not a rewrite."""
+    from pathlib import Path
+
+    from dsnnml.service.tpe_root_dispatch import _execute
+    from dsnnml.service.tpe_selection_supervision import _request_for
+
+    before = repository.get_run_with_order(run_id)
+    if not isinstance(before, dict):
+        raise ValueError("finalization requires its registered Run")
+    root = Path(jobs_root).absolute() / run_id
+    order = before["order"]
+    request = _request_for(root, order)
+    if before["run"].get("status") == "succeeded":
+        return {**load_completed_supervised_finalization(repository, request, order,
+                    cancellation_token=cancellation_token), "already_completed": True}
+    owner = TPEFinalizationStopRecorder(repository, request, order)
+    seconds = before["run"]["tpe_publication_settlement"]["remaining_seconds"]
+    returned = _execute(request, _finalization_worker, owner, seconds, cancellation_token)
+    proved = load_completed_supervised_finalization(repository, request, order, cancellation_token=cancellation_token)
+    if returned.outputs != {"completed_run_sha256": _digest(proved["run"])}:
+        raise ValueError("finalization return differs from revalidated completion")
+    return {**proved, "already_completed": False}
