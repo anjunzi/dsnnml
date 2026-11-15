@@ -248,6 +248,10 @@ def reconcile_unstarted(manager, info):
     try:
         if any(p.name.startswith("tpe") for p in root.iterdir()):
             if (sys.platform.startswith("linux") and info.get("internal_execution_contract") == CONTRACT
+                    and os.path.lexists(root / "tpe-selection-start.json")):
+                from dsnnml.service.linux_tpe_reconcile import reconcile_selection_interruption
+                reconcile_selection_interruption(manager._orders, manager.jobs_dir, run_id)
+            elif (sys.platform.startswith("linux") and info.get("internal_execution_contract") == CONTRACT
                     and not info.get("source_job_id") and not any(k.startswith("tpe_") for k in info)
                     and os.path.lexists(root / ".linux-tpe-stages")):
                 from dsnnml.service.linux_tpe_reconcile import reconcile_root_interruption
@@ -283,6 +287,7 @@ def reconcile_terminal(manager, info):
     from dsnnml.service.linux_tpe_preexport import close_preexport_failure
     from dsnnml.service.tpe_attempt_evidence import _read
     from dsnnml.service.tpe_journal import _bytes
+    from dsnnml.service.tpe_selection_supervision import close_selection_failure
 
     run_id = info["job_id"]
     root = manager.jobs_dir / run_id
@@ -298,6 +303,7 @@ def reconcile_terminal(manager, info):
         # validation; those consumers must still use their complete inspectors.
         return
     handlers = {
+        "tpe-selection-failure-completion": close_selection_failure,
         "tpe-preexport-failure-completion": close_preexport_failure,
         "tpe-failure-completion": failure.close_training_retry_failure,
         "tpe-delivery-failure-completion": failure.close_delivery_failure,

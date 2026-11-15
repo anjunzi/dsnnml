@@ -1073,6 +1073,136 @@ def _assert_supervised_selection_cannot_use_old_export(repo, request, order, sel
 
 
 @pytest.mark.parametrize("kind", ["root", "child"])
+@pytest.mark.parametrize("window", ["owner_exit", "before_commit", "before_status_replace"])
+def test_service_restart_consumes_original_selection_stop(tmp_path, monkeypatch, kind, window):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.domain.cancellation import CancellationRequested
+    from dsnnml.service.app import create_app
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.pod_process_identity import observe_pod_process
+    from dsnnml.service.tpe_journal import _bytes
+    from dsnnml.service.tpe_manager import reconcile_unstarted
+    from dsnnml.service.tpe_selection_supervision import (
+        _request_for,
+        close_selection_failure,
+        inspect_closed_selection_failure,
+        settle_interrupted_selection,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_tpe_queue import _StopAt
+
+    owner = multiprocessing.get_context("spawn").Process(target=_selection_owner, args=(str(tmp_path), kind))
+    owner.start()
+    try:
+        _await(lambda: (tmp_path / "selection-run.json").exists(), limit=120)
+        root = tmp_path / json.loads((tmp_path / "selection-run.json").read_text())
+        _await(lambda: (root / "worker-ready").exists(), limit=120)
+        repo = ProductionOrderRepository(tmp_path)
+        before, original = repo.get_run(root.name), _files(root)
+        assert before["status"] == "running" and "tpe_selection_settlement" not in before
+        ancestor = None
+        if kind == "child":
+            source = tmp_path / before["source_job_id"]
+            ancestor = source, repo.get_run_with_order(source.name), _files(source)
+        manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
+        reconcile_unstarted(manager, before)  # Live original owner cannot be taken over.
+        assert repo.get_run(root.name) == before and _files(root) == original
+        owner.kill()
+        owner.join(5)
+        assert owner.exitcode is not None
+
+        def stopped():
+            receipt_path = root / "tpe-selection-exit.json"
+            if not receipt_path.exists():
+                return False
+            receipt = json.loads(receipt_path.read_text())
+            stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+            guardian = json.loads((stage / "binding.json").read_text())["guardian"]
+            return ((stage / "recorded.json").exists()
+                    and observe_pod_process(guardian["identity"], expected_sha256=guardian["sha256"])["status"] == "stopped")
+
+        _await(stopped)
+        preserved = _files(root)
+        if window != "owner_exit":
+            order = repo.get_run_with_order(root.name)["order"]
+            settle_interrupted_selection(repo, _request_for(root, order), order)
+            with pytest.raises(CancellationRequested):
+                close_selection_failure(repo, tmp_path, root.name, error="original interrupted selection close",
+                                        cancellation_token=_StopAt("tpe_failure_" + window))
+            assert repo.get_run(root.name)["status"] == ("failed" if window == "before_status_replace" else "running")
+            assert (root / "status.json").read_bytes() == preserved["status.json"]
+            intent = (root / "tpe-selection-failure-completion/entry.json").read_bytes()
+        receipt = json.loads((root / "tpe-selection-exit.json").read_text())
+        stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+        for path, damage in ((stage / "recorded.json", None), (stage / "stopped.json", None),
+                             (root / "tpe-selection-baseline.json", b"{}"),
+                             (root / "tpe-selection-exit.json", b"{}")):
+            raw = path.read_bytes()
+            try:
+                if damage is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(damage)
+                state, files = repo.get_run_with_order(root.name), _files(root)
+                reconcile_unstarted(manager, state["run"])
+                assert repo.get_run_with_order(root.name) == state and _files(root) == files
+            finally:
+                path.write_bytes(raw)
+        from dsnnml.service import linux_tpe_reconcile as reconciliation
+
+        for observed in ("running", "unknown"):
+            with monkeypatch.context() as patch:
+                patch.setattr(reconciliation, "observe_pod_process", lambda *args, **kwargs: {"status": observed})
+                state, files = repo.get_run_with_order(root.name), _files(root)
+                reconcile_unstarted(manager, state["run"])
+                assert repo.get_run_with_order(root.name) == state and _files(root) == files
+        if ancestor is not None:
+            path, record, files = ancestor
+            try:
+                repo.upsert_run({**record["run"], "owned_test_change": True})
+                state, current = repo.get_run_with_order(root.name), _files(root)
+                reconcile_unstarted(manager, state["run"])
+                assert repo.get_run_with_order(root.name) == state and _files(root) == current
+            finally:
+                with repo._connect() as connection:
+                    repo._upsert_run(connection, record["run"])
+            assert _files(path) == files
+        app = create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)
+        with TestClient(app) as client:
+            response = client.get("/jobs/" + root.name)
+            assert response.status_code == 200 and response.json()["status"] == "failed"
+            assert (root / "status.json").read_bytes() == _bytes(repo.get_run(root.name))
+            response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "selection-restart"})
+            assert response.status_code == 503 and response.json()["error"]["code"] == "TPE_RUNTIME_UNAVAILABLE"
+            assert not app.state.manager._futures
+        final = repo.get_run(root.name)
+        bill = final["tpe_selection_settlement"]
+        assert bill["phase"] == "interrupted" and bill["settlement_performed"]
+        assert bill["reserved_epochs"] == (2 if kind == "root" else 3) and not bill["recovery_authorized"]
+        assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(300)
+        assert inspect_closed_selection_failure(repo, tmp_path, root.name)["phase"] == "failed"
+        after = _files(root)
+        assert all(after[name] == raw for name, raw in preserved.items() if name != "status.json")
+        assert all(after[name] == raw for name, raw in original.items() if name != "status.json")
+        if window != "owner_exit":
+            assert (root / "tpe-selection-failure-completion/entry.json").read_bytes() == intent
+            assert final["error"] == "original interrupted selection close"
+        reconcile_unstarted(manager, final)
+        assert repo.get_run(root.name) == final and _files(root) == after
+        if ancestor is not None:
+            path, record, files = ancestor
+            assert repo.get_run_with_order(path.name) == record and _files(path) == files
+    finally:
+        if owner.is_alive():
+            owner.kill()
+            owner.join(5)
+        owner.close()
+
+
+@pytest.mark.parametrize("kind", ["root", "child"])
 def test_selection_owner_exit_settles_and_closes_without_recovery_authority(tmp_path, kind):
     from dsnnml.service.node_runner import NodeExecutionRequest
     from dsnnml.service.node_worker import NodeWorkerError

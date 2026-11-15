@@ -68,6 +68,42 @@ def reconcile_root_interruption(repository, jobs_root, run_id):
         _precommit_check=recheck)[0]
 
 
+def reconcile_selection_interruption(repository, jobs_root, run_id):
+    """Consume an original selection stop after owner exit; never redispatch."""
+    from dsnnml.service import tpe_selection_supervision as selection
+    from dsnnml.service.tpe_attempt_evidence import _decode, _read
+
+    before = repository.get_run_with_order(run_id)
+    if (not sys.platform.startswith("linux") or before["run"].get("status") != "running"
+            or before["run"].get("internal_execution_contract") != CONTRACT
+            or before["run"].get("device") != "cpu"):
+        raise ValueError("selection takeover requires a running Linux scalar CPU Run")
+    root = Path(jobs_root).absolute() / run_id
+    request = selection._request_for(root, before["order"])
+    binding = _decode(_read(root / "tpe-selection-start.json"))
+    original = read_formal(root, binding, "tpe-selection-exit.json")
+
+    def recheck():
+        if read_formal(root, binding, "tpe-selection-exit.json") != original:
+            raise ValueError("selection takeover original receipt changed")
+        owner = original["stopped"]["linux"]["launch"]["owner"]
+        if observe_pod_process(owner["identity"], expected_sha256=owner["sha256"])["status"] != "stopped":
+            raise ValueError("selection takeover original service owner stop unproven")
+
+    recheck()
+    selection.settle_interrupted_selection(repository, request, before["order"], _precommit_check=recheck)
+    entry = root / selection.DIRECTORY / "entry.json"
+    error = (_decode(_read(entry))["error"] if os.path.lexists(entry)
+             else "Linux original owner exited; guardian proved stopped selection")
+
+    class OriginalOwnerStopped:
+        def raise_if_requested(self, point):
+            recheck()
+
+    return selection.close_selection_failure(repository, jobs_root, run_id, error=error,
+                                              cancellation_token=OriginalOwnerStopped())[0]
+
+
 def inspect_closed_root_source(repository, jobs_root, run_id, identity, *, cancellation_token=None):
     """Read a committed owner-loss closure, without fabricating a worker terminal.
 

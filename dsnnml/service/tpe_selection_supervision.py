@@ -880,7 +880,7 @@ def _failure_evidence(authorities, bill, run_id):
             "reserved_epochs": bill["reserved_epochs"], "training_performed": False, "recovery_authorized": False}
 
 
-def _closed_entry(root, record, authorities):
+def _closed_entry(root, record, authorities, *, _pending_replica=False):
     """Bind lifecycle only; callers must separately reprove original stop and cost."""
     from datetime import datetime
 
@@ -902,7 +902,12 @@ def _closed_entry(root, record, authorities):
             or type(entry["before_run"].get(BILL)) is not dict
             or entry["before_run"][BILL].get("settlement_performed") is not True
             or type(entry["finished_at"]) is not str or type(entry["error"]) is not str or not entry["error"].strip()
-            or _final(entry) != run or raw[0] != _bytes(entry) or raw[1] != _bytes(run) or raw[2] != raw[1]
+            or _final(entry) != run or raw[0] != _bytes(entry) or raw[1] != _bytes(run)
+            or type(_pending_replica) is not bool
+            or type(entry["status_before_sha256"]) is not str or len(entry["status_before_sha256"]) != 64
+            or any(char not in "0123456789abcdef" for char in entry["status_before_sha256"])
+            or (raw[2] != raw[1] and not (_pending_replica
+                and hashlib.sha256(raw[2]).hexdigest() == entry["status_before_sha256"]))
             or entry["order_sha256"] != hashlib.sha256(_bytes(order)).hexdigest()):
         raise ValueError("selection failure lacks its exact original closure")
     original = (*authorities[:-1], {"order": order, "run": entry["before_run"]})
@@ -911,6 +916,45 @@ def _closed_entry(root, record, authorities):
             or [_read(path) for path in paths] != raw):
         raise ValueError("selection closed lifecycle or ancestor binding changed")
     return entry
+
+
+def _inspect_replica_stop(repository, jobs_root, run_id):
+    """Reprove stop/cost before mirroring a committed Run, not a recovery permit.
+
+    Full numerical history still requires the normal strict inspector after
+    replication. This reads only the exact pinned old replica; normal readers
+    continue to require the completed replica and cannot opt into this mode.
+    """
+    from pathlib import Path
+
+    from dsnnml.service.linux_tpe_binding import read_formal
+
+    before = repository.get_run_with_order(run_id)
+    authorities = capture_delivery_authorities(repository, before)
+    root = Path(jobs_root).absolute() / run_id
+    entry = _closed_entry(root, before, authorities, _pending_replica=True)
+    paths = _paths(root)
+    raw = [_read(path) for path in paths]
+    baseline, start, receipt = [_decode(value) for value in raw]
+    request = _request_for(root, before["order"])
+    _, binding = _selection_binding(request, before["order"], baseline)
+    source_run = {key: value for key, value in entry["before_run"].items() if key not in (FIELD, BILL)}
+    if (start != binding or raw[:2] != [_bytes(baseline), _bytes(binding)]
+            or receipt != read_formal(root, binding, paths[2].name)
+            or receipt.get("binding") != binding or receipt.get("recovery_authorized") is not False
+            or baseline["authorities"] != [*authorities[:-1], {"order": before["order"], "run": source_run}]):
+        raise ValueError("selection replica lacks its original stopped authority")
+    stopped = receipt["stopped"]
+    report = dict(source_sha256=hashlib.sha256(_bytes(baseline["source"])).hexdigest(),
+                  baseline_sha256=binding["baseline_sha256"], receipt_sha256=hashlib.sha256(raw[2]).hexdigest(),
+                  elapsed_seconds_upper_bound=stopped["elapsed_seconds"],
+                  exitcode=stopped["tree"]["exitcode"], timed_out=stopped["timed_out"])
+    _interrupted_bill(repository, root, {**before, "run": entry["before_run"]}, baseline, binding, report)
+    check_delivery_authorities(repository, authorities)
+    if (repository.get_run_with_order(run_id) != before or [_read(path) for path in paths] != raw
+            or _closed_entry(root, before, authorities, _pending_replica=True) != entry
+            or read_formal(root, binding, paths[2].name) != receipt):
+        raise ValueError("selection replica original proof changed")
 
 
 def _inspect_failure(repository, jobs_root, run_id, *, cancellation_token, closed):
@@ -948,6 +992,9 @@ def close_selection_failure(repository, jobs_root, run_id, *, error, cancellatio
     """Close only proved interrupted selection; preserve training and all budgets."""
     from dsnnml.service.tpe_failure_completion import _close_failure
 
+    if repository.get_run(run_id).get("status") in {"failed", "canceled"}:
+        _inspect_replica_stop(repository, jobs_root, run_id)
+
     def recheck():
         inspect_selection_failure(repository, jobs_root, run_id)
 
@@ -957,6 +1004,8 @@ def close_selection_failure(repository, jobs_root, run_id, *, error, cancellatio
                 cancellation_token.raise_if_requested(point)
             if point == "tpe_failure_before_commit":
                 recheck()
+            if point == "tpe_failure_before_status_replace":
+                _inspect_replica_stop(repository, jobs_root, run_id)
 
     return _close_failure(repository, jobs_root, run_id, error=error, cancellation_token=FinalRecheck(),
         directory_name=DIRECTORY, inspect_running=inspect_selection_failure,
