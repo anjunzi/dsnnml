@@ -342,7 +342,8 @@ def _inspect_finalization_failure(repository, jobs_root, run_id, *, closed, canc
                     reader, jobs_root, run_id, cancellation_token=token))
 
     evidence = (observe_historical_view(repository, jobs_root, run_id, reader, authorities, frozen,
-                                       inspect_history, cancellation_token=token) if _multi else inspect_history())
+                                       inspect_history, cancellation_token=token, _multi=_multi)
+                if _multi or "tpe_selection_settlement" in original else inspect_history())
     if bool(os.path.lexists(root / "tpe-completion")) != cost["files_may_exist"]:
         raise ValueError("partial finalization presence changed")
     if _partial_finalization_files(root) != cost["partial_files"]:

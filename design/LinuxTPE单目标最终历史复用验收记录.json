@@ -1,0 +1,239 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "a3a0526",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_scalar_finalization_history_reuse_deep_full_fallback_pending_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_completion.py": "d7891ba7f507415723fbaac46f43a94d59df62844dcd9222060af1243d0b3b18",
+    "tests/service/test_tpe_finalization_view_guard.py": "f5661cff98de06a61f445e0e32acb3b90b2f893d4aed5002cdefff049d2e4a01",
+    "dsnnml/service/tpe_delivery_audit.py": "95eb9564f1a0ebd2b45b55ce6336cb2133bf91367608cca896d91008454938a1"
+  },
+  "scope": [
+    "Only the original supervised-selected scalar finalization failure history joins the existing operation-local historical view guard. Ordinary scalar finalization paths and training behavior remain unchanged.",
+    "A covering observation must match the exact repository, jobs root and scalar/vector execution contract. Full ancestor records, all file names/bytes and current search identity are checked at entry and exit. No global cache, timestamp shortcut, execution grant or budget increase.",
+    "Historical readers may reuse guarded immutable evidence only during the current synchronous operation; cancellation, timeout, unavailable optional scans, detached result copies, changed authorities and changes after the last nested read remain fenced.",
+    "Actual root-to-second-generation and training-child-to-third-generation delivery-only recovery passed with no optimizer updates. Original sources, ancestors and partial completion files remain unchanged. Both final costs stay within the original 300-second budget, with 2/3 reserved epochs unchanged.",
+    "HTTP failed/succeeded state queries and source model/card refusals retain current behavior; public Linux retry remains 503. A separate root finalization cancellation CPU/HTTP test passed and does not become failed-source retry.",
+    "Guarded-versus-original scalar reader comparison uses the same candidate and source. The diagnostic original-path mode bypasses only the newly introduced scalar observation wrapper, retains all actual validators, and returns the exact same proof hash. It is a diagnostic control, not an independently qualified production variant.",
+    "Full no-reuse root inspection returns the same proof as guarded root inspection. Deep no-reuse profiling was deliberately interrupted and is NOT a passed check; it remains unverified."
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-scalar-finalization-history-cpu-azcx5y1c",
+    "contract_source_copy": "/tmp/dsnnml-tpe-scalar-finalization-history-contracts-wrzgzmbm",
+    "source_manifest_sha256": "b624d908acc5073f454e902a931d0740364e8fbde55d6e660b15c150be38860a",
+    "files": 2011,
+    "bytes": 14625046,
+    "returncode": 0,
+    "unchanged_sources": true,
+    "post_regression_audit": {
+      "files": 2011,
+      "mismatches": [],
+      "verified_in_both_candidates_and_workspace": true
+    }
+  },
+  "reports": [
+    {
+      "sha256": "f24ae559bdc159248271f4d11776e10eee94286a687cef82bcb916f16eb1bea8",
+      "errors": 1,
+      "tests": 1,
+      "report": ".artifact-work/tpe-scalar-history-red-20261115.xml",
+      "skipped": 0,
+      "failures": 0,
+      "seconds": 0.787
+    },
+    {
+      "sha256": "1aa5e02c7741f6569eff279e1ad753e9d7d40ae69ca10eec631ff7bbf4dd9e84",
+      "errors": 0,
+      "tests": 1,
+      "report": ".artifact-work/tpe-scalar-history-red2-20261115.xml",
+      "skipped": 0,
+      "failures": 1,
+      "seconds": 4.791
+    },
+    {
+      "sha256": "36bfe9d641ce80b8245c1e0f49fdf7aa08ec1021bdb8f7d019802d947d3bb0d3",
+      "errors": 0,
+      "tests": 19,
+      "report": ".artifact-work/tpe-scalar-history-green-20261115.xml",
+      "skipped": 0,
+      "failures": 0,
+      "seconds": 8.958
+    },
+    {
+      "sha256": "ecf16879279f67d0d37082be242a0bc18e8b18afdf5838790f6099ba4c507b8d",
+      "errors": 0,
+      "tests": 116,
+      "report": ".artifact-work/linux-tpe-scalar-finalization-history-contracts-20261115.xml",
+      "skipped": 0,
+      "failures": 0,
+      "seconds": 18.716
+    },
+    {
+      "sha256": "b5070e5adc40dd26ab518bafd737853bdc0f5b633489e334af84a27ab54d5d8f",
+      "errors": 0,
+      "tests": 2,
+      "report": ".artifact-work/linux-tpe-scalar-finalization-history-cpu-20261115.xml",
+      "skipped": 0,
+      "failures": 0,
+      "seconds": 458.658
+    },
+    {
+      "sha256": "c56ccb11987a2e0368194cbbb49da10e2256372401163308f6510f1d71d9c322",
+      "errors": 0,
+      "tests": 226,
+      "report": ".artifact-work/linux-tpe-scalar-history-shared-20261115.xml",
+      "skipped": 0,
+      "failures": 0,
+      "seconds": 22.808
+    },
+    {
+      "sha256": "86fd475d960f7861eb7d53536af4695eaf9afa0603341c4499b363f8ea03afe9",
+      "errors": 0,
+      "tests": 116,
+      "report": ".artifact-work/tpe-scalar-history-win-core-20261115.xml",
+      "skipped": 0,
+      "failures": 0,
+      "seconds": 23.87
+    },
+    {
+      "sha256": "50c5ef716167acfe52f4ff4439dea880be3a50565bf39a2a64380050267d08fb",
+      "errors": 0,
+      "tests": 226,
+      "report": ".artifact-work/tpe-scalar-history-win-shared-20261115.xml",
+      "skipped": 0,
+      "failures": 0,
+      "seconds": 33.053
+    },
+    {
+      "seconds": 34.934,
+      "report": ".artifact-work/linux-tpe-scalar-history-cancel-20261115.xml",
+      "sha256": "c71e6063667a3217e540096e5622475a4de407c5f04964fc03b033a9a628a5bc",
+      "tests": 1,
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0
+    }
+  ],
+  "test_counts": {
+    "linux_core": {
+      "passed": 116,
+      "deselected": 4
+    },
+    "linux_shared": {
+      "passed": 226,
+      "deselected": 4
+    },
+    "windows_core": {
+      "passed": 116,
+      "deselected": 4
+    },
+    "windows_shared": {
+      "passed": 226,
+      "deselected": 4
+    },
+    "linux_actual_recovery": {
+      "passed": 2,
+      "deselected": 32
+    },
+    "linux_adjacent_cancel": {
+      "passed": 1,
+      "deselected": 33
+    },
+    "note": "Core and shared modules are disjoint: 342 passes per platform, not a full repository regression. Preliminary 19-pass guard checks are included in core and not added again. Core excludes four real preparation-owner process cases; shared excludes four owner_process_exit cases. These are not skips or WIN01 evidence."
+  },
+  "actual_completed_run_costs": [
+    {
+      "run_id": "retry-8d72e3af402156476d48",
+      "attempt": 2,
+      "status": "succeeded",
+      "charged_seconds": 65.20166791098822,
+      "remaining_seconds": 234.79833208901178,
+      "reserved_epochs": 2
+    },
+    {
+      "run_id": "retry-8e7d14884df213b73f26",
+      "attempt": 3,
+      "status": "succeeded",
+      "charged_seconds": 185.5285024460004,
+      "remaining_seconds": 114.4714975539996,
+      "reserved_epochs": 3
+    }
+  ],
+  "cost_source": "ReadOnlyRunRepository authoritative committed Run, never partial tpe-completion/run.json. Whole two-case pytest duration 458.658 seconds includes independent validations and is not Run billing.",
+  "profiling": {
+    "reports": [
+      {
+        "unchanged": true,
+        "proof_sha256": "a463b8909be8c91e735076874a6ef4dcb27a7761b13508e69977d14242188e65",
+        "report": ".artifact-work/scalar-history-clean-guarded-20261115.json",
+        "sha256": "ea8ec63883014766fe38192f6d75c0b0e0b9745083604febb81d761def04c9dc",
+        "calls": 10640468,
+        "seconds": 4.422403067001142
+      },
+      {
+        "unchanged": true,
+        "proof_sha256": "a463b8909be8c91e735076874a6ef4dcb27a7761b13508e69977d14242188e65",
+        "report": ".artifact-work/scalar-history-clean-previous-path-20261115.json",
+        "sha256": "2a781a7e8b10ac6fae039017378edab8a09afa27bc05fd036c5720e5ac3096f7",
+        "calls": 18918024,
+        "seconds": 8.977150723992963
+      },
+      {
+        "unchanged": true,
+        "proof_sha256": "d64b78d8ed2f7df986f8ef05ecbbbf6b088b732128f9daed3bfd06faf55b4358",
+        "report": ".artifact-work/scalar-finalization-root-fallback-20261115.json",
+        "sha256": "c47529ca6c942c18e43d8dc1b14ab432889cad5b559a75cef8ca44ae04d3b170",
+        "calls": 47407193,
+        "seconds": 33.25129487499362
+      },
+      {
+        "unchanged": true,
+        "proof_sha256": "d64b78d8ed2f7df986f8ef05ecbbbf6b088b732128f9daed3bfd06faf55b4358",
+        "report": ".artifact-work/scalar-history-root-guarded-20261115.json",
+        "sha256": "d0dd539e9dc356f645334682170d2c6c0b7dc3cf24227cdac0000200df65bc8d",
+        "calls": 2634911,
+        "seconds": 1.3680181079980684
+      }
+    ],
+    "control_note": "Clean guarded and previous_path observations have identical proof a463b890... and unchanged complete lineage/files, 4.422/8.977 profiled seconds, 10640468/18918024 function calls. Single local measurements with profiler overhead, not SLA or target-host performance qualification. Root fallback and guarded proof hashes also match, but their timings are not comparable because the earlier fallback harness retained the artifact directory in sys.path.",
+    "diagnostic_script": ".artifact-work/profile_selected_finalization_20261115.py"
+  },
+  "diagnostic_failures": [
+    "Initial new test used a decorator expression unsupported by Python 3.8: collection error. Fixed the test harness to a named decorator; retained red XML.",
+    "Corrected red test rejected scalar _multi argument before implementation (1 failure, 18 deselected), then all 19 guard cases passed.",
+    "New implementation tried to inspect previous candidate's source and correctly rejected TPE journal identity/revision mismatch. No identity override or mutation; all acceptance subsequently used fresh same-candidate synthetic sources.",
+    "One auxiliary status query had shell quoting syntax error and did not execute. Replaced with a read-only diagnostic script.",
+    "Deep complete-cache-disabled cProfile PID 59144 was observed alive at 7m05s and intentionally interrupted with SIGINT, exit 1/KeyboardInterrupt. No completed report or passing claim. This is NOT a production timeout failure and no timeout was increased.",
+    "Diagnostic script initially inserted cwd before its own .artifact-work search root; importlib.metadata repeatedly scanned the large artifact directory. Clean controls replace sys.path[0] with the native candidate. The earlier 14.868-second observation and interrupted fallback are not used as comparative service timing.",
+    "Existing Python 3.8 cryptography deprecation warning and Windows pyreadline3 destructor warning were observed; relevant completed tests exited 0. No dependency changed."
+  ],
+  "unchanged_constraints": [
+    "Python 3.8 and pinned dependencies retained",
+    "No install, deploy, GPU, pressure test, cleanup, repack or push",
+    "Actual tasks/models, necessary and failure evidence, sealed environment/release ZIPs preserved",
+    "WIN01 pending; FMU deferred; no multi-objective/multi-seed/parallel/GPU/cross-host admission"
+  ],
+  "next": [
+    "Bounded deeper full-fallback performance/equality validation remains open; do not repeat the unbounded diagnostic or relax caller deadlines.",
+    "Finalization hard exits and other unconfirmed windows: original owner/guardian stop, closure and delivery-only recovery, never create old receipts.",
+    "Complete service-owner loss takeover, cumulative budget exhaustion, default controller, registration, queues and positive HTTP qualification before public Linux admission."
+  ],
+  "documentation": {
+    "seconds": 3.231,
+    "errors": 0,
+    "catalog_errors": [],
+    "report": ".artifact-work/tpe-scalar-history-docs-20261115.xml",
+    "passed": 4,
+    "failures": 0,
+    "sha256": "9bab8913a524e8c52273467d6e685855d66125543ee9de600973ef27717120ec",
+    "catalog_files": 261
+  },
+  "verification": {
+    "ruff": "passed",
+    "git_diff_check": "passed",
+    "source_manifest": "2011 files verified in both candidates and workspace",
+    "local_commit": "allowed after final review; no push"
+  }
+}

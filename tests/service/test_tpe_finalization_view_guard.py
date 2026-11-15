@@ -9,19 +9,25 @@ from dsnnml.service import tpe_completion as completion
 from dsnnml.service import tpe_delivery_audit as audit
 from dsnnml.service.tpe_completion import _FinalizationReader
 from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
-from dsnnml.service.tpe_order_contract import MULTI_CONTRACT
+from dsnnml.service.tpe_order_contract import CONTRACT, MULTI_CONTRACT
 from tests.service.test_tpe_multi_retry_registration import _source, _status
+from tests.service.test_tpe_queue import _pending
 from tests.service.test_tpe_retry_registration import child
 
 
-@pytest.mark.parametrize("fault", [None, "bytes", "authority", "binding", "error", "cancel", "timeout", "fallback"])
-def test_historical_view_shares_bytes_only_inside_actual_authority_guard(tmp_path, monkeypatch, fault):
-    repository, _, source = _source(tmp_path)
+@pytest.mark.parametrize("multi", [False, True], ids=["scalar", "vector"])
+@pytest.mark.parametrize("fault", [None, "bytes", "exit_bytes", "authority", "binding", "error", "cancel", "timeout", "fallback"])
+def test_historical_view_shares_bytes_only_inside_actual_authority_guard(tmp_path, monkeypatch, fault, multi):
+    if multi:
+        repository, _, source = _source(tmp_path)
+    else:
+        repository, root = _pending(tmp_path)
+        source = _status(repository, root, repository.get_run(root.name), "failed")
     proposed = child(source, "view")
     repository.reserve_retry(source=source, initial_run=proposed)
     target = tmp_path / proposed["job_id"]
     record = _status(repository, target, proposed, "running")
-    actual = capture_delivery_authorities(repository, record, _contract=MULTI_CONTRACT)
+    actual = capture_delivery_authorities(repository, record, _contract=MULTI_CONTRACT if multi else CONTRACT)
     frozen = copy.deepcopy(actual)
     frozen[-1]["run"]["status"] = "failed"
     stopped = [False]
@@ -52,7 +58,9 @@ def test_historical_view_shares_bytes_only_inside_actual_authority_guard(tmp_pat
     if fault == "fallback":
         monkeypatch.setattr(audit, "_MAX_ENTRIES", 0)
 
-    @audit.reuse_multi_delivery_read
+    reuse_read = audit.reuse_multi_delivery_read if multi else audit.reuse_delivery_evidence
+
+    @reuse_read
     def nested(repo, *args, **kwargs):
         assert repo.get_run_with_order(target.name)["run"]["status"] == "failed"
         calls.append(True)
@@ -69,7 +77,10 @@ def test_historical_view_shares_bytes_only_inside_actual_authority_guard(tmp_pat
             raise RuntimeError("incomplete proof")
         elif fault in {"cancel", "timeout"}:
             stopped[0] = True
-        return nested(reader, tmp_path, "run", target.name, cancellation_token=token)
+        result = nested(reader, tmp_path, "run", target.name, cancellation_token=token)
+        if fault == "exit_bytes":
+            (target / "unexpected.bin").write_bytes(b"changed after last nested read")
+        return result
 
     claimed = copy.deepcopy(actual)
     if fault == "binding":
@@ -78,9 +89,10 @@ def test_historical_view_shares_bytes_only_inside_actual_authority_guard(tmp_pat
         expected = {"error": RuntimeError, "cancel": CancellationRequested, "timeout": TimeoutError}.get(fault, ValueError)
         with pytest.raises(expected):
             audit.observe_historical_view(repository, tmp_path, target.name, reader, claimed, frozen, operation,
-                                          cancellation_token=token)
+                                          cancellation_token=token, _multi=multi)
     else:
-        assert audit.observe_historical_view(repository, tmp_path, target.name, reader, actual, frozen, operation) == {"proof": [1]}
+        assert audit.observe_historical_view(repository, tmp_path, target.name, reader, actual, frozen, operation,
+                                             _multi=multi) == {"proof": [1]}
         if fault == "fallback":
             assert calls == [True, True], "unavailable guard must not reuse the first proof"
             assert len(reader_checks) == 2

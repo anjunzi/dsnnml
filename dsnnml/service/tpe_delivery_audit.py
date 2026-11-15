@@ -1,7 +1,7 @@
 """Operation-local reuse of read-only delivery proofs, never execution authority.
 
 Every returned proof is fenced by full lineage bytes and current search identity.
-Nested vector reads may borrow a covering guard only until its full exit recheck.
+Nested reads may borrow a matching-contract guard until its full exit recheck.
 No timestamp shortcut, global result cache, persisted token or transaction skip.
 """
 
@@ -157,11 +157,14 @@ def _snapshot(repository, jobs_root, child_id, token, *, _multi=False):
     root = Path(jobs_root).absolute()
     _check(token)
     current = _CURRENT.get()
-    if _multi and current is not None:
+    if current is not None:
         for owner, covered_root, snapshot in reversed(current[2].get("coverage", [])):
             if owner is not repository or covered_root != root:
                 continue
             authorities, trees, identity = snapshot
+            contract = MULTI_CONTRACT if _multi else CONTRACT
+            if any(item["run"].get("internal_execution_contract") != contract for item in authorities):
+                continue
             ids = [record["run"]["job_id"] for record in authorities]
             if child_id in ids:
                 end = ids.index(child_id) + 1
@@ -346,7 +349,8 @@ def reuse_numerical_observation(key, complete, snapshot, *, cancellation_token=N
 
 
 @audit_scope
-def observe_historical_view(repository, jobs_root, run_id, view, actual, frozen, operation, *, cancellation_token=None):
+def observe_historical_view(repository, jobs_root, run_id, view, actual, frozen, operation, *,
+                            cancellation_token=None, _multi=True):
     """Fence a read-only historical view with the actual full-byte observation.
 
     Only the immutable lifecycle overlay differs; trees and search identity are
@@ -360,7 +364,7 @@ def observe_historical_view(repository, jobs_root, run_id, view, actual, frozen,
         raise ValueError("historical view differs from bound ancestry")
 
     def snapshot():
-        return _snapshot(repository, root, run_id, cancellation_token, _multi=True)
+        return _snapshot(repository, root, run_id, cancellation_token, _multi=_multi)
 
     def complete():
         state = _CURRENT.get()[2]
@@ -536,7 +540,7 @@ def _reuse_observation(repository, key, complete, snapshot, *, coverage_root=Non
             raise ValueError("delivery audit evidence changed before reuse")
         result = _copy_evidence(existing[2])
     else:
-        # Only a real vector snapshot can cover nested readers. The guard is
+        # Only a real full-lineage snapshot can cover nested readers. The guard is
         # removed BEFORE the exit observation, so the outermost proof must
         # rescan all ancestor bytes and implementation identity before return.
         covered = (coverage_root is not None and isinstance(before, tuple) and len(before) == 3
