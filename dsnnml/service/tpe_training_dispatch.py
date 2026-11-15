@@ -188,11 +188,17 @@ def execute_training_retry_delivery(repository, jobs_root, run_id, *, cancellati
     before, _, root, compiled = _retry(repository, jobs_root, run_id)
     order, context = before["order"], compiled["context"]
     request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
-    reserved = reserve_tpe_delivery(repository, jobs_root, run_id, cancellation_token=cancellation_token)
+    if sys.platform.startswith("linux"):
+        from dsnnml.service.tpe_selection_supervision import execute_owned_selection
+
+        reserved, budget = execute_owned_selection(repository, request, order, cancellation_token=cancellation_token)
+    else:
+        reserved = reserve_tpe_delivery(repository, jobs_root, run_id, cancellation_token=cancellation_token)
+        budget = reserved
     stage = "export"
     owner = TPEExportStopRecorder(repository, request, order, reserved)
     try:
-        _execute(request, _export_worker, owner, reserved["remaining_seconds"], cancellation_token)
+        _execute(request, _export_worker, owner, budget["remaining_seconds"], cancellation_token)
         bill, _ = settle_export_supervision(repository, request, order)
         stage, owner = "publication", None
         owner = TPEPublicationStopRecorder(repository, request, order, bill)

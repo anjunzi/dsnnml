@@ -96,7 +96,15 @@ def load_owned_completion(repository, jobs_root, run_id):
     if run.get("internal_execution_contract") != CONTRACT:
         raise ValueError("unsupported TPE completion contract")
     from dsnnml.service.tpe_completion import load_completed_tpe_run
-    return load_completed_tpe_run(repository, jobs_root, run_id)
+
+    completed = load_completed_tpe_run(repository, jobs_root, run_id)
+    if sys.platform.startswith("linux"):
+        from dsnnml.service.tpe_finalization_supervision import execute_owned_finalization
+
+        stopped = execute_owned_finalization(repository, jobs_root, run_id)
+        if stopped.get("already_completed") is not True or stopped["run"] != completed["run"]:
+            raise ValueError("Linux completed read differs from original supervised success")
+    return completed
 
 
 class TPERuntimeUnavailable(ValueError):

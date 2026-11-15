@@ -15,6 +15,117 @@ from tests.service.test_tpe_root_dispatch import _fail_export, _fail_publication
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux owned lifecycle")
 
 
+def test_default_lifecycle_uses_owned_selection_and_finalization(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service.app import create_app
+    from dsnnml.service.tpe_finalization_supervision import execute_owned_finalization
+    from dsnnml.service.tpe_manager import load_owned_completion
+
+    repo, root = _setup(tmp_path)
+    initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    final = execute_tpe_lifecycle(repo, tmp_path, root.name)
+    assert final["status"] == "succeeded"
+    assert final["tpe_selection_settlement"]["phase"] == "selected"
+    assert final["tpe_selection_settlement"]["settlement_performed"]
+    completed = execute_owned_finalization(repo, tmp_path, root.name)
+    assert completed["already_completed"] and completed["run"] == final
+    assert completed["response_observed"]
+    budget = completed["supervised_budget"]
+    assert budget["reserved_epochs"] == 2
+    assert budget["charged_seconds"] + budget["remaining_seconds"] == pytest.approx(120)
+    assert budget["charged_seconds"] >= final["tpe_finalization"]["charged_seconds"]
+    assert not budget["run_cost_rewritten"] and not budget["recovery_authorized"]
+    assert load_owned_completion(repo, tmp_path, root.name)["run"] == final
+    assert len(list((root / ".linux-tpe-stages").iterdir())) == 5
+    original = _files(root)
+    receipt = root / "tpe-finalization-exit.json"
+    raw = receipt.read_bytes()
+    try:
+        receipt.write_bytes(b"{}")
+        changed = _files(root)
+        with pytest.raises(ValueError):
+            load_owned_completion(repo, tmp_path, root.name)
+        assert repo.get_run(root.name) == final and _files(root) == changed
+    finally:
+        receipt.write_bytes(raw)
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "succeeded"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "default-success"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+    assert repo.get_run(root.name) == final and _files(root) == original
+
+
+@pytest.mark.parametrize("mode", ["returned_failure", "worker_exit", "cancel"])
+def test_default_finalization_terminal_uses_original_stop(tmp_path, monkeypatch, mode):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.domain.cancellation import CancellationToken
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.app import create_app
+    from dsnnml.service.tpe_completion import inspect_closed_tpe_finalization_failure
+    from tests.service.test_linux_tpe_binding import (
+        _CancelWhenFinalizerReady,
+        _exhaust_finalization_after_card,
+        _exit_after_finalization_card,
+        _fail_finalization_after_card,
+    )
+
+    repo, root = _setup(tmp_path)
+    initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    worker = {"returned_failure": _fail_finalization_after_card,
+              "worker_exit": _exit_after_finalization_card, "cancel": _exhaust_finalization_after_card}[mode]
+    monkeypatch.setattr(supervision, "_finalization_worker", worker)
+    trigger = _CancelWhenFinalizerReady(repo, root) if mode == "cancel" else None
+
+    class CancelAtReady(CancellationToken):
+        @property
+        def is_requested(self):
+            if trigger.is_requested:
+                self.request(trigger.reason)
+            return super().is_requested
+
+    token = CancelAtReady() if trigger is not None else None
+    final = execute_tpe_lifecycle(repo, tmp_path, root.name, cancellation_token=token)
+    status = "canceled" if mode == "cancel" else "failed"
+    assert final["status"] == status and final == repo.get_run(root.name)
+    cost = final["tpe_finalization"]
+    assert cost["phase"] == status and cost["supervision"]
+    assert cost["reserved_epochs"] == 2
+    assert cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(120)
+    assert cost["charged_seconds"] > final["tpe_publication_settlement"]["charged_seconds"]
+    assert set(cost["partial_files"]) == {"card.json"}
+    proof = inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)
+    assert proof["version"] == "tpe-finalization-failure-evidence-v1"
+    for key in ("phase", "charged_seconds", "remaining_seconds", "reserved_epochs"):
+        assert proof[key] == cost[key]
+    assert not proof["recovery_authorized"] and not proof["run_success_authorized"]
+    receipt = json.loads((root / "tpe-finalization-exit.json").read_text())
+    assert receipt["recovery_authorized"] is False
+    if mode == "returned_failure":
+        assert receipt["worker_finalization"]["error_type"] == "OSError"
+    elif mode == "worker_exit":
+        assert receipt["stopped"]["tree"]["exitcode"] == 96
+    else:
+        assert len(trigger.requests) == 1
+        assert receipt["cancellation_request"] == trigger.requests[0]["request"]
+        assert cost["error_type"] == "CancellationRequested"
+    original = _files(root)
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == status
+        for endpoint in ("card", "model"):
+            assert client.get("/jobs/" + root.name + "/" + endpoint).status_code == 409
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "default-" + mode})
+        assert response.status_code == (409 if mode == "cancel" else 503)
+    assert repo.get_run(root.name) == final and _files(root) == original
+
+
 @pytest.mark.parametrize("mode", ["success", "export", "publication"])
 def test_real_root_stage_settlement_and_terminal(tmp_path, monkeypatch, mode):
     repo, root = _setup(tmp_path)

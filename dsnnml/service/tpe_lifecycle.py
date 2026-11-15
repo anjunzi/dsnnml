@@ -6,6 +6,7 @@ The manager must not apply its generic acceptance, persistence or cleanup path.
 
 import copy
 import os
+import sys
 from pathlib import Path
 
 from dsnnml.domain.cancellation import CancellationRequested
@@ -83,12 +84,31 @@ def _close_stopped(repository, jobs_root, run_id, error, cancel_requested):
     run = repository.get_run(run_id)
     root = Path(jobs_root).absolute() / run_id
     reason = (str(error) or type(error).__name__)[:1024]
+    owned_linux = sys.platform.startswith("linux") and run.get("internal_execution_contract") == CONTRACT
     if "tpe_completion" in run:
+        if owned_linux:
+            from dsnnml.service.tpe_manager import load_owned_completion
+
+            return load_owned_completion(repository, jobs_root, run_id)["run"]
         return load_completed_tpe_run(repository, jobs_root, run_id)["run"]
-    if "tpe_finalization" in run:
+    if "tpe_finalization" in run or owned_linux and os.path.lexists(root / "tpe-finalization-start.json"):
         from dsnnml.service.tpe_completion import close_tpe_finalization_failure
 
+        if owned_linux:
+            from dsnnml.service.tpe_finalization_supervision import settle_interrupted_finalization
+            from dsnnml.service.tpe_selection_supervision import _request_for
+
+            order = repository.get_run_with_order(run_id)["order"]
+            settle_interrupted_finalization(repository, _request_for(root, order), order)
         return close_tpe_finalization_failure(repository, jobs_root, run_id, error=reason)[0]
+    if owned_linux and os.path.lexists(root / "tpe-selection-start.json"):
+        selection = run.get("tpe_selection_settlement", {})
+        if selection.get("phase") == "interrupted":
+            from dsnnml.service.tpe_selection_supervision import close_selection_failure
+
+            return close_selection_failure(repository, jobs_root, run_id, error=reason)[0]
+        if selection.get("phase") != "selected":
+            raise ValueError("selection lacks a proved stopped settlement; preserve original evidence")
     publication = run.get("tpe_publication_settlement", {})
     export = run.get("tpe_recovery_export_settlement", run.get("tpe_export_settlement", {}))
     training = run.get("tpe_supervised_settlement", {})
@@ -147,6 +167,10 @@ def execute_tpe_lifecycle(repository, jobs_root, run_id, *, cancellation_token=N
     cancellation_token = DurableTPECancellation(repository, jobs_root, run_id, cancellation_token)
     try:
         execute(repository, jobs_root, run_id, cancellation_token=cancellation_token)
+        if sys.platform.startswith("linux"):
+            from dsnnml.service.tpe_finalization_supervision import execute_owned_finalization
+
+            return execute_owned_finalization(repository, jobs_root, run_id, cancellation_token=cancellation_token)["run"]
         return complete_tpe_run(repository, jobs_root, run_id, cancellation_token=cancellation_token)[0]
     except Exception as error:
         try:

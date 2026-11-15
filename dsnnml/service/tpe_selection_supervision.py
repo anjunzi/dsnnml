@@ -1,7 +1,7 @@
 """Original Linux selection supervision and interrupted cost, never a retry permit.
 
-The ordinary controllers do not use this stage until cost settlement and all
-recovery windows are qualified. Never reconstruct an owner from saved files.
+Linux scalar controllers use this stage; unresolved stops remain fenced.
+Public admission is separate. Never reconstruct an owner from saved files.
 """
 import copy
 import hashlib
@@ -21,6 +21,50 @@ from dsnnml.service.tpe_supervision import _binding, _validate_stop
 
 BILL = "tpe_selection_settlement"
 DIRECTORY = "tpe-selection-failure-completion"
+
+
+def _selection_worker(context):
+    from dsnnml.service.node_runner import NodeExecutionResult
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_cnn_execution import _Deadline
+    from dsnnml.service.tpe_delivery_reservation import reserve_tpe_delivery
+
+    root = context.runtime.local_workspace().absolute()
+    repository = ProductionOrderRepository(root.parent)
+    before = repository.get_run_with_order(root.name)
+    request = _request_for(root, before["order"])
+    baseline = _decode(_read(_paths(root)[0]))
+    _, binding = _selection_binding(request, before["order"], baseline)
+    if (context.envelope.to_dict() != request.envelope.to_dict()
+            or _capture(repository, request, before["order"]) != baseline
+            or _read(_paths(root)[1]) != _bytes(binding) or not callable(context.remaining_budget)):
+        raise ValueError("selection worker differs from its original armed authority")
+    token = _Deadline(context.remaining_budget(), context.cancellation_token)
+    selected = reserve_tpe_delivery(repository, root.parent, root.name, cancellation_token=token)
+    return NodeExecutionResult(outputs=selected)
+
+
+def execute_owned_selection(repository, request, order, *, cancellation_token=None):
+    """Select once, settle original stop, and bind the effective export budget."""
+    from dsnnml.service.tpe_root_dispatch import _execute
+
+    owner = TPESelectionStopRecorder(repository, request, order)
+    try:
+        returned = _execute(request, _selection_worker, owner,
+                            owner.baseline["source"]["remaining_seconds"], cancellation_token)
+        settle_completed_selection(repository, request, order)
+        selected = repository.get_run(owner.root.name)[FIELD]
+        if returned.outputs != selected:
+            raise ValueError("selection response differs from committed selection")
+        budget, _ = prepare_selection_export_budget(repository, request, order)
+        return selected, budget
+    except Exception as error:
+        if owner.recorded and BILL not in repository.get_run(owner.root.name):
+            try:
+                settle_interrupted_selection(repository, request, order)
+            except Exception as settlement_error:
+                error.tpe_settlement_error = settlement_error
+        raise
 
 
 def _paths(root):

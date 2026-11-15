@@ -62,6 +62,15 @@ def test_owner_closes_finalization_without_rewriting_publication(tmp_path, monke
         with pytest.raises(TimeoutError if mode == "timeout" else CancellationRequested) as failure:
             tpe_completion.complete_tpe_run(repository, tmp_path, root.name, cancellation_token=token)
     consumed = repository.get_run(root.name)["tpe_finalization"]
+    if tpe_lifecycle.sys.platform.startswith("linux"):
+        # This direct-completion fixture never armed a Linux stage. Its worker
+        # accounting cannot replace an original supervisor's stopped receipt.
+        before, snapshot = repository.get_run_with_order(root.name), files(root)
+        with pytest.raises((ValueError, OSError)):
+            tpe_lifecycle._close_stopped(repository, tmp_path, root.name, failure.value, mode == "cancel")
+        assert repository.get_run_with_order(root.name) == before and files(root) == snapshot
+        assert repository.get_run("run") == parent
+        return
     final = tpe_lifecycle._close_stopped(repository, tmp_path, root.name, failure.value, mode == "cancel")
     assert final["status"] == ("failed" if mode == "timeout" else "canceled")
     assert final["tpe_finalization"] == consumed
