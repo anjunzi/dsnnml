@@ -46,6 +46,11 @@ def _selection_owner(directory, kind):
 
     jobs = Path(directory)
     repo, root = _setup(jobs, timeout_seconds=300)
+    # The minimal executor fixture omits HTTP metadata. Supply it before any
+    # original supervisor is armed, never patch an already-enrolled history.
+    state = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(state)
+    (root / "status.json").write_text(json.dumps(state), encoding="utf-8")
     if kind == "child":
         dispatch._search_worker = _partial_tpe_failure
         assert execute_tpe_lifecycle(repo, jobs, root.name)["status"] == "failed"
@@ -63,13 +68,14 @@ def _selection_owner(directory, kind):
 
 
 @pytest.mark.parametrize("kind", ["root", "child"])
-def test_selection_owner_exit_settles_cost_without_recovery_authority(tmp_path, kind):
+def test_selection_owner_exit_settles_and_closes_without_recovery_authority(tmp_path, kind):
     from dsnnml.service.node_runner import NodeExecutionRequest
     from dsnnml.service.node_worker import NodeWorkerError
     from dsnnml.service.order_repository import ProductionOrderRepository
     from dsnnml.service.pod_process_identity import observe_pod_process
     from dsnnml.service.tpe_order_contract import prepare_tpe_order
     from dsnnml.service.tpe_selection_supervision import (
+        close_selection_failure,
         inspect_selection_stopped,
         settle_interrupted_selection,
     )
@@ -131,6 +137,7 @@ def test_selection_owner_exit_settles_cost_without_recovery_authority(tmp_path, 
         assert _files(root) == original and repo.get_run_with_order(root.name) == record
         assert "tpe_selection_settlement" not in run and not (root / "tpe-delivery").exists()
         _check_settlement(repo, request, order, record, original, report, settle_interrupted_selection)
+        _check_closure(repo, request, order, close_selection_failure)
     finally:
         if owner.is_alive():
             owner.kill()
@@ -200,3 +207,85 @@ def _check_settlement(repo, request, order, record, original, report, settle):
     assert settle(repo, request, order) == (bill, True)
     assert _files(root) == original
     assert repo.get_run(root.name)["tpe_delivery_reservation"] == run["tpe_delivery_reservation"]
+
+
+def _check_closure(repo, request, order, close):
+    import torch
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service.app import create_app
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
+    from dsnnml.service.tpe_selection_supervision import (
+        inspect_closed_selection_failure,
+        inspect_selection_failure,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+
+    root = request.runtime.local_workspace()
+    before = repo.get_run_with_order(root.name)
+    ancestors = capture_delivery_authorities(repo, before)[:-1]
+    original = _files(root)
+    reason = "original selection owner exited before committing a result"
+    marker = root / "tpe-export-supervision-start.json"
+    proof = inspect_selection_failure(repo, root.parent, root.name)
+    bill = before["run"]["tpe_selection_settlement"]
+    assert proof["charged_seconds"] == bill["charged_seconds"]
+    assert proof["remaining_seconds"] == bill["remaining_seconds"]
+    assert proof["reserved_epochs"] == bill["reserved_epochs"]
+    assert not proof["training_performed"] and not proof["recovery_authorized"]
+
+    class ChangedAfterWrite:
+        def raise_if_requested(self, point):
+            if point == "tpe_failure_before_commit":
+                marker.write_text("{}")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("selection closure must not train or export")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(torch.optim.Adam, "step", forbidden)
+        patch.setattr(torch.optim.SGD, "step", forbidden)
+        patch.setattr(torch.onnx, "export", forbidden)
+        try:
+            with pytest.raises(ValueError):
+                close(repo, root.parent, root.name, error=reason, cancellation_token=ChangedAfterWrite())
+            assert repo.get_run_with_order(root.name) == before
+        finally:
+            marker.unlink(missing_ok=True)
+        final, reused = close(repo, root.parent, root.name, error=reason)
+        assert reused  # Reuse the rolled-back immutable intent, never delete it.
+        assert final == repo.get_run(root.name) and final["status"] == "failed"
+        assert final == {**before["run"], "status": "failed", "error": reason, "finished_at": final["finished_at"]}
+        closed = inspect_closed_selection_failure(repo, root.parent, root.name)
+        assert {k: v for k, v in closed.items() if k != "authority_sha256"} == {
+            k: v for k, v in proof.items() if k != "authority_sha256"}
+        assert close(repo, root.parent, root.name, error=reason) == (final, True)
+        after = _files(root)
+        assert all(after[name] == raw for name, raw in original.items() if name != "status.json")
+        with pytest.raises(ValueError):
+            inspect_selection_failure(repo, root.parent, root.name)
+        with pytest.raises(ValueError):
+            close(repo, root.parent, root.name, error="different failure")
+        directory = root / "tpe-selection-failure-completion"
+        for path in (directory / "entry.json", directory / "run.json", root / "status.json", root / "tpe-selection-exit.json"):
+            raw = path.read_bytes()
+            try:
+                path.write_text("{}")
+                damaged = _files(root)
+                with pytest.raises((ValueError, OSError, KeyError, NodeWorkerError)):
+                    inspect_closed_selection_failure(repo, root.parent, root.name)
+                assert repo.get_run(root.name) == final and _files(root) == damaged
+            finally:
+                path.write_bytes(raw)
+        app = create_app(jobs_dir=root.parent, tpe_data_roots=[root.parent], tpe_submission_enabled=True)
+        with TestClient(app) as client:
+            response = client.get("/jobs/" + root.name)
+            assert response.status_code == 200 and response.json()["status"] == "failed"
+            response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "selection-closed"})
+            assert response.status_code == 503 and response.json()["error"]["code"] == "TPE_RUNTIME_UNAVAILABLE"
+            assert len(app.state.manager._orders.list_runs()) == len(ancestors) + 1 and not app.state.manager._futures
+        assert inspect_closed_selection_failure(repo, root.parent, root.name) == closed
+        assert repo.get_run(root.name) == final and _files(root) == after
+        for ancestor in ancestors:
+            assert repo.get_run_with_order(ancestor["run"]["job_id"]) == ancestor

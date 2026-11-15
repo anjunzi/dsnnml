@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "11286fa",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_selection_failure_closure_new_run_recovery_pending",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "988b0d24bb62bc28e394c876c6c77befb9acb22ab2eca95182e7d5d349d20637",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "76af871a83f700c3a1dae9f8f9894ff5320062cdf9dbbb1c4327dd9ef7d79409",
+    "tests/service/test_linux_tpe_selection_supervision.py": "40690b0580f4edbab42f9e71055a9e7e3f5a9d31c02faeb9ecb407fd225d1231"
+  },
+  "documentation_files": [
+    "README.md", "design/算法服务演进计划.md", "design/项目当前状态与交付基线.md",
+    "design/未完成开发与待确认清单.md", "design/API接入总规范.md", "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md", "design/文档清单与维护规则.md", "design/LinuxTPE选择中断闭合验收记录.json"
+  ],
+  "changes": [
+    "Reuse existing database-first failure closure and status replication; immutable entry binds original running Run, exact order, full ancestors and original selection cost. Keep selection verifying and preserve all original artifacts.",
+    "Revalidate after the final cancellation callback immediately before commit, so evidence changed after the database write causes rollback; retain original intent for exact replay.",
+    "Closed inspection binds canonical entry, final Run and status replica, then independently rechecks actual training source, original owner/guardian stop, complete stage prefix and cumulative selection bill. No fabricated running repository view.",
+    "Preparation history recognizes the failed scalar selection window only through its exact closure. This lifecycle binding does not approve costs; the selection inspector separately proves them.",
+    "Default controllers, automatic startup takeover routing, new-Run delivery recovery and public admission are not activated by this batch. HTTP schemas unchanged."
+  ],
+  "failed_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-close-red-20261115.xml",
+      "sha256": "f093a1f62dea6ceaca02844da6b0279647d37e53269f653339077aa139f2b3ba",
+      "manifest_sha256": "60a3e9c11621b81659925909dea9571c6737e2803e5f96e3024e754fb9db21ac",
+      "failed": 2,
+      "reason": "Test-first missing close_selection_failure; no numerical setup executed."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-close-green-20261115.xml",
+      "sha256": "887bae8b53fc13428caf3deef54b72049af7195f6476382601037ed2ee6358fe",
+      "manifest_sha256": "3537bcddd18e08e27f4f2c7fa94b99684a653954923a6ec03c6928f1211cae32",
+      "failed": 2,
+      "seconds": 109.16,
+      "reason": "Both completed closure and historical checks, then GET failed because the minimal executor fixture had never supplied required submitted_at. Added it only to newly created test Runs before any original supervisor arm; no production/schema change or historical credential repair."
+    }
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-close-http-lxsqb_iy",
+    "source_manifest_sha256": "b2be3d65e1ffd9d4575108be3b02710d8c66ac08c2657b0149f5ce8a0484f7cf",
+    "files": 2011,
+    "bytes": 14506927,
+    "source_unchanged_after_cpu": true,
+    "final_candidate_and_workspace_recheck": {"files": 2011, "mismatches": []}
+  },
+  "actual_cpu_http": {
+    "report": ".artifact-work/linux-tpe-selection-close-http-20261115.xml",
+    "sha256": "e7363dced4042d7291de4de44e09d6788789b85361727ab2eaaa3d9291fbf9c7",
+    "passed": 2,
+    "seconds": 110.60,
+    "closed_runs": [
+      {"run_id": "run", "status": "failed", "reserved_epochs": 2,
+       "charged_seconds": 5.64373218, "remaining_seconds": 294.35626781999997},
+      {"run_id": "retry-e6b096553015d32c960d", "status": "failed", "reserved_epochs": 3,
+       "charged_seconds": 20.324250305, "remaining_seconds": 279.6757496949999}
+    ],
+    "coverage": [
+      "Root and training child actual service exit during selection; original guardian receipt, settlement and strict failure closure. No selection result is manufactured.",
+      "Post-write/precommit export-intent appearance rolls back; exact immutable intent replay completes closure. Repeated close preserves the same bill, status and files; changed reason refuses.",
+      "Closure entry, final Run snapshot, status replica and original selection stop tampering refuse historical reads without repairing or modifying evidence.",
+      "Optimizer updates and export are forbidden during closure and historical/HTTP checks. Ancestors and all original source bytes except the owning status replica remain unchanged.",
+      "New service instance GET /jobs/{id} returns failed; POST /cnn/tpe/jobs/{id}/retry remains 503 TPE_RUNTIME_UNAVAILABLE with no new Run or dispatch. Not positive retry or automated startup takeover."
+    ]
+  },
+  "reused_evidence_boundary": {
+    "prior_record": "design/LinuxTPE选择中断结算验收记录.json",
+    "note": "Prior normal root and completed-reservation three-generation chains retain their own source identity. Default controllers and non-selection-bill branches are unchanged; those chains are not rerun or counted as final candidate passes here. Shared history contracts are rerun separately."
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-close-contracts-20261115.xml",
+    "sha256": "6a991e8ec42afb2c29828e030b4416f644b6866871c17855fba8e2d3fdbe9da0",
+    "passed": 410, "deselected": 4, "seconds": 76.45,
+    "scope": "Same candidate no-training contracts, SQLite/file transactions and Linux HTTP refusal; four platform-owner cases explicitly excluded."
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-close-win-contracts-20261115.xml",
+    "sha256": "4b8219dbca1b9177e342f2b2a907a2ffb946f5f2295ae90582360694bba34845",
+    "passed": 291, "deselected": 4, "seconds": 84.41,
+    "scope": "Same source no-training shared contracts; no Windows real-process or WIN01 qualification."
+  },
+  "documentation": {
+    "report": ".artifact-work/linux-tpe-selection-close-docs-20261115.xml",
+    "sha256": "c2cefe08ada4d377183a3b01e057afc0b8083a737031e82bef0ac5313c2cb8d6",
+    "passed": 4, "seconds": 3.24, "catalog_files": 244, "catalog_errors": [],
+    "warnings": "Existing Python 3.8 cryptography deprecation; Windows documentation command exits 0 with ignored pyreadline3 destructor warning afterwards. No dependency change or WIN01 conclusion."
+  },
+  "remaining": [
+    "Bind this closed source into new-Run delivery-only source bill selection, preparation baseline, verification/import, cumulative ancestor costs and final revalidation; prohibit training.",
+    "Integrate qualified automatic takeover and normal selection supervision into default controllers only after success/failure/cancellation qualification.",
+    "Remaining exhausted budget and delivery exit windows, queue restart, official retry admission and positive Linux HTTP validation before public opening."
+  ],
+  "constraints": [
+    "Python 3.8 and locked dependencies retained; no install, deployment, GPU, stress, cleanup, repack or push.",
+    "Preserve all failed candidates/evidence, real tasks/models and both sealed archives. WIN01 pending; FMU deferred.",
+    "No multi-seed, multi-objective, parallel, GPU or cross-host runtime opening."
+  ]
+}

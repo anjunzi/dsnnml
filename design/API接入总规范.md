@@ -200,7 +200,7 @@ DSNNML 是独立算法服务，不是业务平台。本文说明如何调用；[
 
 随后补齐正常成功训练后的 `tpe_delivery_reservation.phase=reserved` 间隙：选择已提交、导出尚未启动时，原服务退出可保留选择费用并闭合失败，后继Run仅交付。选择账单没有执行结算标志，不得由后端补写 `settlement_performed`；算法使用原闭合记录绑定预算，再在受监督进程中完整重验。`verifying`／选择未提交、独立取消及已启动导出不属于这项通过范围，见[交付选择后退出记录](LinuxTPE交付选择后退出验收记录.json)。接口和Linux关闭状态不变。
 
-选择仍为 `verifying` 的私有原监督路径已接独立费用事务，见[选择中断结算记录](LinuxTPE选择中断结算验收记录.json)。停止观察本身不结算；专用事务提交的 `tpe_selection_settlement` 仅代表费用已记录，仍 `recovery_authorized=false`，原Run保持运行状态直到将来完成严格失败闭合。该内部账单不是HTTP请求字段，初始登记和普通状态写入均不得预填／覆盖。默认控制器、该窗口恢复准入及正向HTTP尚待，不改接口示例或Linux门禁。
+选择仍为 `verifying` 的私有路径已接独立费用事务、严格失败闭合及历史重验，见[选择中断闭合记录](LinuxTPE选择中断闭合验收记录.json)。费用账单本身不改变Run状态；只有停止、原账单、完整祖先及闭合事务均通过才可记录 `failed`，仍 `recovery_authorized=false`。原选择不改成成功，内部账单和闭合记录均不是HTTP请求字段。当前仅验服务重启后 `GET /jobs/{id}` 读取失败及TPE重试返回 `503 TPE_RUNTIME_UNAVAILABLE`；新Run仅交付、默认调度和正向公开重试尚待，不增加客户端参数或Linux成功提交样例。
 
 在线父模型漂移 `POST /online-drift/parents/{job_id}/evaluate` 的 `parent_binding.run_state_sha256` 绑定评估当时的服务 Run 视图，`assessment_identity_sha256` 绑定整份报告，不是模型版本号。服务重启后加载的持久监督元数据可能与原内存视图不同，因此即使模型、检查点、订单和漂移数值未变，报告摘要也可能改变。后端应保留每次完整报告及其来源摘要，不能只因报告摘要改变就判定模型权重改变，也不能删掉 Run 绑定字段以维持旧摘要。视图与输入均未变的重复只读评估应返回一致报告；评估期间来源变化仍须拒绝。该评估不授予恢复、候选训练或发布资格。
 

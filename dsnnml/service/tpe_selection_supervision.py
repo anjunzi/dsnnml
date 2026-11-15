@@ -20,6 +20,7 @@ from dsnnml.service.tpe_order_contract import CONTRACT
 from dsnnml.service.tpe_supervision import _binding, _validate_stop
 
 BILL = "tpe_selection_settlement"
+DIRECTORY = "tpe-selection-failure-completion"
 
 
 def _paths(root):
@@ -103,7 +104,7 @@ def inspect_selection_stopped(repository, request, order):
     return details[-1]
 
 
-def _inspect_stopped(repository, request, order):
+def _inspect_stopped(repository, request, order, *, closed=False):
     from dsnnml.service.linux_tpe_binding import read_formal
 
     root, _ = _binding(request, order)
@@ -120,19 +121,24 @@ def _inspect_stopped(repository, request, order):
         raise ValueError("selection formal receipt changed")
     before = repository.get_run_with_order(root.name)
     authorities = capture_delivery_authorities(repository, before)
+    if type(closed) is not bool or before["run"].get("status") != ("failed" if closed else "running"):
+        raise ValueError("selection inspection requires its exact lifecycle")
+    entry = _closed_entry(root, before, authorities) if closed else None
     original = baseline["authorities"]
-    current_run = {key: value for key, value in before["run"].items() if key not in (FIELD, BILL)}
+    running = entry["before_run"] if closed else before["run"]
+    current_run = {key: value for key, value in running.items() if key not in (FIELD, BILL)}
     if (list(authorities[:-1]) != original[:-1] or before["order"] != order
             or original[-1] != {"order": order, "run": current_run}
             or current_run.get("status") != "running"):
         raise ValueError("selection source or ancestor authority changed")
-    _, source = _delivery_source(repository, root.parent, root.name, None)
+    _, source = _delivery_source(repository, root.parent, root.name, None, _historical=closed)
     if source != baseline["source"]:
         raise ValueError("selection completed training evidence changed")
     stopped = receipt["stopped"]
     check_delivery_authorities(repository, authorities)
     if ([_read(path) for path in paths] != raw or read_formal(root, binding, paths[2].name) != formal
-            or _delivery_source(repository, root.parent, root.name, None)[1] != source):
+            or _delivery_source(repository, root.parent, root.name, None, _historical=closed)[1] != source
+            or (closed and _closed_entry(root, before, authorities) != entry)):
         raise ValueError("selection stopped evidence changed during inspection")
     report = {"version": "tpe-selection-stop-evidence-v1", "run_id": root.name,
             "baseline_sha256": binding["baseline_sha256"], "receipt_sha256": hashlib.sha256(raw[2]).hexdigest(),
@@ -186,11 +192,11 @@ def _interrupted_bill(repository, root, before, baseline, binding, stopped):
     return report
 
 
-def inspect_interrupted_selection(repository, request, order):
+def inspect_interrupted_selection(repository, request, order, *, _closed=False):
     """Reprove stopped selection cost and any persisted bill, without writing."""
-    details = _inspect_stopped(repository, request, order)
+    details = _inspect_stopped(repository, request, order, closed=_closed)
     report = _interrupted_bill(repository, *details)
-    if _inspect_stopped(repository, request, order) != details or _interrupted_bill(repository, *details) != report:
+    if _inspect_stopped(repository, request, order, closed=_closed) != details or _interrupted_bill(repository, *details) != report:
         raise ValueError("selection accounting evidence changed during inspection")
     return report
 
@@ -216,3 +222,92 @@ def settle_interrupted_selection(repository, request, order, *, _precommit_check
         if inspect_interrupted_selection(repository, request, order) != original:
             raise ValueError("selection accounting changed before commit")
     return saved, False
+
+
+def _failure_evidence(authorities, bill, run_id):
+    return {"version": "linux-tpe-selection-failure-v1", "run_id": run_id, "stage": "selection",
+            "phase": "failed", "authority_sha256": hashlib.sha256(_bytes(authorities)).hexdigest(),
+            "bill_sha256": hashlib.sha256(_bytes(bill)).hexdigest(),
+            "stage_prefix_sha256": bill["stage_prefix_sha256"],
+            "charged_seconds": bill["charged_seconds"], "remaining_seconds": bill["remaining_seconds"],
+            "reserved_epochs": bill["reserved_epochs"], "training_performed": False, "recovery_authorized": False}
+
+
+def _closed_entry(root, record, authorities):
+    """Bind lifecycle only; callers must separately reprove original stop and cost."""
+    from datetime import datetime
+
+    from dsnnml.service.tpe_failure_completion import _final
+
+    directory = root / DIRECTORY
+    paths = (directory / "entry.json", directory / "run.json", root / "status.json")
+    raw = [_read(path) for path in paths]
+    entry = _decode(raw[0])
+    run, order = record["run"], record["order"]
+    if (directory.resolve(strict=True) != directory or run.get("status") != "failed"
+            or type(entry) is not dict or set(entry) != {"version", "run_id", "before_run", "evidence",
+                "order_sha256", "status_before_sha256", "finished_at", "error"}
+            or entry["version"] != "tpe-failure-completion-v1" or entry["run_id"] != root.name
+            or type(entry["before_run"]) is not dict or entry["before_run"].get("status") != "running"
+            or type(entry["before_run"].get(BILL)) is not dict
+            or entry["before_run"][BILL].get("settlement_performed") is not True
+            or type(entry["finished_at"]) is not str or type(entry["error"]) is not str or not entry["error"].strip()
+            or _final(entry) != run or raw[0] != _bytes(entry) or raw[1] != _bytes(run) or raw[2] != raw[1]
+            or entry["order_sha256"] != hashlib.sha256(_bytes(order)).hexdigest()):
+        raise ValueError("selection failure lacks its exact original closure")
+    original = (*authorities[:-1], {"order": order, "run": entry["before_run"]})
+    if (datetime.fromisoformat(entry["finished_at"]).tzinfo is None
+            or entry["evidence"] != _failure_evidence(original, entry["before_run"][BILL], root.name)
+            or [_read(path) for path in paths] != raw):
+        raise ValueError("selection closed lifecycle or ancestor binding changed")
+    return entry
+
+
+def _inspect_failure(repository, jobs_root, run_id, *, cancellation_token, closed):
+    from pathlib import Path
+
+    from dsnnml.service.node_runner import NodeExecutionRequest
+    from dsnnml.service.tpe_order_contract import prepare_tpe_order
+
+    if cancellation_token is not None:
+        cancellation_token.raise_if_requested("tpe_selection_failure_inspection")
+    before = repository.get_run_with_order(run_id)
+    authorities = capture_delivery_authorities(repository, before, cancellation_token=cancellation_token)
+    root = Path(jobs_root).absolute() / run_id
+    context = prepare_tpe_order(before["order"], root, run_id)["context"]
+    request = NodeExecutionRequest(f"{run_id}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    bill = inspect_interrupted_selection(repository, request, before["order"], _closed=closed)
+    if bill["settlement_performed"] is not True or before["run"].get(BILL) != bill:
+        raise ValueError("selection failure requires its persisted original bill")
+    evidence = _failure_evidence(authorities, bill, run_id)
+    if closed:
+        _closed_entry(root, before, authorities)
+    check_delivery_authorities(repository, authorities, cancellation_token=cancellation_token)
+    return evidence
+
+
+def inspect_selection_failure(repository, jobs_root, run_id, *, cancellation_token=None):
+    return _inspect_failure(repository, jobs_root, run_id, cancellation_token=cancellation_token, closed=False)
+
+
+def inspect_closed_selection_failure(repository, jobs_root, run_id, *, cancellation_token=None):
+    return _inspect_failure(repository, jobs_root, run_id, cancellation_token=cancellation_token, closed=True)
+
+
+def close_selection_failure(repository, jobs_root, run_id, *, error, cancellation_token=None):
+    """Close only proved interrupted selection; preserve training and all budgets."""
+    from dsnnml.service.tpe_failure_completion import _close_failure
+
+    def recheck():
+        inspect_selection_failure(repository, jobs_root, run_id)
+
+    class FinalRecheck:
+        def raise_if_requested(self, point):
+            if cancellation_token is not None:
+                cancellation_token.raise_if_requested(point)
+            if point == "tpe_failure_before_commit":
+                recheck()
+
+    return _close_failure(repository, jobs_root, run_id, error=error, cancellation_token=FinalRecheck(),
+        directory_name=DIRECTORY, inspect_running=inspect_selection_failure,
+        inspect_closed=inspect_closed_selection_failure, precommit_check=recheck)
