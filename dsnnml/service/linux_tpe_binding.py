@@ -110,6 +110,26 @@ class _GuardianRecorder:
                 repository.get_run_with_order(self.owner.root.name))
             repository._assert_authority(connection, self.authorities)
 
+    def observe_export_terminal(self, stopped, launch):
+        """Original guardian snapshots files after reaping, before sealing stop."""
+        from dsnnml.service.pod_process_identity import capture_pod_process
+        from dsnnml.service.tpe_export_supervision import TPEExportStopRecorder
+
+        if (type(self.owner) is not TPEExportStopRecorder or stopped["reason"] != "owner_lost"
+                or self.binding.get("version") != "tpe-selection-export-supervision-v1"):
+            return None
+        if (not self.authorities or process._json(self.directory / "binding.json")["guardian"] != capture_pod_process(os.getpid())
+                or process._json(self.directory / "launch.json") != launch):
+            raise ValueError("export observation requires its original live guardian")
+        root = self.owner.root
+        value = {"version": "linux-tpe-export-observation-v1", "run_id": root.name,
+                 "supervision_binding_sha256": _digest(self.binding)}
+        for key, name in (("terminal_sha256", "tpe-delivery/terminal.json"), ("cancellation_sha256", "cancel-request.json")):
+            path = root / name
+            value[key] = hashlib.sha256(process._read(path, 8 * 1024 * 1024)).hexdigest() if os.path.lexists(path) else None
+        validate_export_observation(root, launch, value)
+        return value
+
     def record(self, observed, launch):
         from dsnnml.service.pod_process_identity import capture_pod_process
         from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
@@ -158,6 +178,22 @@ class _GuardianRecorder:
     def accept(self, observed):
         read_formal(self.owner.root, self.binding, self.target.name, observed)
         self.owner.recorded = True
+
+
+def validate_export_observation(root, launch, value):
+    """Recheck the file hashes sealed in the original stop, never mint them."""
+    keys = {"version", "run_id", "supervision_binding_sha256", "terminal_sha256", "cancellation_sha256"}
+    binding = process._json(root / "tpe-export-supervision-start.json")
+    if (type(value) is not dict or set(value) != keys or value["version"] != "linux-tpe-export-observation-v1"
+            or value["run_id"] != root.name or binding.get("version") != "tpe-selection-export-supervision-v1"
+            or value["supervision_binding_sha256"] != _digest(binding)
+            or value["supervision_binding_sha256"] != launch.get("supervision_binding_sha256")):
+        raise ValueError("export observation differs from its original stage")
+    for key, name in (("terminal_sha256", "tpe-delivery/terminal.json"), ("cancellation_sha256", "cancel-request.json")):
+        path = root / name
+        actual = hashlib.sha256(process._read(path, 8 * 1024 * 1024)).hexdigest() if os.path.lexists(path) else None
+        if value[key] != actual:
+            raise ValueError("export terminal or cancellation changed after original stop")
 
 
 def read_formal(root, binding, name, observed=None):

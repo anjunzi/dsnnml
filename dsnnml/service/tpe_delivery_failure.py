@@ -111,9 +111,13 @@ def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed, outco
     if _multi and outcome == "failed" and phase == "canceled":
         raise ValueError("canceled multi delivery requires its canceled lifecycle")
     preparation_cancel = preparation and phase == "failed" and bill.get("error_type") == "CancellationRequested"
+    uncommitted_cancel = (not _multi and not recovery and not publication and "tpe_selection_settlement" in run
+                          and phase == "commit_uncertain" and bill.get("terminal_phase") == "canceled")
+    if outcome == "failed" and uncommitted_cancel:
+        raise ValueError("uncommitted canceled export requires its canceled lifecycle")
     if outcome == "failed" and preparation_cancel:
         raise ValueError("canceled preparation requires its separate canceled lifecycle")
-    if outcome == "canceled" and not preparation_cancel and (preparation or phase != "canceled"):
+    if outcome == "canceled" and not (preparation_cancel or uncommitted_cancel) and (preparation or phase != "canceled"):
         raise ValueError("delivery cancellation requires a canceled export or publication bill")
     stage = "publication" if publication else "export"
     if preparation:
@@ -158,7 +162,7 @@ def _inspect(repository, jobs_root, run_id, *, cancellation_token, closed, outco
         raise ValueError("delivery failure lifecycle files changed")
     version = "tpe-delivery-cancellation-evidence-v1" if outcome == "canceled" else "tpe-delivery-failure-evidence-v1"
     return {"version": version, "run_id": run_id,
-            "stage": stage, "phase": "canceled" if preparation_cancel else phase, "bill_field": field,
+            "stage": stage, "phase": "canceled" if preparation_cancel or uncommitted_cancel else phase, "bill_field": field,
             "bill_sha256": hashlib.sha256(_bytes(bill)).hexdigest(),
             "authority_sha256": hashlib.sha256(_bytes(authorities)).hexdigest(),
             "charged_seconds": report["charged_seconds"], "remaining_seconds": report["remaining_seconds"],

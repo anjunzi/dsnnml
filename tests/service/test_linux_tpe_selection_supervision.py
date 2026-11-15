@@ -146,21 +146,30 @@ def _selected_export_pause(context):
     return _selected_export(context)
 
 
-def _selected_export_uncommitted(context):
+def _selected_export_uncommitted(context, terminal_kind="exported"):
     original = context.cancellation_token
 
     class PauseBeforeCommit:
         def raise_if_requested(self, point):
-            if original is not None:
-                original.raise_if_requested(point)
             if point == "tpe_before_export_settlement_commit":
                 _wait(context)  # Real terminal exists; SQLite transaction is still open.
+            if original is not None:
+                original.raise_if_requested(point)
 
     context.cancellation_token = PauseBeforeCommit()
-    return _selected_export(context)
+    return {"exported": _selected_export, "failed": _selected_export_failure,
+            "canceled": _selected_export_cancellation}[terminal_kind](context)
 
 
-def _export_owner(directory, kind, outcome="interrupted", reason_style=None):
+def _selected_export_uncommitted_failure(context):
+    return _selected_export_uncommitted(context, "failed")
+
+
+def _selected_export_uncommitted_cancellation(context):
+    return _selected_export_uncommitted(context, "canceled")
+
+
+def _export_owner(directory, kind, outcome="interrupted", reason_style=None, terminal_kind="exported"):
     from dsnnml.domain.cancellation import CancellationRequested
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_worker import NodeWorkerError
@@ -192,6 +201,9 @@ def _export_owner(directory, kind, outcome="interrupted", reason_style=None):
     (jobs / "export-run.json").write_text(json.dumps(root.name))
     worker = {"interrupted": _selected_export_pause, "failed": _selected_export_failure,
               "canceled": _selected_export_cancellation, "commit_uncertain": _selected_export_uncommitted}[outcome]
+    if outcome == "commit_uncertain":
+        worker = {"exported": _selected_export_uncommitted, "failed": _selected_export_uncommitted_failure,
+                  "canceled": _selected_export_uncommitted_cancellation}[terminal_kind]
     if reason_style is not None:
         assert outcome == "canceled"
         worker = {"empty": _selected_export_empty_cancellation,
@@ -208,7 +220,8 @@ def _export_owner(directory, kind, outcome="interrupted", reason_style=None):
 @pytest.mark.parametrize("kind", ["root", "child"])
 @pytest.mark.parametrize("window", ["owner_exit", "before_commit", "before_status_replace"])
 @pytest.mark.parametrize("outcome", ["interrupted", "failed", "canceled"])
-def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, kind, window, outcome, reason_style=None):
+def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, kind, window, outcome, reason_style=None,
+                                                      terminal_kind="exported"):
     from types import SimpleNamespace
 
     from fastapi.testclient import TestClient
@@ -232,12 +245,14 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
     from tests.service.test_cnn_progress_inspection import _files
     from tests.service.test_tpe_queue import _StopAt
 
-    terminal = "canceled" if outcome == "canceled" else "failed"
-    close = close_delivery_cancellation if outcome == "canceled" else close_delivery_failure
-    closed_reader = inspect_closed_delivery_cancellation if outcome == "canceled" else inspect_closed_delivery_failure
-    close_argument = {"reason" if outcome == "canceled" else "error": "original stopped export close"}
-    directory = "tpe-delivery-cancellation-completion" if outcome == "canceled" else "tpe-delivery-failure-completion"
-    owner = multiprocessing.get_context("spawn").Process(target=_export_owner, args=(str(tmp_path), kind, outcome, reason_style))
+    canceled = outcome == "canceled" or (outcome == "commit_uncertain" and terminal_kind == "canceled")
+    terminal = "canceled" if canceled else "failed"
+    close = close_delivery_cancellation if canceled else close_delivery_failure
+    closed_reader = inspect_closed_delivery_cancellation if canceled else inspect_closed_delivery_failure
+    close_argument = {"reason" if canceled else "error": "original stopped export close"}
+    directory = "tpe-delivery-cancellation-completion" if canceled else "tpe-delivery-failure-completion"
+    owner = multiprocessing.get_context("spawn").Process(target=_export_owner,
+        args=(str(tmp_path), kind, outcome, reason_style, terminal_kind))
     owner.start()
     try:
         _await(lambda: (tmp_path / "export-run.json").exists(), limit=120)
@@ -278,7 +293,7 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
             repo = ProductionOrderRepository(tmp_path)
             manager._orders = repo
             assert repo.get_run_with_order(root.name) == before  # Actual SQLite rollback, not a patched Run.
-            assert json.loads((root / "tpe-delivery/terminal.json").read_text())["phase"] == "exported"
+            assert json.loads((root / "tpe-delivery/terminal.json").read_text())["phase"] == terminal_kind
         original = _files(root)
         if window != "owner_exit":
             order = before["order"]
@@ -300,10 +315,14 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
                            (root / "tpe-delivery/terminal.json", b"{}")])
         if outcome == "commit_uncertain":
             faults.append((root / "tpe-delivery/terminal.json", b"{}"))
-            model = root / json.loads((root / "tpe-delivery/terminal.json").read_text())["artifacts"]["model"]["path"]
-            faults.append((model, b"changed uncommitted model"))
-        if outcome == "canceled":
+            if terminal_kind == "exported":
+                model = root / json.loads((root / "tpe-delivery/terminal.json").read_text())["artifacts"]["model"]["path"]
+                faults.append((model, b"changed uncommitted model"))
+        if canceled:
             faults.append((root / "cancel-request.json", None))
+            rewritten = json.loads((root / "cancel-request.json").read_text())
+            rewritten["reason"] += " changed after original stop"
+            faults.append((root / "cancel-request.json", _bytes(rewritten)))
         for path, damage in faults:
             raw = path.read_bytes()
             try:
@@ -337,6 +356,8 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
                 state, damaged = repo.get_run_with_order(root.name), _files(root)
                 reconcile_unstarted(manager, state["run"])
                 assert repo.get_run_with_order(root.name) == state and _files(root) == damaged
+        if outcome == "commit_uncertain" and terminal_kind in {"failed", "canceled"}:
+            _check_uncommitted_observation_required(repo, root)
         if ancestor is not None:
             path, record, source_files = ancestor
             try:
@@ -356,9 +377,9 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
             assert response.status_code == 200 and response.json()["status"] == terminal
             assert (root / "status.json").read_bytes() == _bytes(repo.get_run(root.name))
             response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "export-restart"})
-            assert response.status_code == (409 if outcome == "canceled" else 503)
+            assert response.status_code == (409 if canceled else 503)
             assert response.json()["error"]["code"] == (
-                "TPE_RETRY_NOT_AVAILABLE" if outcome == "canceled" else "TPE_RUNTIME_UNAVAILABLE")
+                "TPE_RETRY_NOT_AVAILABLE" if canceled else "TPE_RUNTIME_UNAVAILABLE")
             assert not app.state.manager._futures
         final = repo.get_run(root.name)
         if reason_style is not None:
@@ -369,7 +390,8 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
         bill = final["tpe_export_settlement"]
         assert bill["phase"] == outcome and bill["settlement_performed"]
         if outcome == "commit_uncertain":
-            assert bill["terminal_phase"] == "exported" and bill["artifacts"]
+            assert bill["terminal_phase"] == terminal_kind
+            assert bool(bill["artifacts"]) == (terminal_kind == "exported")
             assert final["tpe_delivery_reservation"]["phase"] == "executing"
             assert not any(key in final for key in ("tpe_publication", "tpe_completion"))
         assert bill["reserved_epochs"] == (2 if kind == "root" else 3) and not bill["publication_authorized"]
@@ -390,7 +412,7 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
                               cancellation_token=HistoryReadDeadline() if outcome == "interrupted" else None)
         if outcome == "interrupted":
             assert time.monotonic() - started < 20
-        assert proof["phase"] == outcome
+        assert proof["phase"] == ("canceled" if canceled else outcome)
         assert not any(proof[key] for key in ("closure_authorized", "recovery_authorized", "writes_performed"))
         if window == "before_status_replace" and outcome == "interrupted":
             # A partial export is not an approved artifact, but all source bytes
@@ -450,6 +472,90 @@ def test_uncommitted_export_is_failed_without_publishing_or_retraining(tmp_path,
     test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, kind, window, "commit_uncertain")
 
 
+@pytest.mark.parametrize("kind", ["root", "child"])
+@pytest.mark.parametrize("window", ["owner_exit", "before_commit", "before_status_replace"])
+@pytest.mark.parametrize("terminal_kind", ["failed", "canceled"])
+def test_uncommitted_failure_retains_its_original_outcome(tmp_path, monkeypatch, kind, window, terminal_kind):
+    test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, kind, window, "commit_uncertain",
+                                                      terminal_kind=terminal_kind)
+
+
+def test_failed_export_observation_keeps_raw_stop_but_cannot_take_over(tmp_path):
+    from types import SimpleNamespace
+
+    from dsnnml.service.linux_tpe_binding import _digest
+    from dsnnml.service.order_repository import ProductionOrderRepository, ReadOnlyRunRepository
+    from dsnnml.service.pod_process_identity import observe_pod_process
+    from dsnnml.service.tpe_manager import reconcile_unstarted
+    from tests.service.test_cnn_progress_inspection import _files
+
+    owner = multiprocessing.get_context("spawn").Process(target=_export_owner,
+        args=(str(tmp_path), "root", "commit_uncertain", None, "failed"))
+    owner.start()
+    root = tmp_path / "run"
+    try:
+        _await(lambda: (root / "worker-ready").exists(), limit=120)
+        repo = ReadOnlyRunRepository(tmp_path / "control_plane.sqlite3")
+        before = repo.get_run_with_order(root.name)
+        intent = root / "tpe-export-supervision-start.json"
+        stage = root / ".linux-tpe-stages" / _digest(json.loads(intent.read_text()))
+        guardian = json.loads((stage / "binding.json").read_text())["guardian"]
+        intent.write_bytes(b"{}")  # Observation must fail without discarding tree-stop evidence.
+        owner.kill()
+        owner.join(5)
+        _await(lambda: observe_pod_process(guardian["identity"], expected_sha256=guardian["sha256"])["status"] == "stopped")
+        assert (stage / "stopped.json").is_file()
+        stopped = json.loads((stage / "stopped.json").read_text())
+        assert stopped["reason"] == "owner_lost" and stopped["tree"]["active_processes"] == 0
+        assert "export_observation" not in stopped
+        assert not (stage / "recorded.json").exists() and not (root / "tpe-export-supervised-exit.json").exists()
+        repo = ProductionOrderRepository(tmp_path)
+        original = _files(root)
+        reconcile_unstarted(SimpleNamespace(jobs_dir=tmp_path, _orders=repo), before["run"])
+        assert repo.get_run_with_order(root.name) == before and _files(root) == original
+        assert list((root / "tpe-delivery").rglob("*.pt"))
+    finally:
+        if owner.is_alive():
+            owner.kill()
+            owner.join(5)
+        owner.close()
+
+
+def _check_uncommitted_observation_required(repo, root):
+    """An otherwise valid old-format stop cannot acquire new outcome proof."""
+    import hashlib
+    from types import SimpleNamespace
+
+    from dsnnml.service.linux_search_supervision import encoded
+    from dsnnml.service.linux_tpe_binding import _digest
+    from dsnnml.service.tpe_journal import _bytes
+    from dsnnml.service.tpe_manager import reconcile_unstarted
+    from tests.service.test_cnn_progress_inspection import _files
+
+    receipt_path = root / "tpe-export-supervised-exit.json"
+    receipt = json.loads(receipt_path.read_text())
+    stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+    paths = (stage / "stopped.json", receipt_path, stage / "recorded.json")
+    originals = [path.read_bytes() for path in paths]
+    stopped, marker = json.loads(originals[0]), json.loads(originals[2])
+    assert stopped["export_observation"]["terminal_sha256"] == hashlib.sha256(
+        (root / "tpe-delivery/terminal.json").read_bytes()).hexdigest()
+    del stopped["export_observation"]
+    receipt["stopped"]["linux"]["stopped_sha256"] = _digest(stopped)
+    raw_receipt = _bytes(receipt)
+    marker["receipt_sha256"] = hashlib.sha256(raw_receipt).hexdigest()
+    before = repo.get_run_with_order(root.name)
+    try:
+        for path, raw in zip(paths, (encoded(stopped), raw_receipt, encoded(marker))):
+            path.write_bytes(raw)
+        damaged = _files(root)
+        reconcile_unstarted(SimpleNamespace(jobs_dir=root.parent, _orders=repo), before["run"])
+        assert repo.get_run_with_order(root.name) == before and _files(root) == damaged
+    finally:
+        for path, raw in zip(paths, originals):
+            path.write_bytes(raw)
+
+
 def _check_export_replica_refusals(repo, root):
     """Consistently rewritten closure metadata is not original stop accounting."""
     import copy
@@ -498,7 +604,8 @@ def _check_export_replica_refusals(repo, root):
     receipt = json.loads((root / "tpe-export-supervised-exit.json").read_text())
     marker = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"] / "recorded.json"
     targets = [marker]
-    if before["run"]["tpe_export_settlement"]["phase"] == "commit_uncertain":
+    if (before["run"]["tpe_export_settlement"]["phase"] == "commit_uncertain"
+            and before["run"]["tpe_export_settlement"]["artifacts"]):
         targets.append(root / before["run"]["tpe_export_settlement"]["artifacts"]["model"]["path"])
     for target in targets:
         original_target = target.read_bytes()

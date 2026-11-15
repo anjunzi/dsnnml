@@ -121,6 +121,16 @@ def _guardian(registry, raw, cancel, lifeline, directory, launch, recorder=None)
             reason=reason, stopped_ns=time.monotonic_ns(), recovery_authorized=False,
             tree=dict(backend="linux_tpe_subreaper", active_processes=0, reaped_processes=len(reaped),
                       supervisor_pid=os.getpid(), child_pid=worker.pid, exitcode=reaped[worker.pid]))
+        if recorder is not None:
+            try:
+                observation = recorder.observe_export_terminal(receipt, launch)
+            except Exception:
+                # Failure to bind stage files cannot erase actual tree-stop
+                # evidence. No formal marker is issued from this fallback.
+                write_once(directory / "stopped.json", encoded(receipt))
+                raise
+            if observation is not None:
+                receipt["export_observation"] = observation
         write_once(directory / "stopped.json", encoded(receipt))
         if recorder is not None:
             # The original armed recorder travels only to this guardian, never
@@ -147,8 +157,9 @@ def inspect_stopped(directory, request, launch, guardian_pid):
     binding, stopped = _json(directory / "binding.json"), _json(directory / "stopped.json")
     if (type(binding) is not dict or type(stopped) is not dict
             or set(binding) != {"contract", "launch_sha256", "guardian", "worker"}
-            or set(stopped) != {"contract", "launch_sha256", "binding_sha256", "response_sha256",
-                                "reason", "stopped_ns", "recovery_authorized", "tree"}):
+            or set(stopped) != ({"contract", "launch_sha256", "binding_sha256", "response_sha256",
+                                 "reason", "stopped_ns", "recovery_authorized", "tree"}
+                                | ({"export_observation"} if "export_observation" in stopped else set()))):
         raise NodeWorkerError("Linux stage evidence shape invalid")
     for name in ("guardian", "worker"):
         captured = binding[name]
@@ -183,6 +194,12 @@ def inspect_stopped(directory, request, launch, guardian_pid):
     path = directory / "response.json"
     if stopped.get("response_sha256") != (_hash(_read(path, 16 * 1024 * 1024)) if path.exists() else None):
         raise NodeWorkerError("Linux stage response changed")
+    if "export_observation" in stopped:
+        from dsnnml.service.linux_tpe_binding import validate_export_observation
+
+        if stopped["reason"] != "owner_lost":
+            raise NodeWorkerError("export observation requires original owner loss")
+        validate_export_observation(request.runtime.local_workspace().absolute(), launch, stopped["export_observation"])
     if any(_read(directory / name, 8 * 1024 * 1024) != raw for name, raw in original.items()):
         raise NodeWorkerError("Linux stage evidence changed during inspection")
     return stopped

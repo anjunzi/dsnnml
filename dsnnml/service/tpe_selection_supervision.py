@@ -730,8 +730,8 @@ def inspect_selection_delivery_closure(root, record, authorities, *, _pending_re
                           and run[FIELD].get("phase") == "executing")
     returned_export = (stage == "export" and type(bill) is dict and bill.get("phase") == outcome
                        and type(run.get(FIELD)) is dict and run[FIELD].get("phase") == outcome)
-    uncommitted_export = (outcome == "failed" and stage == "export" and type(bill) is dict
-                          and bill.get("phase") == "commit_uncertain" and bill.get("terminal_phase") == "exported"
+    uncommitted_export = (stage == "export" and type(bill) is dict and bill.get("phase") == "commit_uncertain"
+                          and bill.get("terminal_phase") in ({"exported", "failed"} if outcome == "failed" else {"canceled"})
                           and type(run.get(FIELD)) is dict and run[FIELD].get("phase") == "executing")
     if (root.resolve(strict=True) != root or directory.resolve(strict=True) != directory
             or run.get("internal_execution_contract") != CONTRACT
@@ -755,7 +755,7 @@ def inspect_selection_delivery_closure(root, record, authorities, *, _pending_re
         raise ValueError("selected delivery failure lacks its exact original closure")
     original = (*authorities[:-1], {"order": order, "run": entry["before_run"]})
     evidence = {"version": "tpe-delivery-" + category + "-evidence-v1", "run_id": root.name,
-                "stage": stage, "phase": bill["phase"], "bill_field": field,
+                "stage": stage, "phase": "canceled" if outcome == "canceled" else bill["phase"], "bill_field": field,
                 "bill_sha256": _digest(bill), "authority_sha256": _digest(original),
                 **{key: bill[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs")},
                 "closure_authorized": False, "recovery_authorized": False, "writes_performed": False}

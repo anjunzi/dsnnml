@@ -178,7 +178,9 @@ def close_delivery_cancellation(repository, jobs_root, run_id, *, reason, cancel
     def replica_recheck():
         run = repository.get_run(run_id)
         if (selected and "tpe_publication_settlement" not in run and isinstance(run.get("tpe_export_settlement"), dict)
-                and run["tpe_export_settlement"].get("phase") == "canceled"):
+                and (run["tpe_export_settlement"].get("phase") == "canceled"
+                     or (run["tpe_export_settlement"].get("phase") == "commit_uncertain"
+                         and run["tpe_export_settlement"].get("terminal_phase") == "canceled"))):
             from dsnnml.service.linux_tpe_reconcile import inspect_export_replica_stop
 
             inspect_export_replica_stop(repository, jobs_root, run_id)

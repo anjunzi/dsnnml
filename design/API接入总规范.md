@@ -1,6 +1,6 @@
 # DSNNML API 接入总规范
 
-2026-11-16当前增量：[导出未提交终态接管](LinuxTPE导出未提交终态接管验收记录.json)已验原服务在真实导出提交事务内退出：GET /jobs/{job_id}的status返回failed。服务内部Run账单为tpe_export_settlement.phase=commit_uncertain、terminal_phase=exported，执行claim仍executing；这些账单字段不是JobInfo公开响应字段，前后端不要读取或推导它们。磁盘有导出文件不表示成功或可发布。公开retry仍503 TPE_RUNTIME_UNAVAILABLE，取消回归仍409，不新增接口或放行Linux提交。根／训练子6条新链＋2条相邻链通过；未提交failed／canceled、正向提交和队列仍待验。
+2026-11-16当前增量：[未提交失败／取消接管](LinuxTPE未提交失败取消接管验收记录.json)限定CPU／HTTP已验：新候选8条训练子Run通过，原候选9条根Run证据复用。GET /jobs/{job_id}按公开status显示failed或canceled；内部commit_uncertain／terminal_phase不属于JobInfo，也不代表重试或发布许可。原取消保持canceled，不降级为可重试failed；来源不足仍拒绝。Linux正向提交／retry仍未放行，成功导出后服务退出的未结算／发布间隙为下一批。
 
 本轮重启接入示例：调用 `GET /jobs/{job_id}`，本批导出中断来源返回 `status: "failed"`，服务端阶段证据仍为 `interrupted`；失败状态不等于模型交付成功或获准恢复。若失败已入库而副本未同步，只有原停止／账单／祖先和旧副本摘要都符合时，由服务内部同步，无需客户端调用新接口；不足时保留原状。发送 `POST /cnn/tpe/jobs/{job_id}/retry`、请求体 `{"idempotency_key":"export-replica-01"}`，本批有效失败来源仍返回503 `TPE_RUNTIME_UNAVAILABLE`，不派发新Run。取消来源仍返回409 `TPE_RETRY_NOT_AVAILABLE`；前后端不能上传停止凭据、重置预算或把拒绝自动转成从头训练。
 

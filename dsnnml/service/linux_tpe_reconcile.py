@@ -158,7 +158,7 @@ def reconcile_export_interruption(repository, jobs_root, run_id):
     token = OriginalOwnerStopped()
     settle_export_supervision(repository, request, before["order"], interrupted=not (returned or uncommitted),
                               uncommitted=uncommitted, cancellation_token=token)
-    canceled = returned and phase == "canceled"
+    canceled = (returned and phase == "canceled") or (uncommitted and original[-1] is not None)
     category = "cancellation" if canceled else "failure"
     entry = root / ("tpe-delivery-" + category + "-completion/entry.json")
     error = (_decode(_read(entry))["error"] if os.path.lexists(entry)
@@ -227,11 +227,11 @@ def _returned_export_handoff(root, binding, record, names, *, _allow_current_own
 
 
 def _uncommitted_export_handoff(root, binding, record, names):
-    """Prove original owner loss with an exported file set, not a committed success.
+    """Prove original owner loss with an uncommitted terminal, never success.
 
     The normal uncommitted inspector still revalidates numerical selection and
     budget before settlement/closure. This also guards a pending status copy.
-    Failed/canceled worker terminals require their separate qualified paths.
+    Failed/canceled terminals additionally require the original sealed file hashes.
     """
     from dsnnml.export.signing import sha256_file
     from dsnnml.service.tpe_attempt_evidence import _decode, _read
@@ -247,15 +247,37 @@ def _uncommitted_export_handoff(root, binding, record, names):
     if (os.path.lexists(stage / "response.json") or proof[-1][2]["tree"]["exitcode"] == 0
             or type(terminal) is not dict or set(terminal) != keys or type(reserved) is not dict
             or terminal["version"] != "tpe-export-terminal-v1" or terminal["run_id"] != root.name
-            or terminal["phase"] != "exported" or terminal["publication_authorized"] is not False
-            or terminal["error_type"] is not None
+            or terminal["phase"] not in {"exported", "failed", "canceled"} or terminal["publication_authorized"] is not False
             or record["run"].get("tpe_delivery_reservation") != {**reserved, "phase": "executing"}
             or hashlib.sha256(raw[1]).hexdigest() != binding["request_sha256"]):
         raise ValueError("uncommitted export differs from original unreturned execution")
+    cancellation = None
+    if terminal["phase"] == "exported":
+        if terminal["error_type"] is not None:
+            raise ValueError("uncommitted successful export cannot contain an error")
+    else:
+        observation = proof[-1][2].get("export_observation")
+        error = terminal["error_type"]
+        if (type(observation) is not dict or observation.get("terminal_sha256") != hashlib.sha256(raw[0]).hexdigest()
+                or type(error) is not str or not error.isidentifier() or len(error) > 200
+                or (error == "CancellationRequested") != (terminal["phase"] == "canceled")):
+            raise ValueError("uncommitted failure lacks its original sealed terminal observation")
+        if terminal["phase"] == "canceled":
+            from dsnnml.service.tpe_cancellation import _binding as cancel_binding
+            from dsnnml.service.tpe_cancellation import _load
+            from dsnnml.service.tpe_journal import _bytes
+
+            path, expected = cancel_binding(root.parent, record)
+            cancellation = _load(root / "cancel-request.json", expected)
+            if (path != root or observation.get("cancellation_sha256") != hashlib.sha256(_bytes(cancellation)).hexdigest()
+                    or _read(root / "cancel-request.json") != _bytes(cancellation)):
+                raise ValueError("uncommitted cancellation differs from the original stopped request")
     number = reserved["selection"]["selected_trial"]
     expected = {"model": f"tpe-delivery/trial-{number:03d}/onnx/blackbox_step.onnx",
                 "checkpoint": f"tpe-delivery/trial-{number:03d}/cnn/cnn_field.pt",
                 "report": "tpe-delivery/report.json", "base_card": "tpe-delivery/card.json"}
+    if terminal["phase"] != "exported":
+        expected = {}
     artifacts = terminal["artifacts"]
     if type(artifacts) is not dict or set(artifacts) != set(expected):
         raise ValueError("uncommitted export artifact manifest differs")
@@ -269,7 +291,7 @@ def _uncommitted_export_handoff(root, binding, record, names):
     if ([_read(path) for path in paths] != raw or os.path.lexists(stage / "response.json")
             or _training_handoff(root, binding, names=names) != proof):
         raise ValueError("uncommitted export original evidence changed")
-    return proof, tuple(raw)
+    return proof, tuple(raw), cancellation
 
 
 def inspect_export_replica_stop(repository, jobs_root, run_id):
@@ -383,12 +405,12 @@ def inspect_export_replica_stop(repository, jobs_root, run_id):
         terminal_raw = observed[1][0]
         terminal = _decode(terminal_raw)
         duration = terminal["execution_elapsed_seconds"]
-        if (terminal["phase"] != ("exported" if uncommitted else phase) or terminal["reservation_sha256"] != digest(reserved)
+        if ((not uncommitted and terminal["phase"] != phase) or terminal["reservation_sha256"] != digest(reserved)
                 or not all(_seconds(terminal[key]) for key in ("execution_elapsed_seconds", "charged_seconds", "remaining_seconds"))
                 or terminal["charged_seconds"] != budget["charged_seconds"] + duration
                 or terminal["remaining_seconds"] != max(0., budget["remaining_seconds"] - duration)
                 or type(terminal["reserved_epochs"]) is not int or terminal["reserved_epochs"] != reserved["reserved_epochs"]
-                or duration > elapsed or (uncommitted and duration >= budget["remaining_seconds"])):
+                or duration > elapsed or (uncommitted and terminal["phase"] == "exported" and duration >= budget["remaining_seconds"])):
             raise ValueError("export replica changed original terminal accounting")
         expected_bill = {"version": "tpe-export-settlement-evidence-v1", "run_id": run_id,
             "phase": phase, "terminal_phase": terminal["phase"], "identity": source["identity"],

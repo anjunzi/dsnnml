@@ -1065,6 +1065,19 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
                     and export_bill.get("settlement_performed") is True
                     and run.get("tpe_delivery_reservation", {}).get("phase") == export_phase
                     and (publication_canceled or not any(key in run for key in ("tpe_publication", "tpe_publication_settlement"))))
+                # The selected-delivery closure above binds this canceled Run
+                # to its original executing claim and commit-uncertain bill.
+                # Recognize that lifecycle without changing the bill to canceled;
+                # the outer export reader still proves the sealed terminal,
+                # original guardian stop and complete cumulative accounting.
+                uncommitted_export_canceled = (not _multi and current.get("phase") == "trials_completed"
+                    and isinstance(run.get("tpe_selection_settlement"), dict)
+                    and run["tpe_selection_settlement"].get("phase") == "selected"
+                    and isinstance(export_bill, dict) and export_bill.get("phase") == "commit_uncertain"
+                    and export_bill.get("terminal_phase") == "canceled"
+                    and export_bill.get("settlement_performed") is True
+                    and run.get("tpe_delivery_reservation", {}).get("phase") == "executing"
+                    and not any(key in run for key in ("tpe_publication", "tpe_publication_settlement")))
                 # The export inspector proves its terminal, owner and budget.
                 # This history check only recognizes the later canceled stage.
                 before_export = (current.get("phase") == "trials_completed"
@@ -1080,7 +1093,7 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
                     guarded = ({key: value for key, value in run.items() if key != "tpe_delivery_reservation"}
                                if selection_canceled else run)
                     require_export_unstarted(root, guarded)
-                if not training_canceled and not export_canceled and not before_export:
+                if not training_canceled and not export_canceled and not uncommitted_export_canceled and not before_export:
                     raise ValueError("canceled preparation history requires canceled execution evidence")
             if not _unstarted and (not isinstance(bill, dict) or bill.get("settlement_performed") is not True
                     or bill.get("recovery_authorized") is not False

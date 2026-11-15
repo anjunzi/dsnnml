@@ -1,0 +1,745 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-16",
+  "base_commit": "a98f40a",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_uncommitted_failure_cancellation_takeover",
+  "public_linux_enabled": false,
+  "included_in_release": false,
+  "source_audit": {
+    "candidate": "/tmp/dsnnml-tpe-export-observation-failure-green-yva7oicj",
+    "compared_candidate": "/tmp/dsnnml-tpe-export-uncommitted-qualified-89fiauc0",
+    "files_verified": 2012,
+    "manifest_sha256": "a022362bc6b14f448a27cc1cb645d1a72ca51bd4e0d07fb464ee75041236cb08",
+    "changed_definitions": {
+      "dsnnml/service/linux_tpe_binding.py": [
+        "_GuardianRecorder.observe_export_terminal",
+        "validate_export_observation"
+      ],
+      "dsnnml/service/linux_tpe_process.py": [
+        "_guardian",
+        "inspect_stopped"
+      ],
+      "dsnnml/service/linux_tpe_reconcile.py": [
+        "_uncommitted_export_handoff",
+        "inspect_export_replica_stop",
+        "reconcile_export_interruption"
+      ],
+      "dsnnml/service/tpe_failure_completion.py": [
+        "close_delivery_cancellation"
+      ],
+      "dsnnml/service/tpe_selection_supervision.py": [
+        "inspect_selection_delivery_closure"
+      ],
+      "dsnnml/service/tpe_delivery_failure.py": [
+        "_inspect"
+      ],
+      "tests/service/test_linux_tpe_selection_supervision.py": [
+        "_check_export_replica_refusals",
+        "_check_uncommitted_observation_required",
+        "_export_owner",
+        "_selected_export_uncommitted",
+        "_selected_export_uncommitted_cancellation",
+        "_selected_export_uncommitted_failure",
+        "test_failed_export_observation_keeps_raw_stop_but_cannot_take_over",
+        "test_service_restart_consumes_original_export_stop",
+        "test_uncommitted_failure_retains_its_original_outcome"
+      ]
+    },
+    "all_other_ast_unchanged": true,
+    "source_files": {
+      "dsnnml/service/linux_tpe_binding.py": "f340cc6243081e9e60399a4a14b613d0192b96bf69a7178b528380787ce3df37",
+      "dsnnml/service/linux_tpe_process.py": "487a3c4f4435a64cd93630c3318a4fc940efb394aea7a140612718b619fb4252",
+      "dsnnml/service/linux_tpe_reconcile.py": "1663dea99477bc8fe69c257ec438e5f7f629b4263b712daaca3f3085904147cb",
+      "dsnnml/service/tpe_delivery_failure.py": "6f0ebc4e60979b7ae496eb2f39197d7cf4af6102be0b0d3b0a8cb643dfca6601",
+      "dsnnml/service/tpe_failure_completion.py": "2e4f0134da45d0eb6ee0d29a3582b9f778494a4a1d70851bf86ea741cb421391",
+      "dsnnml/service/tpe_selection_supervision.py": "d4b56e0059dc283e483cb4be1e3af53fc74c090e919f43393230b11f602cbded",
+      "tests/service/test_linux_tpe_selection_supervision.py": "1a1c37208d2fc73bf5d0b17f44b2bd25f01219197b614c95ed3bee3eceb47cda"
+    }
+  },
+  "source_audit_scope": "上列a022为保留的原失败候选（12通过/3失败）；其9条通过根Run按原身份审计复用。仅增准备历史读取器状态识别后的5a2a候选8条子Run已通过，最终2012份源码与工作区一致，单函数之外AST未变；完整闭合/祖先/预算/部分模型审计见final_child_audit。两候选结果不合称一次同源码测试。",
+  "candidates": [
+    {
+      "path": ".artifact-work/linux-tpe-export-uncommitted-outcomes-red-20261115.candidate.json",
+      "source_copy": "/tmp/dsnnml-tpe-export-uncommitted-outcomes-red-krrxotkc",
+      "manifest_sha256": "d049ef320385c49a9f468babbf960b04338789b9fcd022d6c0d1238d479f8eac",
+      "returncode": 1,
+      "unchanged_sources": true
+    },
+    {
+      "path": ".artifact-work/linux-tpe-export-uncommitted-outcomes-green-20261115.candidate.json",
+      "source_copy": "/tmp/dsnnml-tpe-export-uncommitted-outcomes-green-i34hhoze",
+      "manifest_sha256": "163750bb601a931bd7783630af99a87563b1adf11d2b81dc300ced56d5f332cd",
+      "returncode": 1,
+      "unchanged_sources": true
+    },
+    {
+      "path": ".artifact-work/linux-tpe-export-uncommitted-outcomes-guarded-20261115.candidate.json",
+      "source_copy": "/tmp/dsnnml-tpe-export-uncommitted-outcomes-guarded-iv0irabx",
+      "manifest_sha256": "1ea3e1139bf0ed3979664a9ce024097830a4a4a4c889f3358f782ae09a00712e",
+      "returncode": 0,
+      "unchanged_sources": true
+    },
+    {
+      "path": ".artifact-work/linux-tpe-export-observation-failure-red-20261115.candidate.json",
+      "source_copy": "/tmp/dsnnml-tpe-export-observation-failure-red-cy2948uo",
+      "manifest_sha256": "d4dcb21855f76d4c3bfeab0197311c20af2017c855220865de09278d43f92f09",
+      "returncode": 1,
+      "unchanged_sources": true
+    },
+    {
+      "path": ".artifact-work/linux-tpe-export-observation-failure-green-20261115.candidate.json",
+      "source_copy": "/tmp/dsnnml-tpe-export-observation-failure-green-yva7oicj",
+      "manifest_sha256": "a022362bc6b14f448a27cc1cb645d1a72ca51bd4e0d07fb464ee75041236cb08",
+      "returncode": 0,
+      "unchanged_sources": true
+    }
+  ],
+  "reports": [
+    {
+      "path": ".artifact-work/linux-tpe-export-uncommitted-outcomes-red-20261115.xml",
+      "tests": "2",
+      "failures": "2",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "35.754",
+      "sha256": "e789c89f3c4bfac9f412e0c4a4d22352e003d91fa2e627b44c670dd30f3dea70"
+    },
+    {
+      "path": ".artifact-work/linux-tpe-export-uncommitted-outcomes-green-20261115.xml",
+      "tests": "2",
+      "failures": "1",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "42.753",
+      "sha256": "99e8a2059846d062c8be1d34f01edb26a7a3ad772bcc7c7ba8d0ab7f76dc2c63"
+    },
+    {
+      "path": ".artifact-work/linux-tpe-export-uncommitted-outcomes-guarded-20261115.xml",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "87.566",
+      "sha256": "7b3f28b5939c42afc6de65c776428b50c85088bf144c954ccc6312d319f2868d"
+    },
+    {
+      "path": ".artifact-work/linux-tpe-export-observation-failure-red-20261115.xml",
+      "tests": "1",
+      "failures": "1",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "17.105",
+      "sha256": "5177302a629598aa49fecda1c5cd8376c82d9b909b243f431c03852766cf35c5"
+    },
+    {
+      "path": ".artifact-work/linux-tpe-export-observation-failure-green-20261115.xml",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "17.570",
+      "sha256": "bd934aedb8c6bfc4c71e8f9497765ef8ccb7a2f290367484a93f847eedc414f7"
+    },
+    {
+      "path": ".artifact-work/export-uncommitted-outcomes-contracts-linux-20261116.xml",
+      "tests": "256",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "47.043",
+      "sha256": "6012666d805db5ffa3ba2ac59fc46b38d3e80bdba9903041771e1070abd7de94"
+    },
+    {
+      "path": ".artifact-work/export-uncommitted-outcomes-contracts-win-20261116.xml",
+      "tests": "171",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "22.293",
+      "sha256": "84a864ac627c8c52c72dae0d4b6ce8745aed1b35bc8d573d79d0488eeab746e4"
+    },
+    {
+      "path": ".artifact-work/export-uncommitted-outcomes-guardian-20261116.xml",
+      "tests": "36",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "101.808",
+      "sha256": "a9f549901c59bcd08b72d88870da009de3a1062ff44900f9f8ba7986d735d609"
+    }
+  ],
+  "implementation": {
+    "original_snapshot": "原始已登记guardian在确认进程树回收后、写stopped.json前记录导出终态和取消请求摘要，并将export_observation封入原raw stop。正式receipt的stopped摘要及recorded完成标记沿用既有绑定；重启读取器不生成摘要。",
+    "scope": "只有原Linux标量监督选择后的导出owner_lost使用该观察；其它阶段/Windows不增加字段。未提交failed/canceled接管必须有原观察；旧凭据缺失时拒绝，不补造。原exported与无终态中断仍保留原路径。",
+    "cancel": "账单phase仍commit_uncertain、terminal_phase=canceled；闭合证据phase=canceled且Run=canceled，不转为可重试failed。原取消请求身份、原因和原停止摘要一致；Run执行claim仍executing。",
+    "failure": "未提交failed使用原停止/终态摘要、监督耗时与祖先预算，闭合failed；不发布或重训。部分模型/检查点保留。",
+    "observation_failure": "追加观察读取失败时仍持久保留原始tree-stop，但不生成formal receipt/recorded标记，不能据此取得接管许可。",
+    "unchanged": "未改训练执行器、预算和超时，不修改公开JobInfo、不开放Linux TPE，不使用已提交缓存替代未提交完整证明。"
+  },
+  "red_green": [
+    "第一轮根失败/取消2条均失败：实际事务回滚、原服务退出后HTTP仍running。",
+    "接入原停止摘要后1通过/1失败：取消闭合的通用生命周期要求canceled，而证据仍是commit_uncertain。",
+    "将生命周期取消证据和未提交账单分开后，中间候选根4条通过87.566秒；含缺原观察、改写取消原因、重签费用及副本替换前变化拒绝。",
+    "观察失败专项红测1失败17.105秒：导出意图损坏时未写原始停止记录。保留原始停止但不发formal的修复后，a022候选专项1通过17.570秒。",
+    "a022完整15条矩阵12通过/3失败，1310.919秒；3条均为取消训练子Run在闭合后历史读取失败，根及未提交failed已通过。准备读取器只认识canceled账单，未识别commit_uncertain/terminal_phase=canceled。",
+    "原失败现场只读最小复现0.038秒拒绝，文件和Run未变；修复仅补状态识别，不替代外层终态/停止/预算重验。新代码读取旧现场进一步被实现摘要拒绝，未修改或重签旧来源；因此使用新独立候选进行真实验收。"
+  ],
+  "acceptance": {
+    "failed_matrix": {
+      "report": ".artifact-work/export-uncommitted-outcomes-qualified-20261116.xml",
+      "selected": 15,
+      "status": "failed",
+      "passed": 12,
+      "failures": 3,
+      "seconds": "1310.919",
+      "sha256": "8d62f331682c0099af0fd480416e60c227531fff211734d4fd600af86f229d92",
+      "scope": "根/训练子×未提交failed/canceled×owner_exit/before_commit/before_status_replace共12；另原中断/返回取消/未提交exported各1条根回归。"
+    },
+    "guardian_regression": {
+      "report": ".artifact-work/export-uncommitted-outcomes-guardian-20261116.xml",
+      "selected": 36,
+      "status": "passed",
+      "scope": "原Linux进程监督与formal拒绝探针；排除1条数值训练。",
+      "result": "36 passed, 1 numerical test deselected, 101.808 seconds"
+    },
+    "child_history_fix": {
+      "source_copy": "/tmp/dsnnml-tpe-export-canceled-child-history-green-bagxr3rc",
+      "manifest_sha256": "5a2a508ab047655783ed211fc020b9d06907f047f0251ac0d4bfb686fdab23ef",
+      "changed_file_from_failed_candidate": "dsnnml/service/tpe_retry_preparation_supervision.py",
+      "status": "all_eight_child_cases_passed_and_audited",
+      "report": ".artifact-work/linux-tpe-export-canceled-child-history-green-20261115.xml",
+      "passed": 1,
+      "seconds": "190.253",
+      "sha256": "dd7e89e87fe827ddc9fe6d3cd0ce71645f624b4fd491215a6e15538ba6dd453b",
+      "unchanged_sources": true,
+      "source_audit": "2012份源码与工作区一致；相对a022只改inspect_retry_preparation_history，模块其余AST不变，原失败候选所有源码仍与原清单一致。",
+      "source_sha256": "fc7193cfab3d5a26e8348f5f6231f0779c576edee23816605b0c637d7f19e219",
+      "remaining_matrix": {
+        "report": ".artifact-work/export-canceled-child-regression-20261116.xml",
+        "selected": 7,
+        "status": "passed",
+        "passed": 7,
+        "seconds": "1294.083",
+        "sha256": "edc03c2bdce8b95fdf8521d82d491dda5ab3184122205a6eb264fa5843755e7c",
+        "scope": "取消子Run提交前/副本替换前2条；failed子Run3窗口；未提交exported子Run副本窗口；正常返回取消子Run原服务退出。"
+      },
+      "contracts": [
+        {
+          "path": ".artifact-work/export-canceled-child-contracts-linux-20261116.xml",
+          "passed": 256,
+          "deselected": 13,
+          "seconds": "48.623",
+          "sha256": "49aad2797f6b7c04e84fccc7e39e5b8a524e760c64a33f1f499c19354419f6fa"
+        },
+        {
+          "path": ".artifact-work/export-canceled-child-contracts-win-20261116.xml",
+          "passed": 72,
+          "seconds": "41.239",
+          "sha256": "92c618db3de6f9bd02bfa3ec129185886c9cd3b3c21861b713bf834be62becca"
+        }
+      ]
+    },
+    "completed_contracts": "a022候选Linux256项/Windows171项无训练合同通过，分别13/6项数值测试排除；原始停止专项1项及监督探针36项通过。新候选5a2a的Linux256项/Windows72项无训练合同通过（Linux排除13项数值），旧结果不改名为新候选通过。",
+    "side_effects": "只运行隔离合成CPU/HTTP和进程探针。每条导出在真实SQLite事务中暂停后杀原服务、原guardian回收；后续闭合提交/副本窗口使用既有安全点异常，不声称其内部逐处实际kill均覆盖。",
+    "http": "a022的3条取消子Run历史红测已在5a2a新候选独立修复并通过，另5条相邻子Run回归通过；每条含GET终态、公开retry拒绝及最终历史重验。内部账单不是JobInfo字段，不声称正向提交或重试已开放。"
+  },
+  "remaining": [
+    "本批独立新候选8条训练子Run、原候选9条根Run及凭据/预算/产物审计已完成，最终资料检查后仅本地提交，不推送或重打包。原36条监督探针按原候选身份保留。",
+    "下一批正常成功返回后的未结算/发布间隙，具体边界及验收顺序见next_phase_plan；不能把真实成功导出改写为failed账单。",
+    "其后真实期限、仅交付多代、发布/收尾、准备/导入续接、登记/队列及正向HTTP。",
+    "完整准入通过前公开Linux单目标保持关闭；WIN01待审、FMU暂缓，不借此开放其它执行范围。"
+  ],
+  "next_phase_plan": {
+    "status": "source_reconciled_not_implemented_or_accepted",
+    "requirement_id": "OPT-01i",
+    "target": "原成功导出响应已返回后，服务在监督结算或发布开始前退出的根/训练子Run；不误用未提交终态路径。",
+    "source_evidence": [
+      "dsnnml/service/linux_tpe_reconcile.py:reconcile_export_interruption只识别failed/canceled返回、executing未提交或无终态中断，尚不识别正常exported返回。",
+      "dsnnml/service/tpe_root_dispatch.py:execute_root_delivery在导出返回、settle_export_supervision和发布监督建立之间存在独立边界。",
+      "dsnnml/service/tpe_stage_cancellation.py:require_publication_unstarted可复用发布未开始检查；已有取消闭合不能代替owner退出证明。",
+      "dsnnml/service/tpe_delivery_recovery.py:_source_bill_field已优先使用最新导出/发布账单，不允许退回较早训练预算。"
+    ],
+    "invariants": [
+      "验证原成功response、committed terminal、原guardian formal/recorded和完整阶段前缀；原owner与guardian均确认停止，缺证/unknown/仍运行均拒绝。",
+      "真实导出账单保持exported；Run未交付失败应另有明确间隙闭合，不伪造failed/canceled导出，不退款、不增预算、不直接发布。",
+      "发布尚未开始必须同时核对Run、监督意图/回执/账单和目标文件；存在任何后续执行痕迹不能按未开始处理。",
+      "新Run仅交付的验证/导入/执行及最终重验继承全祖先和最新费用，禁止优化器更新；旧Run和已生成模型全部保留。"
+    ],
+    "acceptance_order": [
+      "当前7条回归和源码/产物审计已完成；本批收尾提交后再按新候选实现下一窗口。",
+      "沿现有生命周期/重启协调/历史检查与HTTP查询拒绝边界，先复现根Run正常返回后未结算的真实owner退出，再实现并独立验收。",
+      "扩展训练子Run及账单已提交/闭合提交前/状态副本替换前窗口；缺失、篡改、迟到取消、后续阶段已开始和祖先变化均拒绝。",
+      "接通新Run仅交付并验证累计预算、原成功产物及完整来源重验，再处理实际期限耗尽、发布/收尾与队列；不能以本批GET终态代替正向提交/retry开放。",
+      "未提交取消子Run单次完整历史读取实测86.239秒；更深恢复/公开HTTP放行前须优化重复证明，保留操作内原字节/全祖先与最终重验，不能直接套用已提交缓存或放宽超时。"
+    ]
+  },
+  "single_read_timing": {
+    "candidate": "/tmp/dsnnml-tpe-export-canceled-child-history-green-bagxr3rc",
+    "fixture": "acceptance-jobs/test_uncommitted_failure_retai0",
+    "entry": "inspect_closed_delivery_cancellation",
+    "seconds": 86.23920924299455,
+    "passed": true,
+    "files_unchanged": true,
+    "run_unchanged": true,
+    "optimizer_steps_forbidden": true,
+    "charged_seconds": 54.341884947,
+    "remaining_seconds": 245.658115053,
+    "reserved_epochs": 3,
+    "scope": "数值矩阵结束后的单次只读计时，不是HTTP SLA、压力测试或生产性能验收；读取耗时不冒充训练/监督账单费用。深层未提交历史重复证明仍待优化。"
+  },
+  "root_evidence_reuse_audit": {
+    "candidate": "/tmp/dsnnml-tpe-export-observation-failure-green-yva7oicj",
+    "manifest_sha256": "a022362bc6b14f448a27cc1cb645d1a72ca51bd4e0d07fb464ee75041236cb08",
+    "files_verified": 2012,
+    "passed_root_cases": 9,
+    "scope": "原a022矩阵9条已通过根Run的只读产物核对；不计作新5a2a候选重跑。5a2a只改训练子Run准备历史读取器，根Run调用_delivery_source的attempt=1分支，不进入该函数；当前子Run另行独立验收。",
+    "observations": [
+      {
+        "case": "test_uncommitted_failure_retai0",
+        "run_id": "run",
+        "attempt": 1,
+        "phase": "commit_uncertain",
+        "terminal_phase": "failed",
+        "status": "failed",
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.673430167,
+        "remaining_seconds": 288.32656983299995,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-8870748c85214ea38c31d15b139706d5.pt": "aae8f1524fae1364dabba957323b15eab7686189821543196663d8721a514d16"
+        },
+        "export_observation": {
+          "cancellation_sha256": null,
+          "run_id": "run",
+          "supervision_binding_sha256": "343ea0af999bf1c18305530d8a4b604a27cec75a85d63bc1a000552a0eb4ce8d",
+          "terminal_sha256": "d28e3321609992c5ced68e9afe9c92d0f613099ad8b098475f3708e559e8e1a8",
+          "version": "linux-tpe-export-observation-v1"
+        },
+        "raw_stop_sha256": "49506aef067920f867bf3e2866e5342ae2327c80332ca1496cc6d58bd7c16f10",
+        "formal_stop_sha256": "b7f31c051d822a5b82b3f9df1e38d085c4c5b91958c3eac5e7528123834f5081",
+        "closure_sha256": "3112aa9982f9ae74f02ae0bffa15db445196f7a350102e9f03ad8d3a060fe036"
+      },
+      {
+        "case": "test_uncommitted_failure_retai2",
+        "run_id": "run",
+        "attempt": 1,
+        "phase": "commit_uncertain",
+        "terminal_phase": "failed",
+        "status": "failed",
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.952112689,
+        "remaining_seconds": 288.047887311,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-1c87a94e155947cd88a0f67e7ff9a5b0.pt": "6fd75f6255bf40c29b007342d7a072ead33a751ad2164dbe532ecef65d3f5675"
+        },
+        "export_observation": {
+          "cancellation_sha256": null,
+          "run_id": "run",
+          "supervision_binding_sha256": "73c9bb7f20ef401fbd29ae62f03d697e40c04194bf8a3af74f1ba7062c720a29",
+          "terminal_sha256": "b7e0b34b952c42f21b4bbcdb8a7e2e0f9c656b9d4af513a9e806c95dfe87685c",
+          "version": "linux-tpe-export-observation-v1"
+        },
+        "raw_stop_sha256": "8ad78dcecc42e4f689f25e2b7f3b20ebaae9b3ec8ab97398cd129dbfa1f32331",
+        "formal_stop_sha256": "ab44c68e676f1a47ef0b6a05df44f240c9f4952ac68e3af5b60d61cd9d753515",
+        "closure_sha256": "df25bf368146bada81fe750fb9a91a85d499528c5558e52af2c67f75f68f10b1"
+      },
+      {
+        "case": "test_uncommitted_failure_retai4",
+        "run_id": "run",
+        "attempt": 1,
+        "phase": "commit_uncertain",
+        "terminal_phase": "failed",
+        "status": "failed",
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.194100786,
+        "remaining_seconds": 288.80589921399996,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-dfe26b9fb2434017b0198615050a613f.pt": "3c4083148a773e9ce30b3cdf1a7f92b9121eb860e6d4478739f74a6cbb810f29"
+        },
+        "export_observation": {
+          "cancellation_sha256": null,
+          "run_id": "run",
+          "supervision_binding_sha256": "abc5931506216e11a360fdbb7f541c828c4a1c57139d666f59300b4d11ca74b6",
+          "terminal_sha256": "4651b0419b0e7b51f22ae6bb4623daa396d9e3364bc54122594bcbebf9d05865",
+          "version": "linux-tpe-export-observation-v1"
+        },
+        "raw_stop_sha256": "b05b9829b67e0478057651cfaa4dab4ed8d62451bf7862b56f5004826df818ed",
+        "formal_stop_sha256": "f2b7cd968e1366275aa5dff65d93c887fe0415b8b725c1718111419ab6aa9a4b",
+        "closure_sha256": "a002c649b7c1df2404151d1bf79d10135e50ac2cd56a901ea7c178d1dc574f99"
+      },
+      {
+        "case": "test_service_restart_consumes_0",
+        "run_id": "run",
+        "attempt": 1,
+        "phase": "interrupted",
+        "terminal_phase": null,
+        "status": "failed",
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.358278966,
+        "remaining_seconds": 288.641721034,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-82d5a2039d55418f84461555e38fc211.pt": "808a4233da24dcd49a74cfca5a1fad1fd88d9232799f484ac2da71105ee9bdb6"
+        },
+        "export_observation": {
+          "cancellation_sha256": null,
+          "run_id": "run",
+          "supervision_binding_sha256": "62be1219369a34807c9ee09dcd45f4eb744249ea1a0582a1c92410af7e77baab",
+          "terminal_sha256": null,
+          "version": "linux-tpe-export-observation-v1"
+        },
+        "raw_stop_sha256": "180b19b829de54d160b2034e06c4b35f867138ed8af95197ba3d5ec05798a18e",
+        "formal_stop_sha256": "f0aeb405e1ffe46daae482af1d7e25337092c1d2a010e711e6d8aab14094dd6e",
+        "closure_sha256": "6c8f0d68ad2bbb3d7b3b6698dee98471c43ac1be449cb35311ac3fdc8c2694a3"
+      },
+      {
+        "case": "test_uncommitted_export_is_fai0",
+        "run_id": "run",
+        "attempt": 1,
+        "phase": "commit_uncertain",
+        "terminal_phase": "exported",
+        "status": "failed",
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 12.804699757,
+        "remaining_seconds": 287.19530024299996,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-79f6354f7c6143e5a7e64c02832ebd21.pt": "0df5306e9950d1c8afff3ba393c40643497d2d77a80331086911105d4410a0bb",
+          "tpe-delivery/trial-001/cnn/cnn_field.pt": "e76f838f1da3413b35440eccb7b806844140b089bf2a140d3ae377132b8dab97"
+        },
+        "export_observation": {
+          "cancellation_sha256": null,
+          "run_id": "run",
+          "supervision_binding_sha256": "efe2baf476d410294834b7fb308dec6b7113c18400c2a8f6564c418da751ec65",
+          "terminal_sha256": "e2c847499ae1da0d4a10d3ee7d5faf06defdf56e9301af873d04e57dcf765733",
+          "version": "linux-tpe-export-observation-v1"
+        },
+        "raw_stop_sha256": "f9df94df13dc62c1e81b7ffd3db8468c957fb278318d669fdf33cc6739f1c6c8",
+        "formal_stop_sha256": "8d7d7ce3c3b8025e66acec7362464adf7ff6847bb6c61482289cc7615b300e34",
+        "closure_sha256": "f80dc517f996aeed9f0d0ac7fbb05a6b07761b9e6662133ca1c524696dc78fb1"
+      },
+      {
+        "case": "test_uncommitted_failure_retai6",
+        "run_id": "run",
+        "attempt": 1,
+        "phase": "commit_uncertain",
+        "terminal_phase": "canceled",
+        "status": "canceled",
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.050228386,
+        "remaining_seconds": 288.94977161400004,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-5d970e45e1a44331b5fb8ce0665862e9.pt": "af42e3daa304ba16ec66d16c6f5a4995d0a24c407942eddc0f7d43203dfa7499"
+        },
+        "export_observation": {
+          "cancellation_sha256": "21920f413a9fdff4225201b9f69f23c194ed888df7d865354584389f2bdc6abb",
+          "run_id": "run",
+          "supervision_binding_sha256": "a19f00c343b487d6b627963c27bca6b4a52b1342c71ae4d6696151be9cbc8de9",
+          "terminal_sha256": "34c4d35887794d67318d2144c6220b09142dcbb34bee2ff0547d8c3d1781ab40",
+          "version": "linux-tpe-export-observation-v1"
+        },
+        "raw_stop_sha256": "f95d21d5d7ba0bc04ffd79713986e3b852479e890f1a94e63d28af87e702666c",
+        "formal_stop_sha256": "fe467dd57414378ef76c47c6dca120ccc2773735a33548401c6aa720bc277969",
+        "closure_sha256": "f75f096c35bebd1e303e8b53c16ff273735873abc04284e1041caae4a9592f4d"
+      },
+      {
+        "case": "test_uncommitted_failure_retai8",
+        "run_id": "run",
+        "attempt": 1,
+        "phase": "commit_uncertain",
+        "terminal_phase": "canceled",
+        "status": "canceled",
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.042451511,
+        "remaining_seconds": 288.957548489,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-761475e4a710447398ba3c9e6ba34c90.pt": "a0c5711698502411dafac3683b96432c46014db48d878f112a6b1129e3c5071c"
+        },
+        "export_observation": {
+          "cancellation_sha256": "fc1154e96d067c12eb656e80ada4a9ea1e1561f95959038fcd4eec7a33eebbea",
+          "run_id": "run",
+          "supervision_binding_sha256": "abfb3b5593fae21d5628261dcd3490f60375226e79c78027d000ac237dae6bb5",
+          "terminal_sha256": "cd3ef1086c3cb234b8fc9ff651ba1a238205bb506f380429bce31a0719043b1a",
+          "version": "linux-tpe-export-observation-v1"
+        },
+        "raw_stop_sha256": "9ac57172ce3a9cdcbd3d1feedd1706df3be07dcd197975407379a4d6a4cf8470",
+        "formal_stop_sha256": "04a9e0202f0c4f81bbeb5e7038777adea553f239c4278696d5aa794d07083d06",
+        "closure_sha256": "7574bb52e3fbe38b2d776893d0d1c18f93e1e17c68fde118769b9378f64a2258"
+      },
+      {
+        "case": "test_service_restart_consumes_1",
+        "run_id": "run",
+        "attempt": 1,
+        "phase": "canceled",
+        "terminal_phase": "canceled",
+        "status": "canceled",
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 12.638026875,
+        "remaining_seconds": 287.361973125,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-ea6b7c097640444fbe9a42175c535354.pt": "369e8af549d7698ab2fdfb7b8edd49825a43f57880b0fd495af7983d5fe52d24"
+        },
+        "export_observation": null,
+        "raw_stop_sha256": "190c32ef98da8c60b7ccd2614307dd2248cef74e8a116724cc50bba99a598d85",
+        "formal_stop_sha256": "35393c625f3dea9aba3de7c894aa56a00978103f39dc7c8b33b0092e9d6908ec",
+        "closure_sha256": "83a4a386100611c1af84ac607ff1cade6c86a6454cdff8156f7b8e0ad1feac5e"
+      },
+      {
+        "case": "test_uncommitted_failure_retai10",
+        "run_id": "run",
+        "attempt": 1,
+        "phase": "commit_uncertain",
+        "terminal_phase": "canceled",
+        "status": "canceled",
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.122006338,
+        "remaining_seconds": 288.877993662,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-5f01a35dc506429dbeafb9abdfb7a257.pt": "6368167fb35f4469d0de1e2fc59f19453500a7ebfcf290b28edaecb608fb320b"
+        },
+        "export_observation": {
+          "cancellation_sha256": "f53349a49317ea7288d18ee74f5d93bc342366b226c84f480c3aaa1b77a65beb",
+          "run_id": "run",
+          "supervision_binding_sha256": "3bda72d003c5b9327cb565d3fee9e5c24fa1c99778ba23f8bc3c47ec40157e37",
+          "terminal_sha256": "369dc6f57dce4e1ba2b47b4bff696ebee99f0613279be353f7c01b1e86ef3177",
+          "version": "linux-tpe-export-observation-v1"
+        },
+        "raw_stop_sha256": "77b11334f44612447434d3f89847beae7605eececa6993a355e72d071287df8c",
+        "formal_stop_sha256": "222fdb85189058fde0412767a5adf01bba97ee46274b1e970977310b6cfa169e",
+        "closure_sha256": "f86b1275acdc7201c5e00d840890c88d2d41bbaf875ec525e61b54bbb80c388a"
+      }
+    ]
+  },
+  "final_child_audit": {
+    "candidate": "/tmp/dsnnml-tpe-export-canceled-child-history-green-bagxr3rc",
+    "previous": "/tmp/dsnnml-tpe-export-observation-failure-green-yva7oicj",
+    "files_verified": 2012,
+    "manifest_sha256": "5a2a508ab047655783ed211fc020b9d06907f047f0251ac0d4bfb686fdab23ef",
+    "changed_files": [
+      "dsnnml/service/tpe_retry_preparation_supervision.py"
+    ],
+    "changed_function": "inspect_retry_preparation_history",
+    "all_other_ast_unchanged": true,
+    "source_sha256": "fc7193cfab3d5a26e8348f5f6231f0779c576edee23816605b0c637d7f19e219",
+    "old_source_sha256": "631e93375b62d3727f414c45c0db4272f3c39efe8dd27c5fc6e2af5fcd07909a",
+    "observations": [
+      {
+        "case": "acceptance-jobs/test_uncommitted_failure_retai0/retry-88748f96b75882015280",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "status": "canceled",
+        "phase": "commit_uncertain",
+        "terminal_phase": "canceled",
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 54.341884947,
+        "remaining_seconds": 245.658115053,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-801f897f626444debd38f3df5f434a7e.pt": "76c4ee2f35bf20e0ce588525be19af59f94ea1faa5029ba5d3c0b0e9b969b1de"
+        },
+        "raw_stop_sha256": "375d61ceda9e3aaf0d472da813d1364b91495b24ab85b2921708aa8f8ed0ce01",
+        "formal_stop_sha256": "6d11a368769e7a924390b5ddddc07dbe4db593b54440a29567257abef4e315c7",
+        "closure_sha256": "96d2afd83aa67e8a51e6e19405e6aa76b04261df76e6aecd0713e1fc71a69aff"
+      },
+      {
+        "case": "regression-jobs/test_uncommitted_failure_retai0/retry-88748f96b75882015280",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "status": "failed",
+        "phase": "commit_uncertain",
+        "terminal_phase": "failed",
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 52.481111587,
+        "remaining_seconds": 247.518888413,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-a19a7e5697b1414fb7c198e6ec0177cd.pt": "9fb70bd903ccd0617763fb8a1d72e5046ab089972baa64d0903346d64b06c772"
+        },
+        "raw_stop_sha256": "ec8275e13b6e50c43bcdbb4d6cc7206640ed8135ceeb4eeee0555fdb8876ff8a",
+        "formal_stop_sha256": "17e386b57450f3fb1c8f5a2905386cdbf024afafbe06705cd7e51a1c95d9784b",
+        "closure_sha256": "406e1e6b23c32c6478ba7231535cf4684ba163625bd5827a28fecadf3aaad2e2"
+      },
+      {
+        "case": "regression-jobs/test_uncommitted_failure_retai1/retry-88748f96b75882015280",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "status": "failed",
+        "phase": "commit_uncertain",
+        "terminal_phase": "failed",
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 52.507073372,
+        "remaining_seconds": 247.492926628,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-91466f945ada4961823dfe2bdc8e8fee.pt": "36656d76946bb1685169c5d0acbe02ef6e4bc86ef668d11ec1b825ec803b61e2"
+        },
+        "raw_stop_sha256": "37e3c052949ab3b050844cc34c4bd479dd1b34613dd2cbc634266b698ce921bc",
+        "formal_stop_sha256": "fdf601aef9acbe084dda4025caf689978b25c09a9444795c06688416a51aa1ce",
+        "closure_sha256": "5ae9353fafe0ba4cf3a9d579bea52e24694d81647e1e39b77b52f62b1881246a"
+      },
+      {
+        "case": "regression-jobs/test_uncommitted_failure_retai2/retry-88748f96b75882015280",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "status": "failed",
+        "phase": "commit_uncertain",
+        "terminal_phase": "failed",
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 52.80492755,
+        "remaining_seconds": 247.19507245,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-973dd8af472c4564a4325a0879719041.pt": "9dd6472deee35e007f4f0777300b3d10fd1eabb2a2502f4ee569cae01c7c8480"
+        },
+        "raw_stop_sha256": "84165462807cafe28ef1ae679391cb4d45e9d3dfbf36ab1ee4ef8218b5c40f98",
+        "formal_stop_sha256": "4cb98769aa97f2a4c0e6b45e10cf091e6a4904dc32bcb66a91de35d979eabc0e",
+        "closure_sha256": "06c1dafd3fafc063b35556b3b65d1720cf7e64ec91fb8658dd1534fd4a160ace"
+      },
+      {
+        "case": "regression-jobs/test_uncommitted_failure_retai4/retry-88748f96b75882015280",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "status": "canceled",
+        "phase": "commit_uncertain",
+        "terminal_phase": "canceled",
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 52.346570428,
+        "remaining_seconds": 247.65342957199996,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-963aac27cbeb4bcf85ca03db5f571303.pt": "1f9f362dba4303e761e9839331fd648ef84ff218244e196d018bd43d1953067e"
+        },
+        "raw_stop_sha256": "857602abc658362406175f1ed8f31ec9701cb9ad6dd354988fdb68dadcc238d2",
+        "formal_stop_sha256": "daf81c779c42cfcfc86175da7ac9c55440acdef7c0f57f83e69bc4901cc1a04b",
+        "closure_sha256": "46d0f8eec2188eb771cf55d92717ddb1de47c6f69b92aedabd58028c18a94c76"
+      },
+      {
+        "case": "regression-jobs/test_service_restart_consumes_0/retry-88748f96b75882015280",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "status": "canceled",
+        "phase": "canceled",
+        "terminal_phase": "canceled",
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 53.582995645000004,
+        "remaining_seconds": 246.41700435500005,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-6ebeba2baabd4cbcbcf5c6692814401d.pt": "5cf1cf7dd70560e669da394ee4d35ffab6fef02e22acdaf08c29c780f95d8b77"
+        },
+        "raw_stop_sha256": "9c0b0cb91632eca237f3daf5e653002514e3eb634953ff96b5dc11d2cb0208f2",
+        "formal_stop_sha256": "7604bdd66c09ca4645491e878296ef31985d7002878cbfdbb9b5e268649c30ec",
+        "closure_sha256": "182d2d0e56e8c1967d02319131b679654c18977d588c217db874a8e28e43c679"
+      },
+      {
+        "case": "regression-jobs/test_uncommitted_export_is_fai0/retry-88748f96b75882015280",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "status": "failed",
+        "phase": "commit_uncertain",
+        "terminal_phase": "exported",
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 62.30333958,
+        "remaining_seconds": 237.69666042000006,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-6bdb8024d7ed4b1cb5556c23eec7b345.pt": "163c0a080afa40d5e60fbdbb9009a313ca30b13dd910534d2b3df91582101637",
+          "tpe-delivery/trial-001/cnn/cnn_field.pt": "aa4cd6072bdab4830b6550a53d988c78c7441877331fb6c356cbb0f1c469758d"
+        },
+        "raw_stop_sha256": "2259d9a8a29bad5153ed156701e0343044d5a8535fa67fa630a9ae496dc64f99",
+        "formal_stop_sha256": "98b05db0a85ac5684e7b622de5ebc457d1da8571911816a7e156fd5cc9be61e5",
+        "closure_sha256": "677cd08665b54fba61c217e3773a60359e6e32e3f8d015b0a1f9a0edb5cc6212"
+      },
+      {
+        "case": "regression-jobs/test_uncommitted_failure_retai3/retry-88748f96b75882015280",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "status": "canceled",
+        "phase": "commit_uncertain",
+        "terminal_phase": "canceled",
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 52.453946047,
+        "remaining_seconds": 247.54605395299998,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-79d2d1147e214ff0acf4c284b9bb8042.pt": "d25c8102fc06e3dd6b5058ab665b2cb3bb9cfd72c995cb0ec3c964e3e0864684"
+        },
+        "raw_stop_sha256": "a3aa8bb7b91beaf1efcd0618191e717e041abf59886fcf2bf43817ae02213cb5",
+        "formal_stop_sha256": "80c3771be60ee23933d4c41ee2eeb3875e54bcbbe707b92798442cd66b6f8166",
+        "closure_sha256": "5166b70cb4269ede28f8f79c311324ca4d803d8048bf4b68d83d91560f8ecb9b"
+      }
+    ]
+  },
+  "preservation": {
+    "dependencies_changed": false,
+    "install_deploy_cleanup_push": false,
+    "packages_rebuilt": false,
+    "sealed_environment": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "sealed_release": "REL-0.1.16-20261114.1",
+    "tasks_models_and_evidence_preserved": true
+  },
+  "documentation_checks": {
+    "status": "final_status_documents_passed",
+    "ruff": "除linux_tpe_process.py沿用原有I001/UP031外，其余检查通过；该文件忽略上述既有风格项后通过，未改无关_worker。",
+    "diff_check": "passed; existing CRLF notices only",
+    "catalog_files": 290,
+    "catalog_errors": [],
+    "report": {
+      "path": ".artifact-work/export-canceled-child-docs-final-20261116.xml",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "seconds": "2.693",
+      "sha256": "0cff34fba75bda18eb089fb3a830787f98835ab36bc25d594e86ff2f65178e9a"
+    }
+  }
+}
