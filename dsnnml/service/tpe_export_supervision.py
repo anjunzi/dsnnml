@@ -6,7 +6,11 @@ import os
 
 from dsnnml.service.tpe_attempt_evidence import _decode, _read, _seconds
 from dsnnml.service.tpe_cnn_execution import _publish
-from dsnnml.service.tpe_delivery_audit import reuse_committed_export, reuse_multi_committed_export
+from dsnnml.service.tpe_delivery_audit import (
+    reuse_committed_export,
+    reuse_interrupted_export,
+    reuse_multi_committed_export,
+)
 from dsnnml.service.tpe_delivery_reservation import FIELD
 from dsnnml.service.tpe_journal import _bytes
 from dsnnml.service.tpe_order_contract import CONTRACT, MULTI_CONTRACT
@@ -306,6 +310,7 @@ def _inspect_export_settlement(repository, request, order, *, cancellation_token
     return report
 
 
+@reuse_interrupted_export
 def inspect_interrupted_export(repository, request, order, *, cancellation_token=None):
     """Charge a stopped executing export with no terminal; do not approve files."""
     return _inspect_interrupted_export(repository, request, order, cancellation_token=cancellation_token, multi=False)

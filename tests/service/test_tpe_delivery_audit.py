@@ -9,11 +9,11 @@ import pytest
 from dsnnml.service import tpe_delivery_audit as audit
 
 
-@pytest.fixture(autouse=True, params=["source", "prepared", "settlement", "export"])
+@pytest.fixture(autouse=True, params=["source", "prepared", "settlement", "export", "interrupted"])
 def proof_kind(request, monkeypatch):
     if request.param == "prepared":
         monkeypatch.setattr(audit, "reuse_delivery_evidence", audit.reuse_prepared_delivery)
-    elif request.param in {"settlement", "export"}:
+    elif request.param in {"settlement", "export", "interrupted"}:
         from dsnnml.service import tpe_supervision
 
         monkeypatch.setattr(tpe_supervision, "_binding", lambda request, order:
@@ -21,7 +21,9 @@ def proof_kind(request, monkeypatch):
              {"source": request.source_id, "historical": request.historical}))
 
         def adapter(function):
-            decorator = audit.reuse_committed_export if request.param == "export" else audit.reuse_delivery_settlement
+            decorator = {"export": audit.reuse_committed_export,
+                         "interrupted": audit.reuse_interrupted_export,
+                         "settlement": audit.reuse_delivery_settlement}[request.param]
 
             @decorator
             def inspect(repository, request, order, *, mode="complete", cancellation_token=None, _uncommitted=False):

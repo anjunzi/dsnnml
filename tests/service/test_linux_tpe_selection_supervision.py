@@ -301,7 +301,49 @@ def test_service_restart_closes_original_export_interruption(tmp_path, monkeypat
         assert bill["reserved_epochs"] == (2 if kind == "root" else 3) and not bill["publication_authorized"]
         assert bill["charged_seconds"] > before["run"]["tpe_selection_settlement"]["charged_seconds"]
         assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(300)
-        assert inspect_closed_delivery_failure(repo, tmp_path, root.name)["phase"] == "interrupted"
+        # Local tiny-fixture performance guard, not a larger service deadline.
+        # Setup/reconciliation is deliberately outside the measured read.
+        import time
+
+        started = time.monotonic()
+
+        class HistoryReadDeadline:
+            def raise_if_requested(self, point):
+                if time.monotonic() - started > 20:
+                    raise TimeoutError("tiny interrupted-export history exceeded 20 seconds")
+
+        proof = inspect_closed_delivery_failure(repo, tmp_path, root.name,
+                                                cancellation_token=HistoryReadDeadline())
+        assert time.monotonic() - started < 20
+        assert proof["phase"] == "interrupted"
+        assert not any(proof[key] for key in ("closure_authorized", "recovery_authorized", "writes_performed"))
+        if window == "before_status_replace":
+            # A partial export is not an approved artifact, but all source bytes
+            # must remain stable while a nested proof borrows the outer guard.
+            import os
+
+            partial = next((root / "tpe-delivery").rglob("*.pt"))
+            raw, stat = partial.read_bytes(), partial.stat()
+
+            class ChangePartial:
+                changed = False
+
+                def raise_if_requested(self, point):
+                    if point == "tpe_interrupted_export_inspection" and not self.changed:
+                        self.changed = True
+                        partial.write_bytes(bytes([raw[0] ^ 1]) + raw[1:])
+                        os.utime(partial, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+            token = ChangePartial()
+            try:
+                with pytest.raises(ValueError, match="evidence changed"):
+                    inspect_closed_delivery_failure(repo, tmp_path, root.name, cancellation_token=token)
+                assert token.changed and partial.stat().st_size == len(raw)
+                assert partial.stat().st_mtime_ns == stat.st_mtime_ns
+            finally:
+                partial.write_bytes(raw)
+                os.utime(partial, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            assert inspect_closed_delivery_failure(repo, tmp_path, root.name) == proof
         after = _files(root)
         assert all(after[name] == raw for name, raw in original.items() if name != "status.json")
         assert all(after[name] == raw for name, raw in files.items() if name != "status.json")

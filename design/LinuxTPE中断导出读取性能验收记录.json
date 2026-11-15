@@ -1,0 +1,513 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "78f18b4",
+  "requirement_id": "OPT-01i",
+  "status": "scalar_interrupted_export_read_guard_qualified",
+  "public_linux_enabled": false,
+  "included_in_release": false,
+  "source_audit": {
+    "files_verified": 2012,
+    "candidate": "/tmp/dsnnml-tpe-export-history-guarded-myl4vemf",
+    "manifest_sha256": "11cb834501a00b21a858f7e964d171cfdb22664e6a0b27bdd28c123af6f9acfb",
+    "compared_candidate": "/tmp/dsnnml-tpe-export-replica-proof-qualified-yf43tpht",
+    "changed_definitions": {
+      "dsnnml/service/tpe_delivery_audit.py": [
+        "_reuse_settlement",
+        "reuse_interrupted_export"
+      ],
+      "dsnnml/service/tpe_export_supervision.py": [
+        "inspect_interrupted_export"
+      ],
+      "tests/service/test_tpe_delivery_audit.py": [
+        "proof_kind"
+      ],
+      "tests/service/test_linux_tpe_selection_supervision.py": [
+        "test_service_restart_closes_original_export_interruption"
+      ]
+    },
+    "additional_import_change": "tpe_export_supervision imports reuse_interrupted_export",
+    "all_other_ast_unchanged": true,
+    "source_files": {
+      "dsnnml/service/tpe_delivery_audit.py": "4e8fb152fb5dabeb8b3e0e3216de92c85ca94e43a91e067c0c7a3935c18dc36c",
+      "dsnnml/service/tpe_export_supervision.py": "da140d0f87d4fca850c520ce9f268c322c1f82fbc7b85116718f0fd5c46c4f2d",
+      "tests/service/test_linux_tpe_selection_supervision.py": "418ad44f103c9652ad5a7eca08472cc540b2b5e4ca8410cf99b49b0c6f47cb18",
+      "tests/service/test_tpe_delivery_audit.py": "815c9240bd03af0dd579839691f1a0ae0bb3eb0fa841b35f3abe7e9e9ef65c10"
+    },
+    "observations": [
+      {
+        "category": "acceptance-jobs",
+        "case": "test_service_restart_closes_or0",
+        "run_id": "run",
+        "attempt": 1,
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.325108146,
+        "remaining_seconds": 288.674891854,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-32796c04ff694063a8e151c9410361f5.pt": "64421b5b99db7078a72d53a2bac4e44ba17ca684556786c249af214227852098"
+        },
+        "replica_sha256": "f92bb9831b1d05089acdd8083cb29f633eccc485aed49096bca67701b2394ae9",
+        "receipt_sha256": "9029d6741784cb7b7a619525529e424cf82c091d5b554106629a7918902ec506",
+        "closure_sha256": "9acd157700bbf79df8d47203448f5d54de32daec634aef581706474e3b33022b"
+      },
+      {
+        "category": "acceptance-jobs",
+        "case": "test_service_restart_closes_or1",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 55.422549368999995,
+        "remaining_seconds": 244.57745063099998,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-ae3891bc69094bc6b1092a9de500fa7e.pt": "fff0b3fab241800f6a50688aa9aff75eda9ea6e06aa5118fb28980da3fa18534"
+        },
+        "replica_sha256": "7943250e6e3199e76c2a44af096fc9cd11f1a431b407dffd421828eb4d10c478",
+        "receipt_sha256": "a39885020b2b1073373d94385e103c063595ed9351f1681c1edaa76d483ac2a4",
+        "closure_sha256": "f653e3ea97cbeb2c69119757c15fc124965becded4a82a4cfd405e60c6d72a33"
+      },
+      {
+        "category": "adjacent-jobs",
+        "case": "test_service_restart_closes_or2",
+        "run_id": "run",
+        "attempt": 1,
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.315882204000001,
+        "remaining_seconds": 288.684117796,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-adb2f2055d1e48c6a027f3240d70ca82.pt": "f9e1510b39726b4bbdd2549cba598570cfd32ee66da181fe05807b01a3a87167"
+        },
+        "replica_sha256": "f69c50385e870baf7975277dd6bd8aef80fb062cf533f8eec74e402ced6423f9",
+        "receipt_sha256": "f0ea01629d0ba1031cdde60bae84ddd077f94df8f12a757959133e2757985c6b",
+        "closure_sha256": "c3e4181792f145f005f3f806bd85df900573c991782a624898242630c9127f15"
+      },
+      {
+        "category": "adjacent-jobs",
+        "case": "test_service_restart_closes_or0",
+        "run_id": "run",
+        "attempt": 1,
+        "ancestor_ids": [
+          "run"
+        ],
+        "charged_seconds": 11.34052283,
+        "remaining_seconds": 288.65947717,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-7ffd9632fc4646258d05af4af14a885b.pt": "818fb956179155c864827be490718497d9103842cfcfac072ea77085c146652b"
+        },
+        "replica_sha256": "84b199fcff518afef7a530488191d9c9e5f4d18d1f15304f2af1643d4f6f4f61",
+        "receipt_sha256": "61b76cc98f72a67a463052401081ed0a4d49723294be19f19a5a91f0538b27dc",
+        "closure_sha256": "dd43be3f573d54fa90aa2d473792d7c3e68cd62abd00fb5ec001c75736a78f99"
+      },
+      {
+        "category": "adjacent-jobs",
+        "case": "test_service_restart_closes_or3",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 52.344697008,
+        "remaining_seconds": 247.65530299200003,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-70ffcf566a4b4fb5ba19f8483a066824.pt": "95668295a8d5e71b99d461a8af771ca86cae7b4b1493fd49714cf36864e96157"
+        },
+        "replica_sha256": "96aa3224a601586d122412b30bbb6ff184c882e3378a0a77dea21b95171d9f90",
+        "receipt_sha256": "1b3df2ce18aa143d8c81a8db06269bec499e3bd13ce987d98adbae84cd902c50",
+        "closure_sha256": "acf9be449ed7ffe6a8afecbd04dd480303b1505a5a47704f05456630e63bf3bb"
+      },
+      {
+        "category": "adjacent-jobs",
+        "case": "test_service_restart_closes_or1",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ],
+        "charged_seconds": 52.653992963,
+        "remaining_seconds": 247.34600703700002,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-429ffbc4cf684d29b9b25d9ffdad24f0.pt": "922ba81427834a02554271165e83bad980c7273f5c48c51b5f9713e37dbc8677"
+        },
+        "replica_sha256": "d9c63d700396e4bcb45abaaf32fff8015ad1b5b47127a0831486b11821536279",
+        "receipt_sha256": "715b787fb1501d2c2a57c905ec26ddc3e3a857001cb6e54e0799babd036dd6fd",
+        "closure_sha256": "0c62cb1b01e21d49265b4dd726b95c24b03fbb2ced734811f7c5520c0f092c13"
+      }
+    ]
+  },
+  "implementation": {
+    "cause": "标量中断导出检查未提供覆盖整次读取的全祖先字节保护范围，内层历史、来源和数值证明重复计算。只在该只读入口接入已有保护机制，不修改结算或闭合事务。",
+    "safety": "绑定请求、订单、仓库、当前Run及全祖先；入口和独立出口重读全部文件名/内容、权威记录及当前搜索身份。保护范围先撤销再做出口重验；未知/异常/取消不返回缓存，扫描不可用回完整校验。无全局或持久缓存，无时间戳替代。",
+    "unchanged": "训练/导出执行器、阶段账单、停止凭据、祖先事务、门禁、服务超时和公开HTTP合同未修改；多目标、未提交导出及其它读者保持原策略。",
+    "changed_files": [
+      "dsnnml/service/tpe_delivery_audit.py",
+      "dsnnml/service/tpe_export_supervision.py",
+      "tests/service/test_linux_tpe_selection_supervision.py",
+      "tests/service/test_tpe_delivery_audit.py"
+    ]
+  },
+  "actual_reports": [
+    {
+      "name": "linux-tpe-export-history-red-20261115",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "183.662",
+      "sha256": "e3bc98033dd3a742d74d51dcdc5592da25446c97a7de325f8debe9c5bb62a5f2",
+      "cases": [
+        {
+          "name": "test_service_restart_closes_original_export_interruption[before_status_replace-child]",
+          "seconds": "183.281"
+        }
+      ],
+      "skip_reasons": []
+    },
+    {
+      "name": "linux-tpe-export-history-byte-red-20261115",
+      "tests": "1",
+      "failures": "1",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "24.610",
+      "sha256": "a4e63eff853c6ff0f6295976c1a95953175628f3f904089c5a4dfb8d02dd339f",
+      "cases": [
+        {
+          "name": "test_service_restart_closes_original_export_interruption[before_status_replace-root]",
+          "seconds": "24.067"
+        }
+      ],
+      "skip_reasons": []
+    },
+    {
+      "name": "linux-tpe-export-history-guarded-20261115",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "141.693",
+      "sha256": "ac8c5aaa72af7cc30efe211ef16854c636936119266d66ccbcb910938d04db2c",
+      "cases": [
+        {
+          "name": "test_service_restart_closes_original_export_interruption[before_status_replace-root]",
+          "seconds": "24.998"
+        },
+        {
+          "name": "test_service_restart_closes_original_export_interruption[before_status_replace-child]",
+          "seconds": "116.309"
+        }
+      ],
+      "skip_reasons": []
+    },
+    {
+      "name": "export-history-contracts-only-win-20261115",
+      "tests": "142",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "12.213",
+      "sha256": "7a101e0d13fcceb717c80821c6977ede6b3c020ecb0f223bbf64075b40d8081a",
+      "cases": [
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[source]",
+          "seconds": "0.002"
+        },
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[prepared]",
+          "seconds": "0.001"
+        },
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[settlement]",
+          "seconds": "0.001"
+        },
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[export]",
+          "seconds": "0.001"
+        },
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[interrupted]",
+          "seconds": "0.001"
+        },
+        {
+          "name": "test_nested_proof_reuse_is_local_and_results_are_detached[source]",
+          "seconds": "0.001"
+        }
+      ],
+      "skip_reasons": []
+    },
+    {
+      "name": "export-history-contracts-linux-20261115",
+      "tests": "227",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "10",
+      "seconds": "24.902",
+      "sha256": "43d0e615c57916a1a45dde755162465ebc2e95d3b7fb046a58e170ee358168a5",
+      "cases": [
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[source]",
+          "seconds": "0.001"
+        },
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[prepared]",
+          "seconds": "0.001"
+        },
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[settlement]",
+          "seconds": "0.001"
+        },
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[export]",
+          "seconds": "0.001"
+        },
+        {
+          "name": "test_prepared_modes_are_distinct_and_default_modes_are_canonical[interrupted]",
+          "seconds": "0.001"
+        },
+        {
+          "name": "test_nested_proof_reuse_is_local_and_results_are_detached[source]",
+          "seconds": "0.001"
+        }
+      ],
+      "skip_reasons": [
+        "root export/publication has no grandparent",
+        "root export/publication has no separate source Run"
+      ]
+    },
+    {
+      "name": "export-history-adjacent-20261115",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "seconds": "265.151",
+      "sha256": "386a9b34d3cddc7720b98e937200c2985ec52085fa60349ae56bcf2a1603710a",
+      "cases": [
+        {
+          "name": "test_service_restart_closes_original_export_interruption[owner_exit-root]",
+          "seconds": "23.916"
+        },
+        {
+          "name": "test_service_restart_closes_original_export_interruption[owner_exit-child]",
+          "seconds": "105.008"
+        },
+        {
+          "name": "test_service_restart_closes_original_export_interruption[before_commit-root]",
+          "seconds": "23.096"
+        },
+        {
+          "name": "test_service_restart_closes_original_export_interruption[before_commit-child]",
+          "seconds": "112.744"
+        }
+      ]
+    }
+  ],
+  "red_green": [
+    "首次热态20秒检查在旧实现通过（1项/183.662秒），不是性能红测；保留label含red的原文件，不把其名称当作失败结果。",
+    "随后确定性红测：读取过程中改变部分.pt字节且保留大小/mtime，旧实现未抛ValueError（1失败/24.610秒）；finally恢复原字节。",
+    "新候选两条副本窗口均通过，拒绝同样字节变化，恢复原文件后重新读取通过；另四条服务退出/提交前窗口同候选通过。",
+    "实际CPU/HTTP为6条，不加历史通过数；Linux合同217通过/10不适用跳过，Windows两个无训练模块142通过。"
+  ],
+  "performance": {
+    "scope": "本机WSL Python3.8、一个根→训练子Run、原300秒累计预算、微型合成CNN；只读冷态诊断，不是生产SLA或全规模性能结论。",
+    "original_candidate": "/tmp/dsnnml-tpe-export-replica-proof-qualified-yf43tpht",
+    "original_observations": [
+      {
+        "mode": "baseline",
+        "seconds": 20.011505458998727,
+        "outcome": "measurement_limit"
+      },
+      {
+        "mode": "outer_full_byte_guard",
+        "seconds": 10.71687424799893,
+        "outcome": "completed"
+      },
+      {
+        "mode": "interrupted_entry_guard",
+        "seconds": 10.806341335992329,
+        "outcome": "completed"
+      }
+    ],
+    "same_final_candidate": [
+      {
+        "mode": "native_production_entry",
+        "seconds": 10.987475688001723,
+        "outcome": "completed",
+        "all_ancestor_files_and_authorities_unchanged": true
+      },
+      {
+        "mode": "original_inspector_without_new_decorator",
+        "seconds": 20.011217820996535,
+        "outcome": "measurement_limit",
+        "all_ancestor_files_and_authorities_unchanged": true
+      }
+    ],
+    "final_evidence": {
+      "bill_sha256": "39ab239141b127cee062229862d54b8c48eb27f4745e6c407e946c86bd4566fe",
+      "authority_sha256": "393de306315e7d99ce0296443aed3aec562893887ca0dcc8106c16e71e114342",
+      "charged_seconds": 55.422549368999995,
+      "remaining_seconds": 244.57745063099998,
+      "reserved_epochs": 3,
+      "closure_authorized": false,
+      "recovery_authorized": false,
+      "writes_performed": false
+    },
+    "caveats": "20秒是本轮微型读取观测/测试上限，未改生产预算。未完成基线没有完整耗时或结果，不报告精确加速倍数。新候选对旧候选历史的对照尝试因源码身份不符拒绝，不能将其视作新候选兼容验收；诊断finally的outcome未初始化随后修复。最终比较在同一新候选自身历史上进行。",
+    "retained_probe": ".artifact-work/measure_export_history_20261115.py"
+  },
+  "acceptance_scope": {
+    "lifecycle": "实际杀死原服务owner，原guardian记录停止并退出；根/训练子×owner_exit、before_commit、before_status_replace。后两处故障通过既有安全点注入，不声称逐处真实杀死提交进程。",
+    "http": "全部六条经create_app/TestClient启动后GET /jobs/{id}=200 failed；POST /cnn/tpe/jobs/{id}/retry=503 TPE_RUNTIME_UNAVAILABLE且无future。不是正向提交/重试放行。",
+    "refusal": "缺formal标记/停止凭据、篡改响应或预算、未知阶段、活动/未知owner及子Run祖先权威变化仍拒绝；副本窗口另有重签费用/最终替换前变化拒绝。新增读取期间部分产物同大小同mtime变更拒绝。",
+    "preservation": "六条最终均保留原停止/闭合凭据、原部分检查点、根2轮/子3轮及300秒累计预算；状态副本精确等于Run。接管和读取不重新训练，不把部分产物升级为可发布。",
+    "isolated_contracts": "字节/名称/身份/权威变化、结果分离、scope关闭/跨线程、取消/异常、扫描上限回退及事务回滚/竞争。单元级模拟合同不替代实际CPU链。",
+    "skip_reasons": [
+      "root export/publication has no grandparent",
+      "root export/publication has no separate source Run"
+    ]
+  },
+  "interrupted_out_of_scope_test": {
+    "command_scope": "误将tests/service/test_tpe_seed_import_proof_reuse.py纳入Windows无训练命令；该文件实际会执行Windows最小训练。",
+    "action": "发现后向唯一原会话发送中断，exit_code=1；原工作区保留，不计任何通过，不用于WIN01解除。随后用仅两个确认为无训练的模块重新验收142项通过。",
+    "evidence_directory": ".artifact-work/export-history-guard-contracts-win-20261115",
+    "terminal_session": 73624,
+    "process_recheck": "中断后经提升权限的Win32_Process只读检查，未发现Python/pytest进程；未删除任何历史证据。",
+    "prevention": "后续按实际测试源码分类后选择模块；名称包含proof或audit不代表无训练。"
+  },
+  "remaining": [
+    "下一优先：原导出已返回失败/取消、提交不确定、真实期限与阶段间隙的正式重启接管；复用已有返回/结算逻辑，只补原owner停止、闭合和HTTP缺口。",
+    "中断导出失败后的新Run仅交付及更深祖先本路径验收，继续检查全祖先和累计预算；本轮根/训练子性能不能代替任意深度。",
+    "发布/收尾接管、准备/导入失败下一代续接、登记/队列/幂等/取消、多代耗尽和正向HTTP；验收完整后才开放单目标Linux。",
+    "闭合事务/副本替换内真实进程退出尚未独立验收。WIN01待审、FMU暂缓；多目标/多种子/GPU/跨宿主不由本轮放行。"
+  ],
+  "preservation": {
+    "dependencies_changed": false,
+    "install_deploy_cleanup_push": false,
+    "packages_rebuilt": false,
+    "sealed_environment": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "sealed_release": "REL-0.1.16-20261114.1",
+    "packages_size_mtime_unchanged": true,
+    "package_sha_not_recomputed": true,
+    "tasks_models_and_evidence_preserved": true
+  },
+  "documentation_checks": {
+    "status": "passed",
+    "catalog_files": 286,
+    "catalog_errors": [],
+    "report": {
+      "path": ".artifact-work/export-history-docs-20261115.xml",
+      "sha256": "03ce9ba5c6731258b1936eb85fabd453a2369aa26916be8340e2cc90b33cc12b",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "seconds": "2.480"
+    },
+    "ruff": "two production and two test files passed",
+    "diff_check": "passed; existing CRLF notices only"
+  },
+  "candidates": [
+    {
+      "source_copy": "/tmp/dsnnml-tpe-export-history-red-xkl9poww",
+      "source_manifest_sha256": "222ecfe2af5cfd955c534ae6d43f760100a6a462b64eb8e54fa0360270c18540",
+      "files": 2012,
+      "bytes": 14875505,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_selection_supervision.py",
+        "-k",
+        "test_service_restart_closes_original_export_interruption and before_status_replace and child",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-export-history-red-xkl9poww/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-export-history-red-20261115.xml",
+        "--tb=short"
+      ],
+      "source_files": {
+        "dsnnml/service/linux_tpe_reconcile.py": "2a00bdb1eace859241e5e184e2e48a27e182d5a4ac095fb9096cea75706c1dbd",
+        "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+        "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+        "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+      },
+      "returncode": 0,
+      "unchanged_sources": true,
+      "report_sha256": "e3bc98033dd3a742d74d51dcdc5592da25446c97a7de325f8debe9c5bb62a5f2"
+    },
+    {
+      "source_copy": "/tmp/dsnnml-tpe-export-history-byte-red-13nk0ofe",
+      "source_manifest_sha256": "b1c053c963d4e701591140d06c482ccd540d0024d5080490360046729116ec09",
+      "files": 2012,
+      "bytes": 14876876,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_selection_supervision.py",
+        "-k",
+        "test_service_restart_closes_original_export_interruption and before_status_replace and root",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-export-history-byte-red-13nk0ofe/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-export-history-byte-red-20261115.xml",
+        "--tb=short"
+      ],
+      "source_files": {
+        "dsnnml/service/linux_tpe_reconcile.py": "2a00bdb1eace859241e5e184e2e48a27e182d5a4ac095fb9096cea75706c1dbd",
+        "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+        "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+        "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+      },
+      "returncode": 1,
+      "unchanged_sources": true,
+      "report_sha256": "a4e63eff853c6ff0f6295976c1a95953175628f3f904089c5a4dfb8d02dd339f"
+    },
+    {
+      "source_copy": "/tmp/dsnnml-tpe-export-history-guarded-myl4vemf",
+      "source_manifest_sha256": "11cb834501a00b21a858f7e964d171cfdb22664e6a0b27bdd28c123af6f9acfb",
+      "files": 2012,
+      "bytes": 14878008,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_selection_supervision.py",
+        "-k",
+        "test_service_restart_closes_original_export_interruption and before_status_replace",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-export-history-guarded-myl4vemf/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-export-history-guarded-20261115.xml",
+        "--tb=short"
+      ],
+      "source_files": {
+        "dsnnml/service/linux_tpe_reconcile.py": "2a00bdb1eace859241e5e184e2e48a27e182d5a4ac095fb9096cea75706c1dbd",
+        "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+        "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+        "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+      },
+      "returncode": 0,
+      "unchanged_sources": true,
+      "report_sha256": "ac8c5aaa72af7cc30efe211ef16854c636936119266d66ccbcb910938d04db2c"
+    }
+  ]
+}

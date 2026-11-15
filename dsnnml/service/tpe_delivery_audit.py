@@ -452,7 +452,7 @@ def reuse_multi_delivery_budget(function):
     return wrapped
 
 
-def _reuse_settlement(function, *, multi):
+def _reuse_settlement(function, *, multi, cover_nested=False):
     @wraps(function)
     @audit_scope
     def wrapped(repository, request, order, *, mode="complete", cancellation_token=None):
@@ -482,7 +482,26 @@ def _reuse_settlement(function, *, multi):
             return result
 
         return _reuse_observation(repository, key, complete, observe,
-                                  coverage_root=root.parent if multi else None)
+                                  coverage_root=root.parent if multi or cover_nested else None)
+    return wrapped
+
+
+def reuse_interrupted_export(function):
+    """Fence one scalar interrupted-export read, not settlement or closure.
+
+    Repeated ancestor reads borrow this request-bound full-byte observation.
+    Coverage ends before its independent exit scan; transaction callers still
+    open a fresh inspection before and during each commit. No uncommitted
+    artifact approval, multi-objective reader or training policy is changed.
+    """
+    def inspect(repository, request, order, *, mode="complete", cancellation_token=None):
+        return function(repository, request, order, cancellation_token=cancellation_token)
+
+    guarded = _reuse_settlement(inspect, multi=False, cover_nested=True)
+
+    @wraps(function)
+    def wrapped(repository, request, order, *, cancellation_token=None):
+        return guarded(repository, request, order, cancellation_token=cancellation_token)
     return wrapped
 
 
