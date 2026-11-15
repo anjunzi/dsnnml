@@ -9,7 +9,7 @@ from dsnnml.service.tpe_order_contract import prepare_tpe_order
 from tests.service.test_tpe_supervision import prepared
 
 
-@pytest.mark.parametrize("name", ["linux_tpe_process.py", "linux_tpe_binding.py", "linux_tpe_reconcile.py"])
+@pytest.mark.parametrize("name", ["linux_tpe_process.py", "linux_tpe_binding.py", "linux_tpe_reconcile.py", "tpe_finalization_supervision.py"])
 def test_original_supervision_implementation_is_bound_to_recovery_identity(tmp_path, monkeypatch, name):
     order, request, root = prepared(tmp_path)
     compiled = prepare_tpe_order(order, root, request.runtime.run_id)

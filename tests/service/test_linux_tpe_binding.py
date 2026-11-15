@@ -8,18 +8,321 @@ import pytest
 from dsnnml.service import tpe_root_dispatch as dispatch
 from dsnnml.service.node_runner import NodeExecutionRequest, NodeExecutionResult
 from dsnnml.service.tpe_order_contract import prepare_tpe_order
-from dsnnml.service.tpe_supervision import TPERegisteredRootStopRecorder, inspect_tpe_stopped, _validate_stop
+from dsnnml.service.tpe_supervision import (
+    TPERegisteredRootStopRecorder,
+    _validate_stop,
+    inspect_tpe_stopped,
+)
 from tests.service.test_tpe_root_dispatch import _setup
 from tests.service.test_tpe_supervision import _success
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux stage binding")
 
 
+def _published_selected_root(tmp_path):
+    """Real selected/exported/published root, before any finalization claim."""
+    from dsnnml.service.tpe_export_supervision import (
+        TPEExportStopRecorder,
+        settle_export_supervision,
+    )
+    from dsnnml.service.tpe_publication import (
+        TPEPublicationStopRecorder,
+        settle_publication_supervision,
+    )
+    from dsnnml.service.tpe_selection_supervision import (
+        TPESelectionStopRecorder,
+        prepare_selection_export_budget,
+        settle_completed_selection,
+    )
+    from tests.service.test_linux_tpe_selection_supervision import (
+        _returned_selection,
+        _selected_export,
+        _selected_publish,
+    )
+
+    repo, root = _setup(tmp_path, timeout_seconds=300)
+    initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    order = repo.get_run_with_order(root.name)["order"]
+    context = prepare_tpe_order(order, root, root.name)["context"]
+    request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    dispatch._execute(request, dispatch._search_worker, TPERegisteredRootStopRecorder(repo, request, order), 300, None)
+    selection = TPESelectionStopRecorder(repo, request, order)
+    dispatch._execute(request, _returned_selection, selection, selection.baseline["source"]["remaining_seconds"], None)
+    settle_completed_selection(repo, request, order)
+    budget, _ = prepare_selection_export_budget(repo, request, order)
+    selected = repo.get_run(root.name)["tpe_delivery_reservation"]
+    dispatch._execute(request, _selected_export, TPEExportStopRecorder(repo, request, order, selected),
+                      budget["remaining_seconds"], None)
+    bill, _ = settle_export_supervision(repo, request, order)
+    dispatch._execute(request, _selected_publish, TPEPublicationStopRecorder(repo, request, order, bill),
+                      bill["remaining_seconds"], None)
+    settle_publication_supervision(repo, request, order)
+    return repo, root, order, request
+
+
+def _exit_after_finalization_claim(context):
+    import os
+
+    import torch
+
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_completion import complete_tpe_run
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("finalization must not train or export")
+
+    torch.optim.Adam.step = torch.optim.SGD.step = torch.onnx.export = forbidden
+
+    class ExitAfterClaim:
+        def raise_if_requested(self, point):
+            if point == "tpe_completion_evidence":
+                os._exit(94)
+
+    root = context.runtime.local_workspace()
+    complete_tpe_run(ProductionOrderRepository(root.parent), root.parent, root.name,
+                     cancellation_token=ExitAfterClaim())
+    raise AssertionError("hard exit was not reached")
+
+
+@pytest.fixture(scope="module")
+def stopped_finalization(tmp_path_factory):
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_finalization_supervision import TPEFinalizationStopRecorder
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request = _published_selected_root(tmp_path_factory.mktemp("finalization"))
+    original, files = repo.get_run_with_order(root.name), _files(root)
+    owner = TPEFinalizationStopRecorder(repo, request, order)
+    bill = original["run"]["tpe_publication_settlement"]
+    with pytest.raises(NodeWorkerError, match="exited"):
+        dispatch._execute(request, _exit_after_finalization_claim, owner, bill["remaining_seconds"], None)
+    assert owner.recorded
+    return repo, root, order, request, original, files
+
+
+def test_finalization_hard_exit_has_original_stop_but_no_recovery_grant(stopped_finalization):
+    from dsnnml.service.tpe_completion import close_tpe_finalization_failure, complete_tpe_run
+    from dsnnml.service.tpe_finalization_supervision import inspect_finalization_stopped
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request, original, files = stopped_finalization
+    bill = original["run"]["tpe_publication_settlement"]
+    report = inspect_finalization_stopped(repo, request, order)
+    assert report["exitcode"] == 94 and not report["timed_out"]
+    assert report["elapsed_seconds_upper_bound"] > 0
+    assert report["charged_seconds_upper_bound"] > bill["charged_seconds"]
+    assert report["charged_seconds_upper_bound"] + report["remaining_seconds_lower_bound"] == pytest.approx(300)
+    assert report["reserved_epochs"] == 2
+    assert not any(report[key] for key in ("settlement_performed", "recovery_authorized", "run_success_authorized"))
+    current = repo.get_run_with_order(root.name)
+    assert current["run"]["status"] == "running"
+    assert current["run"]["tpe_finalization"]["phase"] == "finalizing"
+    assert current["run"]["tpe_finalization"]["before_run"] == original["run"]
+    assert not (root / "tpe-completion").exists()
+    observed = _files(root)
+    for name, raw in files.items():
+        assert observed[name] == raw
+    with pytest.raises(ValueError):
+        close_tpe_finalization_failure(repo, root.parent, root.name, error="not yet settled")
+    with pytest.raises(ValueError):
+        complete_tpe_run(repo, root.parent, root.name)
+    assert inspect_finalization_stopped(repo, request, order) == report
+    assert repo.get_run_with_order(root.name) == current and _files(root) == observed
+
+
+@pytest.mark.parametrize("fault", ["baseline_shape", "baseline_run", "baseline_budget", "start", "receipt", "raw_stop", "marker"])
+def test_finalization_stop_rejects_changed_evidence_readonly(stopped_finalization, fault):
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_finalization_supervision import inspect_finalization_stopped
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request, _, _ = stopped_finalization
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    expected = inspect_finalization_stopped(repo, request, order)
+    receipt = json.loads((root / "tpe-finalization-exit.json").read_text())
+    stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+    path = (stage / ("stopped.json" if fault == "raw_stop" else "recorded.json")
+            if fault in {"raw_stop", "marker"} else
+            root / ("tpe-finalization-" + ("baseline" if fault.startswith("baseline") else
+                                          "exit" if fault == "receipt" else "start") + ".json"))
+    raw = path.read_bytes()
+    changed = json.loads(raw)
+    if fault == "baseline_shape":
+        changed["authorities"][-1] = None
+    elif fault == "baseline_run":
+        changed["authorities"][-1]["run"] = None
+    elif fault == "baseline_budget":
+        changed["authorities"][-1]["run"]["tpe_publication_settlement"]["remaining_seconds"] += 1
+    elif fault == "start":
+        changed["baseline_sha256"] = "0" * 64
+    elif fault == "receipt":
+        changed["stopped"]["elapsed_seconds"] = 0
+    elif fault == "raw_stop":
+        changed["tree"]["active_processes"] = 1
+    else:
+        changed["receipt_sha256"] = "0" * 64
+    try:
+        path.write_text(json.dumps(changed), encoding="utf-8")
+        mutated = _files(root)
+        with pytest.raises((ValueError, NodeWorkerError)):
+            inspect_finalization_stopped(repo, request, order)
+        assert repo.get_run_with_order(root.name) == before and _files(root) == mutated
+    finally:
+        # Restore only this synthetic fault; never rewrite an actual task.
+        path.write_bytes(raw)
+    assert _files(root) == files and inspect_finalization_stopped(repo, request, order) == expected
+
+
+@pytest.mark.parametrize("name", ["tpe-finalization-baseline.json", "tpe-finalization-start.json", "tpe-finalization-exit.json", "recorded.json"])
+def test_finalization_stop_does_not_reconstruct_missing_proof(stopped_finalization, name):
+    from dsnnml.service.tpe_finalization_supervision import inspect_finalization_stopped
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request, _, _ = stopped_finalization
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    receipt = json.loads((root / "tpe-finalization-exit.json").read_text())
+    path = (root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"] / name
+            if name == "recorded.json" else root / name)
+    raw = path.read_bytes()
+    try:
+        path.unlink()
+        with pytest.raises((ValueError, OSError)):
+            inspect_finalization_stopped(repo, request, order)
+        assert not path.exists() and repo.get_run_with_order(root.name) == before
+    finally:
+        path.write_bytes(raw)
+    assert _files(root) == files
+
+
+def test_finalization_stop_rechecks_authority_and_cannot_rearm(stopped_finalization):
+    from dsnnml.service.tpe_finalization_supervision import (
+        TPEFinalizationStopRecorder,
+        inspect_finalization_stopped,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request, _, _ = stopped_finalization
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    with pytest.raises(ValueError):
+        TPEFinalizationStopRecorder(repo, request, order)
+
+    class ChangeAtExit:
+        count = 0
+
+        def raise_if_requested(self, point):
+            if point == "tpe_finalization_stop_observation":
+                self.count += 1
+                if self.count == 2:
+                    repo.upsert_run({**before["run"], "error": "synthetic authority change"})
+
+    try:
+        with pytest.raises(ValueError):
+            inspect_finalization_stopped(repo, request, order, cancellation_token=ChangeAtExit())
+        assert repo.get_run(root.name)["error"] == "synthetic authority change"
+    finally:
+        repo.upsert_run(before["run"])
+    assert repo.get_run_with_order(root.name) == before and _files(root) == files
+
+
+def _pause_after_finalization_claim(context):
+    import torch
+
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_completion import complete_tpe_run
+    from tests.service.test_linux_tpe_owner_exit import _wait
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("finalization must not train or export")
+
+    torch.optim.Adam.step = torch.optim.SGD.step = torch.onnx.export = forbidden
+
+    class PauseAfterClaim:
+        def raise_if_requested(self, point):
+            if point == "tpe_completion_evidence":
+                _wait(context)
+
+    root = context.runtime.local_workspace()
+    complete_tpe_run(ProductionOrderRepository(root.parent), root.parent, root.name,
+                     cancellation_token=PauseAfterClaim())
+
+
+def _finalization_owner(directory):
+    from pathlib import Path
+
+    from dsnnml.service.tpe_finalization_supervision import TPEFinalizationStopRecorder
+
+    repo, root, order, request = _published_selected_root(Path(directory))
+    bill = repo.get_run(root.name)["tpe_publication_settlement"]
+    dispatch._execute(request, _pause_after_finalization_claim,
+                      TPEFinalizationStopRecorder(repo, request, order), bill["remaining_seconds"], None)
+
+
+def test_finalization_original_guardian_survives_service_exit_http_stays_fenced(tmp_path):
+    import hashlib
+    import multiprocessing
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service.app import create_app
+    from dsnnml.service.linux_search_supervision import encoded
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.pod_process_identity import observe_pod_process
+    from dsnnml.service.tpe_completion import close_tpe_finalization_failure
+    from dsnnml.service.tpe_finalization_supervision import inspect_finalization_stopped
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_owner_exit import _await
+
+    owner = multiprocessing.get_context("spawn").Process(target=_finalization_owner, args=(str(tmp_path),))
+    owner.start()
+    root = tmp_path / "run"
+    try:
+        _await(lambda: (root / "worker-ready").exists(), limit=60)
+        repo = ProductionOrderRepository(tmp_path)
+        before, files = repo.get_run_with_order(root.name), _files(root)
+        assert before["run"]["tpe_finalization"]["phase"] == "finalizing"
+        start = json.loads((root / "tpe-finalization-start.json").read_text())
+        stage = root / ".linux-tpe-stages" / hashlib.sha256(encoded(start)).hexdigest()
+        guardian = json.loads((stage / "binding.json").read_text())["guardian"]
+        owner.kill()
+        owner.join(5)
+        assert not owner.is_alive() and owner.exitcode != 0
+        _await(lambda: (stage / "recorded.json").exists() and
+               observe_pod_process(guardian["identity"], expected_sha256=guardian["sha256"])["status"] == "stopped")
+        raw = json.loads((stage / "stopped.json").read_text())
+        assert raw["reason"] == "owner_lost" and raw["tree"]["active_processes"] == 0
+        context = prepare_tpe_order(before["order"], root, root.name)["context"]
+        request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+        proof = inspect_finalization_stopped(repo, request, before["order"])
+        assert proof["exitcode"] != 0 and not proof["timed_out"]
+        assert proof["charged_seconds_upper_bound"] + proof["remaining_seconds_lower_bound"] == pytest.approx(300)
+        assert proof["reserved_epochs"] == 2 and proof["recovery_authorized"] is False
+        with pytest.raises(ValueError):
+            close_tpe_finalization_failure(repo, tmp_path, root.name, error="original stop is not settled")
+        observed = _files(root)
+        assert all(observed[name] == value for name, value in files.items())
+        with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+            response = client.get("/jobs/" + root.name)
+            assert response.status_code == 200 and response.json()["status"] == "running"
+            response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "unsettled-stop"})
+            assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+            for endpoint in ("card", "model"):
+                assert client.get("/jobs/" + root.name + "/" + endpoint).status_code == 409
+        assert repo.get_run_with_order(root.name) == before and _files(root) == observed
+        assert inspect_finalization_stopped(repo, request, before["order"]) == proof
+    finally:
+        if owner.is_alive():
+            owner.kill()
+            owner.join(5)
+        owner.close()
+
+
 def _owned(tmp_path):
     repo, root = _setup(tmp_path)
     order = repo.get_run_with_order(root.name)["order"]
     context = prepare_tpe_order(order, root, root.name)["context"]
-    request = NodeExecutionRequest("%s:%s:%s" % (root.name, context.stage_id, context.node_id),
+    request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}",
                                    context.envelope, context.runtime)
     owner = TPERegisteredRootStopRecorder(repo, request, order)
     return repo, root, order, request, owner

@@ -9,8 +9,8 @@ import math
 import os
 import time
 
-from dsnnml.service.linux_search_supervision import encoded
 from dsnnml.service import linux_tpe_process as process
+from dsnnml.service.linux_search_supervision import encoded
 
 
 def _digest(value):
@@ -60,21 +60,25 @@ def validate(value, binding, root):
 
 
 def _receipt_path(owner):
-    from dsnnml.service.tpe_supervision import TPERegisteredRootStopRecorder
-    from dsnnml.service.tpe_export_supervision import TPEExportStopRecorder
-    from dsnnml.service.tpe_publication import TPEPublicationStopRecorder
-    from dsnnml.service.tpe_retry_supervision import TPERetryStopRecorder
-    from dsnnml.service.tpe_retry_preparation_supervision import TPERetryPreparationStopRecorder
-    from dsnnml.service.tpe_delivery_preparation_supervision import TPEDeliveryPreparationStopRecorder
+    from dsnnml.service.tpe_delivery_preparation_supervision import (
+        TPEDeliveryPreparationStopRecorder,
+    )
     from dsnnml.service.tpe_delivery_recovery_supervision import TPERecoveryExportStopRecorder
+    from dsnnml.service.tpe_export_supervision import TPEExportStopRecorder
+    from dsnnml.service.tpe_finalization_supervision import TPEFinalizationStopRecorder
+    from dsnnml.service.tpe_publication import TPEPublicationStopRecorder
+    from dsnnml.service.tpe_retry_preparation_supervision import TPERetryPreparationStopRecorder
+    from dsnnml.service.tpe_retry_supervision import TPERetryStopRecorder
     from dsnnml.service.tpe_selection_supervision import TPESelectionStopRecorder
+    from dsnnml.service.tpe_supervision import TPERegisteredRootStopRecorder
 
     names = {TPERegisteredRootStopRecorder: "tpe-supervised-exit.json",
              TPEExportStopRecorder: "tpe-export-supervised-exit.json",
              TPEPublicationStopRecorder: "tpe-publication-supervised-exit.json",
              TPERetryStopRecorder: "tpe-retry-supervised-exit.json",
              TPERecoveryExportStopRecorder: "tpe-recovery-export-exit.json",
-             TPESelectionStopRecorder: "tpe-selection-exit.json"}
+             TPESelectionStopRecorder: "tpe-selection-exit.json",
+             TPEFinalizationStopRecorder: "tpe-finalization-exit.json"}
     if type(owner) in names:
         return owner.root / names[type(owner)]
     if type(owner) is TPERetryPreparationStopRecorder:
@@ -107,9 +111,9 @@ class _GuardianRecorder:
             repository._assert_authority(connection, self.authorities)
 
     def record(self, observed, launch):
+        from dsnnml.service.pod_process_identity import capture_pod_process
         from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
         from dsnnml.service.tpe_order_contract import CONTRACT
-        from dsnnml.service.pod_process_identity import capture_pod_process
         owner, binding, root = self.owner, self.binding, self.owner.root
         directory, repository = self.directory, owner.repository
         captured = process._json(directory / "binding.json")["guardian"]
