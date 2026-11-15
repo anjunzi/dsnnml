@@ -997,8 +997,8 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
             selection_bill = run["tpe_selection_settlement"]
             selection = run.get("tpe_delivery_reservation")
             selection_completed = (isinstance(selection_bill, dict) and selection_bill.get("phase") == "selected")
-            valid_window = (run.get("status") == "running" and isinstance(selection, dict)
-                            and selection.get("phase") == "reserved") if selection_completed else (
+            valid_window = (run.get("status") in {"running", "succeeded"} and isinstance(selection, dict)
+                            and selection.get("phase") in {"reserved", "executing", "exported", "failed", "canceled"}) if selection_completed else (
                 run.get("status") in {"running", "failed"} and selection == claim)
             if _multi or not valid_window:
                 raise ValueError("selection bill is outside its qualified preparation lifecycle")

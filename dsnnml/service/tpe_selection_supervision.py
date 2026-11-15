@@ -106,7 +106,7 @@ def inspect_selection_stopped(repository, request, order):
     return details[-1]
 
 
-def _inspect_stopped(repository, request, order, *, closed=False):
+def _inspect_stopped(repository, request, order, *, closed=False, export_history=False):
     from dsnnml.service.linux_tpe_binding import read_formal
 
     root, _ = _binding(request, order)
@@ -123,23 +123,27 @@ def _inspect_stopped(repository, request, order, *, closed=False):
         raise ValueError("selection formal receipt changed")
     before = repository.get_run_with_order(root.name)
     authorities = capture_delivery_authorities(repository, before)
-    if type(closed) is not bool or before["run"].get("status") != ("failed" if closed else "running"):
+    if (type(closed) is not bool or type(export_history) is not bool or closed and export_history
+            or not export_history and before["run"].get("status") != ("failed" if closed else "running")):
         raise ValueError("selection inspection requires its exact lifecycle")
     entry = _closed_entry(root, before, authorities) if closed else None
     original = baseline["authorities"]
-    running = entry["before_run"] if closed else before["run"]
-    current_run = {key: value for key, value in running.items() if key not in (FIELD, BILL)}
+    running = (_export_history_run(repository, request, order) if export_history else
+               entry["before_run"] if closed else before["run"])
+    later = ("tpe_export_settlement", "tpe_publication", "tpe_publication_settlement") if export_history else ()
+    current_run = {key: value for key, value in running.items() if key not in (FIELD, BILL, *later)}
     if (list(authorities[:-1]) != original[:-1] or before["order"] != order
             or original[-1] != {"order": order, "run": current_run}
             or current_run.get("status") != "running"):
         raise ValueError("selection source or ancestor authority changed")
-    _, source = _delivery_source(repository, root.parent, root.name, None, _historical=closed)
+    _, source = _delivery_source(repository, root.parent, root.name, None, _historical=closed or export_history)
     if source != baseline["source"]:
         raise ValueError("selection completed training evidence changed")
     stopped = receipt["stopped"]
     check_delivery_authorities(repository, authorities)
     if ([_read(path) for path in paths] != raw or read_formal(root, binding, paths[2].name) != formal
-            or _delivery_source(repository, root.parent, root.name, None, _historical=closed)[1] != source
+            or _delivery_source(repository, root.parent, root.name, None, _historical=closed or export_history)[1] != source
+            or (export_history and _export_history_run(repository, request, order) != running)
             or (closed and _closed_entry(root, before, authorities) != entry)):
         raise ValueError("selection stopped evidence changed during inspection")
     report = {"version": "tpe-selection-stop-evidence-v1", "run_id": root.name,
@@ -226,33 +230,57 @@ def settle_interrupted_selection(repository, request, order, *, _precommit_check
     return saved, False
 
 
-def _completed_bill(repository, root, before, baseline, binding, stopped):
+def _completed_bill(repository, root, before, baseline, binding, stopped, *, export_history=False):
     """Account a returned selected result, not an interruption or export permit."""
     from dsnnml.service.linux_tpe_binding import _digest
     from dsnnml.service.linux_tpe_reconcile import _training_handoff
     from dsnnml.service.node_runner import NodeExecutionResult
-    from dsnnml.service.tpe_stage_cancellation import _preexport_bill, require_export_unstarted
+    from dsnnml.service.tpe_stage_cancellation import (
+        inspect_original_selection,
+        require_export_unstarted,
+    )
 
     run, source = before["run"], baseline["source"]
-    require_export_unstarted(root, run)
+    if not export_history:
+        require_export_unstarted(root, run)
     if stopped["exitcode"] != 0 or stopped["timed_out"]:
         raise ValueError("completed selection requires its normal stopped worker")
-    selected = _preexport_bill(repository, root, run, None)
-    if selected != run.get(FIELD) or selected.get("phase") != "reserved":
-        raise ValueError("completed selection lacks its committed numerical result")
     names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
              ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
-    prefix = _training_handoff(root, binding, names=(*names, "tpe-selection-exit.json"),
-                               _sealed=True, _owner_stopped=False)
     path = root / ".linux-tpe-stages" / _digest(binding) / "response.json"
     raw = _read(path)
     response = _decode(raw)
     response_sha = hashlib.sha256(raw).hexdigest()
     if (type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "result"}
             or response["schema_version"] != "1.0" or response["request_id"] != binding["request_id"]
-            or response["status"] != "succeeded" or prefix[-1][2]["response_sha256"] != response_sha
-            or NodeExecutionResult.from_transport_dict(response["result"]).outputs != selected):
+            or response["status"] != "succeeded"):
         raise ValueError("completed selection differs from its original successful response")
+    selected = NodeExecutionResult.from_transport_dict(response["result"]).outputs
+    inspect_original_selection(repository, root, selected, None)
+    if export_history:
+        from dsnnml.service.tpe_export_supervision import load_export_reservation
+
+        if load_export_reservation(repository, request=_request_for(root, before["order"]), order=before["order"]) != selected:
+            raise ValueError("export history differs from original selection response")
+    elif selected != run.get(FIELD):
+        raise ValueError("completed selection lacks its committed numerical result")
+    following = _following_stages(root, before["order"], selected) if export_history else ()
+    if not export_history and os.path.lexists(root / "tpe-selection-export-budget.json"):
+        # linux_tpe_process creates its exclusive empty directory before the
+        # owner's arm callback. Accept only this exact budget-bound empty path;
+        # a request, launch, unexpected directory or export intent still fails.
+        from dsnnml.service.tpe_export_supervision import _export_binding
+
+        _, export = _export_binding(_request_for(root, before["order"]), before["order"], selected)
+        directory = root / ".linux-tpe-stages" / _digest(export)
+        if os.path.lexists(directory):
+            if directory.resolve(strict=True) != directory or not directory.is_dir() or any(directory.iterdir()):
+                raise ValueError("selection prelaunch export directory is not exactly empty")
+            following = (export,)
+    prefix = _training_handoff(root, binding, names=(*names, "tpe-selection-exit.json"),
+                               _sealed=True, _owner_stopped=False, _following=following)
+    if prefix[-1][2]["response_sha256"] != response_sha:
+        raise ValueError("completed selection response differs from original stop")
     upper = stopped["elapsed_seconds_upper_bound"]
     charged = source["charged_seconds"] + upper
     if (not _seconds(charged) or upper < selected["verification_elapsed_seconds"]
@@ -335,9 +363,99 @@ def load_selection_export_budget(repository, request, order):
     root, _ = _binding(request, order)
     path = root / "tpe-selection-export-budget.json"
     raw = _read(path)
-    expected = inspect_selection_export_budget(repository, request, order)
+    expected = (_historical_export_budget(repository, request, order)
+                if os.path.lexists(root / "tpe-export-supervision-start.json") else
+                inspect_selection_export_budget(repository, request, order))
     if raw != _bytes(expected) or _read(path) != raw:
         raise ValueError("selection export budget differs from current original evidence")
+    return expected
+
+
+def _request_for(root, order):
+    from dsnnml.service.node_runner import NodeExecutionRequest
+    from dsnnml.service.tpe_order_contract import prepare_tpe_order
+
+    context = prepare_tpe_order(order, root, root.name)["context"]
+    return NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+
+
+def _export_history_run(repository, request, order):
+    """Only qualified running/completed delivery, not failure recovery approval."""
+    from dsnnml.service.tpe_completion import inspect_completion_binding
+    from dsnnml.service.tpe_export_supervision import load_export_reservation
+
+    root, _ = _binding(request, order)
+    before = repository.get_run_with_order(root.name)
+    run = before["run"]
+    if before["order"] != order or run.get("status") not in {"running", "succeeded"}:
+        raise ValueError("selection export history lacks its qualified lifecycle")
+    if run["status"] == "succeeded":
+        run = inspect_completion_binding(repository, root.parent, root.name)["before_run"]
+    load_export_reservation(repository, request, order)  # Structural actual-state binding, not cost approval.
+    return run
+
+
+def _following_stages(root, order, selected):
+    """Name exact later intents without treating them as stopped or successful."""
+    from dsnnml.service.linux_tpe_binding import _digest
+    from dsnnml.service.tpe_export_supervision import _export_binding
+    from dsnnml.service.tpe_publication import _publication_binding
+
+    request = _request_for(root, order)
+    _, export = _export_binding(request, order, selected)
+    if _read(root / "tpe-export-supervision-start.json") != _bytes(export):
+        raise ValueError("selection history export identity changed")
+    result = [export]
+    if os.path.lexists(root / "tpe-publication-supervision-start.json"):
+        bill = _decode(_read(root / "tpe-publication-source-bill.json"))
+        _, publication = _publication_binding(request, order, bill)
+        if _read(root / "tpe-publication-supervision-start.json") != _bytes(publication):
+            raise ValueError("selection history publication identity changed")
+        result.append(publication)
+    selection = _decode(_read(root / "tpe-selection-exit.json"))["stopped"]["linux"]["launch"]
+    for binding in result:
+        directory = root / ".linux-tpe-stages" / _digest(binding)
+        if os.path.lexists(directory):
+            if directory.resolve(strict=True) != directory or not directory.is_dir():
+                raise ValueError("selection following stage is redirected")
+            # An armed intent may not yet have launched. If launched, it must
+            # belong to this same original service, not a reconstructed owner.
+            if os.path.lexists(directory / "launch.json"):
+                launch = _decode(_read(directory / "launch.json"))
+                if (launch.get("owner") != selection["owner"]
+                        or launch.get("supervision_binding_sha256") != _digest(binding)
+                        or type(launch.get("started_ns")) is not int
+                        or launch["started_ns"] < selection["started_ns"]):
+                    raise ValueError("selection following stage changed its original owner")
+    return tuple(result)
+
+
+def _historical_export_budget(repository, request, order):
+    """Reprove earlier selection against actual downstream state, never a proxy."""
+    details = _inspect_stopped(repository, request, order, export_history=True)
+    root, before, baseline, _, _ = details
+    authorities = capture_delivery_authorities(repository, before)
+    report = _completed_bill(repository, *details, export_history=True)
+    saved = before["run"].get(BILL)
+    if report != saved or report["remaining_seconds"] <= 0 or report["time_budget_exhausted"]:
+        raise ValueError("selection history budget is unsettled or exhausted")
+    from dsnnml.service.tpe_export_supervision import load_export_reservation
+
+    selected = load_export_reservation(repository, request, order)
+    original = [*authorities[:-1], {"order": order, "run": {**baseline["authorities"][-1]["run"],
+                                                            FIELD: selected, BILL: saved}}]
+    expected = {"version": "tpe-selection-export-budget-v1", "run_id": root.name,
+                "source_identity": report["source_identity"],
+                "authority_sha256": hashlib.sha256(_bytes(original)).hexdigest(),
+                "selection_bill_sha256": hashlib.sha256(_bytes(saved)).hexdigest(),
+                "reservation_sha256": report["reservation_sha256"], "response_sha256": report["response_sha256"],
+                "baseline_sha256": report["baseline_sha256"], "stopped_receipt_sha256": report["stopped_receipt_sha256"],
+                "charged_seconds": report["charged_seconds"], "remaining_seconds": report["remaining_seconds"],
+                "reserved_epochs": report["reserved_epochs"], "export_authorized": False}
+    check_delivery_authorities(repository, authorities)
+    if (_inspect_stopped(repository, request, order, export_history=True) != details
+            or _completed_bill(repository, *details, export_history=True) != report):
+        raise ValueError("selection export history changed during inspection")
     return expected
 
 

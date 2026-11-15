@@ -28,7 +28,7 @@
 目标流程：**核验两包 → 导入环境镜像 → 离线构建服务镜像 → Compose 启动 → 健康和样例预检**。
 宿主运行算法不需要 Python，但需要 Docker Engine 与 Compose；GPU 另需宿主驱动及容器 GPU 支持。
 
-同环境仅更release已验：新 CPU/GPU 镜像各两条最小 HTTP 链路、各七项断网 gRPC 通过，见[交付验收记录](deployment/docker/release-only-acceptance-20261114.json)。Linux CPU串行TPE仍为内部验收：选择中断已接新Run仅交付，恢复不重新训练；正常选择已补监督全耗时结算及独立预算绑定，导出／发布尚未消费新预算，失败／取消仍待。精确候选、回归与HTTP边界见[当前计划](design/算法服务演进计划.md)。其余交付退出、预算、队列及正向HTTP尚未全部闭合，公开Linux入口保持关闭；不回写封存release。
+同环境仅更release已验：新 CPU/GPU 镜像各两条最小 HTTP 链路、各七项断网 gRPC 通过，见[交付验收记录](deployment/docker/release-only-acceptance-20261114.json)。Linux CPU串行TPE仍为内部验收：选择中断已接新Run仅交付，恢复不重新训练；正常选择的监督预算已贯通私有正常导出／发布并通过强化回归，新路径失败／取消恢复仍待。精确候选与HTTP边界见[当前计划](design/算法服务演进计划.md)。默认调度、其余交付退出、预算、队列及正向HTTP尚未全部闭合，公开Linux入口保持关闭；不回写封存release。
 现有 `scripts.offline_delivery` 仍是完整服务镜像联合包流程，不能冒充新两份式工具。
 用户已确认本轮生成两份交付包；目标 Ubuntu/GPU 配置及正式部署批准单独确认。见[快速部署](deployment/docker/QUICKSTART_OFFLINE.md)与[分步规范](deployment/docker/SPLIT_DELIVERY.md)。
 

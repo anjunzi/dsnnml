@@ -128,12 +128,18 @@ def inspect_closed_root_source(repository, jobs_root, run_id, identity, *, cance
 
 def _training_handoff(root, binding, *, names=("tpe-retry-verification-exit.json",
                        "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"),
-                       _sealed=False, _owner_stopped=True):
+                       _sealed=False, _owner_stopped=True, _following=()):
     """Read an exact stage prefix under one original owner, never infer gaps."""
     if not _owner_stopped and not _sealed:
         raise ValueError("only completed historical stages may retain a live service owner")
     directory = root / ".linux-tpe-stages"
-    entries = list(directory.iterdir())
+    # Only callers that separately bind exact later stage identities may read
+    # an earlier completed prefix while those stages execute. Unknown entries
+    # remain an error; this never approves a later stop or its numerical work.
+    if _following and (not _sealed or _owner_stopped):
+        raise ValueError("following stages require a sealed historical prefix")
+    following = {directory / _digest(value) for value in _following}
+    entries = [path for path in directory.iterdir() if path not in following]
     if len(entries) != len(names):
         raise ValueError("training takeover has missing or later stage evidence")
     records = {}

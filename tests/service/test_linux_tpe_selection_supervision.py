@@ -82,6 +82,153 @@ def _returned_selection(context):
     return _without_training(select, context)
 
 
+def _selected_export(context):
+    from dsnnml.service.node_runner import NodeExecutionResult
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_delivery_execution import execute_reserved_tpe_delivery
+    from tests.service.test_tpe_delivery_dispatch import _without_training
+
+    def export(bound):
+        root = bound.runtime.local_workspace()
+        result = execute_reserved_tpe_delivery(ProductionOrderRepository(root.parent), root.parent, root.name,
+                                               cancellation_token=bound.cancellation_token)
+        return NodeExecutionResult(outputs=result["terminal"])
+
+    return _without_training(export, context, export=True)
+
+
+def _selected_publish(context):
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_publication import publish_tpe_delivery
+    from tests.service.test_tpe_delivery_dispatch import _without_training
+
+    def publish(bound):
+        root = bound.runtime.local_workspace()
+        return publish_tpe_delivery(ProductionOrderRepository(root.parent), root.parent, root.name,
+                                    cancellation_token=bound.cancellation_token)
+
+    return _without_training(publish, context)
+
+
+@pytest.mark.parametrize("kind", ["root", "child"])
+def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind):
+    from dsnnml.service import tpe_root_dispatch as dispatch
+    from dsnnml.service.node_runner import NodeExecutionRequest
+    from dsnnml.service.tpe_completion import complete_tpe_run, load_completed_tpe_run
+    from dsnnml.service.tpe_export_supervision import (
+        TPEExportStopRecorder,
+        settle_export_supervision,
+    )
+    from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
+    from dsnnml.service.tpe_order_contract import prepare_tpe_order
+    from dsnnml.service.tpe_publication import (
+        TPEPublicationStopRecorder,
+        settle_publication_supervision,
+    )
+    from dsnnml.service.tpe_selection_supervision import (
+        TPESelectionStopRecorder,
+        load_selection_export_budget,
+        prepare_selection_export_budget,
+        settle_completed_selection,
+    )
+    from dsnnml.service.tpe_supervision import TPERegisteredRootStopRecorder
+    from dsnnml.service.tpe_training_dispatch import execute_training_retry
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_lifecycle import _queued_child
+    from tests.service.test_tpe_root_dispatch import _setup
+    from tests.service.test_tpe_supervision import _partial_tpe_failure
+
+    repo, root = _setup(tmp_path, timeout_seconds=300)
+    ancestor = None
+    if kind == "child":
+        with monkeypatch.context() as patch:
+            patch.setattr(dispatch, "_search_worker", _partial_tpe_failure)
+            assert execute_tpe_lifecycle(repo, tmp_path, root.name)["status"] == "failed"
+        ancestor = root, repo.get_run_with_order(root.name), _files(root)
+        root = _queued_child(repo, tmp_path, root.name, "selected-delivery")
+        execute_training_retry(repo, tmp_path, root.name)
+    order = repo.get_run_with_order(root.name)["order"]
+    context = prepare_tpe_order(order, root, root.name)["context"]
+    request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    if kind == "root":
+        dispatch._execute(request, dispatch._search_worker, TPERegisteredRootStopRecorder(repo, request, order), 300, None)
+    owner = TPESelectionStopRecorder(repo, request, order)
+    dispatch._execute(request, _returned_selection, owner, owner.baseline["source"]["remaining_seconds"], None)
+    selected = repo.get_run(root.name)["tpe_delivery_reservation"]
+    bill, _ = settle_completed_selection(repo, request, order)
+    budget, _ = prepare_selection_export_budget(repo, request, order)
+    originals = _files(root)
+    # The prepared budget alone must not let a direct worker bypass its owner.
+    from dsnnml.service.order_repository import OrderConflictError
+    from dsnnml.service.tpe_delivery_execution import execute_reserved_tpe_delivery
+
+    with pytest.raises(OrderConflictError, match="selection"):
+        execute_reserved_tpe_delivery(repo, root.parent, root.name)
+    assert _files(root) == originals
+    owner = TPEExportStopRecorder(repo, request, order, selected)
+    dispatch._execute(request, _selected_export, owner, budget["remaining_seconds"], None)
+    export_bill, _ = settle_export_supervision(repo, request, order)
+    assert export_bill["charged_seconds"] == pytest.approx(
+        bill["charged_seconds"] + export_bill["execution_seconds_upper_bound"])
+    assert export_bill["reserved_epochs"] == bill["reserved_epochs"]
+    assert load_selection_export_budget(repo, request, order) == budget
+    owner = TPEPublicationStopRecorder(repo, request, order, export_bill)
+    dispatch._execute(request, _selected_publish, owner, export_bill["remaining_seconds"], None)
+    settle_publication_supervision(repo, request, order)
+    complete_tpe_run(repo, root.parent, root.name)
+    final = load_completed_tpe_run(repo, root.parent, root.name)["run"]
+    assert final["status"] == "succeeded" and final["tpe_selection_settlement"] == bill
+    assert final["tpe_finalization"]["reserved_epochs"] == (2 if kind == "root" else 3)
+    assert final["tpe_finalization"]["charged_seconds"] > export_bill["charged_seconds"]
+    assert sum(final["tpe_finalization"][key] for key in ("charged_seconds", "remaining_seconds")) == pytest.approx(300)
+    assert load_selection_export_budget(repo, request, order) == budget
+    after = _files(root)
+    assert all(after[name] == raw for name, raw in originals.items())
+    _check_completed_selection_budget_refusals(repo, request, order, selected)
+    if ancestor is not None:
+        path, state, files = ancestor
+        assert repo.get_run_with_order(path.name) == state and _files(path) == files
+
+
+def _check_completed_selection_budget_refusals(repo, request, order, selected):
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_journal import _bytes
+    from dsnnml.service.tpe_selection_supervision import load_selection_export_budget
+    from tests.service.test_cnn_progress_inspection import _files
+
+    root = request.runtime.local_workspace()
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    budget_path = root / "tpe-selection-export-budget.json"
+    original_budget = budget_path.read_bytes()
+    budget = json.loads(original_budget)
+    stage = next(path.parent for path in (root / ".linux-tpe-stages").glob("*/recorded.json")
+                 if json.loads(path.read_text())["receipt_name"] == "tpe-selection-exit.json")
+    response_path = stage / "response.json"
+    original_response = response_path.read_bytes()
+    mutations = ((budget_path, _bytes({**budget, "charged_seconds": selected["charged_seconds"],
+                   "remaining_seconds": selected["remaining_seconds"]}), original_budget),
+                 (response_path, b"{}", original_response))
+    for path, changed, original in mutations:
+        try:
+            path.write_bytes(changed)
+            damaged = _files(root)
+            with pytest.raises((ValueError, NodeWorkerError)):
+                load_selection_export_budget(repo, request, order)
+            assert _files(root) == damaged and repo.get_run_with_order(root.name) == before
+        finally:
+            path.write_bytes(original)
+    unknown = root / ".linux-tpe-stages/unrecognized-stage"
+    unknown.mkdir()
+    try:
+        with pytest.raises(ValueError):
+            load_selection_export_budget(repo, request, order)
+        assert unknown.is_dir() and not any(unknown.iterdir())
+    finally:
+        unknown.rmdir()
+    assert load_selection_export_budget(repo, request, order) == budget
+    assert _files(root) == files and repo.get_run_with_order(root.name) == before
+
+
 @pytest.mark.parametrize("kind", ["root", "child"])
 @pytest.mark.parametrize("late_cancel", [True, False])
 def test_returned_selection_accounts_original_stop_without_changing_result(tmp_path, monkeypatch, kind, late_cancel):

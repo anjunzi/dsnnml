@@ -52,14 +52,24 @@ def require_export_unstarted(root, run):
 
 
 def _preexport_bill(repository, root, run, token, *, _multi=False):
+    if "tpe_delivery_reservation" not in run:
+        from dsnnml.service.tpe_delivery_reservation import _delivery_source
+
+        return _delivery_source(repository, root.parent, root.name, token, _historical=True, _multi=_multi)[1]
+    return inspect_original_selection(repository, root, run["tpe_delivery_reservation"], token, _multi=_multi)
+
+
+def inspect_original_selection(repository, root, reserved, token, *, _multi=False):
+    """Reprove an immutable selection result against actual numerical history.
+
+    The snapshot is not a fake running repository view. Later export readers
+    bind it to the original response and current execution independently.
+    """
     from dsnnml.service.tpe_attempt_evidence import _seconds
     from dsnnml.service.tpe_delivery_reservation import _delivery_source
     from dsnnml.service.tpe_selection import inspect_tpe_multi_selection, inspect_tpe_selection
 
     spec, evidence = _delivery_source(repository, root.parent, root.name, token, _historical=True, _multi=_multi)
-    if "tpe_delivery_reservation" not in run:
-        return evidence
-    reserved = run["tpe_delivery_reservation"]
     elapsed = reserved.get("verification_elapsed_seconds")
     if not _seconds(elapsed) or elapsed >= evidence["remaining_seconds"]:
         raise ValueError("preexport reservation budget is invalid")

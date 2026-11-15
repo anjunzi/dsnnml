@@ -77,6 +77,8 @@ def _publication_authorities(repository, before, *, _multi=False):
         return authorities
     bill = before["run"].get("tpe_recovery_export_settlement")
     if bill is None:
+        if "tpe_selection_settlement" in before["run"]:
+            return capture_delivery_authorities(repository, before)
         return (before,)
     source_id = bill.get("source_run_id") if isinstance(bill, dict) else None
     if (not isinstance(source_id, str) or not source_id or source_id == before["run"]["job_id"]

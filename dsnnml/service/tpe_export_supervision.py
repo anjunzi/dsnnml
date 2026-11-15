@@ -19,8 +19,38 @@ def _export_binding(request, order, reserved, *, _multi=False):
             or reserved.get("run_id") != request.runtime.run_id
             or reserved.get("delivery_authorized") is not False):
         raise ValueError("export supervision requires the original reserved delivery")
-    return root, {**binding, "version": "tpe-multi-export-supervision-v1" if _multi else "tpe-export-supervision-v1",
-                  "reservation_sha256": hashlib.sha256(_bytes(reserved)).hexdigest()}
+    result = {**binding, "version": "tpe-multi-export-supervision-v1" if _multi else "tpe-export-supervision-v1",
+              "reservation_sha256": hashlib.sha256(_bytes(reserved)).hexdigest()}
+    if any(os.path.lexists(root / name) for name in ("tpe-selection-start.json", "tpe-selection-export-budget.json")):
+        try:
+            raw = _read(root / "tpe-selection-export-budget.json")
+            budget = _decode(raw)
+        except (ValueError, OSError) as error:
+            raise ValueError("selection export requires its original bound budget") from error
+        if (_multi or not isinstance(budget, dict) or raw != _bytes(budget)
+                or budget.get("version") != "tpe-selection-export-budget-v1"
+                or budget.get("run_id") != root.name or budget.get("export_authorized") is not False
+                or budget.get("reservation_sha256") != result["reservation_sha256"]):
+            raise ValueError("selection budget does not bind the original export reservation")
+        result.update(version="tpe-selection-export-supervision-v1", selection_budget_sha256=hashlib.sha256(raw).hexdigest())
+    return root, result
+
+
+def load_export_budget(repository, request, order, reserved, *, _multi=False):
+    """Select one fully revalidated cost baseline, never add or refund bills."""
+    root, binding = _export_binding(request, order, reserved, _multi=_multi)
+    before = repository.get_run_with_order(root.name)
+    if "selection_budget_sha256" not in binding and "tpe_selection_settlement" not in before["run"]:
+        return reserved
+    if _multi or "selection_budget_sha256" not in binding:
+        raise ValueError("selection export cannot fall back to the old budget")
+    from dsnnml.service.tpe_selection_supervision import load_selection_export_budget
+
+    result = load_selection_export_budget(repository, request, order)
+    if (hashlib.sha256(_bytes(result)).hexdigest() != binding["selection_budget_sha256"]
+            or repository.get_run_with_order(root.name) != before):
+        raise ValueError("selection export budget changed")
+    return result
 
 
 class TPEExportStopRecorder:
@@ -36,15 +66,20 @@ class TPEExportStopRecorder:
     def arm(self):
         with self.repository._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            authorities = None
+            if "selection_budget_sha256" in self.binding:
+                from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
+
+                authorities = capture_delivery_authorities(self.repository,
+                    self.repository.get_run_with_order(self.root.name))
+                self.repository._assert_authority(connection, authorities)
             self._arm()
+            if authorities is not None:
+                load_export_budget(self.repository, self.request, self.order, self.reserved)
+                self.repository._assert_authority(connection, authorities)
 
     def _arm(self):
         record = self.repository.get_run_with_order(self.request.runtime.run_id)
-        # OPT-01i: the ordinary export budget does not yet consume selection
-        # supervisor cost. Never silently fall back to the worker-only bill.
-        if (os.path.lexists(self.root / "tpe-selection-start.json")
-                or isinstance(record, dict) and "tpe_selection_settlement" in record["run"]):
-            raise ValueError("supervised selection budget is not yet connected to ordinary export")
         if (self.armed or self.recorded or not isinstance(record, dict)
                 or record["order"] != self.order or record["run"].get("status") != "running"
                 or record["run"].get("internal_execution_contract") != (MULTI_CONTRACT if self._multi else CONTRACT)
@@ -53,6 +88,12 @@ class TPEExportStopRecorder:
                 or os.path.lexists(self.root / "tpe-delivery")
                 or os.path.lexists(self.root / "tpe-export-supervised-exit.json")):
             raise ValueError("export supervision differs from unused reservation")
+        if "selection_budget_sha256" in self.binding or "tpe_selection_settlement" in record["run"]:
+            from dsnnml.service.tpe_cancellation import DurableTPECancellation
+            budget = load_export_budget(self.repository, self.request, self.order, self.reserved, _multi=self._multi)
+            if (budget["remaining_seconds"] <= 0
+                    or DurableTPECancellation(self.repository, self.root.parent, self.root.name).is_requested):
+                raise ValueError("selection export is canceled or exhausted")
         _publish(self.root / "tpe-export-reserved.json", self.reserved)
         _publish(self.root / "tpe-export-supervision-start.json", self.binding)
         self.armed = True
@@ -161,6 +202,7 @@ def _inspect_export_settlement(repository, request, order, *, cancellation_token
     source_reader = _multi_delivery_source if multi else _delivery_source
     selector = inspect_tpe_multi_selection if multi else inspect_tpe_selection
     reserved = load(repository, request, order)
+    budget = load_export_budget(repository, request, order, reserved, _multi=multi)
     root, binding = _export_binding(request, order, reserved, _multi=multi)
     before = repository.get_run_with_order(request.runtime.run_id)
     raw = _read(root / "tpe-delivery/terminal.json")
@@ -180,15 +222,15 @@ def _inspect_export_settlement(repository, request, order, *, cancellation_token
         raise ValueError("export terminal differs from committed reservation")
     elapsed = terminal["execution_elapsed_seconds"]
     if (not all(_seconds(terminal[key]) for key in ("execution_elapsed_seconds", "charged_seconds", "remaining_seconds"))
-            or terminal["charged_seconds"] != reserved["charged_seconds"] + elapsed
-            or terminal["remaining_seconds"] != max(0., reserved["remaining_seconds"] - elapsed)
+            or terminal["charged_seconds"] != budget["charged_seconds"] + elapsed
+            or terminal["remaining_seconds"] != max(0., budget["remaining_seconds"] - elapsed)
             or type(terminal["reserved_epochs"]) is not int
             or terminal["reserved_epochs"] != reserved["reserved_epochs"]
             or stopped["elapsed_seconds_upper_bound"] < elapsed):
         raise ValueError("export time or epoch accounting differs")
     phase = terminal["phase"]
     if phase == "exported":
-        if (terminal["error_type"] is not None or elapsed >= reserved["remaining_seconds"]
+        if (terminal["error_type"] is not None or elapsed >= budget["remaining_seconds"]
                 or (not _uncommitted and (stopped["timed_out"] or stopped["exitcode"] != 0))):
             raise ValueError("export success conflicts with execution or supervisor outcome")
     elif phase not in {"failed", "canceled"} or not isinstance(terminal["error_type"], str) or not terminal["error_type"]:
@@ -243,6 +285,7 @@ def _inspect_export_settlement(repository, request, order, *, cancellation_token
     if (repository.get_run_with_order(request.runtime.run_id) != before
             or _read(root / "tpe-delivery/terminal.json") != raw
             or load(repository, request, order) != reserved
+            or load_export_budget(repository, request, order, reserved, _multi=multi) != budget
             or stop(request, order, reserved) != stopped
             or source_reader(repository, root.parent, request.runtime.run_id, cancellation_token,
                                 _historical=True)[1] != source):
@@ -253,8 +296,8 @@ def _inspect_export_settlement(repository, request, order, *, cancellation_token
             "identity": selected["identity"], "reservation_sha256": binding["reservation_sha256"],
             "terminal_sha256": hashlib.sha256(raw).hexdigest(), "stopped_receipt_sha256": stopped["receipt_sha256"],
             "artifacts": artifacts, "execution_seconds_observed": elapsed, "execution_seconds_upper_bound": upper,
-            "charged_seconds": reserved["charged_seconds"] + upper,
-            "remaining_seconds": max(0., reserved["remaining_seconds"] - upper),
+            "charged_seconds": budget["charged_seconds"] + upper,
+            "remaining_seconds": max(0., budget["remaining_seconds"] - upper),
             "reserved_epochs": reserved["reserved_epochs"], "settlement_performed": False,
             "publication_authorized": False}
     saved = before["run"].get("tpe_export_settlement")
@@ -279,6 +322,7 @@ def _inspect_interrupted_export(repository, request, order, *, cancellation_toke
     stop = inspect_multi_export_stopped if multi else inspect_export_stopped
     source_reader = _multi_delivery_source if multi else _delivery_source
     reserved = load(repository, request, order)
+    budget = load_export_budget(repository, request, order, reserved, _multi=multi)
     root, binding = _export_binding(request, order, reserved, _multi=multi)
     def observe():
         if cancellation_token is not None:
@@ -295,7 +339,8 @@ def _inspect_interrupted_export(repository, request, order, *, cancellation_toke
     if (record["run"].get(FIELD) != {**reserved, "phase": "executing"}
             or _decode(start) != reserved or source != reserved["source"]):
         raise ValueError("interrupted export differs from original consumed reservation")
-    if observe() != before or load(repository, request, order) != reserved:
+    if (observe() != before or load(repository, request, order) != reserved
+            or load_export_budget(repository, request, order, reserved, _multi=multi) != budget):
         raise ValueError("interrupted export evidence changed")
     upper = stopped["elapsed_seconds_upper_bound"]
     report = {"version": "tpe-interrupted-export-evidence-v1", "run_id": request.runtime.run_id,
@@ -304,8 +349,8 @@ def _inspect_interrupted_export(repository, request, order, *, cancellation_toke
               "start_sha256": hashlib.sha256(start).hexdigest(), "terminal_sha256": None,
               "stopped_receipt_sha256": stopped["receipt_sha256"], "exitcode": stopped["exitcode"],
               "artifacts": None, "execution_seconds_observed": None, "execution_seconds_upper_bound": upper,
-              "charged_seconds": reserved["charged_seconds"] + upper,
-              "remaining_seconds": max(0., reserved["remaining_seconds"] - upper),
+              "charged_seconds": budget["charged_seconds"] + upper,
+              "remaining_seconds": max(0., budget["remaining_seconds"] - upper),
               "reserved_epochs": reserved["reserved_epochs"], "settlement_performed": False,
               "publication_authorized": False,
               "pending_checks": ["selected_checkpoint_numerical_restore", "separate_delivery_recovery_admission"]}
@@ -348,17 +393,27 @@ def settle_multi_export_supervision(repository, request, order, *, cancellation_
 
 def _settle_export_supervision(repository, request, order, inspector, cancellation_token):
     before = copy.deepcopy(repository.get_run_with_order(request.runtime.run_id))
+    authorities = (before,)
+    supervised = "tpe_selection_settlement" in before["run"]
+    if supervised:
+        from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
+
+        authorities = capture_delivery_authorities(repository, before)
     report = inspector(repository, request, order, cancellation_token=cancellation_token)
     saved = {**report, "settlement_performed": True}
     if cancellation_token is not None:
         cancellation_token.raise_if_requested("tpe_before_export_settlement")
     with repository._connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
-        repository._assert_authority(connection, (before,))
+        repository._assert_authority(connection, authorities)
+        if supervised and inspector(repository, request, order, cancellation_token=cancellation_token) != report:
+            raise ValueError("selection export settlement changed before commit")
         existing = before["run"].get("tpe_export_settlement")
         if existing is not None:
             if existing != saved:
                 raise ValueError("export settlement conflicts with committed receipt")
             return existing, True
         repository._upsert_run(connection, {**before["run"], "tpe_export_settlement": saved})
+        if supervised and inspector(repository, request, order, cancellation_token=cancellation_token) != report:
+            raise ValueError("selection export settlement evidence changed during commit")
     return saved, False

@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "e69d52c",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_supervised_budget_success_delivery_failure_lifecycle_pending",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+    "dsnnml/service/tpe_delivery_execution.py": "195d0715fd74cd28960fc2480f4a88b70be9551e95fb3798eaf660829c8a60bf",
+    "dsnnml/service/tpe_export_supervision.py": "0f5452f99ce181c2003a0b88422f257da7e19064c9e8be57bbb56ace190f5098",
+    "dsnnml/service/tpe_publication.py": "e2cb12018a9102bf4889b125447ca413beff21289c008d7a94b33a58a1afb495",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "26c56d4dafc1348eec0cac84e893024fdfc330053b55942996eb55dcd479dd84",
+    "dsnnml/service/tpe_selection_supervision.py": "9d4999b9f0d37c19321c36793fb3f243468df4c5151b538bf977db2ed827e6d3",
+    "dsnnml/service/tpe_stage_cancellation.py": "8214b15bf5bb105cf73f3fc7379486f3d108c598a1db9f71c659b7f4b7d7742e",
+    "tests/service/test_linux_tpe_selection_supervision.py": "40459a1a146f41a7182b7344c5a6f7672bcccdae1eb62310dbb0c74138ae4ed2"
+  },
+  "changes": [
+    "Bind the immutable selection budget digest into the original export supervisor identity. The guardian receives this identity before launch; a budget file alone does not allow direct execution.",
+    "Export claims, worker deadline, terminal cost and supervisor settlement consume the same proved selection budget. Preserve the original selection reservation/response and charge supervisor elapsed time once, retaining epochs and the original 300-second chain limit.",
+    "Read earlier selection against actual running or successfully completed delivery state, original numerical evidence and unchanged ancestors. Only exact bound downstream stage identities can follow the sealed original prefix; unknown directories remain rejected.",
+    "Recognize the real launch sequence: the Linux supervisor creates its exclusive empty stage directory before arming. Permit only the exact budget-bound empty directory before the export intent; do not accept preexisting request/launch files or fabricate stopped receipts.",
+    "Use full ancestors for supervised-selection export arming/settlement and publication transactions. Recheck source evidence during commit. Recognizing child preparation history does not independently approve export cost or success.",
+    "No default controller or automatic takeover activation, public admission, training behavior, dependency or HTTP schema change. Failed/canceled closed downstream history and later recovery still require separate qualification."
+  ],
+  "failed_evidence": [
+    {"report": ".artifact-work/linux-tpe-selection-consumer-red-20261115.xml",
+     "sha256": "f1e94ed3fb43591c7403fb2b4d1fdf93c6919d7544ca05355b9e6ec3e2ba57cb",
+     "manifest_sha256": "08389cc24bb8f4cfdb09f5d9dee137689b6a3cddf8b2b0823f54114c28f5f2b4",
+     "failed": 1, "deselected": 7, "seconds": 11.76,
+     "reason": "Expected red: old export fence rejects a valid supervised selection budget before dispatch."},
+    {"report": ".artifact-work/linux-tpe-selection-consumer-green-20261115.xml",
+     "sha256": "d8e4208fc483b98c3fbddc8bf6ab21ab3c6e4c2cc6a316953b12113b06df00bd",
+     "manifest_sha256": "c9f048332d120114f683e3959e14f9456c6141e3450b6ec67c5b4d752ec8a94b",
+     "failed": 1, "deselected": 7, "seconds": 12.66,
+     "reason": "New pre-arm proof incorrectly treated the actual exclusive empty export directory as an unknown later stage. Exact empty binding was confirmed at the failed fixture and handled without relaxing unknown/started stage rejection."}
+  ],
+  "initial_success": {
+    "candidate": "/tmp/dsnnml-tpe-selection-consumer-empty-z5tjjit6",
+    "manifest_sha256": "5a2fefddde9f23a8771cf72ebb4bb08cbd3ff123b0ced3484fea17e547296bad",
+    "root": {"report": ".artifact-work/linux-tpe-selection-consumer-empty-20261115.xml",
+      "sha256": "aa8f64a6f0fff5cb7db30dbbd70bd6fc4770b44aea306522df5658d88e331498",
+      "passed": 1, "deselected": 7, "seconds": 29.08},
+    "child": {"report": ".artifact-work/linux-tpe-selection-consumer-child-20261115.xml",
+      "sha256": "29b3aabf9f74e3b10ddc25a034846b95047d1c474cb997070af491ca6c555f26",
+      "passed": 1, "deselected": 7, "seconds": 160.06},
+    "scope": "Minimal real CPU training followed by supervised selection, export/publication with optimizer updates forbidden, actual finalization and completed-history reload. Root retains 2 epochs, completed-training child retains 3; source files and ancestors unchanged. Not positive public HTTP or failure recovery qualification."
+  },
+  "final_candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-consumer-final-d5r_615r",
+    "source_manifest_sha256": "6267ab8ea4a25c67ea0709c0d79766f0913c8f9aeb11c75e17931d3acd9b8dd5",
+    "files": 2011, "bytes": 14557095,
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-selection-consumer-final-20261115.xml",
+    "sha256": "41663c3f307153c84b5b4c6a29d9824d169b91941e6aebb7e9884798103cd474",
+    "passed": 6, "deselected": 2, "seconds": 420.69,
+    "source_unchanged_after_cpu": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": [],
+    "scope": "Two strengthened real successful delivery chains and four prior normal selection/budget/cancellation cases. Budget-only direct execution, cheaper worker-only cost substitution, original response tampering and unknown later stages reject without repair. Original files and ancestors remain unchanged. Two interrupted-selection delivery cases explicitly deselected; their historical evidence is not claimed as a current rerun.",
+    "successful_chains": [
+      {"kind": "root", "run_id": "run", "reserved_epochs": 2,
+       "selection_charged_seconds": 7.191102153999999, "export_charged_seconds": 12.993222305,
+       "publication_charged_seconds": 18.045804213, "final_charged_seconds": 19.67847059599683,
+       "remaining_seconds": 280.32152940400323, "original_timeout_seconds": 300},
+      {"kind": "completed_training_child", "run_id": "retry-15f71b29c1ad9b39b94e", "reserved_epochs": 3,
+       "selection_charged_seconds": 21.987444316, "export_charged_seconds": 62.955224906,
+       "publication_charged_seconds": 75.27672168, "final_charged_seconds": 86.26779138800494,
+       "remaining_seconds": 213.73220861199502, "original_timeout_seconds": 300}
+    ]
+  },
+  "default_regression": {
+    "report": ".artifact-work/linux-tpe-selection-consumer-default-regression-20261115.xml",
+    "sha256": "7254794f28c5063ab59b27443ae91822452243217ef7f16672f4d519c71c17ba",
+    "passed": 3, "deselected": 4, "seconds": 39.20,
+    "scope": "Same final candidate default root success, export failure and publication failure. Default selection remains in the owner process; these failures do not qualify the newly supervised selection failure lifecycle."
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-consumer-contracts-20261115.xml",
+    "sha256": "1f371a7a1437beebe6cededcedaabdaa864490dd61ebdf8c6627efca725759a9",
+    "passed": 140, "skipped": 10, "seconds": 30.32,
+    "candidate": "/tmp/dsnnml-tpe-selection-consumer-empty-z5tjjit6",
+    "scope": "No-training shared delivery/export/ancestor transactions, cancellation accounting and Linux public HTTP/runtime refusal. Manifests compared: only tests/service/test_linux_tpe_selection_supervision.py differs from final candidate; all production and executed contract files identical. Reused under those exact identities, not claimed as a second run.",
+    "skip_reason": "Ten root export/publication cases have no separate source or grandparent; explicitly inapplicable."
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-consumer-win-contracts-20261115.xml",
+    "sha256": "7408754b8dc0bb15a62b088ec8792b217efdc0e96deb53046ae3e8b423f93003",
+    "passed": 130, "skipped": 10, "seconds": 24.95,
+    "scope": "Current workspace shared no-training export/ancestor/settlement/cancellation contracts. Same ten inapplicable root source/grandparent variants; not Windows process or WIN01 qualification."
+  },
+  "documentation": {
+    "report": ".artifact-work/linux-tpe-selection-consumer-final-docs-20261115.xml",
+    "sha256": "b93ca73f5abc3bcbcac7fa68fcdeeabf0eeb64b861fe2d18b93894857957562b",
+    "passed": 4, "seconds": 3.26, "catalog_files": 248, "catalog_errors": [],
+    "initial_check": {"report": ".artifact-work/linux-tpe-selection-consumer-docs-20261115.xml",
+      "sha256": "f883a5d7787c119d25ee0577a2c4180f0c20597a585bc00a61aa2088007ca223",
+      "passed": 4, "seconds": 3.33, "counted_again": false},
+    "warning": "Windows documentation process exited 0, with the existing ignored pyreadline3 destructor warning afterward; no environment change."
+  },
+  "remaining": [
+    "Qualify failed/canceled downstream lifecycle, delivery-only recovery from the newest bill, remaining owner-exit and budget-exhaustion windows. Do not reuse the earlier selection bill after later work or silently retrain.",
+    "Default supervised selection/controller integration, automatic takeover, formal retry registration, queues and positive CPU/HTTP before opening public Linux admission."
+  ],
+  "constraints": [
+    "Keep Python 3.8, locked dependencies, source/partial products, actual tasks/models, failed evidence and both sealed delivery archives.",
+    "No install/deploy/GPU/stress/cleanup/repack/push; WIN01 pending, FMU deferred.",
+    "No multi-seed/multi-objective/parallel/cross-host opening; HTTP request/response schemas unchanged."
+  ]
+}

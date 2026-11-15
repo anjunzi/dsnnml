@@ -48,26 +48,47 @@ def _execute_delivery(repository, jobs_root, run_id, *, cancellation_token, mult
             or ready.get("run_id") != run_id or before["run"].get("status") != "running"
             or before["run"].get("internal_execution_contract") != contract):
         raise OrderConflictError("TPE export requires its unused reserved delivery")
-    if ("tpe_selection_settlement" in before["run"]
-            or os.path.lexists(Path(jobs_root).absolute() / run_id / "tpe-selection-start.json")):
-        raise OrderConflictError("supervised selection budget is not yet connected to ordinary export")
-    token = _Deadline(ready["remaining_seconds"], cancellation_token)
+    workspace = Path(jobs_root).absolute() / run_id
+    supervised = ("tpe_selection_settlement" in before["run"] or any(os.path.lexists(workspace / name)
+                  for name in ("tpe-selection-start.json", "tpe-selection-export-budget.json")))
+    budget = ready
+    if supervised:
+        from dsnnml.service.tpe_cancellation import DurableTPECancellation
+        from dsnnml.service.tpe_export_supervision import (
+            load_export_budget,
+            load_export_reservation,
+        )
+        from dsnnml.service.tpe_selection_supervision import _request_for
+
+        try:
+            request = _request_for(workspace, before["order"])
+            if multi or load_export_reservation(repository, request, before["order"]) != ready:
+                raise ValueError("selection export lacks its original armed intent")
+            budget = load_export_budget(repository, request, before["order"], ready)
+            if DurableTPECancellation(repository, workspace.parent, run_id).is_requested:
+                raise ValueError("selection export is canceled")
+        except (ValueError, OSError) as error:
+            raise OrderConflictError("selection export lacks its valid bound budget or intent") from error
+    token = _Deadline(budget["remaining_seconds"], cancellation_token)
     token.raise_if_requested("tpe_before_export_claim")
     authorities = capture_delivery_authorities(repository, before, cancellation_token=token, _contract=contract)
     claimed = {**before, "run": {**before["run"], FIELD: {**ready, "phase": "executing"}}}
     with repository._connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         repository._assert_authority(connection, authorities)
+        if supervised and load_export_budget(repository, request, before["order"], ready) != budget:
+            raise OrderConflictError("selection export budget changed before claim")
         repository._upsert_run(connection, claimed["run"])
         token.raise_if_requested("tpe_before_export_claim_commit")
     authorities = (*authorities[:-1], claimed)
-    workspace = Path(jobs_root).absolute() / run_id
     root = workspace / "tpe-delivery"
     root_created = False
 
     def check():
         token.raise_if_requested("tpe_export_authority")
         check_delivery_authorities(repository, authorities, cancellation_token=token)
+        if supervised and load_export_budget(repository, request, before["order"], ready) != budget:
+            raise ValueError("selection export budget changed during execution")
 
     def finish(phase, artifacts=None, error=None):
         if not root_created:
@@ -77,8 +98,8 @@ def _execute_delivery(repository, jobs_root, run_id, *, cancellation_token, mult
             check()
         terminal = {"version": "tpe-export-terminal-v1", "run_id": run_id, "phase": phase,
                     "reservation_sha256": hashlib.sha256(_bytes(ready)).hexdigest(),
-                    "execution_elapsed_seconds": elapsed, "charged_seconds": ready["charged_seconds"] + elapsed,
-                    "remaining_seconds": max(0., ready["remaining_seconds"] - elapsed),
+                    "execution_elapsed_seconds": elapsed, "charged_seconds": budget["charged_seconds"] + elapsed,
+                    "remaining_seconds": max(0., budget["remaining_seconds"] - elapsed),
                     "reserved_epochs": ready["reserved_epochs"], "artifacts": artifacts or {},
                     "error_type": type(error).__name__ if error else None, "publication_authorized": False}
         _publish(root / "terminal.json", terminal)
