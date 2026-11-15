@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "e840549",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_postpublication_gap_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "b0c975e4f823c0a26fc73229fd9ad49d6d422b1f58561b049751d166c32cc665",
+    "dsnnml/service/tpe_stage_cancellation.py": "bdb76f19e2737599ea43c184f4a0a7b97d41b458f9d0f9b7221407f8cc7d9919",
+    "tests/service/test_linux_tpe_selection_supervision.py": "307635f1c6d36b781e7cc4b0c9ccaaefc5e2379d61b176a9c41737b742b09210"
+  },
+  "scope": [
+    "Root and completed-training-child original supervised selection/export/publication settled successfully; final Run completion not started. Cooperative Run cancellation retains the original published state, artifacts, two/three reserved epochs, full ancestry and original 300-second cumulative budget.",
+    "Existing close_postpublication_cancellation rechecks actual original evidence inside the transaction and after the final hook. Changed selection stop rolls back Run/status and is not silently repaired.",
+    "Shared structural publication-gap reader explicitly distinguishes prepublication and postpublication original decisions. Numerical source/export/publication, original stops and budget are still reproved by callers; historical recognition grants no execution or Run success permission.",
+    "Final root/child checks reject changed closure authority/bill/snapshot/status/selection stop, and changed published ONNX/checkpoint/card/publication receipt/publication stop. Mutations are rejected read-only; only test-injected bytes are restored by the test.",
+    "Canceled Run cannot arm or execute publication or commit success. GET /jobs/{id} reports canceled, model/card return 409 and TPE retry returns 409 TPE_RETRY_NOT_AVAILABLE without mutation. Existing published files remain unchanged; no finalization or completion claim is invented."
+  ],
+  "failed_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-postpublication-gap-red-20261115.xml",
+      "sha256": "e9ff7dc979f35c558f9b60d415e15caf0112884927c8add1f3a67441f6d4dfb8",
+      "failed": 1, "deselected": 23, "seconds": 27.22,
+      "reason": "Original selection stop changed at final commit hook but canceled Run still committed. Added selected-path full transaction and post-hook reproof."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-postpublication-gap-history-red-20261115.xml",
+      "sha256": "7a6fb44fba3edf7a1261abda71bc3522ebdcee4d7e71076da3bc42accbe4a1e5",
+      "failed": 1, "deselected": 23, "seconds": 29.71,
+      "reason": "Rollback passed; valid closure failed historical reproof because it searched ordinary delivery cancellation instead of the original postpublication decision."
+    }
+  ],
+  "intermediate_evidence": {
+    "report": ".artifact-work/linux-tpe-selection-postpublication-gap-check-20261115.xml",
+    "sha256": "a60bcd079f95a991ef13acb368a3d5b88bbdafc68956932325d80f108ea7a828",
+    "passed": 2, "deselected": 22, "seconds": 209.92,
+    "scope": "Same production bytes, earlier test before adding published artifact/receipt tampering. Preserved separately, not added to final counts."
+  },
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-postpublication-gap-final-1vukqik9",
+    "source_manifest_sha256": "2b715324de5eb9e4fc504c6ebb84b8ef0b4d937f6eca7dbb4761b71c48aa714e",
+    "files": 2011, "bytes": 14599545,
+    "report": ".artifact-work/linux-tpe-selection-postpublication-gap-final-20261115.xml",
+    "sha256": "f780d69e77d763ba909649eb9b33dd7ad30c380c579eb172ee368ce436b64221",
+    "passed": 2, "deselected": 22, "seconds": 241.37,
+    "returncode": 0, "unchanged_sources": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": []
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-postpublication-gap-contracts-20261115.xml",
+    "sha256": "48743fbc12e0dabe0c91edd91d65751eb6df1d91e139586f0aed45deaf604299",
+    "passed": 306, "skipped": 10, "deselected": 21, "seconds": 89.62
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/tpe-postpublication-gap-win-contracts-20261115.xml",
+    "sha256": "e105a63cef0a03cdbcff53408242066efb34163750c13e0cf4dd93405a566872",
+    "passed": 296, "skipped": 10, "deselected": 21, "seconds": 87.07
+  },
+  "contract_scope": "Shared no-training recovery/history/closure/export/ancestor and preexport/prepublication/postpublication/durable/delivery cancellation. Linux adds runtime/HTTP refusal. Ten root/no-independent-parent variants inapplicable; twenty-one Windows real-process cases deliberately excluded. Not WIN01 acceptance.",
+  "adjacent_regressions": {
+    "status": "passed",
+    "candidate": "/tmp/dsnnml-tpe-selection-postpublication-gap-final-1vukqik9",
+    "report": ".artifact-work/linux-tpe-postpublication-gap-adjacent-20261115.xml",
+    "sha256": "fc0cb76fb2217d9081486dcd4f99893653de742195ead9e67a7a9474463a5be7",
+    "passed": 4, "deselected": 20, "seconds": 380.97,
+    "scope": "Root/child prepublication cancellation and normal successful delivery, including rejection of late postpublication cancel after committed success. Four selected cases."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-postpublication-gap-docs-20261115.xml",
+    "sha256": "52b5c87b0c7af03a192d13fdd59ac3d295553627673128a5c3594efc2c9ca390",
+    "passed": 4, "seconds": 3.25, "catalog_files": 256, "catalog_errors": [],
+    "scope": "Current/history separation, registered requirement, API/sample boundaries, local links and JSON inventory; Ruff and git diff --check passed.",
+    "warning": "Existing ignored Windows pyreadline3 destructor warning with exit 0; existing Linux Python 3.8 cryptography deprecation. Dependencies unchanged."
+  },
+  "updated_documentation_files": [
+    "design/API接入总规范.md", "design/CNN自动调参接入指南.md", "sample_data/WORKFLOWS.md",
+    "design/算法服务演进计划.md", "design/未完成开发与待确认清单.md", "design/项目当前状态与交付基线.md",
+    "design/文档清单与维护规则.md", "design/LinuxTPE发布完成后取消验收记录.json"
+  ],
+  "remaining": [
+    "Partial publication file placement/rollback and interrupted final Run completion require their own explicit stage evidence; this unstarted finalization gap cannot authorize those cases.",
+    "Original-service exit, exhausted budgets, default controller/takeover, registration, queues and positive HTTP before public Linux opening."
+  ],
+  "constraints": [
+    "Active continuous goal; no hourly scheduling. Preserve real tasks/models, original receipts, partial artifacts, failed/necessary evidence and both sealed ZIPs.",
+    "Python 3.8 and locked dependencies unchanged; no install/deployment/GPU/stress/cleanup/repack/push. WIN01 pending; FMU deferred.",
+    "No fabricated stop, silent retraining, refund/budget increase or canceled-to-failed conversion. No multi-seed/multi-objective/parallel/cross-host qualification."
+  ]
+}

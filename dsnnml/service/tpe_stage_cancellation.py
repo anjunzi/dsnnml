@@ -567,6 +567,20 @@ def close_postpublication_cancellation(repository, jobs_root, run_id, *, reason,
     """Cancel before Run success wins its CAS; preserve published evidence."""
     from dsnnml.service.tpe_failure_completion import _close_failure
 
-    return _close_failure(repository, jobs_root, run_id, error=reason, cancellation_token=cancellation_token,
+    selected = "tpe_selection_settlement" in repository.get_run(run_id)
+
+    def check_unstarted():
+        inspect_postpublication_cancellation(repository, jobs_root, run_id)
+
+    class FinalRecheck:
+        def raise_if_requested(self, point):
+            if cancellation_token is not None:
+                cancellation_token.raise_if_requested(point)
+            if point == "tpe_failure_before_commit":
+                check_unstarted()
+
+    return _close_failure(repository, jobs_root, run_id, error=reason,
+        cancellation_token=FinalRecheck() if selected else cancellation_token,
         directory_name="tpe-postpublication-cancellation-completion", terminal_status="canceled",
-        inspect_running=inspect_postpublication_cancellation, inspect_closed=inspect_closed_postpublication_cancellation)
+        inspect_running=inspect_postpublication_cancellation, inspect_closed=inspect_closed_postpublication_cancellation,
+        precommit_check=check_unstarted if selected else None)

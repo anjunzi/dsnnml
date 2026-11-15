@@ -167,7 +167,7 @@ def _selected_publication_cancellation(context):
 
 @pytest.mark.parametrize("kind", ["root", "child"])
 @pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure", "export_canceled", "publication_canceled",
-                                     "preexport_canceled", "bound_preexport_canceled", "prepublication_canceled"])
+                                     "preexport_canceled", "bound_preexport_canceled", "prepublication_canceled", "postpublication_canceled"])
 def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind, outcome):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
@@ -263,7 +263,7 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
     assert export_bill["reserved_epochs"] == bill["reserved_epochs"]
     assert load_selection_export_budget(repo, request, order) == budget
     if outcome == "prepublication_canceled":
-        _check_selected_prepublication_cancellation(repo, request, order, budget, export_bill)
+        _check_selected_publication_gap_cancellation(repo, request, order, budget, export_bill)
         if ancestor is not None:
             path, state, files = ancestor
             assert repo.get_run_with_order(path.name) == state and _files(path) == files
@@ -303,7 +303,13 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
             assert repo.get_run_with_order(path.name) == state and _files(path) == files
         return
     dispatch._execute(request, _selected_publish, owner, export_bill["remaining_seconds"], None)
-    settle_publication_supervision(repo, request, order)
+    publication_bill, _ = settle_publication_supervision(repo, request, order)
+    if outcome == "postpublication_canceled":
+        _check_selected_publication_gap_cancellation(repo, request, order, budget, publication_bill, after=True)
+        if ancestor is not None:
+            path, state, files = ancestor
+            assert repo.get_run_with_order(path.name) == state and _files(path) == files
+        return
     complete_tpe_run(repo, root.parent, root.name)
     final = load_completed_tpe_run(repo, root.parent, root.name)["run"]
     assert final["status"] == "succeeded" and final["tpe_selection_settlement"] == bill
@@ -314,6 +320,12 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
     after = _files(root)
     assert all(after[name] == raw for name, raw in originals.items())
     _check_completed_selection_budget_refusals(repo, request, order, selected)
+    from dsnnml.service.tpe_stage_cancellation import close_postpublication_cancellation
+
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    with pytest.raises(ValueError):
+        close_postpublication_cancellation(repo, root.parent, root.name, reason="too late after committed success")
+    assert repo.get_run_with_order(root.name) == before and _files(root) == files
     if ancestor is not None:
         path, state, files = ancestor
         assert repo.get_run_with_order(path.name) == state and _files(path) == files
@@ -493,7 +505,7 @@ def _check_selected_preexport_cancellation(repo, request, order, bill, *, budget
     assert repo.get_run_with_order(root.name) == original and _files(root) == files
 
 
-def _check_selected_prepublication_cancellation(repo, request, order, budget, bill):
+def _check_selected_publication_gap_cancellation(repo, request, order, budget, bill, *, after=False):
     from fastapi.testclient import TestClient
 
     from dsnnml.service.app import create_app
@@ -502,35 +514,64 @@ def _check_selected_prepublication_cancellation(repo, request, order, budget, bi
     from dsnnml.service.tpe_publication import TPEPublicationStopRecorder, publish_tpe_delivery
     from dsnnml.service.tpe_selection_supervision import load_selection_export_budget
     from dsnnml.service.tpe_stage_cancellation import (
+        close_postpublication_cancellation,
         close_prepublication_cancellation,
+        inspect_closed_postpublication_cancellation,
         inspect_closed_prepublication_cancellation,
+        inspect_postpublication_cancellation,
         inspect_prepublication_cancellation,
     )
     from tests.service.test_cnn_progress_inspection import _files
 
     root = request.runtime.local_workspace()
     exports = _files(root / "tpe-delivery")
-    reason = "owned selection before publication cancellation"
+    stage = "postpublication" if after else "prepublication"
+    close = close_postpublication_cancellation if after else close_prepublication_cancellation
+    inspect = inspect_postpublication_cancellation if after else inspect_prepublication_cancellation
+    inspect_closed = inspect_closed_postpublication_cancellation if after else inspect_closed_prepublication_cancellation
+    bill_field = "tpe_publication_settlement" if after else "tpe_export_settlement"
+    artifacts = {name: (root / name).read_bytes() for name in
+                 ("onnx/blackbox_step.onnx", "cnn/cnn_field.pt", "card.json", "tpe-publication.json")} if after else {}
+    export_bill = repo.get_run(root.name)["tpe_export_settlement"]
+    reason = "owned selection " + stage + " cancellation"
     request_tpe_cancellation(repo, root.parent, root.name, reason=reason)
-    proof = inspect_prepublication_cancellation(repo, root.parent, root.name)
-    assert proof["previous_phase"] == "exported" and proof["next_stage_started"] is False
+    proof = inspect(repo, root.parent, root.name)
+    assert proof["previous_phase"] == ("published" if after else "exported") and proof["next_stage_started"] is False
     for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
         assert proof[key] == bill[key]
-    _check_selected_closure_transaction(repo, root, reason, canceled=True, close_cancellation=close_prepublication_cancellation)
-    closed, reused = close_prepublication_cancellation(repo, root.parent, root.name, reason=reason)
+    _check_selected_closure_transaction(repo, root, reason, canceled=True, close_cancellation=close)
+    closed, reused = close(repo, root.parent, root.name, reason=reason)
     assert reused and closed["status"] == "canceled"
-    assert close_prepublication_cancellation(repo, root.parent, root.name, reason=reason) == (closed, True)
-    historical = inspect_closed_prepublication_cancellation(repo, root.parent, root.name)
+    assert close(repo, root.parent, root.name, reason=reason) == (closed, True)
+    historical = inspect_closed(repo, root.parent, root.name)
     for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
         assert historical[key] == bill[key]
-    assert closed["tpe_export_settlement"] == bill and load_selection_export_budget(repo, request, order) == budget
-    _check_closed_selection_refusals(repo, request, order, directory="tpe-prepublication-cancellation-completion")
+    assert closed[bill_field] == bill and load_selection_export_budget(repo, request, order) == budget
+    _check_closed_selection_refusals(repo, request, order, directory="tpe-" + stage + "-cancellation-completion")
     assert _files(root / "tpe-delivery") == exports
-    assert not any((root / name).exists() for name in
-        ("tpe-publication-supervision-start.json", "tpe-publication-supervised-exit.json", "tpe-publication.json", "card.json"))
+    if after:
+        assert closed["tpe_publication"]["phase"] == "published"
+        assert all((root / name).read_bytes() == raw for name, raw in artifacts.items())
+        assert not (root / "tpe-completion").exists() and "tpe_finalization" not in closed
+        state, files = repo.get_run_with_order(root.name), _files(root)
+        for name in (*artifacts, "tpe-publication-supervised-exit.json"):
+            path = root / name
+            original = path.read_bytes()
+            try:
+                path.write_bytes(b"{}")
+                damaged = _files(root)
+                with pytest.raises(ValueError):
+                    inspect_closed(repo, root.parent, root.name)
+                assert _files(root) == damaged and repo.get_run_with_order(root.name) == state
+            finally:
+                path.write_bytes(original)
+        assert _files(root) == files
+    else:
+        assert not any((root / name).exists() for name in
+            ("tpe-publication-supervision-start.json", "tpe-publication-supervised-exit.json", "tpe-publication.json", "card.json"))
     original, files = repo.get_run_with_order(root.name), _files(root)
     for operation in (
-            lambda: TPEPublicationStopRecorder(repo, request, order, bill).arm(),
+            lambda: TPEPublicationStopRecorder(repo, request, order, export_bill).arm(),
             lambda: publish_tpe_delivery(repo, root.parent, root.name),
             lambda: complete_tpe_run(repo, root.parent, root.name)):
         with pytest.raises(ValueError):
