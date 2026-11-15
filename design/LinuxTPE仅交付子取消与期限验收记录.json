@@ -1,0 +1,219 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "77260fa",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_delivery_finalization_cancel_and_actual_deadline",
+  "algorithm_changed": false,
+  "included_in_release": false,
+  "public_linux_enabled": false,
+  "source_files": {
+    ".artifact-work/verify_delivery_terminal_guards_20261115.py": "a945a21f9a63c74d30ea8cc953eeb61203c78f32f5ab4b0303659a2ad8aa49ec",
+    "tests/service/test_linux_tpe_binding.py": "f9aa510532f22ff658fe44e09866d26959f342f02450814a80f938478b2287d9",
+    "dsnnml/service/tpe_finalization_supervision.py": "168706a139f7427866cfba83ca8377376a30e9ae98b6372525bf56a631a64cf0",
+    "dsnnml/service/tpe_completion.py": "7faf6b72fc0cf414a5a5c3399773f03dc583e22bec098934bbf86762b962ca3c",
+    "dsnnml/service/tpe_delivery_recovery.py": "5c870a388ae989103a35b961184519baa886b82901c1ec68004d6c2e967a862d"
+  },
+  "reports": [
+    {
+      "path": ".artifact-work/linux-tpe-delivery-finalization-cancel-20261115.xml",
+      "sha256": "ff7562696613a1f83457fe727612688fd382e83430a2b4f1e7f95e4440124fa4",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 150.814,
+      "cases": [
+        {
+          "name": "test_forced_finalization_cancellation_binds_request_and_closes[delivery]",
+          "seconds": 148.44
+        }
+      ],
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-delivery-finalization-cancel-zlcep301",
+        "source_manifest_sha256": "f53bb6ffc7340bac0c071a5ed096cceb2f29a1b746e6adfb0a64f64dd50b98d5",
+        "files": 2012,
+        "bytes": 14773964,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_binding.py",
+          "-k",
+          "forced_finalization_cancellation_binds_request_and_closes and delivery",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-delivery-finalization-cancel-zlcep301/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-delivery-finalization-cancel-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "ff7562696613a1f83457fe727612688fd382e83430a2b4f1e7f95e4440124fa4"
+      }
+    },
+    {
+      "path": ".artifact-work/linux-tpe-delivery-finalization-deadline-20261115.xml",
+      "sha256": "8989c79ce63866ff8f0f2c39e99ef9a49776fa1c5f7ff1d55feabcb46471207d",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 193.811,
+      "cases": [
+        {
+          "name": "test_finalization_actual_deadline_closes_and_refuses_delivery_recovery[delivery-120]",
+          "seconds": 191.404
+        }
+      ],
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-delivery-finalization-deadline-d82u2gor",
+        "source_manifest_sha256": "293583e6122e08c0e305ddf42bf079173790fb9846ea3c14ee6c801f395f6434",
+        "files": 2012,
+        "bytes": 14774832,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_binding.py",
+          "-k",
+          "actual_deadline and delivery-120",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-delivery-finalization-deadline-d82u2gor/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-delivery-finalization-deadline-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "8989c79ce63866ff8f0f2c39e99ef9a49776fa1c5f7ff1d55feabcb46471207d"
+      }
+    }
+  ],
+  "source_audit": {
+    "files": 2012,
+    "changed_files": [
+      "tests/service/test_linux_tpe_binding.py"
+    ],
+    "production_scripts_other_tests_byte_identical": true,
+    "remaining_tests_ast_identical": true,
+    "cancel_test_ast_identical": true,
+    "default_delivery_helper_300_semantics_preserved": true,
+    "all_candidates_unchanged": true,
+    "final_candidate_matches_workspace": true,
+    "script": ".artifact-work/verify_delivery_terminal_guards_20261115.py"
+  },
+  "authoritative_runs": {
+    "cancel": [
+      {
+        "test": "test_forced_finalization_cance0",
+        "run_id": "run",
+        "status": "failed",
+        "attempt": 1,
+        "final_phase": "failed",
+        "charged": 22.249573764,
+        "remaining": 277.75042623599995,
+        "epochs": 2
+      },
+      {
+        "test": "test_forced_finalization_cance0",
+        "run_id": "retry-77139b67eb2566d3667e",
+        "status": "canceled",
+        "attempt": 2,
+        "final_phase": "canceled",
+        "charged": 79.72010061200001,
+        "remaining": 220.27989938799996,
+        "epochs": 2
+      }
+    ],
+    "deadline": [
+      {
+        "test": "test_finalization_actual_deadl0",
+        "run_id": "run",
+        "status": "failed",
+        "attempt": 1,
+        "final_phase": "failed",
+        "charged": 21.8922343,
+        "remaining": 98.10776569999999,
+        "epochs": 2
+      },
+      {
+        "test": "test_finalization_actual_deadl0",
+        "run_id": "retry-440d94fb28b82892444e",
+        "status": "failed",
+        "attempt": 3,
+        "final_phase": null,
+        "charged": null,
+        "remaining": null,
+        "epochs": null
+      },
+      {
+        "test": "test_finalization_actual_deadl0",
+        "run_id": "retry-77139b67eb2566d3667e",
+        "status": "failed",
+        "attempt": 2,
+        "final_phase": "failed",
+        "charged": 120.02240065699999,
+        "remaining": 0,
+        "epochs": 2
+      }
+    ]
+  },
+  "verified": [
+    "仅交付子写出card后不响应，原持久取消请求触发原监督方终止；原回执绑定owner_cancel、非零退出、空进程树、无成功响应，不把取消伪装为普通失败。",
+    "完整监督停止费用幂等结算，闭合为canceled；原请求、最终提交回执或部分card篡改均拒绝历史读取，来源和其文件保持不变。",
+    "新的根及仅交付子共同沿初始120秒订单预算运行；真实原guardian期限停止最终提交，结算费用120.02240065699999秒、余额0，保留2轮及部分产物。停止回收开销如实计入，不截成120秒。",
+    "余额耗尽后inspect_delivery_recovery及reserve_delivery_recovery均拒绝，不启动第三代恢复、不重训、不授新额度；来源账单及证据不变。",
+    "HTTP对取消子查询200/canceled、显式retry为409 TPE_RETRY_NOT_AVAILABLE；对耗尽子查询200/failed、card/model为409、公开retry为503未开放门禁。私有预算拒绝不是用公开503代替的。"
+  ],
+  "measurement_notes": [
+    "两项分别150.814秒、193.811秒，均1通过；测试总时长包含多次完整历史重验和状态检查，不是单个Run累计预算或性能承诺。",
+    "取消子沿原300秒累计预算，费用79.72010061200001、剩余220.27989938799996，但canceled来源即使有余量也不得失败重试。",
+    "120秒是新合成订单的初始预算；既有根期限测试仍30秒、既有helper默认仍300秒，没有放宽或改写旧任务预算。",
+    "耗尽测试为只读准入验证登记过第三代，但未执行阶段。HTTP测试服务启动后，现有未启动协调将其闭合failed，原error为service restart before first worker；不将它计作恢复成功。该Run无最终提交账单，原始null不代表新额度。",
+    "运行前collect-only各确认仅选中目标delivery分支。Windows收集正常退出0但有pyreadline3 Console析构警告，未调查或作为WIN01验收；Linux锁定环境的Python3.8弃用提示保留，不升级依赖。"
+  ],
+  "evidence_reuse": [
+    "2012文件验证：生产代码、脚本及其它测试逐字节一致；仅绑定测试改变两个参数化用例及helper可选超时。",
+    "取消用例AST在最终候选一致；helper新增参数默认300，移除新增默认参数和对应显式透传后的AST等于原helper，保留默认调用语义。取消证据不重复跑。",
+    "原根取消/期限及此前正常、服务退出、多代恢复和共享合同保留各自记录；本轮未重跑的根参数化分支不计本轮通过。"
+  ],
+  "remaining": [
+    "默认控制器仍直接选择及最终提交，尚未汇合完整Linux监督；自动接管、完成读取/终态闭合、正式登记和队列仍须衔接。",
+    "仅交付协作取消/返回失败及更深窗口不由本批两项外推，在默认流程受影响矩阵中补足。",
+    "准备/导入失败续接、累计时间/轮数耗尽、队列重启和HTTP提交/重试/幂等/取消须完成后才开放Linux单目标。"
+  ],
+  "next": [
+    "优先接通内部默认选择和最终提交的完整监督流程，复用已有监督器、费用结算和证据读取，不新增业务API。",
+    "随后补自动接管、正式登记/队列及受影响失败/取消/耗尽矩阵，最后正向HTTP准入。"
+  ],
+  "preservation": "未改算法源码、实际任务/模型、依赖或封存交付包；不安装、部署、清理、推送或重打包。WIN01待审、FMU暂缓。",
+  "documentation_validation": {
+    "status": "passed",
+    "catalog_files": 274,
+    "report": {
+      "path": ".artifact-work/delivery-terminal-guards-docs-20261115.xml",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 2.498,
+      "sha256": "5e66706781090d80a02d66cf764c77ea64ae98ecc29c91fffd04e2696d2dc765"
+    },
+    "ruff": "passed",
+    "diff_check": "passed"
+  }
+}

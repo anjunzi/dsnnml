@@ -162,7 +162,7 @@ def test_training_retry_owned_finalization_preserves_ancestor_and_budget(tmp_pat
     assert repo.get_run(root.name) == final and _files(root) == current
 
 
-def _published_delivery_retry(tmp_path):
+def _published_delivery_retry(tmp_path, *, timeout_seconds=300):
     from dsnnml.service import tpe_delivery_dispatch as delivery
     from dsnnml.service import tpe_finalization_supervision as supervision
     from dsnnml.service.node_worker import NodeWorkerError
@@ -171,7 +171,7 @@ def _published_delivery_retry(tmp_path):
     from tests.service.test_linux_tpe_lifecycle import _queued_child
     from tests.service.test_tpe_delivery_dispatch import _export, _prepare, _publish, _verify
 
-    repo, source, order, request = _published_selected_root(tmp_path)
+    repo, source, order, request = _published_selected_root(tmp_path, timeout_seconds=timeout_seconds)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(supervision, "_finalization_worker", _exit_after_finalization_claim)
         with pytest.raises(NodeWorkerError, match="exited"):
@@ -351,7 +351,8 @@ def _exhaust_finalization_after_card(context):
     return _checked_finalization_success(context)
 
 
-def test_finalization_actual_deadline_closes_and_refuses_delivery_recovery(tmp_path, monkeypatch):
+@pytest.mark.parametrize("kind,timeout_seconds", [("root", 30), ("delivery", 120)])
+def test_finalization_actual_deadline_closes_and_refuses_delivery_recovery(tmp_path, monkeypatch, kind, timeout_seconds):
     from fastapi.testclient import TestClient
 
     from dsnnml.service import tpe_finalization_supervision as supervision
@@ -368,9 +369,17 @@ def test_finalization_actual_deadline_closes_and_refuses_delivery_recovery(tmp_p
     from tests.service.test_cnn_progress_inspection import _files
     from tests.service.test_linux_tpe_lifecycle import _queued_child
 
-    repo, root, order, request = _published_selected_root(tmp_path, timeout_seconds=30)
+    ancestor = None
+    if kind == "root":
+        repo, root, order, request = _published_selected_root(tmp_path, timeout_seconds=timeout_seconds)
+    else:
+        repo, source, root = _published_delivery_retry(tmp_path, timeout_seconds=timeout_seconds)
+        ancestor = source, repo.get_run_with_order(source.name), _files(source)
+        order = repo.get_run_with_order(root.name)["order"]
+        context = prepare_tpe_order(order, root, root.name)["context"]
+        request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
     published = repo.get_run(root.name)["tpe_publication_settlement"]
-    assert 0 < published["remaining_seconds"] < 30 and published["reserved_epochs"] == 2
+    assert 0 < published["remaining_seconds"] < timeout_seconds and published["reserved_epochs"] == 2
     monkeypatch.setattr(supervision, "_finalization_worker", _exhaust_finalization_after_card)
     with pytest.raises(NodeWorkerTimeoutError, match="deadline"):
         supervision.execute_owned_finalization(repo, tmp_path, root.name)
@@ -386,7 +395,7 @@ def test_finalization_actual_deadline_closes_and_refuses_delivery_recovery(tmp_p
     assert not (stage / "response.json").exists()
     cost, reused = supervision.settle_interrupted_finalization(repo, request, order)
     assert not reused and cost["phase"] == "failed" and cost["remaining_seconds"] == 0
-    assert cost["elapsed_seconds"] >= published["remaining_seconds"] and cost["charged_seconds"] >= 30
+    assert cost["elapsed_seconds"] >= published["remaining_seconds"] and cost["charged_seconds"] >= timeout_seconds
     assert cost["charged_seconds"] == pytest.approx(published["charged_seconds"] + cost["elapsed_seconds"])
     assert cost["reserved_epochs"] == 2 and cost["partial_files"] and not cost["run_success_authorized"]
     assert _files(root) == files and supervision.settle_interrupted_finalization(repo, request, order) == (cost, True)
@@ -412,6 +421,9 @@ def test_finalization_actual_deadline_closes_and_refuses_delivery_recovery(tmp_p
         response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "exhausted-source"})
         assert response.status_code == 503  # Public Linux gate, not the private budget verdict above.
     assert repo.get_run_with_order(root.name) == source and _files(root) == saved
+    if ancestor is not None:
+        path, original, source_files = ancestor
+        assert repo.get_run_with_order(path.name) == original and _files(path) == source_files
 
 
 def _exit_after_finalization_commit(context):
@@ -447,7 +459,8 @@ class _CancelWhenFinalizerReady:
             self.token.raise_if_requested(point)
 
 
-def test_forced_finalization_cancellation_binds_request_and_closes(tmp_path, monkeypatch):
+@pytest.mark.parametrize("kind", ["root", "delivery"])
+def test_forced_finalization_cancellation_binds_request_and_closes(tmp_path, monkeypatch, kind):
     from fastapi.testclient import TestClient
 
     from dsnnml.domain.cancellation import CancellationRequested
@@ -459,7 +472,15 @@ def test_forced_finalization_cancellation_binds_request_and_closes(tmp_path, mon
     )
     from tests.service.test_cnn_progress_inspection import _files
 
-    repo, root, order, request = _published_selected_root(tmp_path)
+    ancestor = None
+    if kind == "root":
+        repo, root, order, request = _published_selected_root(tmp_path)
+    else:
+        repo, source, root = _published_delivery_retry(tmp_path)
+        ancestor = source, repo.get_run_with_order(source.name), _files(source)
+        order = repo.get_run_with_order(root.name)["order"]
+        context = prepare_tpe_order(order, root, root.name)["context"]
+        request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
     token = _CancelWhenFinalizerReady(repo, root)
     monkeypatch.setattr(supervision, "_finalization_worker", _exhaust_finalization_after_card)
     with pytest.raises(CancellationRequested, match="stop unresponsive finalization"):
@@ -508,6 +529,9 @@ def test_forced_finalization_cancellation_binds_request_and_closes(tmp_path, mon
         response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "forced-cancel"})
         assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
     assert repo.get_run(root.name) == final and _files(root) == observed
+    if ancestor is not None:
+        source, original, source_files = ancestor
+        assert repo.get_run_with_order(source.name) == original and _files(source) == source_files
 
 
 @pytest.fixture(scope="module")
