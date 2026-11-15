@@ -1,0 +1,127 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "e769f2e",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_delivery_finalization_owner_loss_before_commit",
+  "algorithm_changed": false,
+  "included_in_release": false,
+  "public_linux_enabled": false,
+  "source_files": {
+    "tests/service/test_linux_tpe_binding.py": "ea93337d7d870e5d121f6d02b175b0df9abd1205f27f7e1f5020ff0a1581f15c",
+    ".artifact-work/verify_delivery_finalization_owner_20261115.py": "403532c1fb3e0f04d5574a1997b2ac25db512d40a8abd51283b0aa7d34ff4393"
+  },
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-delivery-finalization-owner-transaction-i23jxtuk",
+    "source_manifest_sha256": "7937129a2519d84540b20ed66d55745ebd735d63e05029b9c76b8d95b5feb844",
+    "files": 2012,
+    "bytes": 14767045,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "-k",
+      "delivery_finalization_service_exit_before_commit",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-delivery-finalization-owner-transaction-i23jxtuk/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-delivery-finalization-owner-transaction-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "7120172bb0eab41f1772db4f62172689d0223ad83e5371cb288bb7dc8b9b5a28"
+  },
+  "report": {
+    "path": ".artifact-work/linux-tpe-delivery-finalization-owner-transaction-20261115.xml",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 344.019,
+    "sha256": "7120172bb0eab41f1772db4f62172689d0223ad83e5371cb288bb7dc8b9b5a28"
+  },
+  "scope": [
+    "原服务在同一拥有进程内建立根Run失败、第二代仅交付验证/准备/导出/发布，再进入受监督最终提交。",
+    "在成功事务未提交时，真实终止测试服务主进程；原guardian回执证明owner_lost、非零退出、后代树为空且无成功响应。",
+    "成功样式的card/entry/run文件保留，但权威数据库仍为running/finalizing。HTTP状态200/running；card/model及显式retry均409，不授成功或恢复。",
+    "移走原正式停止回执时结算拒绝且不补造；恢复本测试持有的原始字节后，可按完整停止费用幂等结算、失败闭合、历史重验。",
+    "第三代沿既有队列登记和仅交付生命周期完成，复用恢复工作进程禁止优化器更新的检查；原祖先Run、来源文件及三份部分产物完全保留。"
+  ],
+  "budget": {
+    "original_seconds": 300,
+    "reserved_epochs": 2,
+    "authoritative_runs": [
+      {
+        "attempt": 1,
+        "run_id": "run",
+        "status": "failed",
+        "charged_seconds": 23.428235356000002,
+        "remaining_seconds": 276.57176464400004
+      },
+      {
+        "attempt": 2,
+        "run_id": "retry-77139b67eb2566d3667e",
+        "status": "failed",
+        "charged_seconds": 83.504019232,
+        "remaining_seconds": 216.49598076800007
+      },
+      {
+        "attempt": 3,
+        "run_id": "retry-e81c9a2b21f3e586d945",
+        "status": "succeeded",
+        "charged_seconds": 185.51558365501015,
+        "remaining_seconds": 114.48441634498994
+      }
+    ],
+    "note": "344.019秒是包含多次完整重验和三代调用的测试总时间，不是单个Run预算。观察两代准备过程最多等待300秒，不修改原算法300秒累计预算或任何阶段期限。"
+  },
+  "reuse": {
+    "record": "design/LinuxTPE仅交付子最终提交监督验收记录.json",
+    "audit": ".artifact-work/verify_delivery_finalization_owner_20261115.py",
+    "files": 2012,
+    "production_and_other_tests_byte_identical": true,
+    "old_tests_ast_identical": true,
+    "only_added_definitions": [
+      "_delivery_finalization_owner",
+      "test_delivery_finalization_service_exit_before_commit_recovers_without_training"
+    ],
+    "after_terminal_formatting": "修正一处导入换行；已验证最终测试AST与实际运行候选完全相同，不重复跑数值链。",
+    "same_evidence_not_counted_again": true
+  },
+  "limitations": [
+    "第三代最终提交仍用原生命周期直接调用，不声称更深代的新独立监督全部已验。",
+    "仅交付子其他取消/期限/返回失败及提交后响应丢失窗口仍需核对缺口；根Run已有证据不自动外推。",
+    "训练恢复子最终提交监督、默认选择/最终提交调度、自动接管/登记/队列、准备/导入失败预算与正向HTTP仍待；公开Linux不开放。",
+    "这不是生产服务故障演练、跨宿主恢复、WIN01复测或FMU放行。"
+  ],
+  "next": [
+    "先补训练恢复子最终提交的正常与退出恢复核心路径，复用已有三代祖先证据。",
+    "核对仅交付子取消/期限保护，然后汇合默认调度及自动接管。",
+    "完成队列和HTTP提交/重试/幂等/取消验收后才开放Linux单目标。"
+  ],
+  "preservation": "未安装、升级、清理、部署、推送或打包；现有任务/模型/证据保留。两份封存包大小和修改时间已核对不变，未重新计算摘要，历史摘要不是本轮重新核验。",
+  "documentation_validation": {
+    "status": "passed",
+    "catalog_files": 272,
+    "report": {
+      "path": ".artifact-work/delivery-finalization-owner-docs-20261115.xml",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 2.603,
+      "sha256": "de5cafd7db3427c52ba5e1686b49926746340c24ba35e4f68c8e7671d429df58"
+    },
+    "ruff": "passed",
+    "diff_check": "passed"
+  }
+}
