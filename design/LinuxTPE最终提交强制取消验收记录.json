@@ -1,0 +1,358 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "6521f49",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_root_forced_finalization_cancellation",
+  "algorithm_changed": true,
+  "included_in_release": false,
+  "red_candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-finalization-forced-cancel-red-_6vkhhbt",
+    "source_manifest_sha256": "b5232c245748510a994c1bf3a89477a8d10ba69369f04140d9e73e380cdb8a78",
+    "files": 2012,
+    "bytes": 14731797,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "-k",
+      "forced_finalization_cancellation",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-finalization-forced-cancel-red-_6vkhhbt/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-finalization-forced-cancel-red-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 1,
+    "unchanged_sources": true,
+    "report_sha256": "ca96fa4128a16b6f31f2fe6606817413127b837bac9a640ad684e2592811bf18"
+  },
+  "source_files": {
+    "tests/service/test_linux_tpe_binding.py": "050df5296696f430a21fe3a1df05574e020a8fee932f1359161c4c9e3f98e5ee",
+    "dsnnml/service/linux_tpe_binding.py": "59f2a1857a0730120bba7ac2f3ae65410533f2e5f230a80d832ffdb7c4492a65",
+    "dsnnml/service/tpe_finalization_supervision.py": "fb50130df13214ba054674e8669243a2762d2269fac7fca65640e388348fdd27",
+    "dsnnml/service/tpe_completion.py": "11eb8ca1f22702a1ffba9b7607c2484f219561990bb428dfb60e4fcbdeddf65f"
+  },
+  "reports": [
+    {
+      "tests": 1,
+      "seconds": 31.54,
+      "failures": 1,
+      "report": ".artifact-work/linux-tpe-finalization-forced-cancel-red-20261115.xml",
+      "errors": 0,
+      "sha256": "ca96fa4128a16b6f31f2fe6606817413127b837bac9a640ad684e2592811bf18",
+      "skipped": 0
+    },
+    {
+      "tests": 1,
+      "seconds": 42.564,
+      "failures": 0,
+      "report": ".artifact-work/linux-tpe-finalization-forced-cancel-green-20261115.xml",
+      "errors": 0,
+      "sha256": "462cb7824656495eeee2dcf357feb819764ff2a09970c27393ae779ba41325ea",
+      "skipped": 0
+    },
+    {
+      "tests": 46,
+      "seconds": 416.451,
+      "failures": 0,
+      "report": ".artifact-work/linux-tpe-finalization-forced-cancel-qualified-20261115.xml",
+      "errors": 0,
+      "sha256": "84e349df291e273a55488c09942b43ced964f47f7db0f1346d1f3ce2a146d416",
+      "skipped": 0
+    },
+    {
+      "tests": 131,
+      "seconds": 23.593,
+      "failures": 0,
+      "report": ".artifact-work/finalization-forced-cancel-linux-contracts-20261115.xml",
+      "errors": 0,
+      "sha256": "6bb395d5bdcc09c98dc57208dfa699a581f5c3ba64e0bc58b15feaf267c6014c",
+      "skipped": 0
+    },
+    {
+      "tests": 131,
+      "seconds": 27.537,
+      "failures": 0,
+      "report": ".artifact-work/finalization-forced-cancel-win-contracts-20261115.xml",
+      "errors": 0,
+      "sha256": "255a6f3a3deab3355b3c2f928688bf428b64e13273cc096b45f49fc073a212f3",
+      "skipped": 0
+    },
+    {
+      "tests": 19,
+      "seconds": 43.526,
+      "failures": 0,
+      "report": ".artifact-work/finalization-forced-cancel-adjacent-20261115.xml",
+      "errors": 0,
+      "sha256": "eb44d3d025b1acf837890641463da3c7c210ba5704b03818a051d5dcf8aa619a",
+      "skipped": 0
+    },
+    {
+      "tests": 4,
+      "failures": 0,
+      "sha256": "3b0bd5c807e8a3c6f0dc27aefdb5f7e355723b40beb044e8bf11c92a30372111",
+      "report": ".artifact-work/finalization-forced-cancel-docs-20261115.xml",
+      "skipped": 0,
+      "seconds": 2.522,
+      "errors": 0
+    }
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-finalization-forced-cancel-qualified-mn83x7nk",
+    "source_manifest_sha256": "c7be8b5f02c958e1e817ed8a8be4bdff057d77f5bf46c35dacdbf27e0ca5d8d8",
+    "files": 2012,
+    "bytes": 14741187,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "tests/service/test_linux_tpe_identity.py",
+      "-k",
+      "forced_finalization or non_cancel_finalization or returned_finalization or finalization_actual_deadline or owned_finalization_success or original_supervision_implementation",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-finalization-forced-cancel-qualified-mn83x7nk/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-finalization-forced-cancel-qualified-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "84e349df291e273a55488c09942b43ced964f47f7db0f1346d1f3ce2a146d416"
+  },
+  "first_green_candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-finalization-forced-cancel-green-sb7ddg6v",
+    "source_manifest_sha256": "23803388170f8f2d77f02f6e4cb5d229d9a3286688460bb11d83839afe4508a4",
+    "files": 2012,
+    "bytes": 14733446,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "-k",
+      "forced_finalization_cancellation",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-finalization-forced-cancel-green-sb7ddg6v/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-finalization-forced-cancel-green-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "462cb7824656495eeee2dcf357feb819764ff2a09970c27393ae779ba41325ea"
+  },
+  "scope": [
+    "真实根Run完成2轮最小CPU训练、原监督选择/导出/发布；最终提交在card写出后停止合作，由原维护进程观察到已持久取消请求，原guardian实际终止旧进程。没有伪造或重签成功凭据。",
+    "只对实际owner_cancel、非零退出、空进程树、无response且未超时的原停止，保存并核对作用域一致的原始取消请求快照。仍要求原启动、正式停止、完成标记、全祖先和Run事务一致；旧停止缺证默认拒绝。",
+    "未返回的finalizing声明不伪造worker账单；按完整原停止费用结算canceled/CancellationRequested，原2轮和300秒链预算不变，幂等结算/终态闭合/历史重验通过，来源及部分card字节保留。",
+    "8项取消请求/身份/回执/完成标记/意外响应/假worker账单损坏拒绝，4项末次观察和提交前变更拒绝；普通崩溃后补取消请求并重签合成回执仍拒绝。重签仅用于本批负向损坏测试，不生成有效许可。",
+    "闭合后取消请求、正式回执及部分card篡改须在历史重验拒绝，Run不改写、损坏现场不被自动修复。",
+    "HTTP TestClient查询原Run为canceled/200，公开retry返回409/TPE_RETRY_NOT_AVAILABLE。未开放Linux正向提交/重试，不把查询及拒绝当作正向验收。",
+    "最终提交工作进程禁用Adam/SGD更新和ONNX导出。初始根模型仅为最小CPU合成验收；该最终提交/取消阶段不重新训练。",
+    "最终46项包含本批14项强制取消/晚请求、既有返回失败和合作取消、真实30秒期限耗尽、正常成功及4项身份检查；另19项默认根/持久取消，Linux和Windows共享合同各131项。中间1通过与本批重叠，不重复计数。"
+  ],
+  "report_scope": {
+    "qualified": {
+      "passed": 46,
+      "deselected": 64
+    },
+    "adjacent": {
+      "passed": 19,
+      "deselected": 7
+    },
+    "linux_shared": {
+      "passed": 131,
+      "deselected": 4
+    },
+    "windows_shared": {
+      "passed": 131,
+      "deselected": 4
+    },
+    "shared_note": "7个共享模块：completion、finalization_failure、finalization_view_guard、multi_finalization_audit、delivery_recovery_reservation、delivery_preparation_supervision、delivery_authority；排除real_owner，独立合成目录。完整XML均零失败；已结束旧会话不再可轮询，未由XML推造进程退出码。",
+    "wrapper": "最终数值验收及其外层均exit 0，unchanged_sources=true；相邻19项exit 0。"
+  },
+  "observed_costs": [
+    {
+      "test": "test_returned_finalization_can0",
+      "run_id": "run",
+      "status": "canceled",
+      "attempt": 1,
+      "final_phase": "canceled",
+      "charged": 24.163998061,
+      "remaining": 275.836001939,
+      "epochs": 2
+    },
+    {
+      "test": "returned-canceled-finalization0",
+      "run_id": "run",
+      "status": "running",
+      "attempt": 1,
+      "final_phase": "canceled",
+      "charged": 19.916796682002275,
+      "remaining": 280.08320331799774,
+      "epochs": 2
+    },
+    {
+      "test": "returned-finalization0",
+      "run_id": "run",
+      "status": "running",
+      "attempt": 1,
+      "final_phase": "failed",
+      "charged": 20.36901785499999,
+      "remaining": 279.630982145,
+      "epochs": 2
+    },
+    {
+      "test": "test_owned_finalization_succes0",
+      "run_id": "run",
+      "status": "succeeded",
+      "attempt": 1,
+      "final_phase": "completed",
+      "charged": 22.875635089996827,
+      "remaining": 277.1243649100032,
+      "epochs": 2
+    },
+    {
+      "test": "test_forced_finalization_cance0",
+      "run_id": "run",
+      "status": "canceled",
+      "attempt": 1,
+      "final_phase": "canceled",
+      "charged": 25.695714481,
+      "remaining": 274.304285519,
+      "epochs": 2
+    },
+    {
+      "test": "test_finalization_actual_deadl0",
+      "run_id": "run",
+      "status": "failed",
+      "attempt": 1,
+      "final_phase": "failed",
+      "charged": 30.019853118,
+      "remaining": 0,
+      "epochs": 2
+    },
+    {
+      "test": "test_finalization_actual_deadl0",
+      "run_id": "retry-a2275a8b51d57df939c8",
+      "status": "failed",
+      "attempt": 2,
+      "final_phase": null,
+      "charged": null,
+      "remaining": null,
+      "epochs": null
+    },
+    {
+      "test": "forced-canceled-finalization0",
+      "run_id": "run",
+      "status": "running",
+      "attempt": 1,
+      "final_phase": "finalizing",
+      "charged": null,
+      "remaining": null,
+      "epochs": null
+    },
+    {
+      "test": "finalization0",
+      "run_id": "run",
+      "status": "running",
+      "attempt": 1,
+      "final_phase": "finalizing",
+      "charged": null,
+      "remaining": null,
+      "epochs": null
+    },
+    {
+      "test": "test_returned_finalization_fai0",
+      "run_id": "run",
+      "status": "failed",
+      "attempt": 1,
+      "final_phase": "failed",
+      "charged": 24.028841672,
+      "remaining": 275.971158328,
+      "epochs": 2
+    },
+    {
+      "test": "test_returned_finalization_fai0",
+      "run_id": "retry-8d72e3af402156476d48",
+      "status": "succeeded",
+      "attempt": 2,
+      "final_phase": "completed",
+      "charged": 77.78141214199562,
+      "remaining": 222.21858785800438,
+      "epochs": 2
+    }
+  ],
+  "cost_note": "强制取消累计25.695714481秒、剩余274.304285519秒、2轮；真实期限累计30.019853118秒含停止回收、剩余0。返回失败的第二代成功仅交付累计77.78141214199562秒、2轮不变。模块负向夹具刻意不闭合，running不代表失败；正常成功行是原Run内部账单，不冒充补充监督完整费用。",
+  "diagnostic_history": [
+    "首个红测实际原owner_cancel已停止且无响应，但原正式回执缺cancellation_request，1失败（KeyError），证据保留。",
+    "最小实现后原链1通过；补齐负向与末次重验测试后最终46通过。第一轮和中间成功不与最终相加。",
+    "扩展测试的导入排序曾被Ruff提示；在最终候选启动前修正，算法行为未因此改变。",
+    "Python3.8既有cryptography弃用警告保留；不升级锁定依赖。"
+  ],
+  "unverified": [
+    "仅根Run最终提交card窗口强制取消已验；提交前claim、worker已写终态但原监督未完成回执的竞态、训练子/更深祖先不由本批推定。",
+    "部分最终提交文件阶段原服务退出仍须分别覆盖card/entry/未提交成功事务；此前服务退出空claim和已提交成功属于旧候选独立证据。",
+    "剩余准备/导入失败多代预算、默认受监督总流程、自动接管/登记/队列和正向HTTP准入未全部闭合，公开Linux仍关闭。",
+    "WIN01待审、FMU暂缓；不授多目标、多种子、GPU、并行、跨宿主或目标Ubuntu生产资格。"
+  ],
+  "next": [
+    "补最终提交部分card/entry/未提交成功事务的原服务退出，保留原guardian证据及部分产物，并验新Run仅交付不重训。",
+    "再补训练子/更深祖先、剩余准备/导入预算窗口，汇合默认控制器、正式登记/队列及正向HTTP；全部准入满足后才开放。"
+  ],
+  "preservation": {
+    "task_data_models_partial_artifacts": "preserved",
+    "necessary_and_failure_evidence": "preserved",
+    "sealed_packages": "untouched; not rebuilt",
+    "environment": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "release": "REL-0.1.16-20261114.1",
+    "install_deploy_cleanup_gpu_stress_repack_push": false
+  },
+  "changed_files": [
+    "dsnnml/service/tpe_finalization_supervision.py",
+    "tests/service/test_linux_tpe_binding.py",
+    "README.md",
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md",
+    "design/API接入总规范.md",
+    "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md",
+    "design/文档清单与维护规则.md",
+    "design/LinuxTPE最终提交强制取消验收记录.json"
+  ],
+  "final_checks": {
+    "ruff": "passed",
+    "git_diff_check": "passed",
+    "source_manifest": "2012 files unchanged before/after numeric acceptance",
+    "documentation": "4 passed; 269 catalog entries, zero link/JSON errors; no new API",
+    "numeric_wrapper_and_adjacent_terminal": true
+  }
+}

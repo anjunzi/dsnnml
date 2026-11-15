@@ -30,7 +30,8 @@ def _paths(root):
 def _receipt_shape(value):
     keys = {"binding", "stopped", "recovery_authorized", "run_success_authorized"}
     return type(value) is dict and set(value) in (
-        keys, keys | {"worker_finalization"}, keys | {"worker_finalization", "cancellation_request"})
+        keys, keys | {"worker_finalization"}, keys | {"cancellation_request"},
+        keys | {"worker_finalization", "cancellation_request"})
 
 
 def _original_cancellation(root, order, source):
@@ -50,13 +51,25 @@ def _receipt_cancellation(root, order, source, receipt):
     worker = receipt.get("worker_finalization")
     if type(worker) is dict and worker.get("phase") == "canceled":
         _worker_failure(root, source, {**source, "tpe_finalization": worker})
-        value = _original_cancellation(root, order, source)
-        if _bytes(value) != _bytes(receipt.get("cancellation_request")):
-            raise ValueError("finalization canceled stop lost its original request")
-        return value
-    if "cancellation_request" in receipt or os.path.lexists(root / "cancel-request.json"):
-        raise ValueError("finalization failed stop cannot consume cancellation")
-    return None
+    elif "worker_finalization" not in receipt and "cancellation_request" in receipt:
+        _forced_cancellation_stop(root, receipt["stopped"])
+    else:
+        if "cancellation_request" in receipt or os.path.lexists(root / "cancel-request.json"):
+            raise ValueError("finalization failed stop cannot consume cancellation")
+        return None
+    value = _original_cancellation(root, order, source)
+    if _bytes(value) != _bytes(receipt.get("cancellation_request")):
+        raise ValueError("finalization canceled stop lost its original request")
+    return value
+
+
+def _forced_cancellation_stop(root, stopped):
+    """Only an actual owner-cancelled unreturned process, never a deadline/crash."""
+    stage = root / ".linux-tpe-stages" / stopped["linux"]["binding_sha256"]
+    raw = _decode(_read(stage / "stopped.json"))
+    if (raw["reason"] != "owner_cancel" or stopped["tree"]["exitcode"] == 0 or stopped["timed_out"]
+            or raw["response_sha256"] is not None or os.path.lexists(stage / "response.json")):
+        raise ValueError("forced finalization cancellation lacks an original unreturned owner stop")
 
 
 def _worker_failure(root, source, run):
@@ -213,6 +226,12 @@ class TPEFinalizationStopRecorder:
             receipt["worker_finalization"] = copy.deepcopy(current)
             if cancellation is not None:
                 receipt["cancellation_request"] = cancellation
+        elif current.get("phase") == "finalizing":
+            stage = self.root / ".linux-tpe-stages" / stopped["linux"]["binding_sha256"]
+            if _decode(_read(stage / "stopped.json"))["reason"] == "owner_cancel":
+                _forced_cancellation_stop(self.root, stopped)
+                receipt["cancellation_request"] = _original_cancellation(
+                    self.root, self.order, self.baseline["authorities"][-1]["run"])
         _publish(_paths(self.root)[2], receipt)
         self.recorded = True
 
@@ -247,6 +266,10 @@ def inspect_finalization_stopped(repository, request, order, *, cancellation_tok
         _returned_failure_response(root, binding, receipt["stopped"], worker, cancellation)
     elif "worker_finalization" in receipt:
         raise ValueError("finalization receipt has an unrelated worker failure")
+    elif "cancellation_request" in receipt:
+        if worker.get("phase") != "finalizing":
+            raise ValueError("forced finalization cancellation requires its original uncommitted claim")
+        cancellation = _receipt_cancellation(root, order, baseline["authorities"][-1]["run"], receipt)
     bill = baseline["authorities"][-1]["run"]["tpe_publication_settlement"]
     stopped = receipt["stopped"]
     elapsed = stopped["elapsed_seconds"]
@@ -258,7 +281,7 @@ def inspect_finalization_stopped(repository, request, order, *, cancellation_tok
     if ([_read(path) for path in paths] != raw
             or read_formal(root, binding, paths[2].name) != receipt
             or _current(repository, root, baseline, cancellation_token) != authorities
-            or (worker.get("phase") in {"failed", "canceled"}
+            or ((worker.get("phase") in {"failed", "canceled"} or "cancellation_request" in receipt)
                 and _receipt_cancellation(root, order, baseline["authorities"][-1]["run"], receipt) != cancellation)):
         raise ValueError("finalization stopped evidence changed during observation")
     return dict(version="tpe-finalization-stop-evidence-v1", run_id=root.name,
@@ -311,7 +334,9 @@ def _interrupted_cost(root, order, authorities, token=None):
     if returned:
         worker_cost = _worker_failure(root, source, {**source, "tpe_finalization": receipt["worker_finalization"]})
         _returned_failure_response(root, binding, stopped, worker_cost, cancellation)
-    elif (stopped["tree"]["exitcode"] == 0 or original_stop["reason"] not in {"completed", "owner_lost", "deadline"}
+    elif (stopped["tree"]["exitcode"] == 0
+            or original_stop["reason"] not in ({"completed", "owner_lost", "deadline"}
+                                              | ({"owner_cancel"} if cancellation is not None else set()))
             or original_stop["response_sha256"] is not None or os.path.lexists(stage / "response.json")):
         raise ValueError("finalization interruption requires an exact unreturned stage")
     if (launch["owner"] != prefix[-1][0]["stopped"]["linux"]["launch"]["owner"]
