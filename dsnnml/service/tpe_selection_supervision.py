@@ -303,6 +303,86 @@ def settle_completed_selection(repository, request, order, *, _precommit_check=N
     return saved, False
 
 
+def inspect_selection_export_budget(repository, request, order):
+    """Derive the effective budget from a proved settled selection, never a permit.
+
+    Keep the worker's original reservation/response immutable. The subsequent
+    export contract must bind this separate snapshot instead of adding both
+    bills or silently falling back to worker-only verification cost.
+    """
+    before = repository.get_run_with_order(request.runtime.run_id)
+    saved = before.get("run", {}).get(BILL) if isinstance(before, dict) else None
+    if (not isinstance(saved, dict) or saved.get("phase") != "selected"
+            or saved.get("settlement_performed") is not True):
+        raise ValueError("selection export budget requires its settled normal selection")
+    authorities = capture_delivery_authorities(repository, before)
+    report = inspect_completed_selection(repository, request, order)
+    if (report != saved or report["remaining_seconds"] <= 0 or report["time_budget_exhausted"]):
+        raise ValueError("selection export budget is changed or exhausted")
+    check_delivery_authorities(repository, authorities)
+    return {"version": "tpe-selection-export-budget-v1", "run_id": request.runtime.run_id,
+            "source_identity": report["source_identity"],
+            "authority_sha256": hashlib.sha256(_bytes(authorities)).hexdigest(),
+            "selection_bill_sha256": hashlib.sha256(_bytes(saved)).hexdigest(),
+            "reservation_sha256": report["reservation_sha256"], "response_sha256": report["response_sha256"],
+            "baseline_sha256": report["baseline_sha256"], "stopped_receipt_sha256": report["stopped_receipt_sha256"],
+            "charged_seconds": report["charged_seconds"], "remaining_seconds": report["remaining_seconds"],
+            "reserved_epochs": report["reserved_epochs"], "export_authorized": False}
+
+
+def load_selection_export_budget(repository, request, order):
+    """Read a bound budget only after full source revalidation; never repair it."""
+    root, _ = _binding(request, order)
+    path = root / "tpe-selection-export-budget.json"
+    raw = _read(path)
+    expected = inspect_selection_export_budget(repository, request, order)
+    if raw != _bytes(expected) or _read(path) != raw:
+        raise ValueError("selection export budget differs from current original evidence")
+    return expected
+
+
+def prepare_selection_export_budget(repository, request, order, *, _precommit_check=None):
+    """Bind one immutable pre-export budget under the full ancestor transaction.
+
+    This only prepares evidence; it cannot launch export or change Run state.
+    A late failure retains the intent, which must pass fresh checks on replay.
+    """
+    from dsnnml.service.tpe_cancellation import DurableTPECancellation
+
+    root, _ = _binding(request, order)
+    token = DurableTPECancellation(repository, root.parent, root.name)
+
+    def check_cancellation():
+        if token.is_requested:
+            raise ValueError("canceled selection cannot prepare an export budget")
+
+    check_cancellation()
+    expected = inspect_selection_export_budget(repository, request, order)
+    authorities = capture_delivery_authorities(repository, repository.get_run_with_order(root.name))
+    if hashlib.sha256(_bytes(authorities)).hexdigest() != expected["authority_sha256"]:
+        raise ValueError("selection export budget authority changed")
+    path = root / "tpe-selection-export-budget.json"
+    with repository._connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        repository._assert_authority(connection, authorities)
+        if _precommit_check is not None:
+            _precommit_check()
+        check_cancellation()
+        if inspect_selection_export_budget(repository, request, order) != expected:
+            raise ValueError("selection export budget changed before binding")
+        reused = os.path.lexists(path)
+        if reused:
+            if _read(path) != _bytes(expected):
+                raise ValueError("existing selection export budget cannot be replaced")
+        else:
+            _publish(path, expected)
+        if load_selection_export_budget(repository, request, order) != expected:
+            raise ValueError("selection export budget changed before commit")
+        check_cancellation()
+        repository._assert_authority(connection, authorities)
+    return expected, reused
+
+
 def _failure_evidence(authorities, bill, run_id):
     return {"version": "linux-tpe-selection-failure-v1", "run_id": run_id, "stage": "selection",
             "phase": "failed", "authority_sha256": hashlib.sha256(_bytes(authorities)).hexdigest(),

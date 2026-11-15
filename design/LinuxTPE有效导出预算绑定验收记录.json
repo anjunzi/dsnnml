@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "664995a",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_budget_binding_export_consumers_pending",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "92c275c1dfeababc855ae1bb2247d8d740f218161cd2cb6cf38aedb975d53d2a",
+    "tests/service/test_linux_tpe_selection_supervision.py": "289cc1e6524deccfce37d10f3a925f374c22a48f4109ec0a83411e98144d38e9"
+  },
+  "changes": [
+    "Prepare a separate immutable effective export budget from the settled phase=selected supervisor bill. Preserve the original worker reservation and response; do not sum two bills or choose the cheaper one.",
+    "Bind the whole ancestor authority, original response/reservation, baseline and original stopped receipt. Reprove the actual source and selection before binding, under the transaction, and after publication of the budget file.",
+    "Exact replay does not charge or replace anything; corrupted existing budget, changed authority or new export intent rejects. A failed late transaction retains its evidence rather than deleting or repairing it.",
+    "Preparation rejects durable cancellation; reading already-bound valid evidence remains read-only and does not grant export permission. The budget explicitly has export_authorized=false.",
+    "The existing ordinary-export fence remains. Export startup, execution, terminal accounting, historical readers and publication do not yet consume this budget; default controllers and public HTTP admission are unchanged."
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-budget-green-fg0d1ny7",
+    "source_manifest_sha256": "241431cf0dcc64d2c5ba169ada7d4a1e5f3d1f571e90201981e2afc94523fe8d",
+    "files": 2011,
+    "bytes": 14535548,
+    "source_unchanged_after_cpu": true,
+    "candidate_and_workspace_rechecked_after_regressions": true,
+    "mismatches": []
+  },
+  "red": {
+    "report": ".artifact-work/linux-tpe-selection-budget-red-20261115.xml",
+    "sha256": "1af2eee53a77950f99f6d3af0c62d3faf1f17d084ff62d3b463d8ff1804406af",
+    "manifest_sha256": "776d79e80bd6b222b5fe1addd912b26c3fccf7d169879f406a514826c0dc7639",
+    "failed": 2, "deselected": 4, "seconds": 1.866,
+    "reason": "Expected red: missing prepare_selection_export_budget import before training. Original failure evidence retained."
+  },
+  "cpu": {
+    "report": ".artifact-work/linux-tpe-selection-budget-green-20261115.xml",
+    "sha256": "fbc4369ba646bc94740105b3183332372055b1f26779eb64a6d3b196229a1b54",
+    "passed": 4, "deselected": 2, "seconds": 225.931,
+    "scope": "Actual root and completed-training-child selection, each with and without late cancellation. The two non-canceled cases additionally prepare and replay the bound budget, reject tampering and a transactional export intent, and verify read-only behavior after cancellation.",
+    "invariants": [
+      "Selection workers forbid optimizer updates and ONNX export; setup uses only the authorized minimal CPU training.",
+      "Prepared budget uses the settled supervisor cost and unchanged reserved epochs; original response, reservation and source files remain unchanged.",
+      "Before selection settlement, preparation rejects without creating a budget file.",
+      "Both ordinary export owner arming and direct execution still refuse the supervised-selection path, including after successful budget preparation.",
+      "The two interrupted-selection delivery chains were deselected, not rerun or counted as passes. Their previous evidence retains its original candidate identity."
+    ]
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-budget-contracts-20261115.xml",
+    "sha256": "a5fad67e012650093cc5ccb138dd76ff5ac378c7ae1aa5f4f4e6afb44531ffcb",
+    "passed": 140, "skipped": 10, "seconds": 26.87,
+    "scope": "Same frozen candidate: delivery/ancestor and export execution/settlement transactions, pre-export cancellation budget, and public Linux HTTP/runtime refusal contracts. No training in this suite.",
+    "skip_reason": "Five root export/publication source variants and five grandparent variants have no corresponding ancestor; explicit inapplicability, not qualified behavior.",
+    "warning": "Existing cryptography Python 3.8 deprecation; no dependency change."
+  },
+  "documentation": {
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-selection-budget-docs-20261115.xml",
+    "sha256": "6e0131924b776c9583e13ee296f28e23dcb4e4ff87cbf5bde840a28d666643bf",
+    "passed": 4, "seconds": 3.32, "catalog_files": 247, "catalog_errors": [],
+    "warning": "Windows test process exited 0; existing ignored pyreadline3 destructor warning afterward. Not a WIN01 or Windows process qualification.",
+    "updated": ["README.md", "design/算法服务演进计划.md", "design/项目当前状态与交付基线.md",
+      "design/未完成开发与待确认清单.md", "design/API接入总规范.md", "design/CNN自动调参接入指南.md",
+      "sample_data/WORKFLOWS.md", "design/文档清单与维护规则.md"]
+  },
+  "remaining": [
+    "Use the bound budget consistently in export supervisor binding, worker deadline, terminal and settlement cost, historical selection/ancestor readers and publication; retain immutable original response/reservation.",
+    "Qualify downstream real CPU success and failure before removing the temporary fence. Prepared evidence alone is not dispatch authority or an approved final delivery.",
+    "Complete selection failure/cancellation/exhaustion, default controller and automatic takeover, remaining delivery exits, formal registration, queue restart and positive HTTP admission."
+  ],
+  "constraints": [
+    "Python 3.8 and locked dependencies unchanged. Preserve actual tasks/models, partial artifacts, failed evidence and both sealed archives.",
+    "No install, deployment, GPU, stress, cleanup, repack or push; no Windows process or WIN01 qualification. WIN01 pending, FMU deferred.",
+    "No additional client parameters or positive Linux sample; no multi-objective, parallel, GPU or cross-host opening."
+  ]
+}

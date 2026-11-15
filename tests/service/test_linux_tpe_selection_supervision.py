@@ -83,7 +83,8 @@ def _returned_selection(context):
 
 
 @pytest.mark.parametrize("kind", ["root", "child"])
-def test_returned_selection_accounts_original_stop_without_changing_result(tmp_path, monkeypatch, kind):
+@pytest.mark.parametrize("late_cancel", [True, False])
+def test_returned_selection_accounts_original_stop_without_changing_result(tmp_path, monkeypatch, kind, late_cancel):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
     from dsnnml.service.node_worker import NodeWorkerError
@@ -95,6 +96,7 @@ def test_returned_selection_accounts_original_stop_without_changing_result(tmp_p
         inspect_completed_selection,
         inspect_interrupted_selection,
         inspect_selection_stopped,
+        prepare_selection_export_budget,
         settle_completed_selection,
     )
     from dsnnml.service.tpe_supervision import TPERegisteredRootStopRecorder
@@ -127,6 +129,9 @@ def test_returned_selection_accounts_original_stop_without_changing_result(tmp_p
     with pytest.raises(ValueError):
         inspect_interrupted_selection(repo, request, order)
     report = inspect_completed_selection(repo, request, order)
+    with pytest.raises(ValueError):
+        prepare_selection_export_budget(repo, request, order)
+    assert not (root / "tpe-selection-export-budget.json").exists()
     assert report["phase"] == "selected" and not report["settlement_performed"]
     assert not report["recovery_authorized"] and not report["time_budget_exhausted"]
     assert report["charged_seconds"] == pytest.approx(
@@ -142,7 +147,8 @@ def test_returned_selection_accounts_original_stop_without_changing_result(tmp_p
     finally:
         marker.unlink(missing_ok=True)
     # A late cancellation must not erase already consumed supervised cost.
-    request_tpe_cancellation(repo, tmp_path, root.name, reason="stop after selected worker returns")
+    if late_cancel:
+        request_tpe_cancellation(repo, tmp_path, root.name, reason="stop after selected worker returns")
     original = _files(root)
     bill, reused = settle_completed_selection(repo, request, order)
     assert not reused and bill == {**report, "settlement_performed": True}
@@ -165,6 +171,69 @@ def test_returned_selection_accounts_original_stop_without_changing_result(tmp_p
         finally:
             path.write_bytes(raw)
     assert inspect_completed_selection(repo, request, order) == bill and _files(root) == original
+    if late_cancel:
+        with pytest.raises(ValueError, match="cancel"):
+            prepare_selection_export_budget(repo, request, order)
+        assert _files(root) == original
+    else:
+        _check_selection_export_budget(repo, request, order, bill, selected)
+
+
+def _check_selection_export_budget(repo, request, order, bill, selected):
+    import hashlib
+
+    from dsnnml.service.tpe_cancellation import request_tpe_cancellation
+    from dsnnml.service.tpe_journal import _bytes
+    from dsnnml.service.tpe_selection_supervision import (
+        inspect_selection_export_budget,
+        load_selection_export_budget,
+        prepare_selection_export_budget,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+
+    root = request.runtime.local_workspace()
+    original = _files(root)
+    before = repo.get_run_with_order(root.name)
+    budget = inspect_selection_export_budget(repo, request, order)
+    assert not budget["export_authorized"]
+    assert budget["selection_bill_sha256"] == hashlib.sha256(_bytes(bill)).hexdigest()
+    assert budget["reservation_sha256"] == hashlib.sha256(_bytes(selected)).hexdigest()
+    for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
+        assert budget[key] == bill[key]
+    assert budget["charged_seconds"] >= selected["charged_seconds"]
+    marker = root / "tpe-export-supervision-start.json"
+    path = root / "tpe-selection-export-budget.json"
+    try:
+        with pytest.raises(ValueError):
+            prepare_selection_export_budget(repo, request, order, _precommit_check=lambda: marker.write_text("{}"))
+        assert not path.exists()
+    finally:
+        marker.unlink(missing_ok=True)
+    assert _files(root) == original and repo.get_run_with_order(root.name) == before
+    assert prepare_selection_export_budget(repo, request, order) == (budget, False)
+    assert prepare_selection_export_budget(repo, request, order) == (budget, True)
+    assert load_selection_export_budget(repo, request, order) == budget
+    after = _files(root)
+    assert set(after) - set(original) == {path.name}
+    assert all(after[name] == raw for name, raw in original.items())
+    raw = path.read_bytes()
+    try:
+        path.write_text("{}")
+        damaged = _files(root)
+        with pytest.raises(ValueError):
+            load_selection_export_budget(repo, request, order)
+        with pytest.raises(ValueError):
+            prepare_selection_export_budget(repo, request, order)
+        assert _files(root) == damaged
+    finally:
+        path.write_bytes(raw)
+    request_tpe_cancellation(repo, root.parent, root.name, reason="cancel after budget binding")
+    canceled_files = _files(root)
+    with pytest.raises(ValueError, match="cancel"):
+        prepare_selection_export_budget(repo, request, order)
+    assert load_selection_export_budget(repo, request, order) == budget  # Reading is not dispatch.
+    assert _files(root) == canceled_files and repo.get_run_with_order(root.name) == before
+    _assert_supervised_selection_cannot_use_old_export(repo, request, order, selected)
 
 
 def _assert_supervised_selection_cannot_use_old_export(repo, request, order, selected):
