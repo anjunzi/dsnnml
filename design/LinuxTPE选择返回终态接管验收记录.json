@@ -1,0 +1,379 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "fc95404",
+  "requirement_id": "OPT-01i",
+  "status": "returned_failure_and_cancellation_restart_qualified",
+  "production_changed": false,
+  "public_linux_enabled": false,
+  "included_in_release": false,
+  "source_audit": {
+    "files_verified": 2012,
+    "manifest_sha256": "efd887e5c8ebfbbf0754400c0dacbac8208a7647a2700a3f2ed6acc4bf20c7e4",
+    "compared_candidate": "/tmp/dsnnml-tpe-selection-restart-qualified-im5sspka",
+    "production_bytes_unchanged": true,
+    "changed_files": [
+      "tests/service/test_linux_tpe_selection_supervision.py"
+    ],
+    "changed_test_definitions": [
+      "_selection_owner",
+      "test_service_restart_consumes_original_selection_stop"
+    ],
+    "all_other_test_ast_unchanged": true,
+    "source_files": {
+      "tests/service/test_linux_tpe_selection_supervision.py": "4e031101de437010ce715bb12983255e3030180bb1016fefc38914ffc7e855ba"
+    },
+    "observations": [
+      {
+        "case": "test_service_restart_consumes_10",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "canceled",
+        "charged_seconds": 7.5254000649999995,
+        "remaining_seconds": 292.474599935,
+        "reserved_epochs": 2,
+        "stopped_reason": "completed",
+        "response_sha256": "feb8c6c8fa299835dfb8d6f3f95f6bb252071b23b181b0cb060c8e3f51a59948",
+        "closure_sha256": "cdb5e2271e967b7cebc806ad495c4ef993a0172952b86bd3eceae5ef754c55f8"
+      },
+      {
+        "case": "test_service_restart_consumes_7",
+        "run_id": "retry-e6b096553015d32c960d",
+        "attempt": 2,
+        "status": "canceled",
+        "charged_seconds": 22.775497747,
+        "remaining_seconds": 277.22450225299997,
+        "reserved_epochs": 3,
+        "stopped_reason": "completed",
+        "response_sha256": "b5713be4010f57997cd4beac3881257c5455c1c59fd88a14628b4b8a6c0fd02d",
+        "closure_sha256": "63fa0bacd299b37b8c308030937140c8a3a432ebae611017ad52902e2b204862"
+      },
+      {
+        "case": "test_service_restart_consumes_5",
+        "run_id": "retry-e6b096553015d32c960d",
+        "attempt": 2,
+        "status": "failed",
+        "charged_seconds": 22.878230206999998,
+        "remaining_seconds": 277.12176979299994,
+        "reserved_epochs": 3,
+        "stopped_reason": "completed",
+        "response_sha256": "86306433e6a2173f0282b18c6cfa9a2cd58c9820f9c5a68265e0305d82a71ae5",
+        "closure_sha256": "7513dd51615d3ee004dd2e7a58649d324cce06ac799e276d7c8941912bf205d7"
+      },
+      {
+        "case": "test_service_restart_consumes_6",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "canceled",
+        "charged_seconds": 7.478464772,
+        "remaining_seconds": 292.52153522799995,
+        "reserved_epochs": 2,
+        "stopped_reason": "completed",
+        "response_sha256": "feb8c6c8fa299835dfb8d6f3f95f6bb252071b23b181b0cb060c8e3f51a59948",
+        "closure_sha256": "587ee2bc64f31bacab545d9791e39cc8c86b8fa95db1dfc9a8d27a6b70616165"
+      },
+      {
+        "case": "test_service_restart_consumes_3",
+        "run_id": "retry-e6b096553015d32c960d",
+        "attempt": 2,
+        "status": "failed",
+        "charged_seconds": 22.932794936,
+        "remaining_seconds": 277.06720506399995,
+        "reserved_epochs": 3,
+        "stopped_reason": "completed",
+        "response_sha256": "86306433e6a2173f0282b18c6cfa9a2cd58c9820f9c5a68265e0305d82a71ae5",
+        "closure_sha256": "d7c40cb05fdaa2bb2193728ccffa78adbdf7b5b8df72eb125e38947b542de85a"
+      },
+      {
+        "case": "test_service_restart_consumes_8",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "canceled",
+        "charged_seconds": 7.549929542,
+        "remaining_seconds": 292.45007045799997,
+        "reserved_epochs": 2,
+        "stopped_reason": "completed",
+        "response_sha256": "feb8c6c8fa299835dfb8d6f3f95f6bb252071b23b181b0cb060c8e3f51a59948",
+        "closure_sha256": "4eb92291b05f471e6caf090d6a97cf85cf62491885bdd69baf38e7d1f1cfa175"
+      },
+      {
+        "case": "test_service_restart_consumes_2",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "failed",
+        "charged_seconds": 7.775211826,
+        "remaining_seconds": 292.224788174,
+        "reserved_epochs": 2,
+        "stopped_reason": "completed",
+        "response_sha256": "a34e59f26bad5e8de077639b02e230ada8807f2c8f683d5281d5ab388fdd2e1c",
+        "closure_sha256": "37e81ee6eee063cee1d501538af03446f5cd3c98d793e4369af77538202b3d8a"
+      },
+      {
+        "case": "test_service_restart_consumes_0",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "failed",
+        "charged_seconds": 7.458575731,
+        "remaining_seconds": 292.541424269,
+        "reserved_epochs": 2,
+        "stopped_reason": "completed",
+        "response_sha256": "a34e59f26bad5e8de077639b02e230ada8807f2c8f683d5281d5ab388fdd2e1c",
+        "closure_sha256": "1be01fba17488086dc3a6b0b20ae571ddcdd8ec9d3e20198bd5c93a3923abe2b"
+      },
+      {
+        "case": "test_service_restart_consumes_9",
+        "run_id": "retry-e6b096553015d32c960d",
+        "attempt": 2,
+        "status": "canceled",
+        "charged_seconds": 22.742019023,
+        "remaining_seconds": 277.257980977,
+        "reserved_epochs": 3,
+        "stopped_reason": "completed",
+        "response_sha256": "b5713be4010f57997cd4beac3881257c5455c1c59fd88a14628b4b8a6c0fd02d",
+        "closure_sha256": "4a19d49f383356e77849bbed1bffcc88ef9838e4c45cf87eebaa5e3179fa9b65"
+      },
+      {
+        "case": "test_service_restart_consumes_11",
+        "run_id": "retry-e6b096553015d32c960d",
+        "attempt": 2,
+        "status": "canceled",
+        "charged_seconds": 22.693882398,
+        "remaining_seconds": 277.30611760200003,
+        "reserved_epochs": 3,
+        "stopped_reason": "completed",
+        "response_sha256": "b5713be4010f57997cd4beac3881257c5455c1c59fd88a14628b4b8a6c0fd02d",
+        "closure_sha256": "55b4923a2acfb5a8a909770f7241e58508153cb954070ad9502f75ddf2ac2370"
+      },
+      {
+        "case": "test_service_restart_consumes_4",
+        "run_id": "run",
+        "attempt": 1,
+        "status": "failed",
+        "charged_seconds": 7.584502195,
+        "remaining_seconds": 292.415497805,
+        "reserved_epochs": 2,
+        "stopped_reason": "completed",
+        "response_sha256": "a34e59f26bad5e8de077639b02e230ada8807f2c8f683d5281d5ab388fdd2e1c",
+        "closure_sha256": "38b6463edfd1e1a45883e246ca0c8902557d0bd85b009ac035168e1532f58a80"
+      },
+      {
+        "case": "test_service_restart_consumes_1",
+        "run_id": "retry-e6b096553015d32c960d",
+        "attempt": 2,
+        "status": "failed",
+        "charged_seconds": 22.765640927,
+        "remaining_seconds": 277.23435907300006,
+        "reserved_epochs": 3,
+        "stopped_reason": "completed",
+        "response_sha256": "86306433e6a2173f0282b18c6cfa9a2cd58c9820f9c5a68265e0305d82a71ae5",
+        "closure_sha256": "bc89379d9c6dc1ef5af5e0a8be56e7d01e24d659dfd62ac0f4de362f80d41324"
+      }
+    ]
+  },
+  "reports": [
+    {
+      "name": "selection-returned-restart-probe",
+      "path": ".artifact-work/linux-tpe-selection-returned-restart-probe-20261115.xml",
+      "sha256": "7e0d1b6d16704850f037daf2be2495fc5e15c67a849a5b913b28bf26df3eafbd",
+      "candidate": "/tmp/dsnnml-tpe-selection-returned-restart-probe-ff88d0c3",
+      "manifest_sha256": "efd887e5c8ebfbbf0754400c0dacbac8208a7647a2700a3f2ed6acc4bf20c7e4",
+      "files": 2012,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_selection_supervision.py",
+        "-k",
+        "test_service_restart_consumes_original_selection_stop and failed and owner_exit and root",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-selection-returned-restart-probe-ff88d0c3/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-returned-restart-probe-20261115.xml",
+        "--tb=short"
+      ],
+      "terminal_returncode": 0,
+      "unchanged_sources": true,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 15.126,
+      "cases": [
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[failed-owner_exit-root]",
+          "seconds": 14.775
+        }
+      ]
+    },
+    {
+      "name": "selection-returned-restart-qualified",
+      "path": ".artifact-work/linux-tpe-selection-returned-restart-qualified-20261115.xml",
+      "sha256": "79d7ac123dfbc4e380665568406f01f9866d4be366494fd1c18674ced8f8657f",
+      "candidate": "/tmp/dsnnml-tpe-selection-returned-restart-qualified-97amgks_",
+      "manifest_sha256": "efd887e5c8ebfbbf0754400c0dacbac8208a7647a2700a3f2ed6acc4bf20c7e4",
+      "files": 2012,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_selection_supervision.py",
+        "-k",
+        "test_service_restart_consumes_original_selection_stop and not interrupted",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-selection-returned-restart-qualified-97amgks_/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-returned-restart-qualified-20261115.xml",
+        "--tb=short"
+      ],
+      "terminal_returncode": 0,
+      "unchanged_sources": true,
+      "tests": 12,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 435.303,
+      "cases": [
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[failed-owner_exit-root]",
+          "seconds": 14.742
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[failed-owner_exit-child]",
+          "seconds": 56.457
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[failed-before_commit-root]",
+          "seconds": 12.479
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[failed-before_commit-child]",
+          "seconds": 67.798
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[failed-before_status_replace-root]",
+          "seconds": 12.158
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[failed-before_status_replace-child]",
+          "seconds": 56.366
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[canceled-owner_exit-root]",
+          "seconds": 11.876
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[canceled-owner_exit-child]",
+          "seconds": 55.95
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[canceled-before_commit-root]",
+          "seconds": 12.094
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[canceled-before_commit-child]",
+          "seconds": 67.118
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[canceled-before_status_replace-root]",
+          "seconds": 12.022
+        },
+        {
+          "name": "test_service_restart_consumes_original_selection_stop[canceled-before_status_replace-child]",
+          "seconds": 55.888
+        }
+      ]
+    }
+  ],
+  "default_regression": {
+    "path": ".artifact-work/selection-returned-restart-default-20261115.xml",
+    "sha256": "d6c0e9eaaa369a8093cebc58bb876a63cb3e67afe8325a420a4a794569717073",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 13.327
+  },
+  "implementation": "直接复用fc95404生产实现，没有发现需要另写执行器或改动算法的缺口；仅扩展选择测试owner和同一重启验收入口。最初探测1项通过，不虚构红测、不与最终12相加。",
+  "acceptance_scope": {
+    "matrix": "根/训练子 × 原选择返回failed/canceled × owner_exit/before_commit/before_status_replace，共12项新CPU/HTTP通过；另1项原interrupted-owner_exit-root默认路径通过。",
+    "mechanism": "真实选择工作进程产生原失败/取消响应，原guardian持久停止及formal标记后已退出；服务owner在结算前等待并由测试实际终止。两个闭合事务/副本窗口仍为安全点故障注入，未声称逐点额外杀死重启服务。",
+    "live_owner": "正式停止回执已经存在，但原服务owner仍活动时调用协调器，Run和文件不变；只有原owner退出后才能接管。",
+    "refusals": "每条链覆盖缺formal完成标记、缺原stop、损坏baseline/receipt、缺/损坏原response、观察running/unknown时拒绝；canceled另覆盖缺取消请求；训练子覆盖祖先Run篡改拒绝。全部拒绝检查对Run/文件不写入，恢复测试注入后继续原链。",
+    "http": "通过真实create_app/JobManager启动和HTTP TestClient查询：失败保持failed，retry返回503 TPE_RUNTIME_UNAVAILABLE；取消保持canceled，retry返回409 TPE_RETRY_NOT_AVAILABLE。未派发future；不是公开Linux正向提交或重试验收。",
+    "preservation": "原response摘要与原stop及结算账单一致；取消请求原文与原receipt一致；训练文件、阶段凭据、完整祖先和闭合意图保持不变。重复接管不重复计费。",
+    "budget": "每条链沿用原300秒累计预算，根2轮、训练子3轮；费用和剩余额度见source_audit.observations，不给新Run退款或重置预算；接管没有调用训练或导出。",
+    "excluded": "主验收40项未选择；默认路径回归51项未选择。未重跑全部原未返回响应矩阵或全模型回归；生产字节与前批完全相同，按原证据身份复用。",
+    "warning": "保留既有Python3.8/cryptography弃用提示，未升级依赖。"
+  },
+  "reused_evidence": {
+    "record": "design/LinuxTPE选择正式接管验收记录.json",
+    "candidate": "/tmp/dsnnml-tpe-selection-restart-qualified-im5sspka",
+    "reports": [
+      {
+        "name": "selection-restart-adjacent",
+        "path": ".artifact-work/selection-restart-adjacent-20261115.xml",
+        "sha256": "f1f683f776fd23befc64d6e5d51b9ffced347ce3578d87cdf34587639e82a6bc",
+        "tests": 4,
+        "seconds": 254.709
+      },
+      {
+        "name": "selection-restart-linux-contracts",
+        "path": ".artifact-work/selection-restart-linux-contracts-20261115.xml",
+        "sha256": "db252c063d03bb8287fd38f1a6f8e45283a9e06b0eb9fe7d9de8e27d4871b640",
+        "tests": 13,
+        "seconds": 5.863
+      },
+      {
+        "name": "selection-restart-win-contracts",
+        "path": ".artifact-work/selection-restart-win-contracts-20261115.xml",
+        "sha256": "9f64a046b5d50c0a57eae31484a3a5f3eb78fbc7df1239b1b49d5fa74e9feb17",
+        "tests": 13,
+        "seconds": 7.264
+      },
+      {
+        "name": "selection-restart-history-contracts",
+        "path": ".artifact-work/selection-restart-history-contracts-20261115.xml",
+        "sha256": "53bd2a3cef5512a770f88653d2417f79652c80c144d2a2b91fbd14c1cab97394",
+        "tests": 84,
+        "seconds": 26.112
+      },
+      {
+        "name": "selection-restart-http-gate",
+        "path": ".artifact-work/selection-restart-http-gate-20261115.xml",
+        "sha256": "3dde2d51a50afbe49e32dbbea924b83bd74dc55eda1a952dd1b8aab8311c5a48",
+        "tests": 1,
+        "seconds": 3.783
+      }
+    ],
+    "basis": "2012文件核对，只有测试文件中两个定义改变，全部生产字节和其余测试AST不变。前批6条重启、4条相邻CPU、Linux97/Windows13合同、1项门禁不计入本轮通过；本轮另实跑1条旧默认路径。",
+    "not_rerun_or_added_to_current_pass_count": true
+  },
+  "remaining": [
+    "优先接通原导出阶段主进程退出后的正式结算/闭合和HTTP重启协调，再推进发布及收尾阶段；复用现有原阶段执行器、全祖先和累计预算，不重新训练。",
+    "选择真实期限停止后的正式重启窗口、选择后阶段间隙及闭合事务中真实进程退出仍待对应实际验收，不由本批返回失败/取消推定通过。",
+    "准备/导入失败后下一代续接、登记/队列、多代预算及正向HTTP；所有对应准入完成后才开放Linux。",
+    "WIN01待审，FMU暂缓；多目标/多种子/GPU/跨宿主不由本批放行。"
+  ],
+  "preservation": {
+    "tasks_models_and_evidence_preserved": true,
+    "dependencies_changed": false,
+    "packages_rebuilt": false,
+    "install_deploy_cleanup_push": false
+  },
+  "documentation_checks": {
+    "status": "passed",
+    "catalog_files": 283,
+    "catalog_errors": [],
+    "report": {
+      "path": ".artifact-work/selection-returned-restart-docs-20261115.xml",
+      "sha256": "af8c48aae928f835fb6bc59ae61b05e3beb994727a60cf47f2e186eb86dae411",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 2.486
+    },
+    "ruff": "changed test file passed",
+    "diff_check": "passed; pre-existing CRLF normalization notices only"
+  }
+}

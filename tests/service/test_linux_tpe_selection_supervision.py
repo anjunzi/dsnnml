@@ -32,9 +32,11 @@ def _selection_pause(context):
                                 cancellation_token=Pause())
 
 
-def _selection_owner(directory, kind):
+def _selection_owner(directory, kind, outcome="interrupted"):
+    from dsnnml.domain.cancellation import CancellationRequested
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
+    from dsnnml.service.node_worker import NodeWorkerError
     from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
     from dsnnml.service.tpe_order_contract import prepare_tpe_order
     from dsnnml.service.tpe_selection_supervision import TPESelectionStopRecorder
@@ -64,7 +66,24 @@ def _selection_owner(directory, kind):
                           TPERegisteredRootStopRecorder(repo, request, order), 300, None)
     recorder = TPESelectionStopRecorder(repo, request, order)
     (jobs / "selection-run.json").write_text(json.dumps(root.name))
-    dispatch._execute(request, _selection_pause, recorder, recorder.baseline["source"]["remaining_seconds"], None)
+    if outcome == "interrupted":
+        worker = _selection_pause
+    else:
+        from tests.service.test_linux_tpe_lifecycle import (
+            _selection_cooperative_cancel,
+            _selection_returned_failure,
+        )
+
+        worker = {"failed": _selection_returned_failure, "canceled": _selection_cooperative_cancel}[outcome]
+    try:
+        dispatch._execute(request, worker, recorder, recorder.baseline["source"]["remaining_seconds"], None)
+    except (CancellationRequested, NodeWorkerError):
+        if outcome == "interrupted":
+            raise
+        # The original stage has really returned and been reaped. Pause this
+        # service owner before settlement so the parent can test its real exit.
+        assert recorder.recorded and "tpe_selection_settlement" not in repo.get_run(root.name)
+        _wait(context)
 
 
 def _returned_selection(context):
@@ -1074,7 +1093,8 @@ def _assert_supervised_selection_cannot_use_old_export(repo, request, order, sel
 
 @pytest.mark.parametrize("kind", ["root", "child"])
 @pytest.mark.parametrize("window", ["owner_exit", "before_commit", "before_status_replace"])
-def test_service_restart_consumes_original_selection_stop(tmp_path, monkeypatch, kind, window):
+@pytest.mark.parametrize("outcome", ["interrupted", "failed", "canceled"])
+def test_service_restart_consumes_original_selection_stop(tmp_path, monkeypatch, kind, window, outcome):
     from types import SimpleNamespace
 
     from fastapi.testclient import TestClient
@@ -1094,7 +1114,8 @@ def test_service_restart_consumes_original_selection_stop(tmp_path, monkeypatch,
     from tests.service.test_cnn_progress_inspection import _files
     from tests.service.test_tpe_queue import _StopAt
 
-    owner = multiprocessing.get_context("spawn").Process(target=_selection_owner, args=(str(tmp_path), kind))
+    terminal = "canceled" if outcome == "canceled" else "failed"
+    owner = multiprocessing.get_context("spawn").Process(target=_selection_owner, args=(str(tmp_path), kind, outcome))
     owner.start()
     try:
         _await(lambda: (tmp_path / "selection-run.json").exists(), limit=120)
@@ -1132,14 +1153,18 @@ def test_service_restart_consumes_original_selection_stop(tmp_path, monkeypatch,
             with pytest.raises(CancellationRequested):
                 close_selection_failure(repo, tmp_path, root.name, error="original interrupted selection close",
                                         cancellation_token=_StopAt("tpe_failure_" + window))
-            assert repo.get_run(root.name)["status"] == ("failed" if window == "before_status_replace" else "running")
+            assert repo.get_run(root.name)["status"] == (terminal if window == "before_status_replace" else "running")
             assert (root / "status.json").read_bytes() == preserved["status.json"]
             intent = (root / "tpe-selection-failure-completion/entry.json").read_bytes()
         receipt = json.loads((root / "tpe-selection-exit.json").read_text())
         stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
-        for path, damage in ((stage / "recorded.json", None), (stage / "stopped.json", None),
-                             (root / "tpe-selection-baseline.json", b"{}"),
-                             (root / "tpe-selection-exit.json", b"{}")):
+        faults = [(stage / "recorded.json", None), (stage / "stopped.json", None),
+                  (root / "tpe-selection-baseline.json", b"{}"), (root / "tpe-selection-exit.json", b"{}")]
+        if outcome != "interrupted":
+            faults.extend([(stage / "response.json", None), (stage / "response.json", b"{}")])
+        if outcome == "canceled":
+            faults.append((root / "cancel-request.json", None))
+        for path, damage in faults:
             raw = path.read_bytes()
             try:
                 if damage is None:
@@ -1173,17 +1198,19 @@ def test_service_restart_consumes_original_selection_stop(tmp_path, monkeypatch,
         app = create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)
         with TestClient(app) as client:
             response = client.get("/jobs/" + root.name)
-            assert response.status_code == 200 and response.json()["status"] == "failed"
+            assert response.status_code == 200 and response.json()["status"] == terminal
             assert (root / "status.json").read_bytes() == _bytes(repo.get_run(root.name))
             response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "selection-restart"})
-            assert response.status_code == 503 and response.json()["error"]["code"] == "TPE_RUNTIME_UNAVAILABLE"
+            assert response.status_code == (409 if outcome == "canceled" else 503)
+            assert response.json()["error"]["code"] == (
+                "TPE_RETRY_NOT_AVAILABLE" if outcome == "canceled" else "TPE_RUNTIME_UNAVAILABLE")
             assert not app.state.manager._futures
         final = repo.get_run(root.name)
         bill = final["tpe_selection_settlement"]
-        assert bill["phase"] == "interrupted" and bill["settlement_performed"]
+        assert bill["phase"] == outcome and bill["settlement_performed"]
         assert bill["reserved_epochs"] == (2 if kind == "root" else 3) and not bill["recovery_authorized"]
         assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(300)
-        assert inspect_closed_selection_failure(repo, tmp_path, root.name)["phase"] == "failed"
+        assert inspect_closed_selection_failure(repo, tmp_path, root.name)["phase"] == terminal
         after = _files(root)
         assert all(after[name] == raw for name, raw in preserved.items() if name != "status.json")
         assert all(after[name] == raw for name, raw in original.items() if name != "status.json")
