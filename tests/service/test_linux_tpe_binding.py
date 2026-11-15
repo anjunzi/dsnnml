@@ -911,6 +911,165 @@ def test_finalization_partial_exit_preserves_files_and_recovers_without_training
     assert {p.name: p.read_bytes() for p in directory.iterdir()} == partial
 
 
+def _pause_during_finalization(context, target, occurrence):
+    from tests.service.test_linux_tpe_owner_exit import _wait
+
+    original = context.cancellation_token
+
+    class WaitBeforeCommit:
+        count = 0
+
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == target:
+                self.count += 1
+                if self.count == occurrence:
+                    _wait(context)
+
+    context.cancellation_token = WaitBeforeCommit()
+    return _checked_finalization_success(context)
+
+
+def _pause_before_finalization_commit(context):
+    return _pause_during_finalization(context, "tpe_completion_before_commit", 1)
+
+
+def _pause_after_finalization_card(context):
+    return _pause_during_finalization(context, "tpe_completion_publish", 2)
+
+
+def _pause_after_finalization_entry(context):
+    return _pause_during_finalization(context, "tpe_completion_publish", 3)
+
+
+def _partial_finalization_owner(directory, window):
+    from pathlib import Path
+
+    from dsnnml.service.tpe_finalization_supervision import TPEFinalizationStopRecorder
+
+    repo, root, order, request = _published_selected_root(Path(directory))
+    bill = repo.get_run(root.name)["tpe_publication_settlement"]
+    worker = {"card": _pause_after_finalization_card, "entry": _pause_after_finalization_entry,
+              "transaction": _pause_before_finalization_commit}[window]
+    dispatch._execute(request, worker,
+                      TPEFinalizationStopRecorder(repo, request, order), bill["remaining_seconds"], None)
+
+
+@pytest.mark.parametrize("window", ["card", "entry", "transaction"])
+def test_partial_finalization_service_exit_recovers_without_training(tmp_path, window):
+    import hashlib
+    import multiprocessing
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.app import create_app
+    from dsnnml.service.linux_search_supervision import encoded
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.order_repository import ProductionOrderRepository, ReadOnlyRunRepository
+    from dsnnml.service.pod_process_identity import observe_pod_process
+    from dsnnml.service.tpe_completion import (
+        close_tpe_finalization_failure,
+        inspect_closed_tpe_finalization_failure,
+        load_completed_tpe_run,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_owner_exit import _await
+    from tests.service.test_linux_tpe_selection_supervision import _recover_selected_finalization
+
+    owner = multiprocessing.get_context("spawn").Process(target=_partial_finalization_owner, args=(str(tmp_path), window))
+    owner.start()
+    root = tmp_path / "run"
+    try:
+        _await(lambda: (root / "worker-ready").exists(), limit=60)
+        # Do not initialize a writing repository while the worker holds its uncommitted transaction.
+        reader = ReadOnlyRunRepository(tmp_path / "control_plane.sqlite3")
+        before, files = reader.get_run_with_order(root.name), _files(root)
+        assert before["run"]["status"] == "running" and "tpe_completion" not in before["run"]
+        assert before["run"]["tpe_finalization"]["phase"] == "finalizing"
+        directory = root / "tpe-completion"
+        partial = {p.name: p.read_bytes() for p in directory.iterdir()}
+        expected = {"card.json"}
+        if window != "card":
+            expected.add("entry.json")
+        if window == "transaction":
+            expected.add("run.json")
+            assert json.loads(partial["run.json"])["status"] == "succeeded"  # Not the committed authority.
+        assert set(partial) == expected
+        start = json.loads((root / "tpe-finalization-start.json").read_text())
+        stage = root / ".linux-tpe-stages" / hashlib.sha256(encoded(start)).hexdigest()
+        guardian = json.loads((stage / "binding.json").read_text())["guardian"]
+        owner.kill()
+        owner.join(5)
+        assert not owner.is_alive() and owner.exitcode != 0
+        _await(lambda: (stage / "recorded.json").exists() and
+               observe_pod_process(guardian["identity"], expected_sha256=guardian["sha256"])["status"] == "stopped")
+        raw = json.loads((stage / "stopped.json").read_text())
+        assert raw["reason"] == "owner_lost" and raw["tree"]["active_processes"] == 0
+        assert raw["tree"]["exitcode"] != 0 and raw["response_sha256"] is None
+        assert not (stage / "response.json").exists()
+        repo = ProductionOrderRepository(tmp_path)
+        assert repo.get_run_with_order(root.name) == before
+        observed = _files(root)
+        assert all(observed[name] == value for name, value in files.items())
+        context = prepare_tpe_order(before["order"], root, root.name)["context"]
+        request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+        with pytest.raises(ValueError):
+            load_completed_tpe_run(repo, tmp_path, root.name)
+        with pytest.raises(ValueError):
+            supervision.execute_owned_finalization(repo, tmp_path, root.name)
+        with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+            response = client.get("/jobs/" + root.name)
+            assert response.status_code == 200 and response.json()["status"] == "running"
+            for endpoint in ("card", "model"):
+                assert client.get("/jobs/" + root.name + "/" + endpoint).status_code == 409
+            response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "owner-lost"})
+            assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+        assert repo.get_run_with_order(root.name) == before and _files(root) == observed
+        # Loss of the original receipt must never be repaired from remaining loose files.
+        receipt_path = root / "tpe-finalization-exit.json"
+        receipt_raw = receipt_path.read_bytes()
+        try:
+            receipt_path.unlink()
+            missing = _files(root)
+            with pytest.raises((ValueError, OSError, NodeWorkerError)):
+                supervision.settle_interrupted_finalization(repo, request, before["order"])
+            assert repo.get_run_with_order(root.name) == before and _files(root) == missing
+        finally:
+            receipt_path.write_bytes(receipt_raw)
+        stopped = supervision.inspect_finalization_stopped(repo, request, before["order"])
+        cost, replayed = supervision.settle_interrupted_finalization(repo, request, before["order"])
+        assert not replayed and cost["phase"] == "failed" and cost["error_type"] == "LinuxFinalizationInterrupted"
+        assert cost["partial_files"] == {name: hashlib.sha256(value).hexdigest() for name, value in partial.items()}
+        assert cost["elapsed_seconds"] == stopped["elapsed_seconds_upper_bound"]
+        assert cost["reserved_epochs"] == 2 and cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(300)
+        assert supervision.settle_interrupted_finalization(repo, request, before["order"]) == (cost, True)
+        assert _files(root) == observed
+        name = "run.json" if window == "transaction" else "entry.json" if window == "entry" else "card.json"
+        path = directory / name
+        settled = repo.get_run_with_order(root.name)
+        try:
+            path.write_bytes(b"{}")
+            changed = _files(root)
+            with pytest.raises(ValueError):
+                close_tpe_finalization_failure(repo, tmp_path, root.name, error="changed partial file")
+            assert repo.get_run_with_order(root.name) == settled and _files(root) == changed
+        finally:
+            path.write_bytes(partial[name])
+        final, replayed = close_tpe_finalization_failure(repo, tmp_path, root.name, error="service lost before commit")
+        assert final["status"] == "failed" and not replayed
+        assert inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)["charged_seconds"] == cost["charged_seconds"]
+        assert close_tpe_finalization_failure(repo, tmp_path, root.name, error="service lost before commit") == (final, True)
+        _recover_selected_finalization(repo, root, cost)
+        assert {p.name: p.read_bytes() for p in directory.iterdir()} == partial
+    finally:
+        if owner.is_alive():
+            owner.kill()
+            owner.join(5)
+        owner.close()
+
+
 def _pause_after_finalization_commit(context):
     from tests.service.test_linux_tpe_owner_exit import _wait
 

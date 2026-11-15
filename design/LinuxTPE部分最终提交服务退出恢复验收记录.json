@@ -1,0 +1,261 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "034bb8f",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_root_partial_finalization_service_exit_delivery_recovery",
+  "algorithm_changed": false,
+  "included_in_release": false,
+  "source_files": {
+    "tests/service/test_linux_tpe_binding.py": "54bd6cc897a91f5ad9c07591273a0e444cc88981e20a20c8b813800a77feef4b",
+    "dsnnml/service/tpe_completion.py": "11eb8ca1f22702a1ffba9b7607c2484f219561990bb428dfb60e4fcbdeddf65f",
+    ".artifact-work/verify_finalization_partial_owner_candidate_20261115.py": "aba161bbc315801c4d7d87a9b879e15a82398dec488dfd90460ee27c1967750e",
+    "dsnnml/service/tpe_finalization_supervision.py": "fb50130df13214ba054674e8669243a2762d2269fac7fca65640e388348fdd27"
+  },
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-finalization-partial-owner-qualified-1ph_aicd",
+    "source_manifest_sha256": "040a89d9ce9c4b43a19aa53a004353cfb0911dae4d9c02eac29b442522205858",
+    "files": 2012,
+    "bytes": 14749785,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "-k",
+      "partial_finalization_service_exit",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-finalization-partial-owner-qualified-1ph_aicd/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-finalization-partial-owner-qualified-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "5f734dc45e11f1a587c647fe422c2842007b465496f72c2665f6b06e9e396ecc"
+  },
+  "reports": [
+    {
+      "skipped": 0,
+      "failures": 0,
+      "tests": 1,
+      "report": ".artifact-work/linux-tpe-finalization-partial-owner-first-20261115.xml",
+      "errors": 0,
+      "sha256": "6748ef3001c1326fef9aa9a094a77c81ff3e93619b08d89f2125f3bf02798ecf",
+      "seconds": 132.151
+    },
+    {
+      "sha256": "5f734dc45e11f1a587c647fe422c2842007b465496f72c2665f6b06e9e396ecc",
+      "seconds": 389.844,
+      "errors": 0,
+      "failures": 0,
+      "tests": 3,
+      "report": ".artifact-work/linux-tpe-finalization-partial-owner-qualified-20261115.xml",
+      "skipped": 0
+    },
+    {
+      "failures": 0,
+      "errors": 0,
+      "seconds": 2.5,
+      "tests": 4,
+      "report": ".artifact-work/finalization-partial-owner-docs-20261115.xml",
+      "sha256": "7921f59362fdd86bd226d38b01c8df2673ef8abf6abb5c50ee3ab841e8a8d9bf",
+      "skipped": 0
+    }
+  ],
+  "final_cases": [
+    {
+      "name": "test_partial_finalization_service_exit_recovers_without_training[card]",
+      "time": "129.406"
+    },
+    {
+      "name": "test_partial_finalization_service_exit_recovers_without_training[entry]",
+      "time": "128.886"
+    },
+    {
+      "name": "test_partial_finalization_service_exit_recovers_without_training[transaction]",
+      "time": "129.243"
+    }
+  ],
+  "first_candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-finalization-partial-owner-first-k5jc4j5n",
+    "source_manifest_sha256": "d6e1f0fb4de4bf801282413b7a3870cf6914216abec4ec9d15b8caf083f416cc",
+    "files": 2012,
+    "bytes": 14748357,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "-k",
+      "partial_finalization_service_exit",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-finalization-partial-owner-first-k5jc4j5n/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-finalization-partial-owner-first-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "6748ef3001c1326fef9aa9a094a77c81ff3e93619b08d89f2125f3bf02798ecf"
+  },
+  "reuse_audit": {
+    "files": 2012,
+    "changed_files": [
+      "tests/service/test_linux_tpe_binding.py"
+    ],
+    "old_candidate_unchanged": true,
+    "new_candidate_matches_workspace": true,
+    "production_scripts_and_other_tests_identical": true,
+    "all_existing_test_ast_identical": true,
+    "added_ast_nodes": [
+      "_partial_finalization_owner",
+      "_pause_after_finalization_card",
+      "_pause_after_finalization_entry",
+      "_pause_before_finalization_commit",
+      "_pause_during_finalization",
+      "test_partial_finalization_service_exit_recovers_without_training"
+    ]
+  },
+  "reused_evidence": {
+    "record": "LinuxTPE最终提交强制取消验收记录.json",
+    "basis": "2012文件逐一摘要及测试语法树比对通过；仅test_linux_tpe_binding新增6个定义，既有测试语法树、算法、脚本及其它测试完全相同。复用前批46项、相邻19项、两平台各131项的原身份结果，不冒充本轮重跑或重复累计。"
+  },
+  "scope": [
+    "同一原服务进程完成2轮根Run训练及监督选择/导出/发布，再启动原最终提交监督。分别在card写出、entry写出、成功事务已写入但未提交时等待，测试仅终止自建服务进程，原guardian检测owner_lost并回收实际进程树。",
+    "事务窗口使用现有只读Run读取器，避免初始化写仓库与未提交事务争用。run.json中succeeded不是权威成功：实际已提交Run仍running/finalizing，tpe_completion未提交。",
+    "等待原recorded标记及guardian身份停止，核对owner_lost、非零退出、空进程树且无response。所有原阶段凭据/已有文件保留；不由心跳或复制文件补造停止证明。",
+    "成功读取和重复finalizer拒绝；原Run HTTP查询running/200，card/model为409，retry为409/TPE_RETRY_NOT_AVAILABLE。服务初始化不凭部分文件把此Run判为成功。",
+    "逐场景临时删除该合成Run的原正式停止回执后，结算拒绝且不修复文件/不改Run；仅恢复测试自身保存的原字节，继续验证。没有为旧生产任务补凭据。",
+    "完整停止耗时结算为failed/LinuxFinalizationInterrupted，部分产物摘要受保护；幂等结算不重复计费。结算后篡改该场景最后一个部分文件，失败闭合须拒绝且保留损坏现场；恢复合成原字节后正式闭合、历史重验和幂等闭合均通过。",
+    "使用既有Run登记/队列测试入口建立第二代，仅交付预检/导入/导出/发布/最终重验成功，来源失败状态及全部字节不变；恢复工作进程禁止优化器更新。不是公开HTTP成功提交或完整队列重启验收。",
+    "恢复后HTTP查询分别为来源failed、目标succeeded，公开Linux retry仍503。503为运行平台门禁，不冒充预算拒绝或正式恢复API已开放。",
+    "原2轮和300秒链预算保持，三条新Run累计约76.017/76.656/76.587秒；不会因服务退出获得新预算或重新训练。测试总389.844秒是三条串行验收总时长，不是单Run额度。",
+    "首条事务探针1通过后补另外两个窗口及部分文件篡改检查，最终候选3通过/106 deselected，零失败。中间1项与最终事务场景重叠，不算4条。"
+  ],
+  "observed_costs": [
+    {
+      "test": "test_partial_finalization_serv0",
+      "run_id": "run",
+      "status": "failed",
+      "attempt": 1,
+      "final_phase": "failed",
+      "charged": 23.635785155,
+      "remaining": 276.364214845,
+      "epochs": 2
+    },
+    {
+      "test": "test_partial_finalization_serv0",
+      "run_id": "retry-8d72e3af402156476d48",
+      "status": "succeeded",
+      "attempt": 2,
+      "final_phase": "completed",
+      "charged": 76.0168061979892,
+      "remaining": 223.98319380201082,
+      "epochs": 2
+    },
+    {
+      "test": "test_partial_finalization_serv2",
+      "run_id": "run",
+      "status": "failed",
+      "attempt": 1,
+      "final_phase": "failed",
+      "charged": 24.198866995,
+      "remaining": 275.80113300500005,
+      "epochs": 2
+    },
+    {
+      "test": "test_partial_finalization_serv2",
+      "run_id": "retry-8d72e3af402156476d48",
+      "status": "succeeded",
+      "attempt": 2,
+      "final_phase": "completed",
+      "charged": 76.58712617199284,
+      "remaining": 223.4128738280072,
+      "epochs": 2
+    },
+    {
+      "test": "test_partial_finalization_serv1",
+      "run_id": "run",
+      "status": "failed",
+      "attempt": 1,
+      "final_phase": "failed",
+      "charged": 24.061017304,
+      "remaining": 275.93898269600004,
+      "epochs": 2
+    },
+    {
+      "test": "test_partial_finalization_serv1",
+      "run_id": "retry-8d72e3af402156476d48",
+      "status": "succeeded",
+      "attempt": 2,
+      "final_phase": "completed",
+      "charged": 76.65614452099648,
+      "remaining": 223.34385547900354,
+      "epochs": 2
+    }
+  ],
+  "cost_window_mapping": {
+    "test_partial_finalization_serv0": "card",
+    "test_partial_finalization_serv1": "entry",
+    "test_partial_finalization_serv2": "transaction"
+  },
+  "unverified": [
+    "本批原服务退出对象是根Run；训练子和更深祖先最终提交监督不由本批推定。",
+    "第二代成功通过现有仅交付生命周期完成；其最终提交仍是旧控制器调用，不等同于第二代最终提交已有新的独立监督与退出恢复。当前新finalizer明确拒绝tpe_delivery_recovery，须单独对齐。",
+    "默认受监督总流程、自动接管/登记/队列、准备/导入多代预算剩余窗口和正向HTTP准入尚未完整闭合。公开Linux保持关闭。",
+    "本批未重验原工作进程退出、合作/强制取消、deadline及共享合同；按逐文件/语法树一致性复用各自原候选证据，不外推未知竞态。",
+    "WIN01待审、FMU暂缓；不授GPU、多目标、多种子、并行、跨宿主或目标Ubuntu生产资格。"
+  ],
+  "next": [
+    "补训练子及更深祖先的最终提交监督；对齐仅交付子Run的原始绑定、停止计费、历史读取与恢复资格，不能由本批根Run第二代成功推定已有独立最终提交监督。",
+    "在上述范围闭合后切换默认受监督调度和原凭据自动接管，补准备/导入预算、正式登记/队列/正向HTTP；全部对应准入满足后才开放。"
+  ],
+  "preservation": {
+    "actual_tasks_models_partial_artifacts": "preserved",
+    "necessary_and_failure_evidence": "preserved",
+    "sealed_packages": "unchanged size/mtime; not rehashed or rebuilt",
+    "environment": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "release": "REL-0.1.16-20261114.1",
+    "install_deploy_cleanup_gpu_stress_repack_push": false
+  },
+  "changed_files": [
+    "tests/service/test_linux_tpe_binding.py",
+    "README.md",
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md",
+    "design/API接入总规范.md",
+    "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md",
+    "design/文档清单与维护规则.md",
+    "design/LinuxTPE部分最终提交服务退出恢复验收记录.json"
+  ],
+  "final_checks": {
+    "numeric_and_wrapper_exitcode": 0,
+    "source_manifest": "2012 files unchanged before/after; independent reuse audit repeated after terminal",
+    "ruff": "passed",
+    "git_diff_check": "passed",
+    "documentation": "4 passed; 270 catalog entries; zero link/JSON errors",
+    "all_test_processes_terminal": true
+  },
+  "warnings": [
+    "Python3.8现有cryptography弃用警告保留；不升级锁定版本。"
+  ]
+}
