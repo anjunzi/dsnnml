@@ -400,7 +400,7 @@ def _export_history_run(repository, request, order):
 
 
 def inspect_selection_delivery_closure(root, record, authorities):
-    """Bind a selected publication failure; stop and cost still need full reproof.
+    """Bind a selected delivery failure; stop and cost still need full reproof.
 
     This structural reader breaks the history/closure recursion, not the proof
     chain. It never authorizes recovery or substitutes an earlier selection bill.
@@ -414,7 +414,9 @@ def inspect_selection_delivery_closure(root, record, authorities):
     raw = [_read(path) for path in paths]
     entry = _decode(raw[0])
     run, order = record["run"], record["order"]
-    bill = run.get("tpe_publication_settlement")
+    stage = "publication" if any(key in run for key in ("tpe_publication", "tpe_publication_settlement")) else "export"
+    field = "tpe_" + stage + "_settlement"
+    bill = run.get(field)
     selection = run.get(BILL)
     if (root.resolve(strict=True) != root or directory.resolve(strict=True) != directory
             or run.get("status") != "failed" or run.get("internal_execution_contract") != CONTRACT
@@ -435,7 +437,7 @@ def inspect_selection_delivery_closure(root, record, authorities):
         raise ValueError("selected delivery failure lacks its exact original closure")
     original = (*authorities[:-1], {"order": order, "run": entry["before_run"]})
     evidence = {"version": "tpe-delivery-failure-evidence-v1", "run_id": root.name,
-                "stage": "publication", "phase": "failed", "bill_field": "tpe_publication_settlement",
+                "stage": stage, "phase": "failed", "bill_field": field,
                 "bill_sha256": _digest(bill), "authority_sha256": _digest(original),
                 **{key: bill[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs")},
                 "closure_authorized": False, "recovery_authorized": False, "writes_performed": False}

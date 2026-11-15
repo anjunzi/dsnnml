@@ -117,8 +117,18 @@ def _selected_publication_failure(context):
     return _selected_publish(context)
 
 
+def _selected_export_failure(context):
+    import torch
+
+    def fail(*args, **kwargs):
+        raise OSError("owned supervised selection export failure")
+
+    torch.onnx.export = fail
+    return _selected_export(context)
+
+
 @pytest.mark.parametrize("kind", ["root", "child"])
-@pytest.mark.parametrize("outcome", ["success", "publication_failure"])
+@pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure"])
 def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind, outcome):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
@@ -177,6 +187,24 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
         execute_reserved_tpe_delivery(repo, root.parent, root.name)
     assert _files(root) == originals
     owner = TPEExportStopRecorder(repo, request, order, selected)
+    if outcome == "export_failure":
+        from dsnnml.service.node_worker import NodeWorkerError
+
+        with pytest.raises(NodeWorkerError):
+            dispatch._execute(request, _selected_export_failure, owner, budget["remaining_seconds"], None)
+        assert owner.recorded
+        failed_bill, _ = settle_export_supervision(repo, request, order)
+        assert failed_bill["phase"] == "failed"
+        assert failed_bill["charged_seconds"] == pytest.approx(
+            bill["charged_seconds"] + failed_bill["execution_seconds_upper_bound"])
+        assert any((root / "tpe-delivery").rglob("*.pt"))
+        assert not any(key in repo.get_run(root.name) for key in ("tpe_publication", "tpe_publication_settlement"))
+        assert load_selection_export_budget(repo, request, order) == budget
+        _check_selected_delivery_recovery(repo, request, order, budget, failed_bill, stage="export")
+        if ancestor is not None:
+            path, state, files = ancestor
+            assert repo.get_run_with_order(path.name) == state and _files(path) == files
+        return
     dispatch._execute(request, _selected_export, owner, budget["remaining_seconds"], None)
     export_bill, _ = settle_export_supervision(repo, request, order)
     assert export_bill["charged_seconds"] == pytest.approx(
@@ -192,7 +220,7 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
         assert owner.recorded
         failed_bill, _ = settle_publication_supervision(repo, request, order, mode="failed")
         assert failed_bill["charged_seconds"] > export_bill["charged_seconds"]
-        _check_selected_publication_recovery(repo, request, order, budget, failed_bill)
+        _check_selected_delivery_recovery(repo, request, order, budget, failed_bill)
         if ancestor is not None:
             path, state, files = ancestor
             assert repo.get_run_with_order(path.name) == state and _files(path) == files
@@ -214,7 +242,7 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
         assert repo.get_run_with_order(path.name) == state and _files(path) == files
 
 
-def _check_selected_publication_recovery(repo, request, order, budget, failed_bill):
+def _check_selected_delivery_recovery(repo, request, order, budget, failed_bill, *, stage="publication"):
     from fastapi.testclient import TestClient
 
     from dsnnml.service import tpe_delivery_dispatch as delivery
@@ -230,20 +258,20 @@ def _check_selected_publication_recovery(repo, request, order, budget, failed_bi
     from tests.service.test_tpe_delivery_dispatch import _export, _prepare, _publish, _verify
 
     root = request.runtime.local_workspace()
-    reason = "owned supervised selection publication failure"
+    reason = "owned supervised selection " + stage + " failure"
     _check_selected_closure_transaction(repo, root, reason)
     closed, reused = close_delivery_failure(repo, root.parent, root.name, error=reason)
     assert reused and closed["status"] == "failed"  # Reuse only the rolled-back immutable intent.
     assert close_delivery_failure(repo, root.parent, root.name, error=reason) == (closed, True)
     assert load_selection_export_budget(repo, request, order) == budget
     proof = inspect_closed_delivery_failure(repo, root.parent, root.name)
-    assert proof["bill_field"] == "tpe_publication_settlement"
+    assert proof["bill_field"] == "tpe_" + stage + "_settlement"
     assert proof["charged_seconds"] == failed_bill["charged_seconds"]
     _check_closed_selection_refusals(repo, request, order)
     original, files = repo.get_run_with_order(root.name), _files(root)
     target = _queued_child(repo, root.parent, root.name, "selected-publication-recovery")
     evidence = inspect_delivery_recovery(repo, root.parent, root.name, target.name)
-    assert evidence["bill_kind"] == "publication" and not evidence["training_performed"]
+    assert evidence["bill_kind"] == stage and not evidence["training_performed"]
     for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
         assert evidence[key] == failed_bill[key]
     with pytest.MonkeyPatch.context() as patch:

@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "5930843",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_export_failure_recovery_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "60316ae961dc44568cc88630f696c2ab9b9af6bfd91c69379e460b7a8545b8a3",
+    "tests/service/test_linux_tpe_selection_supervision.py": "2b76572680f267ca922e0d1328819e05ff49de704e3ca3b1f5052c6e52c31940"
+  },
+  "changes": [
+    "Extend the existing exact failed-delivery closure reader to choose publication when either publication field exists, otherwise export. Missing or inconsistent latest settlement cannot fall back to selection cost.",
+    "Keep canonical closure/Run/status/order/full-ancestor binding, actual original stopped evidence, numerical source and cumulative budget revalidation. No new API, schema, default controller or recovery authority.",
+    "Use the existing actual export worker with a deterministic ONNX-export I/O failure. Assert imported partial checkpoint files remain, no publication was started, export supervisor cost includes selection cost, and subsequent delivery workers cannot update optimizer weights.",
+    "Reuse the approved close/retry/lifecycle seams to test final-hook evidence change rollback, immutable closure replay, tamper refusal, latest export bill and successful second/third-generation delivery with final history and HTTP query/503 rejection."
+  ],
+  "failed_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-export-failure-red-20261115.xml",
+      "sha256": "357d646aafe0fc37a86d059e67263170c66c43190f341eb7140886db44866db9",
+      "manifest_sha256": "516d9ef3bcbc818cbe417b07e85b9965ed561e4db36c1b39de0afdc7817bbe41",
+      "failed": 1, "deselected": 11, "seconds": 22.04,
+      "reason": "Expected red at actual post-close history: publication-only structural binding rejects an otherwise proven export failure. Earlier transaction rollback assertions and partial checkpoint preservation already reached; failed Run and all evidence retained."
+    }
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-export-failure-green-2s38ybjm",
+    "source_manifest_sha256": "8c92e6ada391bb8d684cd18638bb8562183c6ceace62ce7ab0956cf3b5d07ae4",
+    "files": 2011, "bytes": 14571487,
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-selection-export-failure-green-20261115.xml",
+    "sha256": "5a4bee2a3480295b1eaab0930fa983f22122651d21d4cf984f3613067fe95e5c",
+    "passed": 2, "seconds": 351.91,
+    "source_unchanged_after_cpu": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": [],
+    "selected": 2, "deselected": 10,
+    "successful_chains": [
+      {"kind": "root_to_second", "run_id": "retry-2b0070cf78fb9006aa5b", "reserved_epochs": 2,
+       "source_bill_kind": "export", "source_charged_seconds": 12.428846637,
+       "charged_seconds": 45.893237666995546, "remaining_seconds": 254.10676233300444, "original_timeout_seconds": 300},
+      {"kind": "training_child_to_third", "run_id": "retry-328bf14cdf5ed7705b0a", "reserved_epochs": 3,
+       "source_bill_kind": "export", "source_charged_seconds": 52.668231834,
+       "charged_seconds": 126.33488130999939, "remaining_seconds": 173.66511869000053, "original_timeout_seconds": 300}
+    ],
+    "scope": "Root and completed-training-child export failure to strict closure and new-Run delivery-only recovery. Wrapper exited 0 and confirmed unchanged source/test bytes. Recovery optimizer updates forbidden; original partial checkpoints, source records, full ancestors and cumulative budgets preserved."
+  },
+  "linux_contracts": {
+    "candidate": "/tmp/dsnnml-tpe-selection-export-failure-green-2s38ybjm",
+    "report": ".artifact-work/linux-tpe-selection-export-failure-contracts-20261115.xml",
+    "sha256": "7f4256599ba69c8b82853aa45d3a6a134cc575316548ee520e8a342d64b79ccf",
+    "passed": 239, "skipped": 10, "seconds": 54.87,
+    "scope": "Same candidate no-training delivery recovery/failure/history/ancestor/export transactions plus Linux public HTTP/runtime refusal.",
+    "skip_reason": "Ten root export/publication variants have no independent source or grandparent; explicitly inapplicable."
+  },
+  "initial_documentation": {
+    "report": ".artifact-work/tpe-selection-export-failure-docs-20261115.xml",
+    "sha256": "2ebe59a6dca41aa9dc07701b1444b2ab81d949492a035aa50146eb38a8da689c",
+    "passed": 4, "seconds": 3.42, "catalog_files": 250, "catalog_errors": [],
+    "scope": "In-progress status, local links, registered requirements and JSON inventory. Final status still needs recheck after acceptance.",
+    "warning": "Windows exited 0; existing ignored pyreadline3 destructor warning. Linux contracts report existing Python 3.8 cryptography deprecation; no dependency change."
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/tpe-selection-export-failure-win-contracts-20261115.xml",
+    "sha256": "0a67e6992a0568c67a3d3c06761edca5e56d55cff174c20f026448d52ed872f5",
+    "passed": 229, "skipped": 10, "seconds": 56.46,
+    "scope": "Current source shared no-training recovery/closure/ancestor transactions; same ten root source/grandparent cases inapplicable. Not WIN01 or Windows owned-process qualification."
+  },
+  "publication_regressions": {
+    "candidate": "/tmp/dsnnml-tpe-selection-export-failure-green-2s38ybjm",
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-selection-export-publication-regressions-20261115.xml",
+    "sha256": "600ff1757cf68a3bec5423e2d99a0a92dc6a5ccef95ff41114d55856afb6b509",
+    "passed": 2, "seconds": 401.70,
+    "selected": 2, "deselected": 10,
+    "scope": "Existing strengthened root and training-child publication-failure delivery-only chains through the shared closure selector; terminal exit 0. Earlier normal/interrupted-selection evidence remains attached to 5930843, not counted as current reruns."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-selection-export-failure-final-docs-20261115.xml",
+    "sha256": "cd6f34cafebbdf3881cae60d940a91e3097b0d308dee4aab3d4f8c4d7640ce00",
+    "passed": 4, "seconds": 3.36, "catalog_files": 250, "catalog_errors": [],
+    "scope": "Final current/history, registered requirements, API/sample boundaries, local links and JSON inventory; earlier four checks not added again.",
+    "warning": "Windows exit 0 with existing ignored pyreadline3 destructor warning; no environment changes."
+  },
+  "remaining": [
+    "Qualify canceled/owner-loss delivery windows and exhausted budgets for supervised normal selection; no inference from explicit failed terminal.",
+    "Default controller, automatic takeover, formal registration/queues and positive CPU/HTTP before public Linux admission."
+  ],
+  "constraints": [
+    "Python 3.8 and locked dependencies unchanged. Preserve actual tasks/models, original and partial artifacts, all failed evidence and both sealed delivery packages.",
+    "No installation, deployment, GPU, stress testing, cleanup, repack or push. WIN01 pending and FMU deferred.",
+    "No multi-seed, multi-objective, parallel or cross-host opening. A read-only structural proof is not execution permission."
+  ]
+}
