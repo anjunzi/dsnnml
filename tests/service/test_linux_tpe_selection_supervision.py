@@ -110,8 +110,16 @@ def _selected_publish(context):
     return _without_training(publish, context)
 
 
+def _selected_publication_failure(context):
+    root = context.runtime.local_workspace()
+    (root / "onnx").mkdir()
+    (root / "onnx/blackbox_step.onnx").write_bytes(b"owned publication collision; retain this partial artifact")
+    return _selected_publish(context)
+
+
 @pytest.mark.parametrize("kind", ["root", "child"])
-def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind):
+@pytest.mark.parametrize("outcome", ["success", "publication_failure"])
+def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind, outcome):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
     from dsnnml.service.tpe_completion import complete_tpe_run, load_completed_tpe_run
@@ -139,6 +147,9 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
     from tests.service.test_tpe_supervision import _partial_tpe_failure
 
     repo, root = _setup(tmp_path, timeout_seconds=300)
+    initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
     ancestor = None
     if kind == "child":
         with monkeypatch.context() as patch:
@@ -173,6 +184,19 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
     assert export_bill["reserved_epochs"] == bill["reserved_epochs"]
     assert load_selection_export_budget(repo, request, order) == budget
     owner = TPEPublicationStopRecorder(repo, request, order, export_bill)
+    if outcome == "publication_failure":
+        from dsnnml.service.node_worker import NodeWorkerError
+
+        with pytest.raises(NodeWorkerError):
+            dispatch._execute(request, _selected_publication_failure, owner, export_bill["remaining_seconds"], None)
+        assert owner.recorded
+        failed_bill, _ = settle_publication_supervision(repo, request, order, mode="failed")
+        assert failed_bill["charged_seconds"] > export_bill["charged_seconds"]
+        _check_selected_publication_recovery(repo, request, order, budget, failed_bill)
+        if ancestor is not None:
+            path, state, files = ancestor
+            assert repo.get_run_with_order(path.name) == state and _files(path) == files
+        return
     dispatch._execute(request, _selected_publish, owner, export_bill["remaining_seconds"], None)
     settle_publication_supervision(repo, request, order)
     complete_tpe_run(repo, root.parent, root.name)
@@ -188,6 +212,112 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
     if ancestor is not None:
         path, state, files = ancestor
         assert repo.get_run_with_order(path.name) == state and _files(path) == files
+
+
+def _check_selected_publication_recovery(repo, request, order, budget, failed_bill):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_delivery_dispatch as delivery
+    from dsnnml.service.app import create_app
+    from dsnnml.service.tpe_completion import load_completed_tpe_run
+    from dsnnml.service.tpe_delivery_failure import inspect_closed_delivery_failure
+    from dsnnml.service.tpe_delivery_recovery import inspect_delivery_recovery
+    from dsnnml.service.tpe_failure_completion import close_delivery_failure
+    from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
+    from dsnnml.service.tpe_selection_supervision import load_selection_export_budget
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_lifecycle import _queued_child
+    from tests.service.test_tpe_delivery_dispatch import _export, _prepare, _publish, _verify
+
+    root = request.runtime.local_workspace()
+    reason = "owned supervised selection publication failure"
+    _check_selected_closure_transaction(repo, root, reason)
+    closed, reused = close_delivery_failure(repo, root.parent, root.name, error=reason)
+    assert reused and closed["status"] == "failed"  # Reuse only the rolled-back immutable intent.
+    assert close_delivery_failure(repo, root.parent, root.name, error=reason) == (closed, True)
+    assert load_selection_export_budget(repo, request, order) == budget
+    proof = inspect_closed_delivery_failure(repo, root.parent, root.name)
+    assert proof["bill_field"] == "tpe_publication_settlement"
+    assert proof["charged_seconds"] == failed_bill["charged_seconds"]
+    _check_closed_selection_refusals(repo, request, order)
+    original, files = repo.get_run_with_order(root.name), _files(root)
+    target = _queued_child(repo, root.parent, root.name, "selected-publication-recovery")
+    evidence = inspect_delivery_recovery(repo, root.parent, root.name, target.name)
+    assert evidence["bill_kind"] == "publication" and not evidence["training_performed"]
+    for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
+        assert evidence[key] == failed_bill[key]
+    with pytest.MonkeyPatch.context() as patch:
+        for name, worker in (("verification", _verify), ("preparation", _prepare),
+                             ("export", _export), ("publication", _publish)):
+            patch.setattr(delivery, "_" + name + "_worker", worker)
+        final = execute_tpe_lifecycle(repo, root.parent, target.name)
+    assert final["status"] == "succeeded" and final["attempt"] == closed["attempt"] + 1
+    assert load_completed_tpe_run(repo, root.parent, target.name)["run"] == final
+    cost = final["tpe_finalization"]
+    assert cost["charged_seconds"] > failed_bill["charged_seconds"]
+    assert cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(300)
+    assert cost["reserved_epochs"] == failed_bill["reserved_epochs"]
+    app = create_app(jobs_dir=root.parent, tpe_data_roots=[root.parent], tpe_submission_enabled=True)
+    with TestClient(app) as client:
+        for identifier, status in ((root.name, "failed"), (target.name, "succeeded")):
+            response = client.get("/jobs/" + identifier)
+            assert response.status_code == 200 and response.json()["status"] == status
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "still-private"})
+        assert response.status_code == 503
+    assert repo.get_run_with_order(root.name) == original and _files(root) == files
+
+
+def _check_selected_closure_transaction(repo, root, reason):
+    from dsnnml.service.tpe_failure_completion import close_delivery_failure
+
+    before = repo.get_run_with_order(root.name)
+    receipt = root / "tpe-selection-exit.json"
+    original, replica = receipt.read_bytes(), (root / "status.json").read_bytes()
+
+    class ChangeAtCommit:
+        changed = False
+
+        def raise_if_requested(self, point):
+            if point == "tpe_failure_before_commit":
+                receipt.write_bytes(b"{}")
+                self.changed = True
+
+    token = ChangeAtCommit()
+    try:
+        with pytest.raises(ValueError):
+            close_delivery_failure(repo, root.parent, root.name, error=reason, cancellation_token=token)
+        assert token.changed
+        assert receipt.read_bytes() == b"{}"  # No silent evidence repair.
+        assert repo.get_run_with_order(root.name) == before
+        assert (root / "status.json").read_bytes() == replica
+    finally:
+        receipt.write_bytes(original)  # Restore only this test's injected damage.
+
+
+def _check_closed_selection_refusals(repo, request, order):
+    from dsnnml.service.tpe_journal import _bytes
+    from dsnnml.service.tpe_selection_supervision import load_selection_export_budget
+    from tests.service.test_cnn_progress_inspection import _files
+
+    root = request.runtime.local_workspace()
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    entry_path = root / "tpe-delivery-failure-completion/entry.json"
+    entry = json.loads(entry_path.read_bytes())
+    mutations = [(entry_path, _bytes({**entry, "evidence": {**entry["evidence"], "authority_sha256": "0" * 64}})),
+                 (entry_path, _bytes({**entry, "evidence": {**entry["evidence"], "bill_sha256": "0" * 64}})),
+                 *[(root / name, b"{}") for name in ("tpe-delivery-failure-completion/run.json",
+                     "status.json", "tpe-selection-exit.json")]]
+    for path, changed in mutations:
+        original = path.read_bytes()
+        try:
+            path.write_bytes(changed)
+            damaged = _files(root)
+            with pytest.raises(ValueError):
+                load_selection_export_budget(repo, request, order)
+            assert _files(root) == damaged and repo.get_run_with_order(root.name) == before
+        finally:
+            path.write_bytes(original)
+    assert _files(root) == files
 
 
 def _check_completed_selection_budget_refusals(repo, request, order, selected):

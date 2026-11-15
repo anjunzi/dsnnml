@@ -62,6 +62,16 @@ def _source_bill_field(run):
     if "tpe_selection_settlement" in run:
         if run.get("internal_execution_contract") != CONTRACT:
             raise ValueError("interrupted selection recovery requires the scalar contract")
+        bill = run["tpe_selection_settlement"]
+        later = any(key in run for key in ("tpe_export_settlement", "tpe_publication", "tpe_publication_settlement"))
+        if later:
+            if (not isinstance(bill, dict) or bill.get("phase") != "selected"
+                    or any(key in run for key in (FIELD, "tpe_recovery_export_settlement", "tpe_finalization", "tpe_completion"))):
+                raise ValueError("selection recovery has ambiguous later delivery accounting")
+            # Even a missing latest settlement must fail its own inspector,
+            # never refund downstream work by choosing an older selection bill.
+            return ("tpe_publication_settlement" if any(key in run for key in (
+                "tpe_publication", "tpe_publication_settlement")) else "tpe_export_settlement")
         # Routing only: never fall back to the older, cheaper training bill.
         # The closed selection inspector must prove this bill before use.
         return "tpe_selection_settlement"

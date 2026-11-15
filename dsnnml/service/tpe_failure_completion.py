@@ -109,9 +109,24 @@ def close_delivery_failure(repository, jobs_root, run_id, *, error, cancellation
         inspect_delivery_failure,
     )
 
-    return _close_failure(repository, jobs_root, run_id, error=error, cancellation_token=cancellation_token,
+    selected = "tpe_selection_settlement" in repository.get_run_with_order(run_id)["run"]
+
+    def recheck():
+        # Reprove actual selection, downstream stops and cumulative costs inside
+        # the ancestor transaction, including after the final cancellation hook.
+        inspect_delivery_failure(repository, jobs_root, run_id, cancellation_token=cancellation_token)
+
+    class FinalRecheck:
+        def raise_if_requested(self, point):
+            if cancellation_token is not None:
+                cancellation_token.raise_if_requested(point)
+            if point == "tpe_failure_before_commit":
+                recheck()
+
+    return _close_failure(repository, jobs_root, run_id, error=error,
+        cancellation_token=FinalRecheck() if selected else cancellation_token,
         directory_name="tpe-delivery-failure-completion", inspect_running=inspect_delivery_failure,
-        inspect_closed=inspect_closed_delivery_failure)
+        inspect_closed=inspect_closed_delivery_failure, precommit_check=recheck if selected else None)
 
 
 def close_multi_delivery_failure(repository, jobs_root, run_id, *, error, canceled=False, cancellation_token=None):

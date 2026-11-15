@@ -301,7 +301,13 @@ def _capture(repository, request, order, stage, *, _multi=False):
             raise ValueError("verification supervision must precede its claim")
         source_field = _source_bill_field(source)
         budget = source.get(source_field)
-        if source_field == "tpe_selection_settlement" and not _multi:
+        if source_field in {"tpe_export_settlement", "tpe_publication_settlement"} and "tpe_selection_settlement" in source and not _multi:
+            from dsnnml.service.tpe_selection_supervision import inspect_selection_delivery_closure
+
+            inspect_selection_delivery_closure(root.parent / source["job_id"], records[-2], records[:-1])
+            # Startup binds the actual failed ancestor; the supervised worker
+            # must independently prove all stopped stages and cumulative costs.
+        elif source_field == "tpe_selection_settlement" and not _multi:
             from dsnnml.service.tpe_selection_supervision import _closed_entry
 
             _closed_entry(root.parent / source["job_id"], records[-2], records[:-1])

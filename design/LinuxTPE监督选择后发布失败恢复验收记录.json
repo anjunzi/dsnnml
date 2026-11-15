@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "5e6def6",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_publication_failure_recovery_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "afc26794e1f5fffd1810df80ebf1284dc4afa46101fe91d2ca6ef8e41db406f4",
+    "dsnnml/service/tpe_delivery_recovery.py": "b8ff5f3e3b273ac54833182e2440eb623cab11387190cdb10ea660456ea46194",
+    "dsnnml/service/tpe_delivery_preparation_supervision.py": "f78855a853be1f493c570db170f84584abd61f7d5486461ccb2bf3c1ab941a06",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "0586489875617493fdbfc70d250299de829d2164fb1f26672dadf27300d7b9b6",
+    "dsnnml/service/tpe_failure_completion.py": "18b5683d0131bff59ae52c6402bfbd67524fe50a25cc2ba5cc467a7ca241470e",
+    "tests/service/test_linux_tpe_selection_supervision.py": "443b8c2f1e242d0a4839b555f259aec8826eed923652142656b14aea3520b00c"
+  },
+  "changes": [
+    "Bind failed normal-selection history to the exact canonical publication failure closure, actual Run/status, original order, complete ancestors and latest publication settlement. Structural binding is not cost or recovery approval; original stop, numerical source and cumulative budget are independently reproved.",
+    "Route recovery to the latest export/publication stage instead of the older selection bill. A missing or conflicting later bill rejects; never fall back or refund consumed work.",
+    "Bind supervised delivery-recovery startup to the exact failed source and ancestors. Training-child preparation history recognizes this structural closure without recursively approving later execution.",
+    "For supervised selection delivery failure, reprove evidence inside the ancestor transaction and after the final cancellation hook. Tampered original evidence must roll back the Run write; preserve immutable intent and partial products for exact replay.",
+    "No default-controller or automatic-takeover activation, public admission, dependency, training behavior or HTTP schema change. Export failure, cancellation, owner loss and exhausted budgets on this new path still require their own acceptance."
+  ],
+  "failed_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-publish-recovery-red-20261115.xml",
+      "sha256": "5b75aa68fe725201ba6061157bce29b015780f0a3d83cbce4f3dc6c065414fd6",
+      "manifest_sha256": "6648a2695e247f91f7363a6e12983c2f471a4db11e64014e80dea9caa9eac1e1",
+      "failed": 1,
+      "reason": "Expected lifecycle gap: failed publication was committed, but historical selection reader accepted only running/succeeded. Original closure and failed products retained."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-publish-commit-red-20261115.xml",
+      "sha256": "7f5c9a06c41caac3fa14ebe626cc6a22209d63d0b4bf139e34b108c3fa824f49",
+      "manifest_sha256": "00d9cb69c99b89fc4f5805a04dee06dfe41c95a3aaf57aa0e04b0156b701fa53",
+      "failed": 1,
+      "seconds": 27.23,
+      "reason": "Commit-boundary red: changing original selection stop evidence in the final hook raised only after failed Run was committed. Regression requires transaction rollback, unchanged status replica and no silent evidence repair."
+    }
+  ],
+  "initial_success": {
+    "candidate": "/tmp/dsnnml-tpe-selection-publish-recovery-green-mikq7ubv",
+    "manifest_sha256": "66bbcec44e2fb5ab60dbeb81c96976565b0b03eaa29368253168e8ff5b94b0b8",
+    "root": {
+      "report": ".artifact-work/linux-tpe-selection-publish-recovery-green-20261115.xml",
+      "sha256": "be6c20645c445299682c58e4d8120c70ef9a11993b755cd3987d6238021f2e5f",
+      "passed": 1, "seconds": 88.23
+    },
+    "training_child": {
+      "report": ".artifact-work/linux-tpe-selection-publish-recovery-child-20261115.xml",
+      "sha256": "4815d83cb9828b6c719d7fa40d2b0640c264c2ccc357871b9b05c77f364dea64",
+      "passed": 1, "seconds": 308.62
+    },
+    "windows_contracts": {
+      "report": ".artifact-work/tpe-selection-publish-win-contracts-20261115.xml",
+      "sha256": "6cb90d88ecc16a94e607e530cb84a5e37bdea299f73534fd7d98e5c29eb412b6",
+      "passed": 229, "skipped": 10, "seconds": 57.24
+    },
+    "scope": "Earlier candidate only, before commit-boundary hardening. Root-to-second and training-child-to-third delivery recovery, real optimizer-prohibited workers, final history, unchanged ancestors/products, HTTP status reads and public retry 503. Not counted as final-candidate reruns."
+  },
+  "final_candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-publish-commit-green-ntvsfeug",
+    "source_manifest_sha256": "ae512fc263989a3a8e72e0b91409ea847e2d4385041fbe9341f112d5707d1594",
+    "files": 2011,
+    "bytes": 14570044,
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-selection-publish-commit-green-20261115.xml",
+    "sha256": "7438f1f2141d979d84b8ea09c3f54faecbef1f16b45de2ffa523f5a7740a486a",
+    "passed": 2, "deselected": 8, "seconds": 423.73,
+    "source_unchanged_after_cpu": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": [],
+    "successful_chains": [
+      {"kind": "root_to_second", "run_id": "retry-2b0070cf78fb9006aa5b", "reserved_epochs": 2,
+       "charged_seconds": 56.86850236699452, "remaining_seconds": 243.13149763300552, "original_timeout_seconds": 300},
+      {"kind": "training_child_to_third", "run_id": "retry-328bf14cdf5ed7705b0a", "reserved_epochs": 3,
+       "charged_seconds": 156.24099839899898, "remaining_seconds": 143.75900160100102, "original_timeout_seconds": 300}
+    ],
+    "scope": "Two strengthened publication-failure recovery chains: final-hook evidence tamper/rollback, immutable close replay, closure/ancestor/bill digest/status/stop tamper refusal, latest-bill-only recovery, optimizer-prohibited delivery and final history/HTTP checks. Wrapper exited 0; all 2011 candidate/workspace source/test bytes rechecked after all regressions."
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-publish-final-contracts-20261115.xml",
+    "sha256": "16500bedd31e194e14b159401354bc3d492ead68d5e97dcedabfd24713ace960",
+    "passed": 239, "skipped": 10, "seconds": 53.56,
+    "scope": "Same final candidate: no-training delivery recovery, failure closure, preparation history, export transactions, complete ancestors and Linux public HTTP/runtime refusal.",
+    "skip_reason": "Ten root export/publication cases have no independent source or grandparent; explicitly inapplicable."
+  },
+  "adjacent_regressions": {
+    "candidate": "/tmp/dsnnml-tpe-selection-publish-commit-green-ntvsfeug",
+    "status": "passed",
+    "report": ".artifact-work/linux-tpe-selection-publish-final-regressions-20261115.xml",
+    "sha256": "2ef80bbb44215e8d27152bee68e3a7cf4c287d1389216bc8f7746964832b85ab",
+    "passed": 8, "seconds": 723.14,
+    "selected": 8, "deselected": 2,
+    "scope": "Original normal selection settlement/budget, supervised successful delivery and interrupted-selection delivery recovery, same frozen candidate. Includes real original-service termination and strict second/third-generation delivery recovery; terminal exit 0."
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/tpe-selection-publish-final-win-contracts-20261115.xml",
+    "sha256": "01f9310fd3acc5e7240e531464bb2789cef53e84cea26fc36a8924b6b4b12360",
+    "passed": 229, "skipped": 10, "seconds": 57.78,
+    "scope": "Current final source shared no-training contracts; same ten inapplicable root source/grandparent variants. Not Windows process or WIN01 acceptance."
+  },
+  "default_regressions": {
+    "candidate": "/tmp/dsnnml-tpe-selection-publish-commit-green-ntvsfeug",
+    "report": ".artifact-work/linux-tpe-selection-publish-default-regressions-20261115.xml",
+    "sha256": "cda6761307b64cab8e1f356dc8180bff021b34c374a3b9cd15e41217946865af",
+    "passed": 3, "deselected": 4, "seconds": 41.72,
+    "scope": "Existing default root success, export failure and publication failure lifecycle, with no supervised-selection controller activation. Not additional new-path recovery cases."
+  },
+  "documentation_check_setup_failure": {
+    "report": ".artifact-work/tpe-selection-publish-docs-20261115.xml",
+    "tests": 0,
+    "reason": "Test command incorrectly selected tests/service instead of tests/contracts; no tests collected. Retained, not counted as pass. Corrected invocation uses a new report."
+  },
+  "initial_documentation": {
+    "report": ".artifact-work/tpe-selection-publish-docs-corrected-20261115.xml",
+    "sha256": "9445f3510dae0364a74033638bca3b7b9866a3ff1578b4fec670c5c06b9d0555",
+    "passed": 4, "seconds": 3.45, "catalog_files": 249, "catalog_errors": [],
+    "scope": "Earlier in-progress documentation check; not added to the final check count.",
+    "warning": "Windows exited 0; existing ignored pyreadline3 destructor warning afterward. No environment or dependency change."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-selection-publish-final-docs-20261115.xml",
+    "sha256": "81066d638f3e93c60a7244f6ead97e2781f062e60e8c1ec8acb37952ff192395",
+    "passed": 4, "seconds": 3.74, "catalog_files": 249, "catalog_errors": [],
+    "scope": "Final current/history distinction, registered plan requirements, local links and JSON inventory. Public Linux remains closed; next work is supervised-selection export failure.",
+    "warning": "Windows exited 0 with the existing ignored pyreadline3 destructor warning; no dependency change."
+  },
+  "remaining": [
+    "Qualify supervised-selection export failure, cancellation, original-owner exit and budget exhaustion; do not infer these windows from publication failure.",
+    "Default supervised selection/controller integration, automatic takeover, formal retry registration, queues and positive CPU/HTTP before opening public Linux admission."
+  ],
+  "constraints": [
+    "Keep Python 3.8, locked dependencies, actual tasks/models, source and partial products, all necessary and failed evidence and both sealed delivery archives.",
+    "No install/deploy/GPU/stress/cleanup/repack/push. WIN01 pending; FMU deferred.",
+    "No multi-seed/multi-objective/parallel/cross-host opening. HTTP fields unchanged; source bills and stopped credentials are server-owned, never client declarations."
+  ]
+}
