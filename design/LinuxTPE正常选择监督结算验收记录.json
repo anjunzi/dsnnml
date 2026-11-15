@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "65d68d6",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_normal_selection_accounting_effective_export_budget_pending",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "3761c2d04117e30ad58ec1e0cd1ee0e1ed767218e246948cac3dbb4387db3568",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "f95d0f0a40a26e87f5fda30f9a0c435c85acbdb9233eefc83c0a951d58cc42ef",
+    "dsnnml/service/tpe_delivery_execution.py": "960aade5a9cdbe6d631c6f2eaf5ba5c3def652507475f1e1683b8757ff39f146",
+    "dsnnml/service/tpe_export_supervision.py": "f31e069db4f9239a8566d905e7202c7914836b26652c8107e806845334b31d82",
+    "tests/service/test_linux_tpe_selection_supervision.py": "e448163cf64f05c48a7eea46211b9802f2b7e91dc3a126bb096772cff959c810"
+  },
+  "changes": [
+    "Inspect a normally returned selection using the exact original response, normal stop, complete same-owner stage prefix, completed numerical source and unchanged selected reservation. The live original service owner need not be declared stopped for ordinary accounting.",
+    "Persist phase=selected under the existing protected selection bill and whole-ancestor transaction. Charge the supervised process elapsed upper bound, not only the worker-internal verification time, while preserving the original reservation, source, epochs and timeout.",
+    "Refuse evidence changes inside settlement, support exact replay without a second charge, and retain consumed cost when cancellation is requested after the worker has returned. This does not close cancellation or authorize later work.",
+    "Recognize only the running reserved scalar selection window in training preparation history. Fix a newly introduced local boolean that shadowed the existing completed lifecycle record; retain failed evidence.",
+    "Until the effective selection budget is integrated into ordinary export, reject both export-owner arming and direct export claims when a selection-supervision start or selection bill exists. Do not refund to the older worker-only reservation. Existing default unsupervised-selection paths and separate new-Run delivery recovery remain unchanged.",
+    "Default controllers, automatic takeover, public Linux admission and HTTP request schemas remain unchanged. No dependency, training optimizer or artifact cleanup change."
+  ],
+  "failed_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-normal-red-20261115.xml",
+      "sha256": "ef6b508974080173a67c97745e2ac5ffdd25108e5df4307637ee8a9797e54154",
+      "manifest_sha256": "4910556406c71aa0a9586f0e15fb5b2d45271c819d2459e4fa50421557283fce",
+      "failed": 2, "deselected": 2, "seconds": 1.37,
+      "reason": "Expected red: completed-selection inspector and settlement not implemented; no training started."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-normal-green-20261115.xml",
+      "sha256": "939b261d8459a9256849203a291a72d4349d4f66f7f8c32d99189b9a2d828cbc",
+      "manifest_sha256": "a224b2cb66acf5f84a1bbe9c2e315c949db29a6784aa982f4af3b842533b30e5",
+      "passed": 1, "failed": 1, "deselected": 2, "seconds": 64.72,
+      "reason": "Root passed; child replay raised bool-not-subscriptable because the new completed flag shadowed the existing lifecycle record. Renamed to selection_completed; no relaxed validation."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-normal-export-red-20261115.xml",
+      "sha256": "1070a66d3650b253c03d9dbb8077fe7f969b2496780bc63640bdca2c924baee2",
+      "manifest_sha256": "94b883075a8677fce944870ee0a5b36f5454badccac610ef3239daa00aba9ff9",
+      "failed": 1, "deselected": 3, "seconds": 10.09,
+      "reason": "Expected red: ordinary export arming accepted the old worker-only reservation despite a new selection-supervision start. Added an explicit temporary cost-integration fence before any export write/claim."
+    }
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-normal-final-xg3gm6u1",
+    "source_manifest_sha256": "160d8903d20115f090ac41ce7defe9e793388e4b2f8de6f2960514c439775438",
+    "files": 2011,
+    "bytes": 14527800,
+    "source_unchanged_after_cpu": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": []
+  },
+  "cpu_http": {
+    "report": ".artifact-work/linux-tpe-selection-normal-final-20261115.xml",
+    "sha256": "934bd7ee7007e8967a473d12c1de168e074d7bca8b0985de69289b2c6ba1ce58",
+    "passed": 4, "seconds": 358.02,
+    "scope": "Two new normal selection accounting chains plus two affected interrupted-selection delivery regressions. HTTP query/refusal belongs to the latter two, not positive public submission.",
+    "normal_selection": [
+      {"kind": "root", "run_id": "run", "phase": "selected", "charged_seconds": 7.183987961,
+       "remaining_seconds": 292.816012039, "reserved_epochs": 2, "original_timeout_seconds": 300},
+      {"kind": "completed_training_child", "run_id": "retry-fffe706ada894ed907fa", "phase": "selected",
+       "charged_seconds": 22.111028853, "remaining_seconds": 277.888971147, "reserved_epochs": 3,
+       "original_timeout_seconds": 300}
+    ],
+    "normal_checks": [
+      "The actual selection worker returns its committed numerical reservation under its original guardian. Optimizer updates and export in that worker are forbidden.",
+      "Supervisor elapsed time covers worker verification; charge once from the completed training source. Original reservation/response/files and epoch reservations remain unchanged.",
+      "Export intent appearing under the settlement lock rejects and rolls back; successful replay retains exact cost. A late durable cancellation is retained while accounting still commits, without launching export or closing the Run.",
+      "Corrupted response or formal stop rejects read-only accounting without repairing source files or overwriting the bill.",
+      "Both export-owner arming and direct export claims reject before writes, before and after normal selection settlement, while effective export-budget integration is pending."
+    ],
+    "interrupted_delivery_regressions": [
+      {"kind": "root_to_second_generation", "target_run_id": "retry-dffe1f343f7790adb21a",
+       "final_status": "succeeded", "charged_seconds": 32.866046895, "remaining_seconds": 267.133953105,
+       "reserved_epochs": 2, "original_timeout_seconds": 300},
+      {"kind": "completed_training_child_to_third_generation", "target_run_id": "retry-443b44eff62e9ccc917d",
+       "final_status": "succeeded", "charged_seconds": 78.570744409, "remaining_seconds": 221.42925559099996,
+       "reserved_epochs": 3, "original_timeout_seconds": 300}
+    ],
+    "ordinary_default_root": {
+      "report": ".artifact-work/linux-tpe-selection-normal-root-regression-20261115.xml",
+      "sha256": "5a12f0587ee7c6e5ae64f12da797d2881bbaabbafe8902dca69815db76b6f011",
+      "passed": 1, "seconds": 16.93,
+      "scope": "Same candidate existing default root selection/export/publication/completion succeeds; default selection remains in the owning process, not the newly supervised path."
+    }
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-normal-contracts-20261115.xml",
+    "sha256": "5b2876431da9a3129727a5734d4f964e9358545e01a3ee0b17a8bfcb75bda029",
+    "passed": 496, "skipped": 10, "deselected": 4, "seconds": 78.37,
+    "scope": "Same candidate no-training shared, export/settlement/ancestor transactions, cancellation budget and Linux HTTP refusal contracts."
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-normal-win-contracts-20261115.xml",
+    "sha256": "cdde90712cdaa9407c0733252854a008f397e8226e96b4312a6d5426b7cbc638",
+    "passed": 365, "skipped": 10, "deselected": 4, "seconds": 89.75,
+    "supplement": {
+      "report": ".artifact-work/linux-tpe-selection-normal-win-cancel-contracts-20261115.xml",
+      "sha256": "44d39191127df1d390ce6f6290e478bbaac5f702e1e22da1c627e7ef55b120c5",
+      "passed": 12, "seconds": 5.10
+    },
+    "scope": "377 distinct no-training contracts on byte-identical workspace files; no Windows process or WIN01 qualification."
+  },
+  "exclusions": {
+    "skipped": "Each main contract run skips 10 explicitly inapplicable root-source/grandparent variants: a root export/publication has no separate source Run or grandparent.",
+    "deselected": "Four original-owner observation process cases explicitly excluded from each no-training contract run. No hidden failure or public runtime approval."
+  },
+  "documentation": {
+    "report": ".artifact-work/linux-tpe-selection-normal-docs-20261115.xml",
+    "sha256": "a5e9f673d8b1495015961d08034685a1e0b77180282335666a8ba0c470730d84",
+    "passed": 4, "seconds": 3.19, "catalog_files": 246, "catalog_errors": [],
+    "warnings": "Existing Python 3.8 cryptography deprecation. Windows docs/supplement exit 0 with ignored pyreadline3 destructor warning afterward; no dependency or WIN01 change."
+  },
+  "remaining": [
+    "Integrate the normal selection supervisor bill into effective export/start/terminal/history/publication budgets before removing the temporary fence; never overwrite the original worker response or silently refund.",
+    "Qualify failed/canceled selection, exhausted budget and default controller/automatic takeover activation. Late cancellation accounting in this batch is not cancellation lifecycle qualification.",
+    "Remaining delivery exits, queue restart, official retry admission and positive Linux CPU/HTTP before opening the runtime."
+  ],
+  "constraints": [
+    "Keep Python 3.8, locked dependencies, actual tasks/models, failed evidence and both sealed delivery archives.",
+    "No install, deployment, GPU, stress, cleanup, repack or push. WIN01 pending; FMU deferred.",
+    "No multi-seed, multi-objective, parallel or cross-host runtime opening."
+  ]
+}

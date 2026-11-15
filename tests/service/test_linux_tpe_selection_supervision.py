@@ -67,6 +67,121 @@ def _selection_owner(directory, kind):
     dispatch._execute(request, _selection_pause, recorder, recorder.baseline["source"]["remaining_seconds"], None)
 
 
+def _returned_selection(context):
+    from dsnnml.service.node_runner import NodeExecutionResult
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_delivery_reservation import reserve_tpe_delivery
+    from tests.service.test_tpe_delivery_dispatch import _without_training
+
+    def select(bound):
+        root = bound.runtime.local_workspace()
+        result = reserve_tpe_delivery(ProductionOrderRepository(root.parent), root.parent, root.name,
+                                      cancellation_token=bound.cancellation_token)
+        return NodeExecutionResult(outputs=result)
+
+    return _without_training(select, context)
+
+
+@pytest.mark.parametrize("kind", ["root", "child"])
+def test_returned_selection_accounts_original_stop_without_changing_result(tmp_path, monkeypatch, kind):
+    from dsnnml.service import tpe_root_dispatch as dispatch
+    from dsnnml.service.node_runner import NodeExecutionRequest
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_cancellation import request_tpe_cancellation
+    from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
+    from dsnnml.service.tpe_order_contract import prepare_tpe_order
+    from dsnnml.service.tpe_selection_supervision import (
+        TPESelectionStopRecorder,
+        inspect_completed_selection,
+        inspect_interrupted_selection,
+        inspect_selection_stopped,
+        settle_completed_selection,
+    )
+    from dsnnml.service.tpe_supervision import TPERegisteredRootStopRecorder
+    from dsnnml.service.tpe_training_dispatch import execute_training_retry
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_lifecycle import _queued_child
+    from tests.service.test_tpe_root_dispatch import _setup
+    from tests.service.test_tpe_supervision import _partial_tpe_failure
+
+    repo, root = _setup(tmp_path, timeout_seconds=300)
+    if kind == "child":
+        with monkeypatch.context() as patch:
+            patch.setattr(dispatch, "_search_worker", _partial_tpe_failure)
+            assert execute_tpe_lifecycle(repo, tmp_path, root.name)["status"] == "failed"
+        root = _queued_child(repo, tmp_path, root.name, "normal-selection")
+        execute_training_retry(repo, tmp_path, root.name)
+    order = repo.get_run_with_order(root.name)["order"]
+    context = prepare_tpe_order(order, root, root.name)["context"]
+    request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    if kind == "root":
+        dispatch._execute(request, dispatch._search_worker, TPERegisteredRootStopRecorder(repo, request, order), 300, None)
+    owner = TPESelectionStopRecorder(repo, request, order)
+    dispatch._execute(request, _returned_selection, owner, owner.baseline["source"]["remaining_seconds"], None)
+    before = repo.get_run_with_order(root.name)
+    selected = before["run"]["tpe_delivery_reservation"]
+    assert selected["phase"] == "reserved"
+    _assert_supervised_selection_cannot_use_old_export(repo, request, order, selected)
+    stopped = inspect_selection_stopped(repo, request, order)
+    assert stopped["exitcode"] == 0 and not stopped["timed_out"]
+    with pytest.raises(ValueError):
+        inspect_interrupted_selection(repo, request, order)
+    report = inspect_completed_selection(repo, request, order)
+    assert report["phase"] == "selected" and not report["settlement_performed"]
+    assert not report["recovery_authorized"] and not report["time_budget_exhausted"]
+    assert report["charged_seconds"] == pytest.approx(
+        owner.baseline["source"]["charged_seconds"] + stopped["elapsed_seconds_upper_bound"])
+    assert report["charged_seconds"] >= selected["charged_seconds"]
+    assert report["charged_seconds"] + report["remaining_seconds"] == pytest.approx(300)
+    assert report["reserved_epochs"] == (2 if kind == "root" else 3)
+    marker = root / "tpe-export-supervision-start.json"
+    try:
+        with pytest.raises(ValueError):
+            settle_completed_selection(repo, request, order, _precommit_check=lambda: marker.write_text("{}"))
+        assert repo.get_run_with_order(root.name) == before
+    finally:
+        marker.unlink(missing_ok=True)
+    # A late cancellation must not erase already consumed supervised cost.
+    request_tpe_cancellation(repo, tmp_path, root.name, reason="stop after selected worker returns")
+    original = _files(root)
+    bill, reused = settle_completed_selection(repo, request, order)
+    assert not reused and bill == {**report, "settlement_performed": True}
+    assert settle_completed_selection(repo, request, order) == (bill, True)
+    assert inspect_completed_selection(repo, request, order) == bill
+    assert inspect_selection_stopped(repo, request, order) == stopped
+    assert repo.get_run(root.name) == {**before["run"], "tpe_selection_settlement": bill}
+    assert _files(root) == original and not (root / "tpe-delivery").exists()
+    _assert_supervised_selection_cannot_use_old_export(repo, request, order, selected)
+    stage = next(path.parent for path in (root / ".linux-tpe-stages").glob("*/recorded.json")
+                 if json.loads(path.read_text())["receipt_name"] == "tpe-selection-exit.json")
+    for path in (stage / "response.json", root / "tpe-selection-exit.json"):
+        raw = path.read_bytes()
+        try:
+            path.write_text("{}")
+            damaged = _files(root)
+            with pytest.raises((ValueError, KeyError, NodeWorkerError)):
+                inspect_completed_selection(repo, request, order)
+            assert _files(root) == damaged and repo.get_run(root.name)["tpe_selection_settlement"] == bill
+        finally:
+            path.write_bytes(raw)
+    assert inspect_completed_selection(repo, request, order) == bill and _files(root) == original
+
+
+def _assert_supervised_selection_cannot_use_old_export(repo, request, order, selected):
+    from dsnnml.service.order_repository import OrderConflictError
+    from dsnnml.service.tpe_delivery_execution import execute_reserved_tpe_delivery
+    from dsnnml.service.tpe_export_supervision import TPEExportStopRecorder
+    from tests.service.test_cnn_progress_inspection import _files
+
+    root = request.runtime.local_workspace()
+    before = repo.get_run_with_order(root.name), _files(root)
+    with pytest.raises(ValueError, match="selection"):
+        TPEExportStopRecorder(repo, request, order, selected).arm()
+    with pytest.raises(OrderConflictError, match="selection"):
+        execute_reserved_tpe_delivery(repo, root.parent, root.name)
+    assert (repo.get_run_with_order(root.name), _files(root)) == before
+
+
 @pytest.mark.parametrize("kind", ["root", "child"])
 def test_selection_owner_exit_settles_and_closes_without_recovery_authority(tmp_path, kind):
     from dsnnml.service.node_runner import NodeExecutionRequest

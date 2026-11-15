@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import json
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -47,6 +48,9 @@ def _execute_delivery(repository, jobs_root, run_id, *, cancellation_token, mult
             or ready.get("run_id") != run_id or before["run"].get("status") != "running"
             or before["run"].get("internal_execution_contract") != contract):
         raise OrderConflictError("TPE export requires its unused reserved delivery")
+    if ("tpe_selection_settlement" in before["run"]
+            or os.path.lexists(Path(jobs_root).absolute() / run_id / "tpe-selection-start.json")):
+        raise OrderConflictError("supervised selection budget is not yet connected to ordinary export")
     token = _Deadline(ready["remaining_seconds"], cancellation_token)
     token.raise_if_requested("tpe_before_export_claim")
     authorities = capture_delivery_authorities(repository, before, cancellation_token=token, _contract=contract)

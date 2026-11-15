@@ -989,13 +989,18 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
         delivery_fields = ("tpe_delivery_reservation", "tpe_selection_settlement", "tpe_export_settlement",
                            "tpe_publication", "tpe_publication_settlement")
         if "tpe_selection_settlement" in run:
-            # Recognize only the scalar selection window and its exact failed
-            # closure. Its own
-            # inspector proves original stop, prefix and cost; this preparation
-            # reader must neither recurse into it nor authorize that later bill.
+            # Recognize only scalar interrupted/selected windows. Their own
+            # inspectors prove original stop, prefix and cost; this preparation
+            # reader must neither recurse into them nor authorize a later bill.
             claim = {"version": "tpe-delivery-reservation-v1", "phase": "verifying",
                      "run_id": root.name, "delivery_authorized": False}
-            if _multi or run.get("status") not in {"running", "failed"} or run.get("tpe_delivery_reservation") != claim:
+            selection_bill = run["tpe_selection_settlement"]
+            selection = run.get("tpe_delivery_reservation")
+            selection_completed = (isinstance(selection_bill, dict) and selection_bill.get("phase") == "selected")
+            valid_window = (run.get("status") == "running" and isinstance(selection, dict)
+                            and selection.get("phase") == "reserved") if selection_completed else (
+                run.get("status") in {"running", "failed"} and selection == claim)
+            if _multi or not valid_window:
                 raise ValueError("selection bill is outside its qualified preparation lifecycle")
             if run["status"] == "failed":
                 from dsnnml.service.tpe_selection_supervision import _closed_entry

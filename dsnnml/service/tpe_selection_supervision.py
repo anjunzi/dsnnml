@@ -100,7 +100,9 @@ def inspect_selection_stopped(repository, request, order):
     """Read exact original guardian evidence, without settling or authorizing."""
     details = _inspect_stopped(repository, request, order)
     if BILL in details[1]["run"]:
-        _interrupted_bill(repository, *details)
+        saved = details[1]["run"][BILL]
+        reader = _completed_bill if isinstance(saved, dict) and saved.get("phase") == "selected" else _interrupted_bill
+        reader(repository, *details)
     return details[-1]
 
 
@@ -221,6 +223,83 @@ def settle_interrupted_selection(repository, request, order, *, _precommit_check
         # transaction commits. Reprove source files, stages and all ancestors.
         if inspect_interrupted_selection(repository, request, order) != original:
             raise ValueError("selection accounting changed before commit")
+    return saved, False
+
+
+def _completed_bill(repository, root, before, baseline, binding, stopped):
+    """Account a returned selected result, not an interruption or export permit."""
+    from dsnnml.service.linux_tpe_binding import _digest
+    from dsnnml.service.linux_tpe_reconcile import _training_handoff
+    from dsnnml.service.node_runner import NodeExecutionResult
+    from dsnnml.service.tpe_stage_cancellation import _preexport_bill, require_export_unstarted
+
+    run, source = before["run"], baseline["source"]
+    require_export_unstarted(root, run)
+    if stopped["exitcode"] != 0 or stopped["timed_out"]:
+        raise ValueError("completed selection requires its normal stopped worker")
+    selected = _preexport_bill(repository, root, run, None)
+    if selected != run.get(FIELD) or selected.get("phase") != "reserved":
+        raise ValueError("completed selection lacks its committed numerical result")
+    names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
+             ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
+    prefix = _training_handoff(root, binding, names=(*names, "tpe-selection-exit.json"),
+                               _sealed=True, _owner_stopped=False)
+    path = root / ".linux-tpe-stages" / _digest(binding) / "response.json"
+    raw = _read(path)
+    response = _decode(raw)
+    response_sha = hashlib.sha256(raw).hexdigest()
+    if (type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "result"}
+            or response["schema_version"] != "1.0" or response["request_id"] != binding["request_id"]
+            or response["status"] != "succeeded" or prefix[-1][2]["response_sha256"] != response_sha
+            or NodeExecutionResult.from_transport_dict(response["result"]).outputs != selected):
+        raise ValueError("completed selection differs from its original successful response")
+    upper = stopped["elapsed_seconds_upper_bound"]
+    charged = source["charged_seconds"] + upper
+    if (not _seconds(charged) or upper < selected["verification_elapsed_seconds"]
+            or selected["source"] != source or _read(path) != raw):
+        raise ValueError("completed selection cost or source changed")
+    report = {"version": "tpe-selection-settlement-v1", "run_id": root.name, "phase": "selected",
+              "source_identity": source["identity"], "source_sha256": stopped["source_sha256"],
+              "baseline_sha256": stopped["baseline_sha256"], "stopped_receipt_sha256": stopped["receipt_sha256"],
+              "stage_prefix_sha256": hashlib.sha256(_bytes(prefix)).hexdigest(),
+              "response_sha256": response_sha, "reservation_sha256": hashlib.sha256(_bytes(selected)).hexdigest(),
+              "supervised_elapsed_seconds": upper, "charged_seconds": charged,
+              "remaining_seconds": max(0., source["remaining_seconds"] - upper),
+              "reserved_epochs": source["reserved_epochs"], "time_budget_exhausted": upper >= source["remaining_seconds"],
+              "exitcode": stopped["exitcode"], "timed_out": stopped["timed_out"],
+              "settlement_performed": BILL in run, "recovery_authorized": False}
+    if BILL in run and run[BILL] != report:
+        raise ValueError("completed selection bill differs from original supervised evidence")
+    return report
+
+
+def inspect_completed_selection(repository, request, order):
+    """Reprove the normal return and full elapsed cost; do not authorize delivery."""
+    details = _inspect_stopped(repository, request, order)
+    report = _completed_bill(repository, *details)
+    if _inspect_stopped(repository, request, order) != details or _completed_bill(repository, *details) != report:
+        raise ValueError("completed selection changed during inspection")
+    return report
+
+
+def settle_completed_selection(repository, request, order, *, _precommit_check=None):
+    """Settle returned work once even after late cancellation; never launch export."""
+    before = copy.deepcopy(repository.get_run_with_order(request.runtime.run_id))
+    authorities = capture_delivery_authorities(repository, before)
+    original = inspect_completed_selection(repository, request, order)
+    saved = {**original, "settlement_performed": True}
+    with repository._connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        repository._assert_authority(connection, authorities)
+        if _precommit_check is not None:
+            _precommit_check()
+        if inspect_completed_selection(repository, request, order) != original:
+            raise ValueError("completed selection changed before settlement")
+        if BILL in before["run"]:
+            return saved, True
+        repository._upsert_run(connection, {**before["run"], BILL: saved})
+        if inspect_completed_selection(repository, request, order) != original:
+            raise ValueError("completed selection changed before commit")
     return saved, False
 
 

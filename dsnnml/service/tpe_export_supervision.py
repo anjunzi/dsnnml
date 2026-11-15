@@ -40,6 +40,11 @@ class TPEExportStopRecorder:
 
     def _arm(self):
         record = self.repository.get_run_with_order(self.request.runtime.run_id)
+        # OPT-01i: the ordinary export budget does not yet consume selection
+        # supervisor cost. Never silently fall back to the worker-only bill.
+        if (os.path.lexists(self.root / "tpe-selection-start.json")
+                or isinstance(record, dict) and "tpe_selection_settlement" in record["run"]):
+            raise ValueError("supervised selection budget is not yet connected to ordinary export")
         if (self.armed or self.recorded or not isinstance(record, dict)
                 or record["order"] != self.order or record["run"].get("status") != "running"
                 or record["run"].get("internal_execution_contract") != (MULTI_CONTRACT if self._multi else CONTRACT)
