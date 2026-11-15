@@ -584,6 +584,17 @@ def _following_stages(root, order, selected):
         if _read(root / "tpe-publication-supervision-start.json") != _bytes(publication):
             raise ValueError("selection history publication identity changed")
         result.append(publication)
+    if os.path.lexists(root / "tpe-finalization-start.json"):
+        from dsnnml.service.tpe_finalization_supervision import _bound
+
+        baseline = _decode(_read(root / "tpe-finalization-baseline.json"))
+        _, finalization = _bound(request, order, baseline)
+        source = baseline["authorities"][-1]["run"]
+        if (len(result) != 2 or _read(root / "tpe-finalization-start.json") != _bytes(finalization)
+                or source["tpe_selection_settlement"].get("reservation_sha256") != hashlib.sha256(_bytes(selected)).hexdigest()
+                or source.get("tpe_export_settlement") != bill):
+            raise ValueError("selection history finalization intent differs from published source")
+        result.append(finalization)
     selection = _decode(_read(root / "tpe-selection-exit.json"))["stopped"]["linux"]["launch"]
     for binding in result:
         directory = root / ".linux-tpe-stages" / _digest(binding)

@@ -259,7 +259,8 @@ def _finalization_owner(directory):
                       TPEFinalizationStopRecorder(repo, request, order), bill["remaining_seconds"], None)
 
 
-def test_finalization_original_guardian_survives_service_exit_http_stays_fenced(tmp_path):
+@pytest.mark.parametrize("recover", [False, True])
+def test_finalization_original_guardian_survives_service_exit_http_stays_fenced(tmp_path, recover):
     import hashlib
     import multiprocessing
 
@@ -311,11 +312,78 @@ def test_finalization_original_guardian_survives_service_exit_http_stays_fenced(
                 assert client.get("/jobs/" + root.name + "/" + endpoint).status_code == 409
         assert repo.get_run_with_order(root.name) == before and _files(root) == observed
         assert inspect_finalization_stopped(repo, request, before["order"]) == proof
+        if recover:
+            from dsnnml.service.tpe_finalization_supervision import settle_interrupted_finalization
+            from tests.service.test_linux_tpe_selection_supervision import (
+                _recover_selected_finalization,
+            )
+
+            cost, replayed = settle_interrupted_finalization(repo, request, before["order"])
+            assert not replayed and cost["elapsed_seconds"] == proof["elapsed_seconds_upper_bound"]
+            final, replayed = close_tpe_finalization_failure(repo, tmp_path, root.name, error="original service exited")
+            assert final["status"] == "failed" and not replayed
+            _recover_selected_finalization(repo, root, cost)
     finally:
         if owner.is_alive():
             owner.kill()
             owner.join(5)
         owner.close()
+
+
+@pytest.mark.parametrize("target", ["tpe-finalization-exit.json", "card.json"])
+def test_interruption_observation_rechecks_after_last_cancellation_hook(stopped_finalization, target):
+    from dsnnml.service.tpe_finalization_supervision import inspect_interrupted_finalization
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request, _, _ = stopped_finalization
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    path = root / target
+    raw = path.read_bytes()
+
+    class MutateAtExit:
+        count = 0
+
+        def raise_if_requested(self, point):
+            if point == "tpe_finalization_interrupted_binding_checked":
+                self.count += 1
+                if self.count == 2:
+                    path.write_text("{}", encoding="utf-8")
+
+    try:
+        with pytest.raises(ValueError):
+            inspect_interrupted_finalization(repo, request, order, cancellation_token=MutateAtExit())
+        assert repo.get_run_with_order(root.name) == before
+    finally:
+        path.write_bytes(raw)
+    assert _files(root) == files
+
+
+@pytest.mark.parametrize("target", ["tpe-finalization-exit.json", "tpe-finalization-baseline.json", "card.json"])
+def test_interruption_settlement_rolls_back_late_file_change(stopped_finalization, target):
+    from dsnnml.service.tpe_finalization_supervision import settle_interrupted_finalization
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request, _, _ = stopped_finalization
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    path = root / target
+    raw = path.read_bytes()
+    calls = []
+
+    class ChangeBeforeCommit:
+        def raise_if_requested(self, point):
+            if point == "tpe_finalization_interruption_before_commit":
+                calls.append(point)
+                path.write_text("{}", encoding="utf-8")
+
+    try:
+        with pytest.raises(ValueError):
+            settle_interrupted_finalization(repo, request, order, cancellation_token=ChangeBeforeCommit())
+        assert calls == ["tpe_finalization_interruption_before_commit"]
+        assert repo.get_run_with_order(root.name) == before
+        assert path.read_bytes() == b"{}"  # No repair or cleanup of failing evidence.
+    finally:
+        path.write_bytes(raw)
+    assert _files(root) == files
 
 
 def _owned(tmp_path):
@@ -326,6 +394,61 @@ def _owned(tmp_path):
                                    context.envelope, context.runtime)
     owner = TPERegisteredRootStopRecorder(repo, request, order)
     return repo, root, order, request, owner
+
+
+def test_finalization_hard_exit_settles_closes_and_recovers_without_training(tmp_path):
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_completion import (
+        close_tpe_finalization_failure,
+        inspect_closed_tpe_finalization_failure,
+    )
+    from dsnnml.service.tpe_finalization_supervision import (
+        TPEFinalizationStopRecorder,
+        inspect_interrupted_finalization,
+        settle_interrupted_finalization,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_selection_supervision import _recover_selected_finalization
+
+    repo, root, order, request = _published_selected_root(tmp_path)
+    original, files = repo.get_run_with_order(root.name), _files(root)
+    owner = TPEFinalizationStopRecorder(repo, request, order)
+    with pytest.raises(NodeWorkerError, match="exited"):
+        dispatch._execute(request, _exit_after_finalization_claim, owner,
+                          original["run"]["tpe_publication_settlement"]["remaining_seconds"], None)
+    observed = _files(root)
+    proposed = inspect_interrupted_finalization(repo, request, order)
+    assert not proposed["settlement_performed"] and not proposed["recovery_authorized"]
+    assert _files(root) == observed
+    cost, reused = settle_interrupted_finalization(repo, request, order)
+    assert not reused and cost == proposed["finalization"]
+    assert cost["phase"] == "failed" and cost["reserved_epochs"] == 2
+    assert cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(300)
+    assert cost["charged_seconds"] > original["run"]["tpe_publication_settlement"]["charged_seconds"]
+    assert cost["error_type"] == "LinuxFinalizationInterrupted" and cost["run_success_authorized"] is False
+    assert repo.get_run(root.name) == {**original["run"], "tpe_finalization": cost}
+    assert _files(root) == observed  # Accounting changes only the protected Run.
+    assert settle_interrupted_finalization(repo, request, order) == (cost, True)
+    assert inspect_interrupted_finalization(repo, request, order)["settlement_performed"]
+    final, replayed = close_tpe_finalization_failure(repo, tmp_path, root.name, error="original finalizer exited")
+    assert final["status"] == "failed" and not replayed
+    closed = inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)
+    assert closed["charged_seconds"] == cost["charged_seconds"]
+    assert close_tpe_finalization_failure(repo, tmp_path, root.name, error="original finalizer exited") == (final, True)
+    for name, value in files.items():
+        if str(name).replace("\\", "/") != "status.json":
+            assert _files(root)[name] == value
+    # Re-reading a closed cost must still require its original guardian marker.
+    receipt = json.loads((root / "tpe-finalization-exit.json").read_text())
+    marker = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"] / "recorded.json"
+    raw = marker.read_bytes()
+    try:
+        marker.write_text("{}", encoding="utf-8")
+        with pytest.raises(ValueError):
+            inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)
+    finally:
+        marker.write_bytes(raw)
+    _recover_selected_finalization(repo, root, cost)
 
 
 @pytest.mark.parametrize("fault", ["binding", "elapsed", "tree", "raw", "missing", "unbound"])

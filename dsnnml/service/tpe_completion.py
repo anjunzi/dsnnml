@@ -260,6 +260,11 @@ def inspect_selected_finalization_binding(root, record, authorities):
     expected = _finalization_cost(root.name, original, outcome, elapsed)
     expected.update(error_type=cost["error_type"], files_may_exist=cost["files_may_exist"],
                     partial_files=_partial_finalization_files(root))
+    if ("supervision" in cost or cost["error_type"] == "LinuxFinalizationInterrupted"
+            or os.path.lexists(root / "tpe-finalization-start.json")):
+        from dsnnml.service.tpe_finalization_supervision import inspect_finalization_cost_binding
+
+        expected = inspect_finalization_cost_binding(root, record["order"], cost, authorities)
     final = _final(entry)
     projected = {**original, "status": outcome, "finished_at": entry["finished_at"], "error": entry["error"]}
     bound = (*authorities[:-1], {"order": record["order"], "run": before})
@@ -304,6 +309,15 @@ def _inspect_finalization_failure(repository, jobs_root, run_id, *, closed, canc
     expected = _finalization_cost(run_id, original, phase, elapsed)
     expected.update(error_type=cost["error_type"], files_may_exist=cost["files_may_exist"],
                     partial_files=cost.get("partial_files"))
+    root = Path(jobs_root).absolute() / run_id
+    if ("supervision" in cost or cost["error_type"] == "LinuxFinalizationInterrupted"
+            or os.path.lexists(root / "tpe-finalization-start.json")):
+        from dsnnml.service.tpe_finalization_supervision import inspect_finalization_cost_binding
+
+        if _multi:
+            raise ValueError("Linux finalization stop accounting is single-target only")
+        pinned = capture_delivery_authorities(repository, before, cancellation_token=token)
+        expected = inspect_finalization_cost_binding(root, before["order"], cost, pinned, cancellation_token=token)
     if _bytes(cost) != _bytes(expected):
         raise ValueError("finalization failure accounting differs from its source budget")
     running = {**original, "tpe_finalization": cost}
@@ -351,6 +365,9 @@ def _inspect_finalization_failure(repository, jobs_root, run_id, *, closed, canc
     check_delivery_authorities(repository, authorities, cancellation_token=token)
     if _read(root / "order.json") != raw_order or _read(root / "status.json") != raw_status:
         raise ValueError("finalization lifecycle changed during failure inspection")
+    if "supervision" in cost:
+        inspect_finalization_cost_binding(root, before["order"], cost, authorities)
+        check_delivery_authorities(repository, authorities)
     return dict(version="tpe-finalization-failure-evidence-v1", run_id=run_id, phase=phase,
                 authority_sha256=_digest(authorities), finalization_sha256=_digest(cost),
                 publication_evidence_sha256=_digest(evidence), charged_seconds=cost["charged_seconds"],

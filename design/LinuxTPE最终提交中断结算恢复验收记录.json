@@ -1,0 +1,221 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "21c341c",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_root_interrupted_finalization_settlement_closure_and_second_generation_delivery_recovery",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_finalization_supervision.py": "ca838253b47238787ab9eb53437ac52b5722f82bd270fe1aa8cb348ad265850a",
+    "dsnnml/service/tpe_selection_supervision.py": "5b58ab34a64cc7964841589835b0bf25101bc969c226f3e217a32fb59d2920ca",
+    "tests/service/test_linux_tpe_binding.py": "6157b2602e14c36138e91b1b347dc38663ddceb47c199f8235263b9b40538c5e",
+    "dsnnml/service/tpe_completion.py": "11eb8ca1f22702a1ffba9b7607c2484f219561990bb428dfb60e4fcbdeddf65f"
+  },
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-finalization-settlement-qualified-3_99qldr",
+    "source_manifest_sha256": "fdb6813f0cf4cd5397e9402b6cb903f1a6b6bea3dbf8c4f2fd436123182a516d",
+    "files": 2012,
+    "bytes": 14667051,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "tests/service/test_linux_tpe_identity.py",
+      "-k",
+      "test",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-finalization-settlement-qualified-3_99qldr/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-finalization-settlement-qualified-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "bf9f5e764959bd5d7bc5171b947821de016ecb50a79ee4275c7708f379fcf3a8",
+    "post_regression_audit": {
+      "files": 2012,
+      "mismatches": [],
+      "verified_candidate_and_workspace": true
+    }
+  },
+  "scope": [
+    "Linux CPU串行单目标根Run，已完成原监督训练、选择、导出和发布，最终提交认领后没有返回响应。只扩展私有结算与现有失败闭合/历史/恢复入口，默认最终提交执行器及自动接管尚未切换。",
+    "完整原阶段前缀依次绑定训练、选择、导出、发布；最终提交原启动、原回执、guardian完成标记和实际停止独立核验。未知阶段、错序、不同原服务、未停guardian、缺失/改变回执均不可据其结算。owner_lost还要求原服务实际停止。",
+    "原始监督耗时与发布后剩余预算合成最终失败账单，绑定原基线、回执与阶段前缀摘要；采用through_original_finalization_stop时间范围，不覆盖历史工作进程账单，不退回选择/发布费用、不新增预算或预扣轮数。",
+    "只读候选账单生成同时运行既有完整发布/数值证明，捕获并重验全祖先、源码和文件；事务内复核当前Run及证据后仅提交一次账单。事务回调后停止回执、基线或模型卡改变均拒绝、回滚并保留失败文件。",
+    "复用close_tpe_finalization_failure和inspect_closed_tpe_finalization_failure；普通标量/双目标旧路径无新停止文件时仍走原合同。新监督账单历史读取必须重验原回执与精确停止费用，不能仅接受闭合文件。",
+    "根Run在认领后os._exit(94)，及原服务主进程被终止两条真实最小CPU链均闭合为failed，独立第二代仅交付恢复成功。最终提交进程禁止训练及导出；恢复执行器禁止优化器更新，原源Run/产物在恢复前后不变。",
+    "HTTP实际验收为重启查询与拒绝：未结算running来源重试409 TPE_RETRY_NOT_AVAILABLE、card/model409；闭合failed与二代succeeded查询200，公开Linux重试仍503。不是成功HTTP提交/重试准入。",
+    "旧根最终提交失败恢复及默认根成功/导出失败/发布失败四项同候选回归通过；共享合同包含隔离替身，不是额外真实数值恢复认证。"
+  ],
+  "actual_recovery_costs": {
+    "authority": "ReadOnlyRunRepository读取当前候选acceptance-jobs/control_plane.sqlite3，不从部分完成文件推断成功",
+    "original_timeout_seconds": 300,
+    "reserved_epochs": 2,
+    "worker_exit": {
+      "test": "test_finalization_hard_exit_se0",
+      "source_run": "run",
+      "source_charged_seconds": 23.654996041999997,
+      "source_remaining_seconds": 276.34500395799995,
+      "target_run": "retry-8d72e3af402156476d48",
+      "target_attempt": 2,
+      "target_status": "succeeded",
+      "final_charged_seconds": 78.62481934000927,
+      "final_remaining_seconds": 221.3751806599907
+    },
+    "service_exit": {
+      "test": "test_finalization_original_gua1",
+      "source_run": "run",
+      "source_charged_seconds": 25.399627461999998,
+      "source_remaining_seconds": 274.600372538,
+      "target_run": "retry-8d72e3af402156476d48",
+      "target_attempt": 2,
+      "target_status": "succeeded",
+      "final_charged_seconds": 80.30571912299818,
+      "final_remaining_seconds": 219.69428087700177
+    },
+    "note": "同名Run位于不同独立合成测试数据库；整组pytest耗时不是单条Run的累计执行费用，不据此改变300秒预算。"
+  },
+  "reports": [
+    {
+      "report": ".artifact-work/linux-tpe-finalization-settlement-red-20261115.xml",
+      "sha256": "c4b18956e32554702cc20d64ef8d96d3e21eb857c8be52dbabe29ce2a07c61ab",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 2.103
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-settlement-green-20261115.xml",
+      "sha256": "a2af677df2b6474ebb230d7cda5c2ad9e27447f1c6a232efe37645abb5887fc2",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 127.096
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-settlement-exit-red-20261115.xml",
+      "sha256": "12c73002af4cbe82b11bf65b282a0399f8b8c348941e2a7af8d2a7686acca7be",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 30.006
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-settlement-qualified-20261115.xml",
+      "sha256": "bf9f5e764959bd5d7bc5171b947821de016ecb50a79ee4275c7708f379fcf3a8",
+      "tests": 35,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 371.378
+    },
+    {
+      "report": ".artifact-work/finalization-settlement-linux-contracts-20261115.xml",
+      "sha256": "667375d24fcbb0827cfa0d926769d75c278efad1975c2329c8ccac862f91d58f",
+      "tests": 131,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 26.144
+    },
+    {
+      "report": ".artifact-work/finalization-settlement-win-contracts-20261115.xml",
+      "sha256": "d6442fcafa2865dbababa4546aedeb2d9c7c1325451f0eaef513907e0d15d5ad",
+      "tests": 131,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 29.277
+    },
+    {
+      "report": ".artifact-work/finalization-settlement-adjacent-20261115.xml",
+      "sha256": "fbe59743fa81abd94770bc22e9f26f67a59c52687694b8eae27997bd0e2836b4",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 151.383
+    },
+    {
+      "report": ".artifact-work/finalization-settlement-docs-20261115.xml",
+      "sha256": "9db4d04fc9f5775e8ebaac658d7abd376b49bef8cfc36ec377c0afe64952b0d3",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.245
+    }
+  ],
+  "qualified_results": {
+    "linux_specialized": 35,
+    "linux_shared_contracts": 131,
+    "linux_shared_deselected": 4,
+    "linux_adjacent_cpu": 4,
+    "linux_adjacent_deselected": 37,
+    "windows_shared_contracts": 131,
+    "windows_shared_deselected": 4,
+    "docs": {
+      "tests": 4,
+      "passed": 4,
+      "catalog_files": 263,
+      "catalog_errors": []
+    }
+  },
+  "failures_and_corrections": [
+    {
+      "report": "linux-tpe-finalization-settlement-red-20261115.xml",
+      "finding": "新结算/检查入口不存在，预期红测；随后第一条硬退出到二代恢复链通过，保留独立候选身份。"
+    },
+    {
+      "report": "linux-tpe-finalization-settlement-exit-red-20261115.xml",
+      "finding": "最后一次取消检查回调修改停止凭据后未拒绝。先将回调置于退出重验之前，再把数值历史与成本重验纳入实际状态观察；末尾无回调复核停止/祖先。最终候选停止凭据和模型卡两种变化均拒绝。"
+    }
+  ],
+  "warnings": [
+    "锁定cryptography在Python3.8上给出弃用警告；本轮不升级依赖。",
+    "资料检查退出码0、4项通过；进程退出时pyreadline清理句柄警告保留，不修改运行环境。"
+  ],
+  "unverified": [
+    "新监督记录器正常最终成功提交/返回，以及写卡、写entry、事务中和已提交成功后丢响应的原始停止计费尚未覆盖。",
+    "训练子Run最终提交真实硬退出、深层恢复及来源祖先变化的数值链尚未补；本批只完成根到二代。",
+    "最终提交deadline预算耗尽、取消或无认领窗口尚未进行对应真实恢复验收；取消请求不混为普通失败。",
+    "新路径默认调度/自动接管/正式登记、Linux队列重启、准备/导入失败后续接、成功HTTP提交/重试/幂等仍需整体收敛。",
+    "两平台各4项真实准备监督测试本轮排除；相邻模块37项未运行，历史同候选之外的通过不迁移。",
+    "深层完全禁用历史复用的性能检查仍未完成；WIN01待审、FMU暂缓，目标环境与GPU资格不由本批获得。"
+  ],
+  "next": [
+    "补正常最终提交监督及提交前后故障窗口，保留不可变成功Run，不用当前失败分支强行接纳成功。",
+    "补训练子Run/更深祖先和预算耗尽、取消等拒绝与恢复链；继续准备/导入失败及队列收敛。",
+    "合并默认调度、正式接管/登记及正向CPU/HTTP验收后才开放Linux单目标；同步说明和样例。"
+  ],
+  "preservation": {
+    "task_data_and_models": "untouched",
+    "necessary_and_failure_evidence": "preserved",
+    "sealed_packages": "size/mtime unchanged; not rehashed, rebuilt or overwritten",
+    "environment_package": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "release_package": "REL-0.1.16-20261114.1",
+    "install_deploy_cleanup_gpu_stress_repack_push": false
+  },
+  "changed_documents": [
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md",
+    "design/API接入总规范.md",
+    "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md",
+    "design/文档清单与维护规则.md"
+  ]
+}
