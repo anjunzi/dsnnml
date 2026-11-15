@@ -1,0 +1,237 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "6533782",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_training_retry_finalization_and_service_exit_recovery",
+  "algorithm_changed": false,
+  "included_in_release": false,
+  "public_linux_enabled": false,
+  "source_files": {
+    "dsnnml/service/tpe_completion.py": "7faf6b72fc0cf414a5a5c3399773f03dc583e22bec098934bbf86762b962ca3c",
+    "dsnnml/service/tpe_delivery_recovery.py": "5c870a388ae989103a35b961184519baa886b82901c1ec68004d6c2e967a862d",
+    "tests/service/test_linux_tpe_binding.py": "8bc118b733e5eef115e8357c1636e0f57cf7d290608f32e9d4fbca2ddd476c54",
+    ".artifact-work/verify_training_finalization_20261115.py": "350f63df7de4fa7256fef01a38e8edc8c77d9704dbde5b0ab96c82cac299d6fa",
+    "dsnnml/service/tpe_finalization_supervision.py": "168706a139f7427866cfba83ca8377376a30e9ae98b6372525bf56a631a64cf0"
+  },
+  "reports": [
+    {
+      "path": ".artifact-work/linux-tpe-training-finalization-success-20261115.xml",
+      "sha256": "a8d91d81b789dc9e64bbaf349862653c8200087326ba1b6166b0ed4476f0fd5c",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 156.874,
+      "cases": [
+        {
+          "name": "test_training_retry_owned_finalization_preserves_ancestor_and_budget",
+          "seconds": 154.452
+        }
+      ],
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-training-finalization-success-dcj77xux",
+        "source_manifest_sha256": "d0e0751f7bce418a666bd8b841a91ab4bbf48a8a8e2214b5a5317a56ae804b8f",
+        "files": 2012,
+        "bytes": 14772993,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_binding.py",
+          "-k",
+          "training_retry_owned_finalization",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-training-finalization-success-dcj77xux/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-training-finalization-success-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "a8d91d81b789dc9e64bbaf349862653c8200087326ba1b6166b0ed4476f0fd5c"
+      }
+    },
+    {
+      "path": ".artifact-work/linux-tpe-training-finalization-owner-transaction-20261115.xml",
+      "sha256": "b8d87dd1c72a121d083ff0b81d03675cffeaf7af6883678f207a4335bec09971",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 828.429,
+      "cases": [
+        {
+          "name": "test_recovered_finalization_service_exit_before_commit_recovers_without_training[delivery]",
+          "seconds": 327.208
+        },
+        {
+          "name": "test_recovered_finalization_service_exit_before_commit_recovers_without_training[training]",
+          "seconds": 498.843
+        }
+      ],
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-training-finalization-owner-transaction-yp_bcbf8",
+        "source_manifest_sha256": "5947aa15cec542f5758c1a26cc41519a300649125ab91a38a69c56931232303d",
+        "files": 2012,
+        "bytes": 14773265,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_binding.py",
+          "-k",
+          "recovered_finalization_service_exit and training",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-training-finalization-owner-transaction-yp_bcbf8/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-training-finalization-owner-transaction-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "b8d87dd1c72a121d083ff0b81d03675cffeaf7af6883678f207a4335bec09971"
+      }
+    }
+  ],
+  "source_audit": {
+    "files": 2012,
+    "only_changed_file": "tests/service/test_linux_tpe_binding.py",
+    "production_scripts_other_tests_byte_identical": true,
+    "added_definitions": [
+      "_published_training_retry",
+      "test_training_retry_owned_finalization_preserves_ancestor_and_budget"
+    ],
+    "changed_existing_definitions": [
+      "_delivery_finalization_owner",
+      "test_delivery_finalization_service_exit_before_commit_recovers_without_training",
+      "test_recovered_finalization_service_exit_before_commit_recovers_without_training"
+    ],
+    "normal_test_and_helper_ast_identical_on_final": true,
+    "remaining_tests_ast_identical": true,
+    "all_candidates_unchanged": true,
+    "final_candidate_matches_workspace": true,
+    "script": ".artifact-work/verify_training_finalization_20261115.py"
+  },
+  "authoritative_run_costs": [
+    {
+      "test": "test_recovered_finalization_se0",
+      "run_id": "run",
+      "status": "failed",
+      "attempt": 1,
+      "final_phase": "failed",
+      "charged": 22.307866384,
+      "remaining": 277.692133616,
+      "epochs": 2
+    },
+    {
+      "test": "test_recovered_finalization_se0",
+      "run_id": "retry-77139b67eb2566d3667e",
+      "status": "failed",
+      "attempt": 2,
+      "final_phase": "failed",
+      "charged": 79.658625278,
+      "remaining": 220.34137472199998,
+      "epochs": 2
+    },
+    {
+      "test": "test_recovered_finalization_se0",
+      "run_id": "retry-e81c9a2b21f3e586d945",
+      "status": "succeeded",
+      "attempt": 3,
+      "final_phase": "completed",
+      "charged": 177.87081108000083,
+      "remaining": 122.12918891999917,
+      "epochs": 2
+    },
+    {
+      "test": "test_recovered_finalization_se1",
+      "run_id": "retry-116bdb56529ec1d13b69",
+      "status": "failed",
+      "attempt": 2,
+      "final_phase": "failed",
+      "charged": 90.752181456,
+      "remaining": 209.24781854400004,
+      "epochs": 3
+    },
+    {
+      "test": "test_recovered_finalization_se1",
+      "run_id": "run",
+      "status": "failed",
+      "attempt": 1,
+      "final_phase": null,
+      "charged": null,
+      "remaining": null,
+      "epochs": null
+    },
+    {
+      "test": "test_recovered_finalization_se1",
+      "run_id": "retry-e694c8a1a6714c006471",
+      "status": "succeeded",
+      "attempt": 3,
+      "final_phase": "completed",
+      "charged": 255.49597399901054,
+      "remaining": 44.50402600098947,
+      "epochs": 3
+    }
+  ],
+  "verified": [
+    "真实根训练中断后的检查点通过原队列登记和训练恢复执行器续训，沿原验证/准备/训练/选择/导出/发布监督链；没有重建旧凭据。",
+    "训练子正常最终提交、完整监督停止费用、重复读取不重新执行；7个原监督阶段及祖先来源保持。监督补充费用不改写已提交Run账单、不授恢复许可。",
+    "目标训练停止回执或根来源训练停止回执被篡改，成功历史读取拒绝；状态和文件不自动修复。",
+    "第二代成功事务未提交时真实终止原测试服务，原guardian证明owner_lost、非零退出和后代树为空；card/entry/run成功样式文件保留但不授成功。",
+    "缺原正式最终提交停止回执时拒绝结算且不补造；完整费用幂等结算、失败闭合、历史重验及第三代仅交付通过。",
+    "第三代交付工作进程禁止优化器更新，原来源、模型、检查点和部分最终提交文件保留；训练恢复链记账3轮，纯交付链记账2轮，各沿原300秒累计预算。"
+  ],
+  "http_scope": [
+    "正常训练子与来源 GET /jobs/{job_id} 返回200和实际failed/succeeded状态；已成功子retry返回409 TPE_RETRY_NOT_AVAILABLE。",
+    "服务退出且尚未失败闭合时 GET /jobs/{job_id} 为200/running，card/model与retry均409。",
+    "第三代仅交付完成后来源failed、目标succeeded查询200，符合来源条件的公开Linux重试仍503。未验正向公开HTTP，不开能力。"
+  ],
+  "measurement_notes": [
+    "正常专项1项通过；服务退出参数化2项通过。筛选条件training也匹配函数名without_training，因此本轮同时重跑delivery分支；这不是新增交付能力，结果独立保留，不另起重复运行。",
+    "正常报告156.874秒；两条服务退出合计828.429秒，其中delivery用例327.208秒、training用例498.843秒。包含设置、完整历史重验、幂等/负向检查及三代调用，不能当作单个Run预算或性能SLA。",
+    "训练链第三代累计255.49597399901054秒，余44.50402600098947秒，未放宽300秒预算；交付链第三代累计177.87081108000083秒。训练祖先链重验开销在后续默认流程验收中继续观察，不能通过减少证明或增加预算消除。",
+    "训练链根Run没有最终提交账单，原始读数中的null表示该字段不适用，不表示训练费用为零；其费用已包含在后代累计账单。",
+    "先前已验共享合同的生产源码字节未变，其余测试AST未变；复用既有记录，不重复计为本轮执行。正常专项及helper在最终候选AST相同。"
+  ],
+  "remaining": [
+    "仅交付子取消、真实预算耗尽的核心监督路径，及更深最终提交的适用范围核对。",
+    "默认控制器的监督选择/最终提交、原停止凭据自动接管、完成读取/终态闭合与队列衔接。",
+    "准备/导入失败续接、轮数/时间耗尽、队列重启及HTTP提交/重试/幂等/取消验收；全部准入完成后才开放Linux单目标。",
+    "第三代最终提交仍为原生命周期直接调用，不声称所有代均启用新独立监督。"
+  ],
+  "next": [
+    "补仅交付子取消/期限的关键缺口，沿现有监督与结算入口。",
+    "推进内部默认完整监督流程、自动接管和队列，再验正向HTTP；公开门禁保持关闭直到通过。"
+  ],
+  "preservation": "无生产源码、依赖、安装、部署、清理或交付包变更；无GPU/压力测试/推送。保留任务、模型及全部证据。WIN01待审、FMU暂缓。",
+  "documentation_validation": {
+    "status": "passed",
+    "catalog_files": 273,
+    "report": {
+      "path": ".artifact-work/training-finalization-docs-20261115.xml",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 2.472,
+      "sha256": "da0a40e6c70a1ff5caa479099354f976430243ee72cadc71ca08e60af662373f"
+    },
+    "ruff": "passed",
+    "diff_check": "passed"
+  }
+}

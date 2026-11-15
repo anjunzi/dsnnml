@@ -63,6 +63,105 @@ def _published_selected_root(tmp_path, *, timeout_seconds=300):
     return repo, root, order, request
 
 
+def _published_training_retry(tmp_path):
+    from dsnnml.service.tpe_export_supervision import (
+        TPEExportStopRecorder,
+        settle_export_supervision,
+    )
+    from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
+    from dsnnml.service.tpe_publication import (
+        TPEPublicationStopRecorder,
+        settle_publication_supervision,
+    )
+    from dsnnml.service.tpe_selection_supervision import (
+        TPESelectionStopRecorder,
+        prepare_selection_export_budget,
+        settle_completed_selection,
+    )
+    from dsnnml.service.tpe_training_dispatch import execute_training_retry
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_lifecycle import _queued_child
+    from tests.service.test_linux_tpe_selection_supervision import (
+        _returned_selection,
+        _selected_export,
+        _selected_publish,
+    )
+    from tests.service.test_tpe_supervision import _partial_tpe_failure
+
+    repo, source = _setup(tmp_path, timeout_seconds=300)
+    initial = {**repo.get_run(source.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (source / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(dispatch, "_search_worker", _partial_tpe_failure)
+        assert execute_tpe_lifecycle(repo, tmp_path, source.name)["status"] == "failed"
+    original, files = repo.get_run_with_order(source.name), _files(source)
+    root = _queued_child(repo, tmp_path, source.name, "training-owned-finalization")
+    execute_training_retry(repo, tmp_path, root.name)
+    order = repo.get_run_with_order(root.name)["order"]
+    context = prepare_tpe_order(order, root, root.name)["context"]
+    request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    owner = TPESelectionStopRecorder(repo, request, order)
+    dispatch._execute(request, _returned_selection, owner, owner.baseline["source"]["remaining_seconds"], None)
+    settle_completed_selection(repo, request, order)
+    budget, _ = prepare_selection_export_budget(repo, request, order)
+    selected = repo.get_run(root.name)["tpe_delivery_reservation"]
+    dispatch._execute(request, _selected_export, TPEExportStopRecorder(repo, request, order, selected),
+                      budget["remaining_seconds"], None)
+    bill, _ = settle_export_supervision(repo, request, order)
+    dispatch._execute(request, _selected_publish, TPEPublicationStopRecorder(repo, request, order, bill),
+                      bill["remaining_seconds"], None)
+    settle_publication_supervision(repo, request, order)
+    assert repo.get_run_with_order(source.name) == original and _files(source) == files
+    return repo, source, root
+
+
+def test_training_retry_owned_finalization_preserves_ancestor_and_budget(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.app import create_app
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, source, root = _published_training_retry(tmp_path)
+    original, files = repo.get_run_with_order(source.name), _files(source)
+    published = repo.get_run(root.name)
+    assert published["tpe_supervised_settlement"]["phase"] == "trials_completed"
+    assert published["tpe_selection_settlement"]["phase"] == "selected"
+    assert "tpe_delivery_recovery" not in published
+    monkeypatch.setattr(supervision, "_finalization_worker", _checked_finalization_success)
+    result = supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    final, budget = result["run"], result["supervised_budget"]
+    assert final["status"] == "succeeded" and final["attempt"] == 2 and final["source_job_id"] == source.name
+    assert not result["already_completed"] and result["response_observed"]
+    assert budget["reserved_epochs"] == 3 and budget["charged_seconds"] + budget["remaining_seconds"] == pytest.approx(300)
+    assert budget["charged_seconds"] >= final["tpe_finalization"]["charged_seconds"]
+    assert budget["charged_seconds"] > published["tpe_publication_settlement"]["charged_seconds"]
+    assert not budget["run_cost_rewritten"] and not budget["recovery_authorized"]
+    current = _files(root)
+    assert supervision.execute_owned_finalization(repo, tmp_path, root.name) == {**result, "already_completed": True}
+    assert len(list((root / ".linux-tpe-stages").iterdir())) == 7 and _files(root) == current
+    for path in (root / "tpe-retry-supervised-exit.json", source / "tpe-supervised-exit.json"):
+        raw = path.read_bytes()
+        try:
+            path.write_bytes(b"{}")
+            changed, changed_source = _files(root), _files(source)
+            with pytest.raises(ValueError):
+                supervision.execute_owned_finalization(repo, tmp_path, root.name)
+            assert _files(root) == changed and _files(source) == changed_source
+            assert repo.get_run(root.name) == final and repo.get_run_with_order(source.name) == original
+        finally:
+            path.write_bytes(raw)
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        for path, status in ((source, "failed"), (root, "succeeded")):
+            response = client.get("/jobs/" + path.name)
+            assert response.status_code == 200 and response.json()["status"] == status
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "completed-training-retry"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+    assert repo.get_run_with_order(source.name) == original and _files(source) == files
+    assert repo.get_run(root.name) == final and _files(root) == current
+
+
 def _published_delivery_retry(tmp_path):
     from dsnnml.service import tpe_delivery_dispatch as delivery
     from dsnnml.service import tpe_finalization_supervision as supervision
@@ -1203,19 +1302,21 @@ def test_partial_finalization_service_exit_recovers_without_training(tmp_path, w
         owner.close()
 
 
-def _delivery_finalization_owner(directory):
+def _delivery_finalization_owner(directory, kind="delivery"):
     from pathlib import Path
 
     from dsnnml.service import tpe_finalization_supervision as supervision
 
-    repo, _, root = _published_delivery_retry(Path(directory))
+    setup = _published_training_retry if kind == "training" else _published_delivery_retry
+    repo, _, root = setup(Path(directory))
     # Test coordination only: this marker never enters Run or supervision authority.
     (Path(directory) / "delivery-target.json").write_text(json.dumps(root.name), encoding="utf-8")
     supervision._finalization_worker = _pause_before_finalization_commit
     supervision.execute_owned_finalization(repo, root.parent, root.name)
 
 
-def test_delivery_finalization_service_exit_before_commit_recovers_without_training(tmp_path):
+@pytest.mark.parametrize("kind", ["delivery", "training"])
+def test_recovered_finalization_service_exit_before_commit_recovers_without_training(tmp_path, kind):
     import hashlib
     import multiprocessing
 
@@ -1235,7 +1336,7 @@ def test_delivery_finalization_service_exit_before_commit_recovers_without_train
     from tests.service.test_linux_tpe_owner_exit import _await
     from tests.service.test_linux_tpe_selection_supervision import _recover_selected_finalization
 
-    owner = multiprocessing.get_context("spawn").Process(target=_delivery_finalization_owner, args=(str(tmp_path),))
+    owner = multiprocessing.get_context("spawn").Process(target=_delivery_finalization_owner, args=(str(tmp_path), kind))
     owner.start()
     marker = tmp_path / "delivery-target.json"
     try:
@@ -1252,6 +1353,7 @@ def test_delivery_finalization_service_exit_before_commit_recovers_without_train
         original, original_files = reader.get_run_with_order(source.name), _files(source)
         assert before["run"]["attempt"] == 2 and before["run"]["status"] == "running"
         assert before["run"]["tpe_finalization"]["phase"] == "finalizing"
+        assert ("tpe_delivery_recovery" in before["run"]) == (kind == "delivery")
         directory = root / "tpe-completion"
         partial = {p.name: p.read_bytes() for p in directory.iterdir()}
         assert set(partial) == {"card.json", "entry.json", "run.json"}
@@ -1291,7 +1393,7 @@ def test_delivery_finalization_service_exit_before_commit_recovers_without_train
         finally:
             receipt.write_bytes(receipt_raw)
         cost, reused = supervision.settle_interrupted_finalization(repo, request, before["order"])
-        assert not reused and cost["phase"] == "failed" and cost["reserved_epochs"] == 2
+        assert not reused and cost["phase"] == "failed" and cost["reserved_epochs"] == (3 if kind == "training" else 2)
         assert cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(300)
         assert cost["charged_seconds"] > before["run"]["tpe_publication_settlement"]["charged_seconds"]
         assert supervision.settle_interrupted_finalization(repo, request, before["order"]) == (cost, True)
