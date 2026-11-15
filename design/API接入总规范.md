@@ -1,6 +1,6 @@
 # DSNNML API 接入总规范
 
-新增内部窗口：[发布已完成、最终成功提交尚未开始时取消](LinuxTPE发布完成后取消验收记录.json)的根／训练子Run强化链已通过，回归以记录为准。此时`tpe_publication.phase`仍为`published`，但Run为`canceled`；保留发布文件不等于成功交付，`GET /jobs/{id}`返回取消，模型／模型卡接口返回409，TPE重试返回409 `TPE_RETRY_NOT_AVAILABLE`。历史读取重验原发布文件、停止凭据、账单及全祖先，不允许继续发布或提交成功。已进入最终提交阶段不能退回本间隙；成功已经提交也不能被迟到取消覆盖，具体回归以记录为准。不新增字段或放开Linux提交；[发布前取消](LinuxTPE监督选择后发布前取消验收记录.json)仍有效。
+新增内部窗口：[发布文件写入中／写完后取消及正常回滚](LinuxTPE发布文件取消回滚验收记录.json)的根／训练子Run四条链已通过。原导出文件保留，本次未提交的发布副本可由原事务撤回；`artifacts_may_exist: true`是保守提示，不是实际文件清单，也不授权下载。Run仍为`canceled`，模型／模型卡及TPE重试返回409；仅按已验证Run成功状态提供正式交付。正常回滚不等于回滚失败验收，[发布完成后取消](LinuxTPE发布完成后取消验收记录.json)仍按其独立原凭据处理。不新增请求／响应字段，不开放Linux成功提交。
 
 Linux 单目标 TPE 当前内部增量：[导出取消](LinuxTPE监督选择后导出取消验收记录.json)及[发布凭据提交前取消](LinuxTPE发布凭据前取消验收记录.json)的根／训练子Run检查分别通过；后者保留已写文件，但模型／模型卡读取仍返回409，文件存在不等于成功交付。取消后保留已消耗费用、原轮数与部分产物；`GET /jobs/{job_id}`返回`status: "canceled"`。对该来源调用`POST /cnn/tpe/jobs/{job_id}/retry`，请求`{"idempotency_key":"retry-canceled-01"}`，返回409且`error.code`为`TPE_RETRY_NOT_AVAILABLE`，不登记新Run。取消来源拒绝先于平台门禁，不能笼统当作503。其它符合来源条件的公开Linux提交／重试仍受未开放门禁限制；状态查询、原型操作或本批私有取消链均不构成执行许可。
 

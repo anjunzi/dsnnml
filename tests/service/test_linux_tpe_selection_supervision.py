@@ -145,29 +145,52 @@ def _selected_export_cancellation(context):
 
 
 def _selected_publication_cancellation(context):
+    return _selected_publication_cancel_at(context, "tpe_before_publication_receipt")
+
+
+def _selected_publication_during_files_cancellation(context):
+    return _selected_publication_cancel_at(context, "cnn_publish")
+
+
+def _selected_publication_after_files_cancellation(context):
+    return _selected_publication_cancel_at(context, "cnn_after_publish")
+
+
+def _selected_publication_cancel_at(context, trigger):
     from dsnnml.domain.cancellation import CancellationRequested
     from dsnnml.service.order_repository import ProductionOrderRepository
     from dsnnml.service.tpe_cancellation import request_tpe_cancellation
+    from dsnnml.service.tpe_publication import _targets
 
     root = context.runtime.local_workspace()
+    targets = [*_targets(root).values(), root / "card.json"]
 
-    class StopBeforeReceipt:
+    class StopPublication:
+        count = 0
+
         def raise_if_requested(self, point):
-            if point == "tpe_before_publication_receipt":
-                assert (root / "onnx/blackbox_step.onnx").is_file()
-                assert (root / "cnn/cnn_field.pt").is_file() and (root / "card.json").is_file()
-                assert not (root / "tpe-publication.json").exists()
-                reason = "owned supervised selection publication cancellation"
-                request_tpe_cancellation(ProductionOrderRepository(root.parent), root.parent, root.name, reason=reason)
-                raise CancellationRequested(reason, point)
+            if point != trigger:
+                return
+            self.count += 1
+            if trigger == "cnn_publish":
+                if self.count != 2:
+                    return
+                assert targets[0].is_file() and not any(path.exists() for path in targets[1:])
+            else:
+                assert all(path.is_file() for path in targets)
+            assert not (root / "tpe-publication.json").exists()
+            reason = "owned supervised selection publication cancellation at " + point
+            request_tpe_cancellation(ProductionOrderRepository(root.parent), root.parent, root.name, reason=reason)
+            raise CancellationRequested(reason, point)
 
-    context.cancellation_token = StopBeforeReceipt()
+    context.cancellation_token = StopPublication()
     return _selected_publish(context)
 
 
 @pytest.mark.parametrize("kind", ["root", "child"])
 @pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure", "export_canceled", "publication_canceled",
-                                     "preexport_canceled", "bound_preexport_canceled", "prepublication_canceled", "postpublication_canceled"])
+                                     "preexport_canceled", "bound_preexport_canceled", "prepublication_canceled", "postpublication_canceled",
+                                     "publication_during_files_canceled", "publication_after_files_canceled"])
 def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind, outcome):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
@@ -269,32 +292,39 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
             assert repo.get_run_with_order(path.name) == state and _files(path) == files
         return
     owner = TPEPublicationStopRecorder(repo, request, order, export_bill)
-    if outcome in {"publication_failure", "publication_canceled"}:
+    if outcome in {"publication_failure", "publication_canceled", "publication_during_files_canceled", "publication_after_files_canceled"}:
         from dsnnml.domain.cancellation import CancellationRequested
         from dsnnml.service.node_worker import NodeWorkerError
 
-        canceled = outcome == "publication_canceled"
+        canceled = outcome != "publication_failure"
         export_files = _files(root / "tpe-delivery")
         with pytest.raises(CancellationRequested if canceled else NodeWorkerError):
-            worker = _selected_publication_cancellation if canceled else _selected_publication_failure
+            worker = {"publication_failure": _selected_publication_failure,
+                      "publication_canceled": _selected_publication_cancellation,
+                      "publication_during_files_canceled": _selected_publication_during_files_cancellation,
+                      "publication_after_files_canceled": _selected_publication_after_files_cancellation}[outcome]
             dispatch._execute(request, worker, owner, export_bill["remaining_seconds"], None)
         assert owner.recorded
         failed_bill, _ = settle_publication_supervision(repo, request, order, mode="canceled" if canceled else "failed")
+        assert failed_bill["phase"] == ("canceled" if canceled else "failed")
         assert failed_bill["charged_seconds"] > export_bill["charged_seconds"]
         if canceled:
-            from dsnnml.service.tpe_publication import load_published_tpe_delivery
+            from dsnnml.service.tpe_publication import _targets, load_published_tpe_delivery
 
             assert repo.get_run(root.name)["tpe_publication"]["artifacts_may_exist"] is True
             assert not (root / "tpe-publication.json").exists()
-            partials = {name: (root / name).read_bytes() for name in
-                        ("onnx/blackbox_step.onnx", "cnn/cnn_field.pt", "card.json")}
+            targets = [*_targets(root).values(), root / "card.json"]
+            retained = outcome == "publication_canceled"
+            assert all(path.exists() == retained for path in targets)
+            partials = {path: path.read_bytes() for path in targets if path.exists()}
             before, files = repo.get_run_with_order(root.name), _files(root)
             for read in (load_published_tpe_delivery, complete_tpe_run):
                 with pytest.raises(ValueError):
                     read(repo, root.parent, root.name)
                 assert repo.get_run_with_order(root.name) == before and _files(root) == files
             _check_selected_cancellation(repo, request, order, budget, failed_bill, stage="publication")
-            assert all((root / name).read_bytes() == raw for name, raw in partials.items())
+            assert all(path.read_bytes() == raw for path, raw in partials.items())
+            assert all(path.exists() == retained for path in targets)
             assert _files(root / "tpe-delivery") == export_files
         else:
             _check_selected_delivery_recovery(repo, request, order, budget, failed_bill)

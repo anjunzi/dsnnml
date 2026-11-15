@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "2ed38c8",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_partial_publication_cancellation_normal_rollback_public_linux_closed",
+  "included_in_release": false,
+  "production_code_changed": false,
+  "source_files": {
+    "tests/service/test_linux_tpe_selection_supervision.py": "fa4b465ec0848ce353b0c1d3265d7b52423a5f2249bae4be01b96a12279b0872"
+  },
+  "scope": [
+    "Root and completed-training-child real owned publication is canceled at two distinct observed boundaries: after the first model target is placed but before the next target, and after all five target files are placed while still inside the publication transaction.",
+    "Original cooperative cancellation is durably requested, worker stop is recorded by its original supervisor, and existing publication rollback removes only this uncommitted placement. No final publication receipt is created; original tpe-delivery exports and failed ancestor files remain byte-identical.",
+    "Publication settlement remains canceled and includes full elapsed cost above export settlement. Existing close uses full ancestor authority, transaction reproof, immutable replay and read-only refusal for changed closure/bill/status/original selection stop.",
+    "Both published loader and success completion reject; HTTP GET reports canceled, model/card return 409 and TPE retry returns 409 TPE_RETRY_NOT_AVAILABLE. Artifacts_may_exist is advisory, not proof that final files remain or can be downloaded.",
+    "No production implementation or dependency changes were needed. Normal rollback does not qualify failed rollback, retained recovery directories, finalization interruption or public Linux execution."
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-partial-publication-check-yx_em3m3",
+    "source_manifest_sha256": "006a212aebe54e0b02a84254428f4ef8795a8babcc7ff3beaf5b4d9d0d84be4b",
+    "files": 2011, "bytes": 14600961,
+    "report": ".artifact-work/linux-tpe-selection-partial-publication-check-20261115.xml",
+    "sha256": "3d239e25c68f706eb4c756364671207cd337a58f52e1ae932cd18a55328606cb",
+    "passed": 4, "deselected": 24, "seconds": 410.67,
+    "returncode": 0, "unchanged_sources": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": []
+  },
+  "affected_regression": {
+    "report": ".artifact-work/linux-tpe-partial-publication-receipt-regression-20261115.xml",
+    "sha256": "8fc938a705dbea56ac4848bc7a8cae3f25045865a2a7bc4bb8e7ea4a3b91258f",
+    "passed": 1, "deselected": 27, "seconds": 32.21,
+    "scope": "Same-candidate original root cancellation immediately before publication receipt; all five placed files remain byte-identical, unlike the two normal-rollback windows."
+  },
+  "reused_contract_evidence": {
+    "record": "design/LinuxTPE发布完成后取消验收记录.json",
+    "candidate": "/tmp/dsnnml-tpe-selection-postpublication-gap-final-1vukqik9",
+    "source_manifest_sha256": "2b715324de5eb9e4fc504c6ebb84b8ef0b4d937f6eca7dbb4761b71c48aa714e",
+    "changed_from_previous_candidate": ["tests/service/test_linux_tpe_selection_supervision.py"],
+    "unchanged_files_rechecked_in_both_candidates_and_workspace": 2010,
+    "new_contract_pass_count": 0,
+    "scope": "Prior Linux 306 and Windows 296 no-training contract passes remain tied to original candidate/report identities. No rerun or aggregation into this batch; production/scripts/other tests unchanged and checked."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-partial-publication-docs-20261115.xml",
+    "sha256": "868f1483fe323064b9ea28fa9be1e3e87a25fdb0ac3feb34400dca772c88a3bd",
+    "passed": 4, "seconds": 3.21, "catalog_files": 257, "catalog_errors": [],
+    "scope": "Current/history separation, registered requirement, API/sample boundaries, local links and JSON inventory. Ruff and git diff --check passed.",
+    "warning": "Existing ignored Windows pyreadline3 destructor warning with exit 0; Linux keeps existing Python 3.8 cryptography deprecation. Dependencies unchanged."
+  },
+  "updated_documentation_files": [
+    "design/API接入总规范.md", "design/CNN自动调参接入指南.md", "sample_data/WORKFLOWS.md",
+    "design/算法服务演进计划.md", "design/未完成开发与待确认清单.md", "design/项目当前状态与交付基线.md",
+    "design/文档清单与维护规则.md", "design/LinuxTPE发布文件取消回滚验收记录.json"
+  ],
+  "remaining": [
+    "Rollback failure: retain partial target files and recovery directory, independently close and revalidate the actual failure, then qualify delivery-only recovery without retraining.",
+    "Interrupted final Run completion; original-service exit, exhausted budgets, default controller/takeover, registration, queues and positive HTTP before public Linux opening."
+  ],
+  "constraints": [
+    "Active continuous goal, no hourly task. Keep actual tasks/models, original receipts, partial artifacts, failed/necessary evidence and sealed ZIPs; no manual cleanup.",
+    "Python 3.8 and locked dependencies unchanged. No install/deployment/GPU/stress/repack/push; WIN01 pending, FMU deferred.",
+    "No invented stop, silent retraining or budget increase. No multi-seed/multi-objective/parallel/cross-host qualification."
+  ]
+}
