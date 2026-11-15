@@ -161,6 +161,10 @@ def reconcile_export_interruption(repository, jobs_root, run_id):
              else "Linux original owner exited; guardian proved stopped export")
     if canceled:
         reason = _decode(_read(entry))["error"] if os.path.lexists(entry) else original[-1]["reason"]
+        # Cancellation reasons may be empty. Supply closure diagnostics without
+        # rewriting the original request/response or relaxing their byte proof.
+        if not reason.strip():
+            reason = error
         return close_delivery_cancellation(repository, jobs_root, run_id, reason=reason, cancellation_token=token)[0]
     return close_delivery_failure(repository, jobs_root, run_id, error=error, cancellation_token=token)[0]
 

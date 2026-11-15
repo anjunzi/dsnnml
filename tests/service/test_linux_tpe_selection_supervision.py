@@ -146,7 +146,7 @@ def _selected_export_pause(context):
     return _selected_export(context)
 
 
-def _export_owner(directory, kind, outcome="interrupted"):
+def _export_owner(directory, kind, outcome="interrupted", reason_style=None):
     from dsnnml.domain.cancellation import CancellationRequested
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_worker import NodeWorkerError
@@ -178,6 +178,10 @@ def _export_owner(directory, kind, outcome="interrupted"):
     (jobs / "export-run.json").write_text(json.dumps(root.name))
     worker = {"interrupted": _selected_export_pause, "failed": _selected_export_failure,
               "canceled": _selected_export_cancellation}[outcome]
+    if reason_style is not None:
+        assert outcome == "canceled"
+        worker = {"empty": _selected_export_empty_cancellation,
+                  "whitespace": _selected_export_whitespace_cancellation}[reason_style]
     try:
         dispatch._execute(request, worker, owner, budget["remaining_seconds"], None)
     except (CancellationRequested, NodeWorkerError):
@@ -190,7 +194,7 @@ def _export_owner(directory, kind, outcome="interrupted"):
 @pytest.mark.parametrize("kind", ["root", "child"])
 @pytest.mark.parametrize("window", ["owner_exit", "before_commit", "before_status_replace"])
 @pytest.mark.parametrize("outcome", ["interrupted", "failed", "canceled"])
-def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, kind, window, outcome):
+def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, kind, window, outcome, reason_style=None):
     from types import SimpleNamespace
 
     from fastapi.testclient import TestClient
@@ -219,7 +223,7 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
     closed_reader = inspect_closed_delivery_cancellation if outcome == "canceled" else inspect_closed_delivery_failure
     close_argument = {"reason" if outcome == "canceled" else "error": "original stopped export close"}
     directory = "tpe-delivery-cancellation-completion" if outcome == "canceled" else "tpe-delivery-failure-completion"
-    owner = multiprocessing.get_context("spawn").Process(target=_export_owner, args=(str(tmp_path), kind, outcome))
+    owner = multiprocessing.get_context("spawn").Process(target=_export_owner, args=(str(tmp_path), kind, outcome, reason_style))
     owner.start()
     try:
         _await(lambda: (tmp_path / "export-run.json").exists(), limit=120)
@@ -329,6 +333,11 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
                 "TPE_RETRY_NOT_AVAILABLE" if outcome == "canceled" else "TPE_RUNTIME_UNAVAILABLE")
             assert not app.state.manager._futures
         final = repo.get_run(root.name)
+        if reason_style is not None:
+            expected_reason = "" if reason_style == "empty" else " \t\n "
+            assert json.loads((root / "cancel-request.json").read_text())["reason"] == expected_reason
+            assert json.loads((stage / "response.json").read_text())["reason"] == expected_reason
+            assert final["error"] == "Linux original owner exited; guardian proved stopped export"
         bill = final["tpe_export_settlement"]
         assert bill["phase"] == outcome and bill["settlement_performed"]
         assert bill["reserved_epochs"] == (2 if kind == "root" else 3) and not bill["publication_authorized"]
@@ -394,6 +403,13 @@ def test_service_restart_consumes_original_export_stop(tmp_path, monkeypatch, ki
             owner.kill()
             owner.join(5)
         owner.close()
+
+
+@pytest.mark.parametrize("kind", ["root", "child"])
+@pytest.mark.parametrize("reason_style", ["empty", "whitespace"])
+def test_returned_export_without_reason_keeps_original_cancellation(tmp_path, monkeypatch, kind, reason_style):
+    test_service_restart_consumes_original_export_stop(
+        tmp_path, monkeypatch, kind, "owner_exit", "canceled", reason_style=reason_style)
 
 
 def _check_export_replica_refusals(repo, root):
@@ -472,7 +488,7 @@ def _selected_export_failure(context):
     return _selected_export(context)
 
 
-def _selected_export_cancellation(context):
+def _selected_export_cancellation(context, reason="owned supervised selection export cancellation"):
     import torch
 
     from dsnnml.domain.cancellation import CancellationRequested
@@ -481,12 +497,19 @@ def _selected_export_cancellation(context):
 
     def cancel(*args, **kwargs):
         root = context.runtime.local_workspace()
-        reason = "owned supervised selection export cancellation"
         request_tpe_cancellation(ProductionOrderRepository(root.parent), root.parent, root.name, reason=reason)
         raise CancellationRequested(reason, "owned_onnx_export")
 
     torch.onnx.export = cancel
     return _selected_export(context)
+
+
+def _selected_export_empty_cancellation(context):
+    return _selected_export_cancellation(context, reason="")
+
+
+def _selected_export_whitespace_cancellation(context):
+    return _selected_export_cancellation(context, reason=" \t\n ")
 
 
 def _selected_publication_cancellation(context):
