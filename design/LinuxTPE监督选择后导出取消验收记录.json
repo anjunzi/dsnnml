@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "b1ec3ad",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_export_cancellation_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_failure_completion.py": "f59f733e26b08fd67f9e577651017bac01ba948941979d87d4610a00176e4398",
+    "dsnnml/service/tpe_selection_supervision.py": "cc5f2223e348118af29b4fc5cc9996b75859dbd6dbb6d7ed0290b11b9400cf42",
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "72470ffe945b957b109fd3d176d119be4d3405ddeaebedef793dd04c0cfdfd92",
+    "tests/service/test_linux_tpe_selection_supervision.py": "1f7120a30562a146a55c6998f880b80b820bc5c2cb7e571ad8d6506b8a44a79c"
+  },
+  "changes": [
+    "Reprove selected-delivery cancellation inside the full ancestor transaction, including after the final hook; changed original stop evidence must roll back before commit.",
+    "Bind the exact canceled Run, immutable cancellation entry, final replica, original order and whole ancestry; match the latest phase and bill. Structural historical recognition grants no recovery or execution permission.",
+    "Recognize qualified canceled selection/export history in training-child preparation revalidation, retaining original numerical training/source checks and budget proof.",
+    "Exercise real cooperative worker cancellation at the external ONNX export boundary. Persist the actual cancellation request and original supervisor stop, preserve partial checkpoints and consumed budget, reject failure closure and retry registration, and assert HTTP 200 status plus 409 TPE_RETRY_NOT_AVAILABLE."
+  ],
+  "failed_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-export-cancel-red-20261115.xml",
+      "sha256": "77b984b6f9879dda4a62ff6a0bedd0ed55b17312e64eb46beb0fe6b4be75f11e",
+      "failed": 1, "deselected": 13, "seconds": 18.00,
+      "reason": "New test expected NodeWorkerError; the real process correctly propagates CancellationRequested. Test assertion corrected without changing production exception behavior."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-export-cancel-closure-red-20261115.xml",
+      "sha256": "4301cfdef6ca3134f02663571dbd23e909d5533ff937deda757ca0d304f116f3",
+      "failed": 1, "deselected": 13, "seconds": 21.52,
+      "reason": "Actual canceled Run committed despite final-hook corruption of the original selection stop receipt. Added transaction and final-hook full revalidation."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-export-cancel-history-red-20261115.xml",
+      "sha256": "36ddd00a51872103f7a32ceac378bd09e46b13a5600930b3cb61388259e08a5a",
+      "failed": 1, "deselected": 13, "seconds": 24.10,
+      "reason": "Transaction rollback passed, but valid canceled closure was rejected by selected-export historical lifecycle. Added exact canceled closure binding."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-export-cancel-history-check-20261115.xml",
+      "sha256": "261ef68bd4d67241290b31944343f7f5d9b43c15e1f5197e53bce174490e107e",
+      "failed": 2, "deselected": 12, "seconds": 162.24,
+      "reason": "Root reached HTTP and correctly returned existing 409 cancellation-source refusal rather than test-expected 503. Child exposed missing canceled selection preparation-history binding. Preserve both failures; neither counted as a full passing chain."
+    }
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-export-cancel-green-pp5tqv0a",
+    "source_manifest_sha256": "2b67aa100317b757c44e475eb472e7dd44fd52e11ff22458e85ad7fbf1650b11",
+    "files": 2011, "bytes": 14576571,
+    "report": ".artifact-work/linux-tpe-selection-export-cancel-green-20261115.xml",
+    "status": "passed",
+    "sha256": "d0c40a18b8b1f1a3d51cd481ca540e36d8379b2f09102235a66747e78d71f2d8",
+    "passed": 2, "deselected": 12, "seconds": 198.64,
+    "source_unchanged_after_cpu": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": [],
+    "closed_runs": [
+      {"kind": "root", "run_id": "run", "reserved_epochs": 2,
+       "charged_seconds": 13.057360576, "remaining_seconds": 286.942639424, "original_timeout_seconds": 300},
+      {"kind": "training_child", "run_id": "retry-15f71b29c1ad9b39b94e", "reserved_epochs": 3,
+       "charged_seconds": 62.832417215, "remaining_seconds": 237.16758278499998, "original_timeout_seconds": 300}
+    ]
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-export-cancel-contracts-20261115.xml",
+    "sha256": "0effa2428a196dbce9e1aabac9ca569cb7c730f9c67fd9f01008e7a08c6aeeb2",
+    "passed": 239, "skipped": 14, "seconds": 76.01,
+    "scope": "Same candidate shared no-training contracts and Linux runtime/public HTTP gate.",
+    "skip_reason": "Ten root variants lack an independent source/grandparent; four cancellation API tests require Windows owned-process execution."
+  },
+  "windows_checks": {
+    "report": ".artifact-work/tpe-selection-export-cancel-win-contracts-20261115.xml",
+    "sha256": "c895b65b1b88fb3c04295334c4416c88952843f70724c38faf7e8d2b7b8ad833",
+    "passed": 233, "skipped": 10, "seconds": 241.21,
+    "no_training_contracts_passed": 229,
+    "existing_cpu_http_cancellation_tests_passed": 4,
+    "scope": "Shared contract checks plus existing owned Windows cancellation at training, post-export, training-retry and delivery-retry boundaries. The latter four use minimal synthetic CPU execution, not no-training checks. Neither Linux public qualification nor WIN01 approval.",
+    "skip_reason": "Ten root variants have no independent source/grandparent."
+  },
+  "failure_regressions": {
+    "report": ".artifact-work/linux-tpe-selection-export-cancel-failure-regressions-20261115.xml",
+    "candidate": "/tmp/dsnnml-tpe-selection-export-cancel-green-pp5tqv0a",
+    "status": "passed",
+    "sha256": "5aa0b45a7d3a6d659b0c227ddfb6a223b573b8b3ecaab6d826ea73e2de4b3a6e",
+    "passed": 4, "deselected": 10, "seconds": 770.43,
+    "scope": "Four adjacent root/training-child export and publication failure delivery-only chains, same source candidate; do not substitute historical pass results."
+  },
+  "cancellation_contracts": {
+    "linux_report": ".artifact-work/linux-tpe-selection-export-cancel-extra-contracts-20261115.xml",
+    "linux_sha256": "89206e406076d50dee2653a413a3cc9aa74c7fa15bce27e5b50e32be14163027",
+    "linux_passed": 37, "linux_seconds": 11.50,
+    "windows_report": ".artifact-work/tpe-selection-export-cancel-extra-win-20261115.xml",
+    "windows_sha256": "403b6b9583438af5eddcd324c7ff5ce7f805f08186784cf1ac1f6ec28347b6a6",
+    "windows_passed": 37, "windows_seconds": 12.74,
+    "deselected_per_platform": 9,
+    "scope": "Existing delivery cancellation replay/refusal and durable cancellation identity contracts; no numerical training. Nine real-process cases explicitly excluded, not counted as passes."
+  },
+  "initial_documentation": {
+    "report": ".artifact-work/tpe-selection-export-cancel-docs-20261115.xml",
+    "sha256": "60b63e49062b0a43f434a2dff4411a7a6b0a85aac3e2e4e2148b54b4de412dd2",
+    "passed": 4, "seconds": 3.56, "catalog_files": 251, "catalog_errors": [],
+    "scope": "Current in-progress status, registered requirements, local links, API boundaries and JSON inventory. Final result updates require a later check.",
+    "warning": "Exit 0 with existing ignored pyreadline3 destructor warning; CPU checks report existing Python 3.8 cryptography deprecation. No environment change."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-selection-export-cancel-final-docs-20261115.xml",
+    "sha256": "e2e4f4bb4201d26a17dafbfa7afa00d359d8b1236fbc09daafc99095d873cc1a",
+    "passed": 4, "seconds": 3.23, "catalog_files": 251, "catalog_errors": [],
+    "scope": "Final current/history, registered requirement, API/sample error semantics, local links and JSON inventory. Initial four checks are not added again.",
+    "warning": "Exit 0 with existing ignored pyreadline3 destructor warning; no dependency change."
+  },
+  "remaining": [
+    "Publication and stage-gap cancellations, original-service exit and exhausted budget windows are not inferred from cooperative export cancellation.",
+    "Default controller, automatic takeover, formal registration, queues and positive CPU/HTTP admission remain pending; public Linux remains closed."
+  ],
+  "constraints": [
+    "Python 3.8 and locked dependencies unchanged. Preserve actual tasks/models, partial outputs, failed evidence and both sealed delivery packages.",
+    "No installation, deployment, GPU, stress, cleanup, repack or push. WIN01 pending; FMU deferred.",
+    "Cooperative export cancellation is not parent-driven termination or positive public cancellation admission. Canceled sources cannot be failed-retry ancestors."
+  ]
+}

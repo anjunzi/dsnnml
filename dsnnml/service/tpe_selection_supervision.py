@@ -387,11 +387,11 @@ def _export_history_run(repository, request, order):
     root, _ = _binding(request, order)
     before = repository.get_run_with_order(root.name)
     run = before["run"]
-    if before["order"] != order or run.get("status") not in {"running", "succeeded", "failed"}:
+    if before["order"] != order or run.get("status") not in {"running", "succeeded", "failed", "canceled"}:
         raise ValueError("selection export history lacks its qualified lifecycle")
     if run["status"] == "succeeded":
         run = inspect_completion_binding(repository, root.parent, root.name)["before_run"]
-    elif run["status"] == "failed":
+    elif run["status"] in {"failed", "canceled"}:
         authorities = capture_delivery_authorities(repository, before)
         run = inspect_selection_delivery_closure(root, before, authorities)["before_run"]
         check_delivery_authorities(repository, authorities)
@@ -400,7 +400,7 @@ def _export_history_run(repository, request, order):
 
 
 def inspect_selection_delivery_closure(root, record, authorities):
-    """Bind a selected delivery failure; stop and cost still need full reproof.
+    """Bind selected delivery failure/cancellation; stop and cost need reproof.
 
     This structural reader breaks the history/closure recursion, not the proof
     chain. It never authorizes recovery or substitutes an earlier selection bill.
@@ -409,24 +409,31 @@ def inspect_selection_delivery_closure(root, record, authorities):
 
     from dsnnml.service.tpe_failure_completion import _digest, _final
 
-    directory = root / "tpe-delivery-failure-completion"
+    run, order = record["run"], record["order"]
+    outcome = run.get("status")
+    if outcome not in {"failed", "canceled"}:
+        raise ValueError("selected delivery closure requires failed or canceled lifecycle")
+    category = "cancellation" if outcome == "canceled" else "failure"
+    directory = root / ("tpe-delivery-" + category + "-completion")
     paths = (directory / "entry.json", directory / "run.json", root / "status.json")
     raw = [_read(path) for path in paths]
     entry = _decode(raw[0])
-    run, order = record["run"], record["order"]
+    entry_keys = {"version", "run_id", "before_run", "evidence", "order_sha256",
+                  "status_before_sha256", "finished_at", "error"}
+    if outcome == "canceled":
+        entry_keys.add("terminal_status")
     stage = "publication" if any(key in run for key in ("tpe_publication", "tpe_publication_settlement")) else "export"
     field = "tpe_" + stage + "_settlement"
     bill = run.get(field)
     selection = run.get(BILL)
     if (root.resolve(strict=True) != root or directory.resolve(strict=True) != directory
-            or run.get("status") != "failed" or run.get("internal_execution_contract") != CONTRACT
+            or run.get("internal_execution_contract") != CONTRACT
             or not authorities or authorities[-1] != record
             or any(key in run for key in ("tpe_delivery_recovery", "tpe_recovery_export_settlement", "tpe_finalization", "tpe_completion"))
             or type(selection) is not dict or selection.get("phase") != "selected"
             or selection.get("settlement_performed") is not True
-            or type(bill) is not dict or bill.get("phase") != "failed" or bill.get("settlement_performed") is not True
-            or type(entry) is not dict or set(entry) != {"version", "run_id", "before_run", "evidence",
-                "order_sha256", "status_before_sha256", "finished_at", "error"}
+            or type(bill) is not dict or bill.get("phase") != outcome or bill.get("settlement_performed") is not True
+            or type(entry) is not dict or set(entry) != entry_keys or entry.get("terminal_status", "failed") != outcome
             or entry["version"] != "tpe-failure-completion-v1" or entry["run_id"] != root.name
             or type(entry["before_run"]) is not dict or entry["before_run"].get("status") != "running"
             or type(entry["finished_at"]) is not str or type(entry["error"]) is not str or not entry["error"].strip()
@@ -436,8 +443,8 @@ def inspect_selection_delivery_closure(root, record, authorities):
             or any(char not in "0123456789abcdef" for char in entry["status_before_sha256"])):
         raise ValueError("selected delivery failure lacks its exact original closure")
     original = (*authorities[:-1], {"order": order, "run": entry["before_run"]})
-    evidence = {"version": "tpe-delivery-failure-evidence-v1", "run_id": root.name,
-                "stage": stage, "phase": "failed", "bill_field": field,
+    evidence = {"version": "tpe-delivery-" + category + "-evidence-v1", "run_id": root.name,
+                "stage": stage, "phase": outcome, "bill_field": field,
                 "bill_sha256": _digest(bill), "authority_sha256": _digest(original),
                 **{key: bill[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs")},
                 "closure_authorized": False, "recovery_authorized": False, "writes_performed": False}

@@ -160,9 +160,23 @@ def close_delivery_cancellation(repository, jobs_root, run_id, *, reason, cancel
         inspect_delivery_cancellation,
     )
 
-    return _close_failure(repository, jobs_root, run_id, error=reason, cancellation_token=cancellation_token,
+    selected = "tpe_selection_settlement" in repository.get_run_with_order(run_id)["run"]
+
+    def recheck():
+        inspect_delivery_cancellation(repository, jobs_root, run_id, cancellation_token=cancellation_token)
+
+    class FinalRecheck:
+        def raise_if_requested(self, point):
+            if cancellation_token is not None:
+                cancellation_token.raise_if_requested(point)
+            if point == "tpe_failure_before_commit":
+                recheck()
+
+    return _close_failure(repository, jobs_root, run_id, error=reason,
+        cancellation_token=FinalRecheck() if selected else cancellation_token,
         directory_name="tpe-delivery-cancellation-completion", inspect_running=inspect_delivery_cancellation,
-        inspect_closed=inspect_closed_delivery_cancellation, terminal_status="canceled")
+        inspect_closed=inspect_closed_delivery_cancellation, terminal_status="canceled",
+        precommit_check=recheck if selected else None)
 
 
 def close_root_training_failure(repository, jobs_root, run_id, *, error, cancellation_token=None):
