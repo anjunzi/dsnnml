@@ -114,7 +114,7 @@ def close_delivery_failure(repository, jobs_root, run_id, *, error, cancellation
     def replica_recheck():
         run = repository.get_run(run_id)
         if (selected and "tpe_publication_settlement" not in run and isinstance(run.get("tpe_export_settlement"), dict)
-                and run["tpe_export_settlement"].get("phase") in {"interrupted", "failed"}):
+                and run["tpe_export_settlement"].get("phase") in {"interrupted", "failed", "commit_uncertain"}):
             from dsnnml.service.linux_tpe_reconcile import inspect_export_replica_stop
 
             inspect_export_replica_stop(repository, jobs_root, run_id)

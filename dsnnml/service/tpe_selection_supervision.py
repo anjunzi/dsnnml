@@ -730,13 +730,16 @@ def inspect_selection_delivery_closure(root, record, authorities, *, _pending_re
                           and run[FIELD].get("phase") == "executing")
     returned_export = (stage == "export" and type(bill) is dict and bill.get("phase") == outcome
                        and type(run.get(FIELD)) is dict and run[FIELD].get("phase") == outcome)
+    uncommitted_export = (outcome == "failed" and stage == "export" and type(bill) is dict
+                          and bill.get("phase") == "commit_uncertain" and bill.get("terminal_phase") == "exported"
+                          and type(run.get(FIELD)) is dict and run[FIELD].get("phase") == "executing")
     if (root.resolve(strict=True) != root or directory.resolve(strict=True) != directory
             or run.get("internal_execution_contract") != CONTRACT
             or not authorities or authorities[-1] != record
             or any(key in run for key in ("tpe_delivery_recovery", "tpe_recovery_export_settlement", "tpe_finalization", "tpe_completion"))
             or type(selection) is not dict or selection.get("phase") != "selected"
             or selection.get("settlement_performed") is not True
-            or type(bill) is not dict or (bill.get("phase") != outcome and not interrupted_export)
+            or type(bill) is not dict or (bill.get("phase") != outcome and not (interrupted_export or uncommitted_export))
             or bill.get("settlement_performed") is not True
             or type(entry) is not dict or set(entry) != entry_keys or entry.get("terminal_status", "failed") != outcome
             or entry["version"] != "tpe-failure-completion-v1" or entry["run_id"] != root.name
@@ -744,7 +747,7 @@ def inspect_selection_delivery_closure(root, record, authorities, *, _pending_re
             or type(entry["finished_at"]) is not str or type(entry["error"]) is not str or not entry["error"].strip()
             or _final(entry) != run or raw[0] != _bytes(entry) or raw[1] != _bytes(run)
             or type(_pending_replica) is not bool
-            or (raw[2] != raw[1] and not (_pending_replica and (interrupted_export or returned_export)
+            or (raw[2] != raw[1] and not (_pending_replica and (interrupted_export or returned_export or uncommitted_export)
                 and hashlib.sha256(raw[2]).hexdigest() == entry["status_before_sha256"]))
             or entry["order_sha256"] != _digest(order)
             or type(entry["status_before_sha256"]) is not str or len(entry["status_before_sha256"]) != 64
@@ -752,7 +755,7 @@ def inspect_selection_delivery_closure(root, record, authorities, *, _pending_re
         raise ValueError("selected delivery failure lacks its exact original closure")
     original = (*authorities[:-1], {"order": order, "run": entry["before_run"]})
     evidence = {"version": "tpe-delivery-" + category + "-evidence-v1", "run_id": root.name,
-                "stage": stage, "phase": "interrupted" if interrupted_export else outcome, "bill_field": field,
+                "stage": stage, "phase": bill["phase"], "bill_field": field,
                 "bill_sha256": _digest(bill), "authority_sha256": _digest(original),
                 **{key: bill[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs")},
                 "closure_authorized": False, "recovery_authorized": False, "writes_performed": False}

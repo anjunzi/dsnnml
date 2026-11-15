@@ -128,10 +128,13 @@ def reconcile_export_interruption(repository, jobs_root, run_id):
     names = (*prefix, "tpe-selection-exit.json", "tpe-export-supervised-exit.json")
     phase = before["run"].get("tpe_delivery_reservation", {}).get("phase")
     returned = phase in {"failed", "canceled"}
+    uncommitted = phase == "executing" and os.path.lexists(root / "tpe-delivery/terminal.json")
 
     def inspect():
         if returned:
             return _returned_export_handoff(root, binding, before, names)
+        if uncommitted:
+            return _uncommitted_export_handoff(root, binding, before, names)
         proof = _training_handoff(root, binding, names=names)
         stage = root / ".linux-tpe-stages" / _digest(binding)
         if (os.path.lexists(stage / "response.json") or os.path.lexists(root / "tpe-delivery/terminal.json")
@@ -153,7 +156,8 @@ def reconcile_export_interruption(repository, jobs_root, run_id):
                 raise ValueError("export takeover original stage prefix changed")
 
     token = OriginalOwnerStopped()
-    settle_export_supervision(repository, request, before["order"], interrupted=not returned, cancellation_token=token)
+    settle_export_supervision(repository, request, before["order"], interrupted=not (returned or uncommitted),
+                              uncommitted=uncommitted, cancellation_token=token)
     canceled = returned and phase == "canceled"
     category = "cancellation" if canceled else "failure"
     entry = root / ("tpe-delivery-" + category + "-completion/entry.json")
@@ -222,6 +226,52 @@ def _returned_export_handoff(root, binding, record, names, *, _allow_current_own
     return proof, tuple(raw), cancellation
 
 
+def _uncommitted_export_handoff(root, binding, record, names):
+    """Prove original owner loss with an exported file set, not a committed success.
+
+    The normal uncommitted inspector still revalidates numerical selection and
+    budget before settlement/closure. This also guards a pending status copy.
+    Failed/canceled worker terminals require their separate qualified paths.
+    """
+    from dsnnml.export.signing import sha256_file
+    from dsnnml.service.tpe_attempt_evidence import _decode, _read
+
+    proof = _training_handoff(root, binding, names=names)
+    stage = root / ".linux-tpe-stages" / _digest(binding)
+    paths = (root / "tpe-delivery/terminal.json", stage / "request.json", root / "tpe-export-reserved.json")
+    raw = [_read(path) for path in paths]
+    terminal, reserved = _decode(raw[0]), _decode(raw[2])
+    keys = {"version", "run_id", "phase", "reservation_sha256", "execution_elapsed_seconds",
+            "charged_seconds", "remaining_seconds", "reserved_epochs", "artifacts", "error_type",
+            "publication_authorized"}
+    if (os.path.lexists(stage / "response.json") or proof[-1][2]["tree"]["exitcode"] == 0
+            or type(terminal) is not dict or set(terminal) != keys or type(reserved) is not dict
+            or terminal["version"] != "tpe-export-terminal-v1" or terminal["run_id"] != root.name
+            or terminal["phase"] != "exported" or terminal["publication_authorized"] is not False
+            or terminal["error_type"] is not None
+            or record["run"].get("tpe_delivery_reservation") != {**reserved, "phase": "executing"}
+            or hashlib.sha256(raw[1]).hexdigest() != binding["request_sha256"]):
+        raise ValueError("uncommitted export differs from original unreturned execution")
+    number = reserved["selection"]["selected_trial"]
+    expected = {"model": f"tpe-delivery/trial-{number:03d}/onnx/blackbox_step.onnx",
+                "checkpoint": f"tpe-delivery/trial-{number:03d}/cnn/cnn_field.pt",
+                "report": "tpe-delivery/report.json", "base_card": "tpe-delivery/card.json"}
+    artifacts = terminal["artifacts"]
+    if type(artifacts) is not dict or set(artifacts) != set(expected):
+        raise ValueError("uncommitted export artifact manifest differs")
+    for name, item in artifacts.items():
+        if type(item) is not dict or set(item) != {"path", "sha256"} or item["path"] != expected[name]:
+            raise ValueError("uncommitted export artifact path differs")
+        path = root / item["path"]
+        if (path.resolve(strict=True) != path or not path.is_file() or path.stat().st_size > 1024 ** 3
+                or sha256_file(path) != item["sha256"]):
+            raise ValueError("uncommitted export artifact bytes differ")
+    if ([_read(path) for path in paths] != raw or os.path.lexists(stage / "response.json")
+            or _training_handoff(root, binding, names=names) != proof):
+        raise ValueError("uncommitted export original evidence changed")
+    return proof, tuple(raw)
+
+
 def inspect_export_replica_stop(repository, jobs_root, run_id):
     """Prove stopped cost before copying an already committed failed Run.
 
@@ -251,9 +301,10 @@ def inspect_export_replica_stop(repository, jobs_root, run_id):
     entry = selection.inspect_selection_delivery_closure(root, before, authorities, _pending_replica=True)
     run, order = before["run"], before["order"]
     phase = run.get("tpe_export_settlement", {}).get("phase")
-    if phase not in {"interrupted", "failed", "canceled"}:
+    if phase not in {"interrupted", "failed", "canceled", "commit_uncertain"}:
         raise ValueError("export replica requires stopped failed/canceled export accounting")
-    returned = phase != "interrupted"
+    returned = phase in {"failed", "canceled"}
+    uncommitted = phase == "commit_uncertain"
     request = selection._request_for(root, order)
     reserved = load_export_reservation(repository, request, order)
     _, binding = _export_binding(request, order, reserved)
@@ -263,12 +314,14 @@ def inspect_export_replica_stop(repository, jobs_root, run_id):
     def handoff():
         if returned:
             return _returned_export_handoff(root, binding, before, names, _allow_current_owner=True)
+        if uncommitted:
+            return _uncommitted_export_handoff(root, binding, before, names)
         return _training_handoff(root, binding, names=names)
 
     observed = handoff()
-    proof = observed[0] if returned else observed
+    proof = observed[0] if returned or uncommitted else observed
     stage = root / ".linux-tpe-stages" / _digest(binding)
-    if not returned and (os.path.lexists(stage / "response.json") or os.path.lexists(root / "tpe-delivery/terminal.json")
+    if not (returned or uncommitted) and (os.path.lexists(stage / "response.json") or os.path.lexists(root / "tpe-delivery/terminal.json")
                          or proof[-1][2]["tree"]["exitcode"] == 0):
         raise ValueError("export replica cannot reinterpret a returned export")
     paths = (*selection._paths(root), root / "tpe-selection-export-budget.json", root / "tpe-delivery/reservation.json")
@@ -326,21 +379,21 @@ def inspect_export_replica_stop(repository, jobs_root, run_id):
         "remaining_seconds": max(0., budget["remaining_seconds"] - elapsed),
         "reserved_epochs": reserved["reserved_epochs"], "settlement_performed": True, "publication_authorized": False,
         "pending_checks": ["selected_checkpoint_numerical_restore", "separate_delivery_recovery_admission"]}
-    if returned:
+    if returned or uncommitted:
         terminal_raw = observed[1][0]
         terminal = _decode(terminal_raw)
         duration = terminal["execution_elapsed_seconds"]
-        if (terminal["phase"] != phase or terminal["reservation_sha256"] != digest(reserved)
+        if (terminal["phase"] != ("exported" if uncommitted else phase) or terminal["reservation_sha256"] != digest(reserved)
                 or not all(_seconds(terminal[key]) for key in ("execution_elapsed_seconds", "charged_seconds", "remaining_seconds"))
                 or terminal["charged_seconds"] != budget["charged_seconds"] + duration
                 or terminal["remaining_seconds"] != max(0., budget["remaining_seconds"] - duration)
                 or type(terminal["reserved_epochs"]) is not int or terminal["reserved_epochs"] != reserved["reserved_epochs"]
-                or duration > elapsed):
+                or duration > elapsed or (uncommitted and duration >= budget["remaining_seconds"])):
             raise ValueError("export replica changed original terminal accounting")
         expected_bill = {"version": "tpe-export-settlement-evidence-v1", "run_id": run_id,
-            "phase": phase, "terminal_phase": phase, "identity": source["identity"],
+            "phase": phase, "terminal_phase": terminal["phase"], "identity": source["identity"],
             "reservation_sha256": digest(reserved), "terminal_sha256": hashlib.sha256(terminal_raw).hexdigest(),
-            "stopped_receipt_sha256": export_stop["receipt_sha256"], "artifacts": {},
+            "stopped_receipt_sha256": export_stop["receipt_sha256"], "artifacts": terminal["artifacts"],
             "execution_seconds_observed": duration, "execution_seconds_upper_bound": elapsed,
             "charged_seconds": budget["charged_seconds"] + elapsed,
             "remaining_seconds": max(0., budget["remaining_seconds"] - elapsed),
