@@ -337,7 +337,7 @@ def settle_completed_selection(repository, request, order, *, _precommit_check=N
     return saved, False
 
 
-def inspect_selection_export_budget(repository, request, order):
+def inspect_selection_export_budget(repository, request, order, *, _closed_preexport=False):
     """Derive the effective budget from a proved settled selection, never a permit.
 
     Keep the worker's original reservation/response immutable. The subsequent
@@ -350,13 +350,18 @@ def inspect_selection_export_budget(repository, request, order):
             or saved.get("settlement_performed") is not True):
         raise ValueError("selection export budget requires its settled normal selection")
     authorities = capture_delivery_authorities(repository, before)
-    report = inspect_completed_selection(repository, request, order)
+    report = inspect_completed_selection(repository, request, order, _closed_preexport=_closed_preexport)
     if (report != saved or report["remaining_seconds"] <= 0 or report["time_budget_exhausted"]):
         raise ValueError("selection export budget is changed or exhausted")
+    original = authorities
+    if _closed_preexport:
+        root, _ = _binding(request, order)
+        entry = inspect_selection_preexport_closure(root, before, authorities)
+        original = (*authorities[:-1], {"order": order, "run": entry["before_run"]})
     check_delivery_authorities(repository, authorities)
     return {"version": "tpe-selection-export-budget-v1", "run_id": request.runtime.run_id,
             "source_identity": report["source_identity"],
-            "authority_sha256": hashlib.sha256(_bytes(authorities)).hexdigest(),
+            "authority_sha256": hashlib.sha256(_bytes(original)).hexdigest(),
             "selection_bill_sha256": hashlib.sha256(_bytes(saved)).hexdigest(),
             "reservation_sha256": report["reservation_sha256"], "response_sha256": report["response_sha256"],
             "baseline_sha256": report["baseline_sha256"], "stopped_receipt_sha256": report["stopped_receipt_sha256"],
@@ -369,9 +374,12 @@ def load_selection_export_budget(repository, request, order):
     root, _ = _binding(request, order)
     path = root / "tpe-selection-export-budget.json"
     raw = _read(path)
-    expected = (_historical_export_budget(repository, request, order)
-                if os.path.lexists(root / "tpe-export-supervision-start.json") else
-                inspect_selection_export_budget(repository, request, order))
+    if os.path.lexists(root / "tpe-export-supervision-start.json"):
+        expected = _historical_export_budget(repository, request, order)
+    else:
+        before = repository.get_run_with_order(root.name)
+        canceled = isinstance(before, dict) and before.get("run", {}).get("status") == "canceled"
+        expected = inspect_selection_export_budget(repository, request, order, _closed_preexport=canceled)
     if raw != _bytes(expected) or _read(path) != raw:
         raise ValueError("selection export budget differs from current original evidence")
     return expected

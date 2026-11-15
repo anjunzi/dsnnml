@@ -166,7 +166,8 @@ def _selected_publication_cancellation(context):
 
 
 @pytest.mark.parametrize("kind", ["root", "child"])
-@pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure", "export_canceled", "publication_canceled", "preexport_canceled"])
+@pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure", "export_canceled", "publication_canceled",
+                                     "preexport_canceled", "bound_preexport_canceled"])
 def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind, outcome):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
@@ -215,8 +216,9 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
     dispatch._execute(request, _returned_selection, owner, owner.baseline["source"]["remaining_seconds"], None)
     selected = repo.get_run(root.name)["tpe_delivery_reservation"]
     bill, _ = settle_completed_selection(repo, request, order)
-    if outcome == "preexport_canceled":
-        _check_selected_preexport_cancellation(repo, request, order, bill)
+    if outcome in {"preexport_canceled", "bound_preexport_canceled"}:
+        budget = prepare_selection_export_budget(repo, request, order)[0] if outcome == "bound_preexport_canceled" else None
+        _check_selected_preexport_cancellation(repo, request, order, bill, budget=budget)
         if ancestor is not None:
             path, state, files = ancestor
             assert repo.get_run_with_order(path.name) == state and _files(path) == files
@@ -410,11 +412,12 @@ def _check_selected_cancellation(repo, request, order, budget, bill, *, stage="e
     assert repo.get_run_with_order(root.name) == original and _files(root) == files
 
 
-def _check_selected_preexport_cancellation(repo, request, order, bill):
+def _check_selected_preexport_cancellation(repo, request, order, bill, *, budget=None):
     from fastapi.testclient import TestClient
 
     from dsnnml.service.app import create_app
     from dsnnml.service.tpe_cancellation import request_tpe_cancellation
+    from dsnnml.service.tpe_selection_supervision import load_selection_export_budget
     from dsnnml.service.tpe_stage_cancellation import (
         close_preexport_cancellation,
         inspect_closed_preexport_cancellation,
@@ -423,6 +426,8 @@ def _check_selected_preexport_cancellation(repo, request, order, bill):
     from tests.service.test_cnn_progress_inspection import _files
 
     root = request.runtime.local_workspace()
+    budget_path = root / "tpe-selection-export-budget.json"
+    original_budget = budget_path.read_bytes() if budget is not None else None
     reason = "owned selected preexport cancellation"
     request_tpe_cancellation(repo, root.parent, root.name, reason=reason)
     proof = inspect_preexport_cancellation(repo, root.parent, root.name)
@@ -440,6 +445,30 @@ def _check_selected_preexport_cancellation(repo, request, order, bill):
     historical = inspect()
     for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
         assert historical[key] == proof[key]
+    if budget is not None:
+        assert load_selection_export_budget(repo, request, order) == budget
+        assert budget_path.read_bytes() == original_budget
+        from dsnnml.service.tpe_delivery_execution import execute_reserved_tpe_delivery
+        from dsnnml.service.tpe_export_supervision import TPEExportStopRecorder
+        from dsnnml.service.tpe_selection_supervision import prepare_selection_export_budget
+
+        state, files = repo.get_run_with_order(root.name), _files(root)
+        for operation in (
+                lambda: prepare_selection_export_budget(repo, request, order),
+                lambda: TPEExportStopRecorder(repo, request, order, closed["tpe_delivery_reservation"]).arm(),
+                lambda: execute_reserved_tpe_delivery(repo, root.parent, root.name)):
+            with pytest.raises(ValueError):
+                operation()
+            assert _files(root) == files and repo.get_run_with_order(root.name) == state
+        try:
+            budget_path.write_bytes(b"{}")
+            damaged = _files(root)
+            with pytest.raises(ValueError):
+                load_selection_export_budget(repo, request, order)
+            assert _files(root) == damaged and repo.get_run_with_order(root.name) == state
+        finally:
+            budget_path.write_bytes(original_budget)
+        assert _files(root) == files
     _check_closed_selection_refusals(repo, request, order,
         directory="tpe-preexport-cancellation-completion", inspect=inspect)
     assert not any((root / name).exists() for name in

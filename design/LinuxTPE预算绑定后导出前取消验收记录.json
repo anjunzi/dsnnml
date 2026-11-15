@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "922fe1c",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_bound_preexport_cancellation_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "30f3833ae50f55d4fdb74bd809b3c39f6f09d1c9f953dfba4be37c48599a174e",
+    "tests/service/test_linux_tpe_selection_supervision.py": "c22d21b60791aafeda13538e20ffefebdb2b9f3abf4403bad459cfdbc6745006"
+  },
+  "scope": [
+    "Root and completed-training-child selection settled, export budget bound, export still unstarted. Existing cancellation closure and original stop receipts preserve complete ancestor accounting and two/three reserved epochs under the original 300-second limit.",
+    "After actual cancellation, the read-only budget reader reconstructs its original authority identity from the canonical preexport closure and fully reproves numerical sources and original selection stops. No repository proxy, budget rewrite, new grant, refund or invented export stop.",
+    "Canceled Run rejects budget preparation, original export supervisor arm and direct export execution without mutation. Damaged budget is rejected read-only; existing closure/ancestor/bill/status/stop tampering and final-hook rollback checks remain.",
+    "HTTP GET returns canceled; POST /cnn/tpe/jobs/{id}/retry returns 409 TPE_RETRY_NOT_AVAILABLE and registers no new Run. This does not qualify public Linux success submissions."
+  ],
+  "failed_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-bound-preexport-cancel-red-20261115.xml",
+      "sha256": "8699b41879e26e173cc79280c234aca4c9a086412c55d7cbe4b6361dd9a61102",
+      "failed": 1, "deselected": 19, "seconds": 13.45,
+      "reason": "Cancellation closed successfully, but historical budget reader required running status and rejected the actual canceled lifecycle."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-bound-preexport-cancel-check-20261115.xml",
+      "sha256": "e19ef4e803030469d3d43d81a718e75a7405ca6e0e0a6cdb0ffba894f5b00e9d",
+      "failed": 2, "deselected": 18, "seconds": 114.97,
+      "reason": "Historical reads passed; new refusal test incorrectly expected inert recorder construction to reject. Corrected test to call the existing arm entry; production code unchanged."
+    },
+    {
+      "report": ".artifact-work/tpe-bound-preexport-win-contracts-20261115.xml",
+      "sha256": "337d417e3d228244b7c3c90c28e65fcf6ee40d53bce12718998dcd233f015aaf",
+      "failed": 80, "passed": 201, "skipped": 10, "deselected": 13, "seconds": 58.84,
+      "reason": "All 80 failures were Windows hardlink PermissionError WinError 5 in restricted synthetic directories. Rechecked identical code with permitted local hardlinks and a fresh evidence directory; no production workaround."
+    }
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-bound-preexport-cancel-final-kivfxlj4",
+    "source_manifest_sha256": "3d1e40eab86e6e25de200061a19ad1593d3cbea20eac0b35d5f92272080031a2",
+    "files": 2011, "bytes": 14588688,
+    "report": ".artifact-work/linux-tpe-selection-bound-preexport-cancel-final-20261115.xml",
+    "sha256": "4300ba194d47bfaeb5f909441856163cf4f9ba400dad7f97a9b6c3eaf19bcb10",
+    "passed": 2, "deselected": 18, "seconds": 127.27,
+    "returncode": 0, "unchanged_sources": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": []
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-bound-preexport-contracts-20261115.xml",
+    "sha256": "a9b636b845aab51e0e324550553965750ef9c1ad659cf0a9fc52468e02d6728b",
+    "passed": 291, "skipped": 10, "deselected": 13, "seconds": 62.58
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/tpe-bound-preexport-win-confirm-20261115.xml",
+    "sha256": "7d9e1986da5d2e84479c4d1e775b18253f47c2e63d2234d5550a8f472a042706",
+    "passed": 281, "skipped": 10, "deselected": 13, "seconds": 64.57
+  },
+  "contract_scope": "Shared no-training recovery, history, closure, export/ancestor transactions and durable cancellation; Linux adds runtime/HTTP refusal. Ten root/no-independent-parent variants are inapplicable. Thirteen real Windows process cases were deliberately excluded; three real ancestor database transaction checks are included. Not WIN01 acceptance.",
+  "adjacent_regressions": {
+    "status": "passed",
+    "candidate": "/tmp/dsnnml-tpe-selection-bound-preexport-cancel-final-kivfxlj4",
+    "report": ".artifact-work/linux-tpe-bound-preexport-adjacent-20261115.xml",
+    "sha256": "f0f34dd5147a4e13ac544c18e93059012b5678135672732f9f7fdb3b810b231f",
+    "passed": 4, "deselected": 16, "seconds": 303.60,
+    "scope": "Root/child normal successful export-publication-completion and root/child cancellation before budget preparation; four selected cases."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-bound-preexport-docs-20261115.xml",
+    "sha256": "b95ee361ae8847e1d2be89b5c940562524eff5d1c121cdbd8aad61de0ef2e393",
+    "passed": 4, "seconds": 3.26, "catalog_files": 254, "catalog_errors": [],
+    "scope": "Current/history separation, registered requirement, API and sample boundaries, local links and JSON catalog. Ruff and git diff --check also passed.",
+    "warning": "Exit 0 with existing ignored Windows pyreadline3 destructor warning; Linux retains existing Python 3.8 cryptography deprecation. Dependencies unchanged."
+  },
+  "remaining": [
+    "Prepublication/postpublication gaps and remaining partial-publication windows, original-service exit, exhausted budgets, default controller/takeover, registration, queues and positive HTTP before public Linux opening."
+  ],
+  "constraints": [
+    "Active continuous goal, not hourly scheduling. Preserve original receipts, partial artifacts, all failed/necessary evidence, real tasks/models and both sealed ZIPs.",
+    "Python 3.8 and locked dependencies unchanged. No install, deployment, GPU, stress, cleanup, repack or push. WIN01 pending and FMU deferred.",
+    "No fabricated stop, silent retraining, budget increase or canceled-to-failed conversion; no multi-seed, multi-objective, parallel or cross-host qualification."
+  ]
+}
