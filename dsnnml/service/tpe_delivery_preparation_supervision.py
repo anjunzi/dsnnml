@@ -293,7 +293,7 @@ def _capture(repository, request, order, stage, *, _multi=False):
     current, source = records[-1]["run"], records[-2]["run"]
     if any(key in current for key in ("tpe_recovery_reservation", "tpe_delivery_reservation", "tpe_publication",
                                       "tpe_export_settlement", "tpe_recovery_export_settlement", "tpe_supervised_settlement",
-                                      SETTLEMENT)):
+                                      "tpe_selection_settlement", SETTLEMENT)):
         raise ValueError("delivery preparation supervision found another consumed opportunity")
     ready = current.get(FIELD)
     if stage == "verification":
@@ -301,7 +301,13 @@ def _capture(repository, request, order, stage, *, _multi=False):
             raise ValueError("verification supervision must precede its claim")
         source_field = _source_bill_field(source)
         budget = source.get(source_field)
-        if source_field == "tpe_finalization" and _multi:
+        if source_field == "tpe_selection_settlement" and not _multi:
+            from dsnnml.service.tpe_selection_supervision import _closed_entry
+
+            _closed_entry(root.parent / source["job_id"], records[-2], records[:-1])
+            # Bind the exact closed source and ancestors at supervisor startup;
+            # the worker independently revalidates actual stop and numerical cost.
+        elif source_field == "tpe_finalization" and _multi:
             from dsnnml.service.tpe_failure_completion import _final
 
             source_root = root.parent / source["job_id"]

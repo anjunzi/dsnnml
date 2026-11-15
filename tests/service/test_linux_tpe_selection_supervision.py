@@ -138,11 +138,103 @@ def test_selection_owner_exit_settles_and_closes_without_recovery_authority(tmp_
         assert "tpe_selection_settlement" not in run and not (root / "tpe-delivery").exists()
         _check_settlement(repo, request, order, record, original, report, settle_interrupted_selection)
         _check_closure(repo, request, order, close_selection_failure)
+        _check_delivery_recovery(repo, root, kind)
     finally:
         if owner.is_alive():
             owner.kill()
             owner.join(5)
         owner.close()
+
+
+def _check_delivery_recovery(repo, root, kind):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_delivery_dispatch as delivery
+    from dsnnml.service.app import create_app
+    from dsnnml.service.tpe_completion import load_completed_tpe_run
+    from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
+    from dsnnml.service.tpe_delivery_recovery import inspect_delivery_recovery
+    from dsnnml.service.tpe_lifecycle import execute_tpe_lifecycle
+    from dsnnml.service.tpe_retry_plan import plan_tpe_retry
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_lifecycle import _queued_child
+    from tests.service.test_tpe_delivery_dispatch import _export, _prepare, _publish, _verify
+
+    records = capture_delivery_authorities(repo, repo.get_run_with_order(root.name))
+    original = {item["run"]["job_id"]: _files(root.parent / item["run"]["job_id"]) for item in records}
+    bill = records[-1]["run"]["tpe_selection_settlement"]
+    target = _queued_child(repo, root.parent, root.name, "selection-delivery-next")
+    with pytest.raises(ValueError, match="delivery.*recovery"):
+        plan_tpe_retry(repo, root.parent, root.name, target.name)
+    _check_recovery_refusals(repo, root, target)
+    evidence = inspect_delivery_recovery(repo, root.parent, root.name, target.name)
+    assert evidence["bill_kind"] == "selection_interruption" and not evidence["training_performed"]
+    assert evidence["charged_seconds"] == bill["charged_seconds"]
+    assert evidence["remaining_seconds"] == bill["remaining_seconds"]
+    assert evidence["reserved_epochs"] == (2 if kind == "root" else 3)
+    # These top-level worker functions install optimizer tripwires inside each
+    # spawned process, not just in the parent test process.
+    with pytest.MonkeyPatch.context() as patch:
+        for name, worker in (("verification", _verify), ("preparation", _prepare),
+                             ("export", _export), ("publication", _publish)):
+            patch.setattr(delivery, "_" + name + "_worker", worker)
+        final = execute_tpe_lifecycle(repo, root.parent, target.name)
+    assert final["status"] == "succeeded" and final["attempt"] == len(records) + 1
+    assert "tpe_recovery_reservation" not in final and "tpe_delivery_recovery" in final
+    assert load_completed_tpe_run(repo, root.parent, target.name)["run"] == final
+    last = final["tpe_publication_settlement"]
+    assert last["reserved_epochs"] == bill["reserved_epochs"]
+    assert last["charged_seconds"] > bill["charged_seconds"]
+    assert last["charged_seconds"] + last["remaining_seconds"] == pytest.approx(300)
+    app = create_app(jobs_dir=root.parent, tpe_data_roots=[root.parent], tpe_submission_enabled=True)
+    with TestClient(app) as client:
+        response = client.get("/jobs/" + target.name)
+        assert response.status_code == 200 and response.json()["status"] == "succeeded"
+    for record in records:
+        run_id = record["run"]["job_id"]
+        assert repo.get_run_with_order(run_id) == record
+        assert _files(root.parent / run_id) == original[run_id]
+
+
+def _check_recovery_refusals(repo, source, target):
+    from dsnnml.service.node_runner import NodeExecutionRequest
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_delivery_preparation_supervision import (
+        TPEDeliveryPreparationStopRecorder,
+    )
+    from dsnnml.service.tpe_delivery_recovery import inspect_delivery_recovery
+    from dsnnml.service.tpe_order_contract import prepare_tpe_order
+    from tests.service.test_cnn_progress_inspection import _files
+
+    untouched = repo.get_run_with_order(target.name), _files(target)
+    order = untouched[0]["order"]
+    context = prepare_tpe_order(order, target, target.name)["context"]
+    request = NodeExecutionRequest(f"{target.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    for name in ("tpe-selection-failure-completion/entry.json", "tpe-selection-baseline.json", "tpe-selection-exit.json"):
+        path = source / name
+        raw = path.read_bytes()
+        try:
+            path.write_text("{}")
+            if name.endswith("entry.json"):
+                with pytest.raises((ValueError, KeyError)):
+                    TPEDeliveryPreparationStopRecorder(repo, request, order, stage="verification")
+            with pytest.raises((ValueError, KeyError, NodeWorkerError)):
+                inspect_delivery_recovery(repo, source.parent, source.name, target.name)
+            assert (repo.get_run_with_order(target.name), _files(target)) == untouched
+        finally:
+            path.write_bytes(raw)
+    saved = repo.get_run(source.name)
+    for field, value in (("charged_seconds", 0), ("remaining_seconds", 300), ("reserved_epochs", 0)):
+        try:
+            with repo._connect() as connection:
+                repo._upsert_run(connection, {**saved, "tpe_selection_settlement": {
+                    **saved["tpe_selection_settlement"], field: value}})
+            with pytest.raises(ValueError):
+                inspect_delivery_recovery(repo, source.parent, source.name, target.name)
+            assert (repo.get_run_with_order(target.name), _files(target)) == untouched
+        finally:
+            with repo._connect() as connection:
+                repo._upsert_run(connection, saved)
 
 
 def _check_settlement(repo, request, order, record, original, report, settle):

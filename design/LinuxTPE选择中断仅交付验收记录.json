@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "a28de51",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_selection_interruption_delivery_normal_selection_supervision_pending",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_delivery_recovery.py": "47b10874a8a9ef3045532483f195a3aa1be1c48dae8e9ed56527cdd95e92192d",
+    "dsnnml/service/tpe_delivery_preparation_supervision.py": "ff6820023164132e9099bac0d6726e1ad468ca6e0c54564617fe82f037764e37",
+    "tests/service/test_linux_tpe_selection_supervision.py": "45c0e6a2979edcbf58e75c314efcb3fc1f7ff6fd99a7287692323140c324e836"
+  },
+  "changes": [
+    "Route interrupted selection to its original settled bill, never fall back to the cheaper training bill or treat the uncommitted selection as reserved.",
+    "Reprove the exact closed source, original guardian evidence, full ancestors and cost before deriving the selected completed checkpoint. Bind the training source digest to the selection bill.",
+    "Preparation supervision binds the exact closed source and ancestors; the supervised worker separately performs full numerical validation. Existing lifecycle dispatch and training-retry rejection are reused unchanged.",
+    "Delivery workers forbid Adam/SGD updates; preparation and publication also forbid export. Verify/import/export/publish and final revalidation preserve source files, epochs and the original cumulative budget.",
+    "HTTP GET observes failed source and successful private recovery. Public Linux retry still returns 503 TPE_RUNTIME_UNAVAILABLE without a new Run; no public schema or capability change."
+  ],
+  "failed_checks": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-recovery-red-20261115.xml",
+      "sha256": "3e6941c26c15fb59e9a3d1a21839ec0fb7475c46a9e1c0265eb7d10f4fd7e81c",
+      "manifest_sha256": "e786a6085b440d4000566a567344ee9bf94fdf650e7987f6bbf76fa6dc0775c2",
+      "failed": 2,
+      "seconds": 112.92,
+      "reason": "Test expected the literal delivery-only but the existing training-plan rejection says separate delivery recovery accounting. Corrected only the message assertion; no production change."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-recovery-source-red-20261115.xml",
+      "sha256": "2492996dc9ef0a3afa37c1dadadf427cd7a7cd38c18f7b89cd80acd29e04fc1d",
+      "manifest_sha256": "442523a38e011139a058f756188b3726dfa79a4f028eb29ca6a1aa45fa59efd3",
+      "failed": 1,
+      "deselected": 1,
+      "seconds": 14.46,
+      "reason": "Actual new root-source recovery rejected for missing export settlement; source routing was not implemented."
+    }
+  ],
+  "initial_cpu_http": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-recovery-green-_nqqxmgu",
+    "source_manifest_sha256": "16fe1591ddbb5a49fe192e04eda774ef508e8ea2368f06bf200d869c6cbc598d",
+    "report": ".artifact-work/linux-tpe-selection-recovery-green-20261115.xml",
+    "sha256": "e2859167f0c5ff02fe2e3a772614fca24e4dedb3063b264368cc4580a57e06fc",
+    "passed": 2,
+    "seconds": 267.62,
+    "source_unchanged_after_run": true,
+    "note": "Initial real root and three-generation delivery chains; later strengthening is separate, never add overlapping passes."
+  },
+  "strengthened_cpu_http": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-recovery-final-zgpd1nqe",
+    "source_manifest_sha256": "cc943252857d6973f76bd11dc115881dbe92ecb511e7823d1d2791a86ba3a6c6",
+    "report": ".artifact-work/linux-tpe-selection-recovery-final-20261115.xml",
+    "sha256": "971986b3bf462551d873e3ddf8a41374e83d279ded263445450be7fe1c702dfc",
+    "passed": 2,
+    "seconds": 267.18,
+    "source_unchanged_during_run": true,
+    "test_sha256_at_execution": "ec4cffdd5804ec4e494a3854de7a8cc52bff80ef0fb023178cb028bf0cfa183b",
+    "checks": [
+      "Original owner/guardian stop, settlement, transaction rollback, exact closure and historical checks retained from the previous test; the new stages use the actual closed Run, not fabricated credentials.",
+      "Training retry rejects a consumed delivery source. New Run recovery uses selection_interruption cost, revalidates completed source and imports the chosen checkpoint.",
+      "Changed closure entry rejects supervision baseline creation. Closure, baseline and formal selection stop corruption reject recovery reads without claiming or modifying the new Run.",
+      "Tampered charged time, refunded remaining time and reduced reserved epochs reject before recovery; the owned test restores its original source after each fault. These are tampering tests, not actual exhausted-time qualification.",
+      "All four spawned delivery workers forbid optimizer updates. Final publication and completion reread the full ancestry, while source records/files remain byte-for-byte unchanged.",
+      "Fresh HTTP application reads failed source and successful private recovery; public retry remains 503 with no additional Run or worker. Not public positive retry/admission qualification."
+    ],
+    "chains": [
+      {
+        "kind": "root_to_second_generation",
+        "source_run_id": "run",
+        "target_run_id": "retry-dffe1f343f7790adb21a",
+        "source_charged_seconds": 5.731524224,
+        "source_remaining_seconds": 294.268475776,
+        "final_charged_seconds": 32.736852044,
+        "final_remaining_seconds": 267.26314795599995,
+        "reserved_epochs": 2,
+        "original_timeout_seconds": 300,
+        "final_status": "succeeded"
+      },
+      {
+        "kind": "completed_training_child_to_third_generation",
+        "source_run_id": "retry-e6b096553015d32c960d",
+        "target_run_id": "retry-443b44eff62e9ccc917d",
+        "source_charged_seconds": 20.453514264,
+        "source_remaining_seconds": 279.546485736,
+        "final_charged_seconds": 73.59411886500001,
+        "final_remaining_seconds": 226.40588113500002,
+        "reserved_epochs": 3,
+        "original_timeout_seconds": 300,
+        "final_status": "succeeded"
+      }
+    ]
+  },
+  "final_candidate_and_reuse": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-recovery-contracts-avp_44ot",
+    "source_manifest_sha256": "eacc9cf16e3f7938794da1ff8095b49f9d0cd63e4ddab861d906ed90963fae17",
+    "files": 2011,
+    "bytes": 14514922,
+    "candidate_and_workspace_rechecked_after_all_contracts": true,
+    "mismatches": [],
+    "difference_from_strengthened_cpu_candidate": ["tests/service/test_linux_tpe_selection_supervision.py"],
+    "difference_reason": "After CPU wrapper termination, ruff normalized one multiline import in the test. ast.dump(ast.parse(...)) equality verified against the frozen test. All other 2010 files, including all production files, are byte-identical. Reuse CPU evidence with its original test identity; do not claim a numerical rerun under the formatted test digest.",
+    "test_ast_equal": true
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-recovery-contracts-20261115.xml",
+    "sha256": "82a882816fce54c211db4eb6fa95a3d90d0ea152503cbccb83fd608e17c056e3",
+    "passed": 398, "deselected": 4, "seconds": 72.07,
+    "supplement": {
+      "report": ".artifact-work/linux-tpe-selection-recovery-cancel-contracts-20261115.xml",
+      "sha256": "ddbe643d95775740efba9bb346abf54cc56177ab6c215372927aeb65d5956d4d",
+      "passed": 12, "seconds": 2.12
+    },
+    "scope": "Final candidate: 410 distinct no-training contracts, including Linux HTTP refusal, SQLite/ancestor transactions, delivery preparation and cancellation budget guards. Four original-owner process cases explicitly excluded."
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/linux-tpe-selection-recovery-win-contracts-20261115.xml",
+    "sha256": "7915f1694077b90dd566ca1a3abee398eb1931ae22941361d7d609cc8281b3b3",
+    "passed": 279, "deselected": 4, "seconds": 81.71,
+    "supplement": {
+      "report": ".artifact-work/linux-tpe-selection-recovery-win-cancel-contracts-20261115.xml",
+      "sha256": "dbc658f3dd5881cfd057161023c2988a05f797cb6e144611ef472a6efe30f6be",
+      "passed": 12, "seconds": 4.42
+    },
+    "scope": "291 distinct no-training shared contracts on final workspace files. No Windows process or WIN01 qualification; preserve actual hardlink/atomic-write semantics."
+  },
+  "documentation": {
+    "report": ".artifact-work/linux-tpe-selection-recovery-docs-20261115.xml",
+    "sha256": "4f23d95e5292338415956ac1a6b0ef4631bf54f37f9df9b5adb21582d3e58992",
+    "passed": 4, "seconds": 3.66, "catalog_files": 245, "catalog_errors": [],
+    "warnings": "Existing Python 3.8 cryptography deprecation. Windows documentation and supplementary contract commands exit 0 with ignored pyreadline3 destructor warning afterwards. Dependencies unchanged."
+  },
+  "remaining": [
+    "Normal selection supervision and cost/success/failure/cancellation qualification, then default controllers and automatic takeover.",
+    "Remaining exhausted-budget and delivery-exit windows, queue restart, official retry admission and positive Linux HTTP before public opening."
+  ],
+  "constraints": [
+    "Python 3.8 and locked dependencies retained; no install, deployment, GPU, stress, cleanup, repack or push.",
+    "Real tasks/models, old candidates, failed evidence and both sealed archives retained. WIN01 pending; FMU deferred.",
+    "No multi-seed, multi-objective, parallel, GPU or cross-host runtime opening."
+  ]
+}

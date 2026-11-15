@@ -59,6 +59,12 @@ FIELD = "tpe_delivery_recovery"
 def _source_bill_field(run):
     from dsnnml.service.linux_tpe_preexport import completed_training_gap
 
+    if "tpe_selection_settlement" in run:
+        if run.get("internal_execution_contract") != CONTRACT:
+            raise ValueError("interrupted selection recovery requires the scalar contract")
+        # Routing only: never fall back to the older, cheaper training bill.
+        # The closed selection inspector must prove this bill before use.
+        return "tpe_selection_settlement"
     if completed_training_gap(run):
         return "tpe_delivery_reservation" if "tpe_delivery_reservation" in run else "tpe_supervised_settlement"
     if "tpe_finalization" in run:
@@ -483,7 +489,8 @@ def _inspect_delivery_recovery(repository, jobs_root, source_id, child_id, *, ca
     def observe():
         records = _inspect_retry_lineage(repository, root, source_id, child_id, cancellation_token=cancellation_token,
                                           _historical=_historical, _contract=contract)
-        forbidden = ("tpe_recovery_reservation", "tpe_delivery_reservation", "tpe_supervised_settlement", "tpe_export_settlement")
+        forbidden = ("tpe_recovery_reservation", "tpe_delivery_reservation", "tpe_supervised_settlement",
+                     "tpe_export_settlement", "tpe_selection_settlement")
         recovery = records[1]["run"].get(FIELD)
         # Publication rereads the completed import/export proof. This permits
         # observation only: reserve/import/export retain their single-use claims.
@@ -514,6 +521,17 @@ def _inspect_delivery_recovery(repository, jobs_root, source_id, child_id, *, ca
     bill_field = _source_bill_field(source["run"])
 
     def inspect_bill():
+        if bill_field == "tpe_selection_settlement":
+            from dsnnml.service.tpe_selection_supervision import inspect_closed_selection_failure
+
+            saved = source["run"][bill_field]
+            report = inspect_closed_selection_failure(repository, root, source_id, cancellation_token=cancellation_token)
+            if (multi or report["bill_sha256"] != hashlib.sha256(_bytes(saved)).hexdigest()
+                    or any(report[key] != saved[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"))):
+                raise ValueError("selection recovery differs from its original closed bill")
+            if report["remaining_seconds"] <= 0:
+                raise ValueError("delivery recovery has no remaining time")
+            return "selection_interruption", saved
         if bill_field in {"tpe_supervised_settlement", "tpe_delivery_reservation"}:
             from dsnnml.service.linux_tpe_preexport import inspect_closed_preexport_failure
 
@@ -592,7 +610,18 @@ def _inspect_delivery_recovery(repository, jobs_root, source_id, child_id, *, ca
 
     def source_selection():
         checkpoint_id = source_id
-        if kind == "preexport":
+        if kind == "selection_interruption":
+            from dsnnml.service.tpe_delivery_reservation import _delivery_source
+
+            _, training = _delivery_source(repository, root, source_id, cancellation_token, _historical=True)
+            if hashlib.sha256(_bytes(training)).hexdigest() != bill["source_sha256"]:
+                raise ValueError("selection recovery training source changed")
+            selected = select(context, prepared["spec"], expected_journal_sha256=training["journal_sha256"],
+                              timeout_seconds=prepared["timeout_seconds"], max_reserved_epochs=prepared["max_reserved_epochs"])
+            expected = {key: value for key, value in selected.items() if key != "verification_elapsed_seconds"}
+            snapshot, search_id = bill, source_id
+            path = f"tpe/trial-{expected['selected_trial']:03d}"
+        elif kind == "preexport":
             selected = (bill["selection"] if bill_field == "tpe_delivery_reservation" else
                         select(context, prepared["spec"], expected_journal_sha256=bill["journal_sha256"],
                                timeout_seconds=prepared["timeout_seconds"], max_reserved_epochs=prepared["max_reserved_epochs"]))
