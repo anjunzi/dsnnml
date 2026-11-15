@@ -136,8 +136,49 @@ class TPESelectionStopRecorder:
         if (_read(_paths(self.root)[0]) != _bytes(self.baseline)
                 or _read(_paths(self.root)[1]) != _bytes(self.binding)):
             raise ValueError("selection start baseline changed")
-        _publish(_paths(self.root)[2], {"binding": self.binding, "stopped": stopped, "recovery_authorized": False})
+        receipt = {"binding": self.binding, "stopped": stopped, "recovery_authorized": False}
+        current = self.repository.get_run_with_order(self.root.name)
+        failed = current["run"].get(FIELD)
+        if isinstance(failed, dict) and failed.get("phase") == "verification_failed":
+            expected = self.baseline["authorities"][-1]
+            if current != {"order": expected["order"], "run": {**expected["run"], FIELD: failed}}:
+                raise ValueError("failed selection changed its original authority")
+            _returned_failed_selection(self.root, self.binding, stopped, failed)
+            receipt["worker_selection"] = copy.deepcopy(failed)
+        _publish(_paths(self.root)[2], receipt)
         self.recorded = True
+
+
+def _returned_failed_selection(root, binding, stopped, claim):
+    """Original failed response and finite worker record, not an execution permit."""
+    from dsnnml.service.node_runner import NodeExecutionRequest
+
+    keys = {"version", "phase", "run_id", "delivery_authorized", "verification_elapsed_seconds", "error_type"}
+    if (type(claim) is not dict or set(claim) != keys
+            or claim["version"] != "tpe-delivery-reservation-v1" or claim["phase"] != "verification_failed"
+            or claim["run_id"] != root.name or claim["delivery_authorized"] is not False
+            or not _seconds(claim["verification_elapsed_seconds"])
+            or type(claim["error_type"]) is not str or not claim["error_type"].isidentifier()
+            or len(claim["error_type"]) > 200 or claim["error_type"] == "CancellationRequested"):
+        raise ValueError("returned selection failure has invalid worker accounting")
+    stage = root / ".linux-tpe-stages" / stopped["linux"]["binding_sha256"]
+    paths = [stage / name for name in ("request.json", "stopped.json", "response.json")]
+    raw = [_read(path) for path in paths]
+    request = NodeExecutionRequest.from_json(raw[0].decode("utf-8"))
+    original_stop, response = [_decode(value) for value in raw[1:]]
+    envelope = request.envelope
+    prefix = (f"NodeExecutionError: node execution failed [stage={envelope.stage_id}, "
+              f"node={envelope.node_id}, component={envelope.component}]: {claim['error_type']}: ")
+    if (hashlib.sha256(raw[0]).hexdigest() != binding["request_sha256"]
+            or original_stop["reason"] != "completed" or stopped["tree"]["exitcode"] != 0 or stopped["timed_out"]
+            or stopped["elapsed_seconds"] < claim["verification_elapsed_seconds"]
+            or hashlib.sha256(raw[2]).hexdigest() != original_stop["response_sha256"]
+            or type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "error"}
+            or response["schema_version"] != "1.0" or response["request_id"] != binding["request_id"]
+            or response["status"] != "failed" or type(response["error"]) is not str
+            or not response["error"].startswith(prefix) or [_read(path) for path in paths] != raw):
+        raise ValueError("returned selection failure differs from its original response")
+    return hashlib.sha256(raw[2]).hexdigest()
 
 
 def inspect_selection_stopped(repository, request, order):
@@ -159,12 +200,16 @@ def _inspect_stopped(repository, request, order, *, closed=False, export_history
     baseline, start, receipt = [_decode(value) for value in raw]
     _, binding = _selection_binding(request, order, baseline)
     if (start != binding or raw[0] != _bytes(baseline) or raw[1] != _bytes(binding)
-            or type(receipt) is not dict or set(receipt) != {"binding", "stopped", "recovery_authorized"}
+            or type(receipt) is not dict or set(receipt) not in (
+                {"binding", "stopped", "recovery_authorized"},
+                {"binding", "stopped", "recovery_authorized", "worker_selection"})
             or receipt["binding"] != binding or receipt["recovery_authorized"] is not False):
         raise ValueError("selection stop differs from its original start")
     formal = read_formal(root, binding, paths[2].name)
     if formal != receipt:
         raise ValueError("selection formal receipt changed")
+    if "worker_selection" in receipt:
+        _returned_failed_selection(root, binding, receipt["stopped"], receipt["worker_selection"])
     before = repository.get_run_with_order(root.name)
     authorities = capture_delivery_authorities(repository, before)
     if (any(type(flag) is not bool for flag in (closed, export_history, preexport_closed))
@@ -206,16 +251,19 @@ def _inspect_stopped(repository, request, order, *, closed=False, export_history
 
 
 def _interrupted_bill(repository, root, before, baseline, binding, stopped):
-    """Only the exact uncommitted claim and original owner-loss prefix qualify."""
+    """Prove exact owner loss or a recorded returned failure; never infer either."""
     from dsnnml.service.linux_tpe_binding import _digest
     from dsnnml.service.linux_tpe_reconcile import _training_handoff
     from dsnnml.service.tpe_cancellation import DurableTPECancellation
     from dsnnml.service.tpe_stage_cancellation import require_export_unstarted
 
     run, source = before["run"], baseline["source"]
+    receipt = _decode(_read(_paths(root)[2]))
+    returned = "worker_selection" in receipt
     claim = {"version": "tpe-delivery-reservation-v1", "phase": "verifying",
              "run_id": root.name, "delivery_authorized": False}
-    if (run.get(FIELD) != claim or stopped["exitcode"] == 0
+    if (run.get(FIELD) != (receipt["worker_selection"] if returned else claim)
+            or (not returned and stopped["exitcode"] == 0)
             or DurableTPECancellation(repository, root.parent, root.name).is_requested):
         raise ValueError("selection interruption requires its uncommitted non-canceled claim")
     # The exact verifying claim above is not an export reservation. Reuse only
@@ -223,16 +271,19 @@ def _interrupted_bill(repository, root, before, baseline, binding, stopped):
     require_export_unstarted(root, {key: value for key, value in run.items() if key != FIELD})
     names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
              ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
-    prefix = _training_handoff(root, binding, names=(*names, "tpe-selection-exit.json"))
-    if (prefix[-1][2]["response_sha256"] is not None
-            or os.path.lexists(root / ".linux-tpe-stages" / _digest(binding) / "response.json")):
+    prefix = _training_handoff(root, binding, names=(*names, "tpe-selection-exit.json"),
+                               _sealed=returned, _owner_stopped=not returned)
+    response_sha = (_returned_failed_selection(root, binding, receipt["stopped"], receipt["worker_selection"])
+                    if returned else None)
+    if (prefix[-1][2]["response_sha256"] != response_sha
+            or not returned and os.path.lexists(root / ".linux-tpe-stages" / _digest(binding) / "response.json")):
         raise ValueError("selection interruption cannot replace a returned response")
     upper = stopped["elapsed_seconds_upper_bound"]
     charged = source["charged_seconds"] + upper
     if not _seconds(charged):
         raise ValueError("selection cumulative cost is not finite")
     report = {"version": "tpe-selection-settlement-v1", "run_id": root.name,
-              "phase": "interrupted", "source_identity": source["identity"],
+              "phase": "failed" if returned else "interrupted", "source_identity": source["identity"],
               "source_sha256": stopped["source_sha256"], "baseline_sha256": stopped["baseline_sha256"],
               "stopped_receipt_sha256": stopped["receipt_sha256"],
               "stage_prefix_sha256": hashlib.sha256(_bytes(prefix)).hexdigest(),
@@ -242,6 +293,9 @@ def _interrupted_bill(repository, root, before, baseline, binding, stopped):
               "time_budget_exhausted": upper >= source["remaining_seconds"],
               "exitcode": stopped["exitcode"], "timed_out": stopped["timed_out"],
               "settlement_performed": BILL in run, "recovery_authorized": False}
+    if returned:
+        report.update(response_sha256=response_sha,
+                      worker_selection_sha256=hashlib.sha256(_bytes(receipt["worker_selection"])).hexdigest())
     if BILL in run and run[BILL] != report:
         raise ValueError("selection settlement differs from original stopped accounting")
     return report

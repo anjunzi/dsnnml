@@ -1151,7 +1151,7 @@ def test_selection_owner_exit_settles_and_closes_without_recovery_authority(tmp_
         owner.close()
 
 
-def _check_delivery_recovery(repo, root, kind):
+def _check_delivery_recovery(repo, root, kind, *, bill_kind="selection_interruption"):
     from fastapi.testclient import TestClient
 
     from dsnnml.service import tpe_delivery_dispatch as delivery
@@ -1173,7 +1173,7 @@ def _check_delivery_recovery(repo, root, kind):
         plan_tpe_retry(repo, root.parent, root.name, target.name)
     _check_recovery_refusals(repo, root, target)
     evidence = inspect_delivery_recovery(repo, root.parent, root.name, target.name)
-    assert evidence["bill_kind"] == "selection_interruption" and not evidence["training_performed"]
+    assert evidence["bill_kind"] == bill_kind and not evidence["training_performed"]
     assert evidence["charged_seconds"] == bill["charged_seconds"]
     assert evidence["remaining_seconds"] == bill["remaining_seconds"]
     assert evidence["reserved_epochs"] == (2 if kind == "root" else 3)

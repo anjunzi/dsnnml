@@ -15,6 +15,102 @@ from tests.service.test_tpe_root_dispatch import _fail_export, _fail_publication
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux owned lifecycle")
 
 
+def _selection_returned_failure(context):
+    from dsnnml.service.tpe_selection_supervision import _selection_worker
+    from tests.service.test_tpe_delivery_dispatch import _without_training
+
+    original = context.cancellation_token
+
+    class FailedRead:
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "tpe_delivery_verification_budget":
+                raise OSError("owned selection input read failure")
+
+    context.cancellation_token = FailedRead()
+    return _without_training(_selection_worker, context)
+
+
+def test_default_selection_returned_failure_closes_and_recovers_without_training(tmp_path, monkeypatch):
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_selection_supervision as selection
+    from dsnnml.service.app import create_app
+    from dsnnml.service.node_worker import NodeWorkerError
+    from tests.service.test_linux_tpe_selection_supervision import _check_delivery_recovery
+
+    repo, root = _setup(tmp_path, timeout_seconds=300)
+    initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    monkeypatch.setattr(selection, "_selection_worker", _selection_returned_failure)
+    final = execute_tpe_lifecycle(repo, tmp_path, root.name)
+    assert final["status"] == "failed"
+    bill = final["tpe_selection_settlement"]
+    assert bill["phase"] == "failed" and bill["settlement_performed"]
+    assert bill["reserved_epochs"] == 2
+    assert bill["remaining_seconds"] + bill["charged_seconds"] == pytest.approx(300)
+    receipt = json.loads((root / "tpe-selection-exit.json").read_text())
+    assert receipt["worker_selection"] == final["tpe_delivery_reservation"]
+    assert receipt["worker_selection"]["error_type"] == "OSError"
+    assert bill["supervised_elapsed_seconds"] >= receipt["worker_selection"]["verification_elapsed_seconds"]
+    proof = selection.inspect_closed_selection_failure(repo, tmp_path, root.name)
+    assert proof["charged_seconds"] == bill["charged_seconds"] and not proof["recovery_authorized"]
+    original = _files(root)
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "failed"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "selection-failed"})
+        assert response.status_code == 503
+    assert repo.get_run(root.name) == final and _files(root) == original
+    for name in ("tpe-selection-exit.json", "tpe-selection-failure-completion/entry.json"):
+        path = root / name
+        raw = path.read_bytes()
+        try:
+            path.write_bytes(b"{}")
+            changed = _files(root)
+            with pytest.raises((ValueError, OSError)):
+                selection.inspect_closed_selection_failure(repo, tmp_path, root.name)
+            assert repo.get_run(root.name) == final and _files(root) == changed
+        finally:
+            path.write_bytes(raw)
+    receipt_path = root / "tpe-selection-exit.json"
+    stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+    marker_path, response_path = stage / "recorded.json", stage / "response.json"
+    originals = {path: path.read_bytes() for path in (receipt_path, marker_path, response_path)}
+    for fault in ("nan", "negative", "boolean", "error", "run_id", "missing_worker", "missing_response"):
+        try:
+            changed_receipt = json.loads(originals[receipt_path])
+            worker = changed_receipt["worker_selection"]
+            if fault in {"nan", "negative", "boolean"}:
+                worker["verification_elapsed_seconds"] = {"nan": float("nan"), "negative": -1, "boolean": True}[fault]
+            elif fault == "error":
+                worker["error_type"] = "ValueError"
+            elif fault == "run_id":
+                worker["run_id"] = "different-run"
+            elif fault == "missing_worker":
+                changed_receipt.pop("worker_selection")
+            else:
+                response_path.unlink()
+            receipt_path.write_text(json.dumps(changed_receipt), encoding="utf-8")
+            marker = json.loads(originals[marker_path])
+            marker["receipt_sha256"] = hashlib.sha256(receipt_path.read_bytes()).hexdigest()
+            marker_path.write_text(json.dumps(marker), encoding="utf-8")
+            changed = _files(root)
+            expected_error = NodeWorkerError if fault == "missing_response" else (ValueError, OSError)
+            with pytest.raises(expected_error):
+                selection.inspect_closed_selection_failure(repo, tmp_path, root.name)
+            assert repo.get_run(root.name) == final and _files(root) == changed
+        finally:
+            for path, raw in originals.items():
+                path.write_bytes(raw)
+    assert _files(root) == original
+    _check_delivery_recovery(repo, root, "root", bill_kind="selection_failure")
+
+
 def test_default_lifecycle_uses_owned_selection_and_finalization(tmp_path):
     from fastapi.testclient import TestClient
 

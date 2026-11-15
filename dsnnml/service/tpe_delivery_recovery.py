@@ -548,7 +548,7 @@ def _inspect_delivery_recovery(repository, jobs_root, source_id, child_id, *, ca
                 raise ValueError("selection recovery differs from its original closed bill")
             if report["remaining_seconds"] <= 0:
                 raise ValueError("delivery recovery has no remaining time")
-            return "selection_interruption", saved
+            return ("selection_failure" if saved["phase"] == "failed" else "selection_interruption"), saved
         if bill_field in {"tpe_supervised_settlement", "tpe_delivery_reservation"}:
             from dsnnml.service.linux_tpe_preexport import inspect_closed_preexport_failure
 
@@ -630,7 +630,7 @@ def _inspect_delivery_recovery(repository, jobs_root, source_id, child_id, *, ca
 
     def source_selection():
         checkpoint_id = source_id
-        if kind == "selection_interruption":
+        if kind in {"selection_interruption", "selection_failure"}:
             from dsnnml.service.tpe_delivery_reservation import _delivery_source
 
             _, training = _delivery_source(repository, root, source_id, cancellation_token, _historical=True)
