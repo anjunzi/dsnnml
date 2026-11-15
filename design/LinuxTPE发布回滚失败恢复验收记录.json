@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "fe4e495",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_publication_rollback_failure_delivery_only_recovery_public_linux_closed",
+  "included_in_release": false,
+  "production_code_changed": false,
+  "source_files": {
+    "tests/service/test_linux_tpe_selection_supervision.py": "6538d46ea648277c9113fdc906bec125cf4659201e6aa418fb955298d12ba354"
+  },
+  "scope": [
+    "Root to second-generation and completed-training-child to third-generation recovery after actual publication rollback filesystem failure. Durable cancellation is requested after the first model target is placed; unlink of this owned target fails.",
+    "Original worker/supervisor records _PublicationRollbackError as failed. Clean cancellation closure and success completion reject without mutation. This does not change an already closed canceled Run to failed.",
+    "Strict failure closure rechecks original selection stop and full ancestry before commit. Tampering at commit rolls back; idempotent replay and corrupted source/bill/status/authority refusals are covered.",
+    "New Run performs delivery only with no optimizer updates or training; source model, recovery.json and retained staging directory, original export files and ancestor files remain byte-identical.",
+    "Tests assert reserved epochs remain 2/3 and charged plus remaining budget stays 300 seconds; actual charged seconds are not transcribed from unrelated status files.",
+    "HTTP GET of failed source and succeeded successor returns 200; valid-source public Linux retry remains 503. Positive public submission/retry is not qualified."
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-publication-rollback-root-rvk8p20e",
+    "source_manifest_sha256": "647744188d03df7045e69292f4c89e785e78f49e3f8696cf2e28eab665f4c5ed",
+    "files": 2011,
+    "bytes": 14603509,
+    "report": ".artifact-work/linux-tpe-selection-publication-rollback-root-20261115.xml",
+    "sha256": "ee48aba1e76a775292b40d91ceae674935b5c385af2160a695dbde74fd7c7b8b",
+    "passed": 1,
+    "deselected": 29,
+    "seconds": 85.29,
+    "returncode": 0,
+    "unchanged_sources": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": []
+  },
+  "child_chain": {
+    "report": ".artifact-work/linux-tpe-selection-publication-rollback-child-20261115.xml",
+    "sha256": "e8cb6502c9a69b11ec0b030462d731477f38ba68407633698df54bf9d19a5aeb",
+    "passed": 1,
+    "deselected": 29,
+    "seconds": 311.305,
+    "returncode": 0,
+    "scope": "Same candidate; whole test wall time includes original root, training child and strict recovery proofs. Individual Run cumulative budget remains 300 seconds; no timeout increase."
+  },
+  "reused_contract_evidence": {
+    "record": "design/LinuxTPE发布完成后取消验收记录.json",
+    "candidate": "/tmp/dsnnml-tpe-selection-postpublication-gap-final-1vukqik9",
+    "source_manifest_sha256": "2b715324de5eb9e4fc504c6ebb84b8ef0b4d937f6eca7dbb4761b71c48aa714e",
+    "changed_from_previous_candidate": [
+      "tests/service/test_linux_tpe_selection_supervision.py"
+    ],
+    "unchanged_files_rechecked_in_both_candidates_and_workspace": 2010,
+    "new_contract_pass_count": 0,
+    "scope": "Prior Linux 306 and Windows 296 no-training contract results retain original identities. All shared production/scripts/other tests rehashed in both candidates and workspace; no rerun counts."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-rollback-failure-docs-20261115.xml",
+    "sha256": "c6106b3aa17717a3aa2f736f9900331c49d9dd297f0d7ff3b74d0e85413ed38a",
+    "passed": 4,
+    "seconds": 4.25,
+    "catalog_files": 258,
+    "catalog_errors": [],
+    "scope": "Current/history separation, registered requirement, API/sample boundaries, local links and JSON inventory; Ruff and git diff --check passed.",
+    "warning": "Existing ignored Windows pyreadline3 destructor warning; test process exit 0. No dependency change."
+  },
+  "updated_documentation_files": [
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md",
+    "design/API接入总规范.md",
+    "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md",
+    "design/文档清单与维护规则.md",
+    "design/LinuxTPE发布回滚失败恢复验收记录.json"
+  ],
+  "remaining": [
+    "Interrupted final Run completion.",
+    "Original-service exit, budget exhaustion, default controller/takeover, registration, queue and positive HTTP before public Linux opening."
+  ],
+  "constraints": [
+    "Keep actual tasks/models, partial artifacts, original and failed evidence, sealed ZIPs; no cleanup.",
+    "Python 3.8 and locked dependencies unchanged. No install/deployment/GPU/stress/repack/push; WIN01 pending, FMU deferred.",
+    "No invented stop, silent retraining or budget increase. No multi-seed/multi-objective/parallel/cross-host qualification."
+  ]
+}

@@ -156,6 +156,24 @@ def _selected_publication_after_files_cancellation(context):
     return _selected_publication_cancel_at(context, "cnn_after_publish")
 
 
+def _selected_publication_rollback_failure(context):
+    from dsnnml._paths import plain_path
+
+    target = context.runtime.local_workspace() / "onnx/blackbox_step.onnx"
+    unlink = Path.unlink
+
+    def unavailable(path, *args, **kwargs):
+        if plain_path(path) == plain_path(target):
+            raise OSError("owned selected publication rollback cannot remove its partial model")
+        return unlink(path, *args, **kwargs)
+
+    Path.unlink = unavailable
+    try:
+        return _selected_publication_cancel_at(context, "cnn_publish")
+    finally:
+        Path.unlink = unlink
+
+
 def _selected_publication_cancel_at(context, trigger):
     from dsnnml.domain.cancellation import CancellationRequested
     from dsnnml.service.order_repository import ProductionOrderRepository
@@ -190,7 +208,7 @@ def _selected_publication_cancel_at(context, trigger):
 @pytest.mark.parametrize("kind", ["root", "child"])
 @pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure", "export_canceled", "publication_canceled",
                                      "preexport_canceled", "bound_preexport_canceled", "prepublication_canceled", "postpublication_canceled",
-                                     "publication_during_files_canceled", "publication_after_files_canceled"])
+                                     "publication_during_files_canceled", "publication_after_files_canceled", "publication_rollback_failure"])
 def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind, outcome):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
@@ -292,17 +310,19 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
             assert repo.get_run_with_order(path.name) == state and _files(path) == files
         return
     owner = TPEPublicationStopRecorder(repo, request, order, export_bill)
-    if outcome in {"publication_failure", "publication_canceled", "publication_during_files_canceled", "publication_after_files_canceled"}:
+    if outcome in {"publication_failure", "publication_canceled", "publication_during_files_canceled",
+                   "publication_after_files_canceled", "publication_rollback_failure"}:
         from dsnnml.domain.cancellation import CancellationRequested
         from dsnnml.service.node_worker import NodeWorkerError
 
-        canceled = outcome != "publication_failure"
+        canceled = outcome not in {"publication_failure", "publication_rollback_failure"}
         export_files = _files(root / "tpe-delivery")
         with pytest.raises(CancellationRequested if canceled else NodeWorkerError):
             worker = {"publication_failure": _selected_publication_failure,
                       "publication_canceled": _selected_publication_cancellation,
                       "publication_during_files_canceled": _selected_publication_during_files_cancellation,
-                      "publication_after_files_canceled": _selected_publication_after_files_cancellation}[outcome]
+                      "publication_after_files_canceled": _selected_publication_after_files_cancellation,
+                      "publication_rollback_failure": _selected_publication_rollback_failure}[outcome]
             dispatch._execute(request, worker, owner, export_bill["remaining_seconds"], None)
         assert owner.recorded
         failed_bill, _ = settle_publication_supervision(repo, request, order, mode="canceled" if canceled else "failed")
@@ -327,7 +347,32 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
             assert all(path.exists() == retained for path in targets)
             assert _files(root / "tpe-delivery") == export_files
         else:
+            retained = None
+            if outcome == "publication_rollback_failure":
+                from dsnnml.service.tpe_failure_completion import close_delivery_cancellation
+
+                run = repo.get_run(root.name)
+                assert run["tpe_publication"]["error_type"] == "_PublicationRollbackError"
+                assert run["tpe_publication"]["artifacts_may_exist"] is True
+                recovery = list(root.glob(".cnn-delivery-*/recovery.json"))
+                assert len(recovery) == 1
+                model = root / "onnx/blackbox_step.onnx"
+                records = json.loads(recovery[0].read_text(encoding="utf-8"))["unrestored_files"]
+                assert any(Path(item["destination"]) == model and item["backup"] is None for item in records)
+                assert model.is_file() and not (root / "tpe-publication.json").exists()
+                retained = recovery[0].parent, _files(recovery[0].parent), model.read_bytes()
+                before, files = repo.get_run_with_order(root.name), _files(root)
+                for operation in (
+                        lambda: close_delivery_cancellation(repo, root.parent, root.name, reason="not cleanly canceled"),
+                        lambda: complete_tpe_run(repo, root.parent, root.name)):
+                    with pytest.raises(ValueError):
+                        operation()
+                    assert repo.get_run_with_order(root.name) == before and _files(root) == files
             _check_selected_delivery_recovery(repo, request, order, budget, failed_bill)
+            if retained is not None:
+                directory, files, model_bytes = retained
+                assert _files(directory) == files and (root / "onnx/blackbox_step.onnx").read_bytes() == model_bytes
+                assert _files(root / "tpe-delivery") == export_files
         if ancestor is not None:
             path, state, files = ancestor
             assert repo.get_run_with_order(path.name) == state and _files(path) == files
