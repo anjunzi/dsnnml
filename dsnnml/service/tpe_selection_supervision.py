@@ -306,7 +306,7 @@ def _inspect_stopped(repository, request, order, *, closed=False, export_history
 
 
 def _interrupted_bill(repository, root, before, baseline, binding, stopped):
-    """Prove exact owner loss, returned failure or cancellation; never infer it."""
+    """Prove original owner loss, deadline, returned failure or cancellation."""
     from dsnnml.service.linux_tpe_binding import _digest
     from dsnnml.service.linux_tpe_reconcile import _training_handoff
     from dsnnml.service.tpe_cancellation import DurableTPECancellation
@@ -316,6 +316,7 @@ def _interrupted_bill(repository, root, before, baseline, binding, stopped):
     receipt = _decode(_read(_paths(root)[2]))
     returned = "worker_selection" in receipt
     canceled = "cancellation_request" in receipt
+    deadline = stopped["timed_out"] and not returned and not canceled
     claim = {"version": "tpe-delivery-reservation-v1", "phase": "verifying",
              "run_id": root.name, "delivery_authorized": False}
     if (run.get(FIELD) != (receipt["worker_selection"] if returned else claim)
@@ -328,7 +329,7 @@ def _interrupted_bill(repository, root, before, baseline, binding, stopped):
     names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
              ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
     response_sha = None
-    if canceled:
+    if canceled or deadline:
         from dsnnml.service.pod_process_identity import observe_pod_process
 
         previous = _decode(_read(root / names[-1]))["binding"]
@@ -338,13 +339,20 @@ def _interrupted_bill(repository, root, before, baseline, binding, stopped):
         captured, original_stop = [_decode(_read(stage / name)) for name in ("binding.json", "stopped.json")]
         launch = receipt["stopped"]["linux"]["launch"]
         guardian = captured["guardian"]
-        cancellation, response_sha = _selection_cancellation(root, before["order"], baseline["authorities"][-1]["run"],
-                                                             binding, receipt["stopped"])
         if (launch["owner"] != prefix[-1][0]["stopped"]["linux"]["launch"]["owner"]
                 or launch["started_ns"] < prefix[-1][2]["stopped_ns"]
-                or observe_pod_process(guardian["identity"], expected_sha256=guardian["sha256"])["status"] != "stopped"
-                or _bytes(cancellation) != _bytes(receipt["cancellation_request"])):
-            raise ValueError("selection cancellation lacks an ordered original stopped stage")
+                or observe_pod_process(guardian["identity"], expected_sha256=guardian["sha256"])["status"] != "stopped"):
+            raise ValueError("selection interruption lacks an ordered original stopped stage")
+        if canceled:
+            cancellation, response_sha = _selection_cancellation(
+                root, before["order"], baseline["authorities"][-1]["run"], binding, receipt["stopped"])
+            if _bytes(cancellation) != _bytes(receipt["cancellation_request"]):
+                raise ValueError("selection cancellation differs from its sealed request")
+        elif (original_stop["reason"] != "deadline" or original_stop["stopped_ns"] < launch["deadline_ns"]
+              or stopped["elapsed_seconds_upper_bound"] < source["remaining_seconds"]):
+            # A live owner may settle its guardian's actual deadline, but an
+            # early/unknown stop cannot become an exhausted-budget receipt.
+            raise ValueError("selection deadline lacks its original exhausted budget")
         prefix.append((receipt, captured, original_stop))
     else:
         prefix = _training_handoff(root, binding, names=(*names, "tpe-selection-exit.json"),

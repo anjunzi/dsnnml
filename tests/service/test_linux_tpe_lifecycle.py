@@ -53,6 +53,103 @@ def _selection_unresponsive(context):
     return _without_training(_selection_worker, context)
 
 
+def _selection_wait_for_original_deadline(context):
+    import hashlib
+
+    root = context.runtime.local_workspace()
+    snapshot = {name: hashlib.sha256(raw).hexdigest() for name, raw in _files(root / "tpe").items()}
+    (root / "training-before-selection-deadline.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    return _selection_unresponsive(context)
+
+
+@pytest.mark.parametrize("kind", ["root", "child"])
+def test_default_selection_actual_deadline_closes_without_new_budget(tmp_path, monkeypatch, kind):
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_selection_supervision as selection
+    from dsnnml.service.app import create_app
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_delivery_recovery import (
+        inspect_delivery_recovery,
+        reserve_delivery_recovery,
+    )
+
+    repo, root = _setup(tmp_path)
+    initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    ancestor = None
+    if kind == "child":
+        from tests.service.test_tpe_supervision import _partial_tpe_failure
+
+        with monkeypatch.context() as patch:
+            patch.setattr(dispatch, "_search_worker", _partial_tpe_failure)
+            assert execute_tpe_lifecycle(repo, tmp_path, root.name)["status"] == "failed"
+        ancestor = root, repo.get_run_with_order(root.name), _files(root)
+        root = _queued_child(repo, tmp_path, root.name, "selection-deadline-child")
+    monkeypatch.setattr(selection, "_selection_worker", _selection_wait_for_original_deadline)
+    final = execute_tpe_lifecycle(repo, tmp_path, root.name)
+    assert final["status"] == "failed" and final == repo.get_run(root.name)
+    bill = final["tpe_selection_settlement"]
+    assert bill["phase"] == "interrupted" and bill["settlement_performed"]
+    assert bill["time_budget_exhausted"] and bill["timed_out"]
+    assert bill["remaining_seconds"] == 0 and bill["charged_seconds"] >= 120
+    assert bill["reserved_epochs"] == (2 if kind == "root" else 3) and not bill["recovery_authorized"]
+    receipt = json.loads((root / "tpe-selection-exit.json").read_text())
+    stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+    stopped = json.loads((stage / "stopped.json").read_text())
+    assert stopped["reason"] == "deadline" and stopped["tree"]["active_processes"] == 0
+    assert stopped["tree"]["exitcode"] != 0 and stopped["response_sha256"] is None
+    assert not (root / "cancel-request.json").exists() and not (stage / "response.json").exists()
+    snapshot = json.loads((root / "training-before-selection-deadline.json").read_text())
+    assert {name: hashlib.sha256(raw).hexdigest() for name, raw in _files(root / "tpe").items()} == snapshot
+    proof = selection.inspect_closed_selection_failure(repo, tmp_path, root.name)
+    assert proof["phase"] == "failed" and proof["remaining_seconds"] == 0
+    original = _files(root)
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "failed"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "selection-exhausted"})
+        assert response.status_code == 503  # Public Linux admission is still closed.
+    target = _queued_child(repo, tmp_path, root.name, "selection-no-budget")
+    before, files = repo.get_run_with_order(target.name), _files(target)
+    for operation, reason in ((inspect_delivery_recovery, "no remaining time"),
+                              (reserve_delivery_recovery, "remaining budget")):
+        with pytest.raises(ValueError, match=reason):
+            operation(repo, tmp_path, root.name, target.name)
+        assert repo.get_run_with_order(target.name) == before and _files(target) == files
+    assert repo.get_run(root.name) == final and _files(root) == original
+    stop_path, marker_path = stage / "stopped.json", stage / "recorded.json"
+    originals = {path: path.read_bytes() for path in (stop_path, marker_path)}
+    for fault in ("missing_stop", "missing_marker", "late_response", "late_cancel"):
+        extra = None
+        try:
+            if fault == "missing_stop":
+                stop_path.unlink()
+            elif fault == "missing_marker":
+                marker_path.unlink()
+            else:
+                extra = stage / "response.json" if fault == "late_response" else root / "cancel-request.json"
+                extra.write_text("{}", encoding="utf-8")
+            damaged = _files(root)
+            with pytest.raises((ValueError, OSError, NodeWorkerError)):
+                selection.inspect_closed_selection_failure(repo, tmp_path, root.name)
+            assert repo.get_run(root.name) == final and _files(root) == damaged
+        finally:
+            for path, raw in originals.items():
+                path.write_bytes(raw)
+            if extra is not None:
+                extra.unlink()
+    assert selection.inspect_closed_selection_failure(repo, tmp_path, root.name) == proof
+    assert selection.close_selection_failure(repo, tmp_path, root.name, error=final["error"]) == (final, True)
+    assert repo.get_run(root.name) == final and _files(root) == original
+    if ancestor is not None:
+        path, record, files = ancestor
+        assert repo.get_run_with_order(path.name) == record and _files(path) == files
+
+
 def _selection_cooperative_cancel(context):
     from dsnnml.service.order_repository import ProductionOrderRepository
     from dsnnml.service.tpe_cancellation import DurableTPECancellation, request_tpe_cancellation
