@@ -725,13 +725,17 @@ def inspect_selection_delivery_closure(root, record, authorities):
     field = "tpe_" + stage + "_settlement"
     bill = run.get(field)
     selection = run.get(BILL)
+    interrupted_export = (outcome == "failed" and stage == "export" and type(bill) is dict
+                          and bill.get("phase") == "interrupted" and type(run.get(FIELD)) is dict
+                          and run[FIELD].get("phase") == "executing")
     if (root.resolve(strict=True) != root or directory.resolve(strict=True) != directory
             or run.get("internal_execution_contract") != CONTRACT
             or not authorities or authorities[-1] != record
             or any(key in run for key in ("tpe_delivery_recovery", "tpe_recovery_export_settlement", "tpe_finalization", "tpe_completion"))
             or type(selection) is not dict or selection.get("phase") != "selected"
             or selection.get("settlement_performed") is not True
-            or type(bill) is not dict or bill.get("phase") != outcome or bill.get("settlement_performed") is not True
+            or type(bill) is not dict or (bill.get("phase") != outcome and not interrupted_export)
+            or bill.get("settlement_performed") is not True
             or type(entry) is not dict or set(entry) != entry_keys or entry.get("terminal_status", "failed") != outcome
             or entry["version"] != "tpe-failure-completion-v1" or entry["run_id"] != root.name
             or type(entry["before_run"]) is not dict or entry["before_run"].get("status") != "running"
@@ -743,7 +747,7 @@ def inspect_selection_delivery_closure(root, record, authorities):
         raise ValueError("selected delivery failure lacks its exact original closure")
     original = (*authorities[:-1], {"order": order, "run": entry["before_run"]})
     evidence = {"version": "tpe-delivery-" + category + "-evidence-v1", "run_id": root.name,
-                "stage": stage, "phase": outcome, "bill_field": field,
+                "stage": stage, "phase": "interrupted" if interrupted_export else outcome, "bill_field": field,
                 "bill_sha256": _digest(bill), "authority_sha256": _digest(original),
                 **{key: bill[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs")},
                 "closure_authorized": False, "recovery_authorized": False, "writes_performed": False}

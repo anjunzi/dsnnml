@@ -104,6 +104,55 @@ def reconcile_selection_interruption(repository, jobs_root, run_id):
                                               cancellation_token=OriginalOwnerStopped())[0]
 
 
+def reconcile_export_interruption(repository, jobs_root, run_id):
+    """Settle an original interrupted export; partial files are never promoted."""
+    from dsnnml.service.tpe_attempt_evidence import _decode, _read
+    from dsnnml.service.tpe_export_supervision import settle_export_supervision
+    from dsnnml.service.tpe_failure_completion import close_delivery_failure
+    from dsnnml.service.tpe_selection_supervision import _request_for
+
+    before = repository.get_run_with_order(run_id)
+    if (not sys.platform.startswith("linux") or before["run"].get("status") != "running"
+            or before["run"].get("internal_execution_contract") != CONTRACT
+            or before["run"].get("device") != "cpu"):
+        raise ValueError("export takeover requires a running Linux scalar CPU Run")
+    root = Path(jobs_root).absolute() / run_id
+    request = _request_for(root, before["order"])
+    binding = _decode(_read(root / "tpe-export-supervision-start.json"))
+    prefix = (("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json",
+               "tpe-retry-supervised-exit.json") if before["run"].get("source_job_id")
+              else ("tpe-supervised-exit.json",))
+    names = (*prefix, "tpe-selection-exit.json", "tpe-export-supervised-exit.json")
+
+    def inspect():
+        proof = _training_handoff(root, binding, names=names)
+        stage = root / ".linux-tpe-stages" / _digest(binding)
+        if (os.path.lexists(stage / "response.json") or os.path.lexists(root / "tpe-delivery/terminal.json")
+                or proof[-1][2]["tree"]["exitcode"] == 0):
+            raise ValueError("export takeover requires an interrupted unreturned execution")
+        return proof
+
+    original = inspect()
+
+    class OriginalOwnerStopped:
+        def raise_if_requested(self, point):
+            # These are proof/transaction boundaries, not each file-hashing
+            # progress callback. Full source inspectors retain their own byte
+            # rechecks; rescanning the whole stopped prefix per file makes a
+            # child history recursively expensive without another commit guard.
+            if point in {"tpe_interrupted_export_inspection", "tpe_before_export_settlement",
+                         "tpe_failure_close_entry", "tpe_failure_before_commit",
+                         "tpe_failure_before_snapshot_repair", "tpe_failure_before_status_replace"} and inspect() != original:
+                raise ValueError("export takeover original stage prefix changed")
+
+    token = OriginalOwnerStopped()
+    settle_export_supervision(repository, request, before["order"], interrupted=True, cancellation_token=token)
+    entry = root / "tpe-delivery-failure-completion/entry.json"
+    error = (_decode(_read(entry))["error"] if os.path.lexists(entry)
+             else "Linux original owner exited; guardian proved stopped export")
+    return close_delivery_failure(repository, jobs_root, run_id, error=error, cancellation_token=token)[0]
+
+
 def inspect_closed_root_source(repository, jobs_root, run_id, identity, *, cancellation_token=None):
     """Read a committed owner-loss closure, without fabricating a worker terminal.
 
