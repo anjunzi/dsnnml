@@ -167,7 +167,7 @@ def _selected_publication_cancellation(context):
 
 @pytest.mark.parametrize("kind", ["root", "child"])
 @pytest.mark.parametrize("outcome", ["success", "publication_failure", "export_failure", "export_canceled", "publication_canceled",
-                                     "preexport_canceled", "bound_preexport_canceled"])
+                                     "preexport_canceled", "bound_preexport_canceled", "prepublication_canceled"])
 def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkeypatch, kind, outcome):
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_runner import NodeExecutionRequest
@@ -262,6 +262,12 @@ def test_supervised_selection_budget_reaches_completed_delivery(tmp_path, monkey
         bill["charged_seconds"] + export_bill["execution_seconds_upper_bound"])
     assert export_bill["reserved_epochs"] == bill["reserved_epochs"]
     assert load_selection_export_budget(repo, request, order) == budget
+    if outcome == "prepublication_canceled":
+        _check_selected_prepublication_cancellation(repo, request, order, budget, export_bill)
+        if ancestor is not None:
+            path, state, files = ancestor
+            assert repo.get_run_with_order(path.name) == state and _files(path) == files
+        return
     owner = TPEPublicationStopRecorder(repo, request, order, export_bill)
     if outcome in {"publication_failure", "publication_canceled"}:
         from dsnnml.domain.cancellation import CancellationRequested
@@ -484,6 +490,60 @@ def _check_selected_preexport_cancellation(repo, request, order, bill, *, budget
         assert response.status_code == 200 and response.json()["status"] == "canceled"
         response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "still-private"})
         assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+    assert repo.get_run_with_order(root.name) == original and _files(root) == files
+
+
+def _check_selected_prepublication_cancellation(repo, request, order, budget, bill):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service.app import create_app
+    from dsnnml.service.tpe_cancellation import request_tpe_cancellation
+    from dsnnml.service.tpe_completion import complete_tpe_run
+    from dsnnml.service.tpe_publication import TPEPublicationStopRecorder, publish_tpe_delivery
+    from dsnnml.service.tpe_selection_supervision import load_selection_export_budget
+    from dsnnml.service.tpe_stage_cancellation import (
+        close_prepublication_cancellation,
+        inspect_closed_prepublication_cancellation,
+        inspect_prepublication_cancellation,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+
+    root = request.runtime.local_workspace()
+    exports = _files(root / "tpe-delivery")
+    reason = "owned selection before publication cancellation"
+    request_tpe_cancellation(repo, root.parent, root.name, reason=reason)
+    proof = inspect_prepublication_cancellation(repo, root.parent, root.name)
+    assert proof["previous_phase"] == "exported" and proof["next_stage_started"] is False
+    for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
+        assert proof[key] == bill[key]
+    _check_selected_closure_transaction(repo, root, reason, canceled=True, close_cancellation=close_prepublication_cancellation)
+    closed, reused = close_prepublication_cancellation(repo, root.parent, root.name, reason=reason)
+    assert reused and closed["status"] == "canceled"
+    assert close_prepublication_cancellation(repo, root.parent, root.name, reason=reason) == (closed, True)
+    historical = inspect_closed_prepublication_cancellation(repo, root.parent, root.name)
+    for key in ("charged_seconds", "remaining_seconds", "reserved_epochs"):
+        assert historical[key] == bill[key]
+    assert closed["tpe_export_settlement"] == bill and load_selection_export_budget(repo, request, order) == budget
+    _check_closed_selection_refusals(repo, request, order, directory="tpe-prepublication-cancellation-completion")
+    assert _files(root / "tpe-delivery") == exports
+    assert not any((root / name).exists() for name in
+        ("tpe-publication-supervision-start.json", "tpe-publication-supervised-exit.json", "tpe-publication.json", "card.json"))
+    original, files = repo.get_run_with_order(root.name), _files(root)
+    for operation in (
+            lambda: TPEPublicationStopRecorder(repo, request, order, bill).arm(),
+            lambda: publish_tpe_delivery(repo, root.parent, root.name),
+            lambda: complete_tpe_run(repo, root.parent, root.name)):
+        with pytest.raises(ValueError):
+            operation()
+        assert repo.get_run_with_order(root.name) == original and _files(root) == files
+    app = create_app(jobs_dir=root.parent, tpe_data_roots=[root.parent], tpe_submission_enabled=True)
+    with TestClient(app) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "canceled"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "gap-still-private"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+        for endpoint in ("card", "model"):
+            assert client.get("/jobs/" + root.name + "/" + endpoint).status_code == 409
     assert repo.get_run_with_order(root.name) == original and _files(root) == files
 
 

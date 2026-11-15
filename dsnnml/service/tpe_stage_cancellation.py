@@ -478,10 +478,22 @@ def close_prepublication_cancellation(repository, jobs_root, run_id, *, reason, 
     """
     from dsnnml.service.tpe_failure_completion import _close_failure
 
+    selected = "tpe_selection_settlement" in repository.get_run(run_id)
+
     def check_unstarted():
         require_publication_unstarted(Path(jobs_root).absolute() / run_id, {})
+        if selected:
+            inspect_prepublication_cancellation(repository, jobs_root, run_id)
 
-    return _close_failure(repository, jobs_root, run_id, error=reason, cancellation_token=cancellation_token,
+    class FinalRecheck:
+        def raise_if_requested(self, point):
+            if cancellation_token is not None:
+                cancellation_token.raise_if_requested(point)
+            if point == "tpe_failure_before_commit":
+                check_unstarted()
+
+    return _close_failure(repository, jobs_root, run_id, error=reason,
+        cancellation_token=FinalRecheck() if selected else cancellation_token,
         directory_name="tpe-prepublication-cancellation-completion", terminal_status="canceled",
         inspect_running=inspect_prepublication_cancellation, inspect_closed=inspect_closed_prepublication_cancellation,
         precommit_check=check_unstarted)

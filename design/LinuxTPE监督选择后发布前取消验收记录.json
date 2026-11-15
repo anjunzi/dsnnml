@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "c302799",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_prepublication_gap_public_linux_closed",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_selection_supervision.py": "939b7e5103983ca0bf2b373991d27176eee1114c7258689118f42d8e27c99cf6",
+    "dsnnml/service/tpe_stage_cancellation.py": "57aa49333e8fc1f39a86637f1e6dc3d834f75397c61c565dbb3e8adcbb9b1935",
+    "tests/service/test_linux_tpe_selection_supervision.py": "0db70d1f6d6758e8fd1a20953c0efa2f2398f94d159c912e904a038d8c2bf89d"
+  },
+  "scope": [
+    "Original supervised selection and export are settled; publication has not started. Root and completed-training-child Run cancel cooperatively while retaining the exported ledger, files, two/three reserved epochs, original 300-second limit and full failed ancestry.",
+    "Existing close_prepublication_cancellation revalidates selected-path original evidence inside the transaction and after the final hook. Changed selection stop rolls back Run/status; no old receipt is repaired or created.",
+    "Recognize the canonical prepublication cancellation decision structurally rather than requiring a canceled publication execution. Numerical export, source, selection, original stops and cumulative costs are still reproved by existing readers.",
+    "Immutable closure replay and read-only refusal for changed closure authority/bill/snapshot/status/stop. Export files remain byte-identical; no publication start/stop/receipt or card is fabricated.",
+    "Canceled Run refuses publication supervisor arm, direct publication and success completion. HTTP status is canceled; model/card return 409 and TPE retry returns 409 TPE_RETRY_NOT_AVAILABLE without mutation. Public Linux success admission remains closed."
+  ],
+  "failed_evidence": [
+    {
+      "report": ".artifact-work/linux-tpe-selection-prepublication-gap-red-20261115.xml",
+      "sha256": "89b9242c6911dcdc9e1bdd5ae4ebbf629ed299e072cfd2ff36114b627206b613",
+      "failed": 1, "deselected": 21, "seconds": 22.25,
+      "reason": "Original selection stop changed at final commit hook but canceled Run was committed. Added selected-path full transaction and post-hook reproof."
+    },
+    {
+      "report": ".artifact-work/linux-tpe-selection-prepublication-gap-history-red-20261115.xml",
+      "sha256": "6236cca78b324b98111dd473cfe4b776bd2feb91faaccc5604b4db92a3060447",
+      "failed": 1, "deselected": 21, "seconds": 24.73,
+      "reason": "Rollback assertions passed; valid closure then failed historical reproof because selection reader searched ordinary delivery-cancellation completion instead of original prepublication decision."
+    }
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-prepublication-gap-check-1sjgbhfz",
+    "source_manifest_sha256": "9d60702c051f1234dc59978b03a1f1d47f3d06b5bbf5e7c383e2ad0fb16fb7f7",
+    "files": 2011, "bytes": 14595881,
+    "report": ".artifact-work/linux-tpe-selection-prepublication-gap-check-20261115.xml",
+    "sha256": "1e65d49bf46ebca4ddb2cb10631a0096a42f8e61c157fbffb0b9706ff69e8007",
+    "passed": 2, "deselected": 20, "seconds": 205.19,
+    "returncode": 0, "unchanged_sources": true,
+    "candidate_and_workspace_rechecked_after_all_regressions": true,
+    "mismatches": []
+  },
+  "linux_contracts": {
+    "report": ".artifact-work/linux-tpe-prepublication-gap-contracts-20261115.xml",
+    "sha256": "bedc8c08e4dc581b9dfdb13edc7f9bb16188219f8b8b34fb67169bad65cf59d7",
+    "passed": 298, "skipped": 10, "deselected": 16, "seconds": 81.88
+  },
+  "windows_contracts": {
+    "report": ".artifact-work/tpe-prepublication-gap-win-contracts-20261115.xml",
+    "sha256": "e23ccc1e67ec9e5549766cf7feb001f9e17e74c1ffa4eda92ef2ab1b1556a647",
+    "passed": 288, "skipped": 10, "deselected": 16, "seconds": 84.32
+  },
+  "contract_scope": "Shared no-training recovery, history, closure, export/ancestor transactions and preexport/prepublication/durable/delivery cancellation; Linux adds runtime/HTTP refusal. Ten root/no-independent-parent variants are inapplicable; sixteen Windows real-process cases deliberately excluded. Not WIN01 acceptance.",
+  "adjacent_regressions": {
+    "status": "passed",
+    "candidate": "/tmp/dsnnml-tpe-selection-prepublication-gap-check-1sjgbhfz",
+    "report": ".artifact-work/linux-tpe-prepublication-gap-adjacent-20261115.xml",
+    "sha256": "d51bbf2348c54cdb38b555c07e36c0096478ae446d85e02428c77dfa5485a966",
+    "passed": 3, "deselected": 19, "seconds": 171.22,
+    "scope": "Three selected cases: root normal success; root cancellation during publication before receipt; training-child cancellation after export budget binding before export. Other prior evidence stays tied to original candidates."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-prepublication-gap-docs-20261115.xml",
+    "sha256": "2529009eff96363c975fd6b63a0300a8775bc5e93e6a831747e3ba96bc5ef822",
+    "passed": 4, "seconds": 3.28, "catalog_files": 255, "catalog_errors": [],
+    "scope": "Current/history separation, registered requirement, API/sample boundaries, local links and JSON inventory; Ruff and git diff --check passed.",
+    "warning": "Existing ignored Windows pyreadline3 destructor warning with exit 0 and Linux Python 3.8 cryptography deprecation; no dependency change."
+  },
+  "remaining": [
+    "Publication finished but Run success not committed, remaining partial-publication windows, original-service exit, exhausted budgets, default controller/takeover, registration, queues and positive HTTP before public Linux opening."
+  ],
+  "constraints": [
+    "Active continuous goal, no hourly scheduling. Preserve real tasks/models, original receipts, partial artifacts, failed/necessary evidence and both sealed ZIPs.",
+    "Python 3.8 and locked dependencies unchanged. No install, deployment, GPU, stress, cleanup, repack or push; WIN01 pending, FMU deferred.",
+    "No fabricated stop, silent retraining, refund or budget increase. No canceled-to-failed conversion; no multi-seed/multi-objective/parallel/cross-host qualification."
+  ]
+}

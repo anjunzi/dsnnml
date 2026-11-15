@@ -445,6 +445,46 @@ def inspect_selection_preexport_closure(root, record, authorities):
     return entry
 
 
+def inspect_selection_prepublication_closure(root, record, authorities):
+    """Bind cancellation after exported settlement but before publication starts.
+
+    This recognizes the original stage decision only; callers must still prove
+    export contents, selection history, original stops and cumulative charges.
+    """
+    from dsnnml.service.tpe_failure_completion import _digest
+    from dsnnml.service.tpe_stage_cancellation import (
+        _closed_cancellation_binding,
+        require_publication_unstarted,
+    )
+
+    run = record["run"]
+    selection, bill = run.get(BILL), run.get("tpe_export_settlement")
+    directory = root / "tpe-prepublication-cancellation-completion"
+    if (root.resolve(strict=True) != root or directory.resolve(strict=True) != directory
+            or run.get("status") != "canceled" or run.get("internal_execution_contract") != CONTRACT
+            or not authorities or authorities[-1] != record
+            or type(selection) is not dict or selection.get("phase") != "selected"
+            or selection.get("settlement_performed") is not True
+            or type(bill) is not dict or bill.get("phase") != "exported"
+            or bill.get("settlement_performed") is not True
+            or any(key in run for key in ("tpe_delivery_recovery", "tpe_recovery_export_settlement", "tpe_finalization", "tpe_completion"))):
+        raise ValueError("selected prepublication closure lacks its exact canceled authority")
+    require_publication_unstarted(root, run)
+    raw = _read(directory / "entry.json")
+    entry = _decode(raw)
+    report = {"version": "tpe-prepublication-cancellation-evidence-v1", "run_id": root.name,
+              "phase": "canceled", "stage": "before_publication", "previous_phase": "exported",
+              "next_stage_started": False, "bill_sha256": _digest(bill),
+              **{key: bill[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs")},
+              "closure_authorized": False, "recovery_authorized": False, "writes_performed": False}
+    _closed_cancellation_binding(root, record, authorities, report, "prepublication")
+    if (type(entry["status_before_sha256"]) is not str or len(entry["status_before_sha256"]) != 64
+            or any(char not in "0123456789abcdef" for char in entry["status_before_sha256"])
+            or _read(root / "status.json") != _bytes(run) or _read(directory / "entry.json") != raw):
+        raise ValueError("selected prepublication cancellation replica or decision changed")
+    return entry
+
+
 def inspect_selection_delivery_closure(root, record, authorities):
     """Bind selected delivery failure/cancellation; stop and cost need reproof.
 
@@ -459,6 +499,10 @@ def inspect_selection_delivery_closure(root, record, authorities):
     if (run.get("status") == "canceled" and isinstance(run.get(FIELD), dict)
             and run[FIELD].get("phase") == "reserved"):
         return inspect_selection_preexport_closure(root, record, authorities)
+    if (run.get("status") == "canceled" and isinstance(run.get(FIELD), dict)
+            and run[FIELD].get("phase") == "exported"
+            and not any(key in run for key in ("tpe_publication", "tpe_publication_settlement"))):
+        return inspect_selection_prepublication_closure(root, record, authorities)
     outcome = run.get("status")
     if outcome not in {"failed", "canceled"}:
         raise ValueError("selected delivery closure requires failed or canceled lifecycle")
