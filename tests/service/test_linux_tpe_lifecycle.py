@@ -32,7 +32,8 @@ def _selection_returned_failure(context):
     return _without_training(_selection_worker, context)
 
 
-def test_default_selection_returned_failure_closes_and_recovers_without_training(tmp_path, monkeypatch):
+@pytest.mark.parametrize("kind", ["root", "child"])
+def test_default_selection_returned_failure_closes_and_recovers_without_training(tmp_path, monkeypatch, kind):
     import hashlib
 
     from fastapi.testclient import TestClient
@@ -46,12 +47,21 @@ def test_default_selection_returned_failure_closes_and_recovers_without_training
     initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
     repo.upsert_run(initial)
     (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    ancestor = None
+    if kind == "child":
+        from tests.service.test_tpe_supervision import _partial_tpe_failure
+
+        with monkeypatch.context() as patch:
+            patch.setattr(dispatch, "_search_worker", _partial_tpe_failure)
+            assert execute_tpe_lifecycle(repo, tmp_path, root.name)["status"] == "failed"
+        ancestor = root, repo.get_run_with_order(root.name), _files(root)
+        root = _queued_child(repo, tmp_path, root.name, "returned-selection-child")
     monkeypatch.setattr(selection, "_selection_worker", _selection_returned_failure)
     final = execute_tpe_lifecycle(repo, tmp_path, root.name)
     assert final["status"] == "failed"
     bill = final["tpe_selection_settlement"]
     assert bill["phase"] == "failed" and bill["settlement_performed"]
-    assert bill["reserved_epochs"] == 2
+    assert bill["reserved_epochs"] == (2 if kind == "root" else 3)
     assert bill["remaining_seconds"] + bill["charged_seconds"] == pytest.approx(300)
     receipt = json.loads((root / "tpe-selection-exit.json").read_text())
     assert receipt["worker_selection"] == final["tpe_delivery_reservation"]
@@ -108,7 +118,10 @@ def test_default_selection_returned_failure_closes_and_recovers_without_training
             for path, raw in originals.items():
                 path.write_bytes(raw)
     assert _files(root) == original
-    _check_delivery_recovery(repo, root, "root", bill_kind="selection_failure")
+    _check_delivery_recovery(repo, root, kind, bill_kind="selection_failure")
+    if ancestor is not None:
+        source, record, files = ancestor
+        assert repo.get_run_with_order(source.name) == record and _files(source) == files
 
 
 def test_default_lifecycle_uses_owned_selection_and_finalization(tmp_path):

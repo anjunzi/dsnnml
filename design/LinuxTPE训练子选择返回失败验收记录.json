@@ -1,0 +1,227 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "9e33726",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_training_child_returned_selection_failure",
+  "algorithm_changed": true,
+  "public_linux_enabled": false,
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_retry_preparation_supervision.py": "6ee564d1d1459c4cfdb07e920606551578f288e3472204f8c0341f98f0ebdc7e",
+    "tests/service/test_linux_tpe_lifecycle.py": "88c9c04c37bd1fcea1f917755570e02c83a49be7557031d2ab658aeab0d65b43",
+    ".artifact-work/diagnose_selection_child_20261115.py": "850ae89255e02ab74051560205d58ae421d9133ac7ad93e72c861683e58dc089",
+    ".artifact-work/verify_selection_child_20261115.py": "a1c8549ea77a001d0d5ec1286f79f67b2d2e54935144b55f24a4d1402b455742"
+  },
+  "reports": [
+    {
+      "tests": 1,
+      "sha256": "1135f6eaeb11b854a3f9e4b03ceb1cae3d595d8588163088a98549a5c9d73601",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-selection-returned-child-dcddrplf",
+        "source_manifest_sha256": "aabe6603e089005c2804b6c13cd0c740bf93c93c160965ad08acb24f4bd36942",
+        "files": 2012,
+        "bytes": 14796300,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_lifecycle.py",
+          "-k",
+          "default_selection_returned_failure and child",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-selection-returned-child-dcddrplf/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-returned-child-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 1,
+        "unchanged_sources": true,
+        "report_sha256": "1135f6eaeb11b854a3f9e4b03ceb1cae3d595d8588163088a98549a5c9d73601"
+      },
+      "failures": 1,
+      "seconds": 38.409,
+      "errors": 0,
+      "path": ".artifact-work/linux-tpe-selection-returned-child-20261115.xml",
+      "cases": [
+        {
+          "name": "test_default_selection_returned_failure_closes_and_recovers_without_training[child]",
+          "seconds": 36.15
+        }
+      ]
+    },
+    {
+      "tests": 1,
+      "sha256": "6ec3acf8b378828fda3e3b77fbfe25344281673595f79134c4385b6a68cb3e2e",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-selection-returned-child-fixed-93r18r3l",
+        "source_manifest_sha256": "909edc859aadbed85f2c64e1c84a85743f0db5f775f7081904e412b4ae42ab44",
+        "files": 2012,
+        "bytes": 14797554,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_lifecycle.py",
+          "-k",
+          "default_selection_returned_failure and child",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-selection-returned-child-fixed-93r18r3l/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-selection-returned-child-fixed-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "6ec3acf8b378828fda3e3b77fbfe25344281673595f79134c4385b6a68cb3e2e"
+      },
+      "failures": 0,
+      "seconds": 183.501,
+      "errors": 0,
+      "path": ".artifact-work/linux-tpe-selection-returned-child-fixed-20261115.xml",
+      "cases": [
+        {
+          "name": "test_default_selection_returned_failure_closes_and_recovers_without_training[child]",
+          "seconds": 181.323
+        }
+      ]
+    },
+    {
+      "tests": 72,
+      "sha256": "4b2fc4d19f0b674879c7dd0ef8beeada0ed5ade805a74dd1382cf83f578b4523",
+      "candidate": null,
+      "failures": 0,
+      "seconds": 26.664,
+      "errors": 0,
+      "path": ".artifact-work/selection-child-linux-history-20261115.xml"
+    },
+    {
+      "tests": 72,
+      "sha256": "bc1b8ae51cc89ba8caeee151e581bba64abf5246eea7ad44f942de7d02179ea6",
+      "candidate": null,
+      "failures": 0,
+      "seconds": 40.939,
+      "errors": 0,
+      "path": ".artifact-work/selection-child-win-history-20261115.xml"
+    },
+    {
+      "seconds": 341.928,
+      "sha256": "87f5576039cb4fd6670c4baf83a78c40488dda1e5975d483eed8c0f158b3c13d",
+      "cases": [
+        {
+          "seconds": 126.129,
+          "name": "test_returned_selection_accounts_original_stop_without_changing_result[False-child]"
+        },
+        {
+          "seconds": 215.482,
+          "name": "test_selection_owner_exit_settles_and_closes_without_recovery_authority[child]"
+        }
+      ],
+      "tests": 2,
+      "errors": 0,
+      "failures": 0,
+      "path": ".artifact-work/selection-child-adjacent-20261115.xml"
+    }
+  ],
+  "audit": {
+    "script": ".artifact-work/verify_selection_child_20261115.py",
+    "files": 2012,
+    "final_matches_workspace": true,
+    "only_production_change": "dsnnml/service/tpe_retry_preparation_supervision.py",
+    "only_test_change": "tests/service/test_linux_tpe_lifecycle.py",
+    "other_test_ast_identical": true,
+    "root_test_specialization_preserved": true,
+    "candidate_manifests": {
+      "/tmp/dsnnml-tpe-selection-returned-refusals-rechecked-v858v5sw": "84d03a8a1d8eddbfe5f55aed443265ab1a83e4570200bc551ad28be25e64a01a",
+      "/tmp/dsnnml-tpe-selection-returned-child-dcddrplf": "aabe6603e089005c2804b6c13cd0c740bf93c93c160965ad08acb24f4bd36942",
+      "/tmp/dsnnml-tpe-selection-returned-child-fixed-93r18r3l": "909edc859aadbed85f2c64e1c84a85743f0db5f775f7081904e412b4ae42ab44"
+    },
+    "actual_run_costs": [
+      {
+        "run_id": "retry-efce55037000e3ecc829",
+        "status": "failed",
+        "attempt": 2,
+        "phase": "failed",
+        "charged_seconds": 23.081906833,
+        "remaining_seconds": 276.918093167,
+        "reserved_epochs": 3
+      },
+      {
+        "run_id": "run",
+        "status": "failed",
+        "attempt": 1,
+        "phase": null,
+        "charged_seconds": null,
+        "remaining_seconds": null,
+        "reserved_epochs": null
+      },
+      {
+        "run_id": "retry-1c3622a2dfb316d8e181",
+        "status": "succeeded",
+        "attempt": 3,
+        "phase": "completed",
+        "charged_seconds": 91.67444874100266,
+        "remaining_seconds": 208.32555125899734,
+        "reserved_epochs": 3
+      }
+    ]
+  },
+  "diagnosis": {
+    "failure": "训练子选择返回失败已由原监督正确结算，但闭合读取准备历史时被拒绝：selection bill is outside its qualified preparation lifecycle。",
+    "read_only_replay": ".artifact-work/diagnose_selection_child_20261115.py /tmp/dsnnml-tpe-selection-returned-child-dcddrplf",
+    "evidence": "原合成Run仍running，tpe_selection_settlement已提交failed/3轮；原失败回执存在。只读重放保持Run与文件不变，可稳定复现；不是缺少停止证明、祖先变化或预算不足。",
+    "cause": "inspect_retry_preparation_history仅识别interrupted/selected，没有识别上一批新增的返回failed窗口。",
+    "fix": "只补scalar failed与verification_failed的结构识别（有限非负耗时、明确Run身份、非取消错误）；当前/关闭状态必须running或failed。原选择检查器仍完整重验响应、正式回执、费用、原准备与祖先；历史读取不递归批准选择或增加恢复授权。未知状态与多目标仍拒绝。",
+    "failed_candidate_preserved": true
+  },
+  "acceptance_scope": {
+    "main": "根训练失败→第二代严格恢复训练后选择真实返回OSError→第三代仅交付成功；每次恢复保留原祖先，所有交付工作进程禁止优化器更新。",
+    "costs": "第二代选择失败累计23.081906833秒，第三代最终提交累计91.67444874100266秒；剩余208.32555125899734秒，预留3轮，总预算300秒。不退款、不扩容、不静默重训。",
+    "refusals": "完整复用强化分支：原回执/闭合损坏、重签NaN/负数/布尔耗时、错误类型/Run、缺worker记录/响应、恢复时修改费用/余额/轮数均拒绝；源文件与Run无静默修复。",
+    "http": "第二代failed与第三代succeeded查询；公开Linux失败retry503，未开放成功提交/重试。",
+    "adjacent": "同一固定候选训练子正常选择(False-child)、原服务退出后的训练子选择结算闭合与下一代仅交付(child)共2项通过；341.928秒墙钟时间不等于增加Run累计预算。",
+    "contracts": "五个训练准备历史/关闭历史/完成历史/多目标历史模块，Linux与Windows各72项，无真实模型训练；模拟数值与真实事务检查不代替CPU监督证据。",
+    "reuse": "2012文件与最终工作区一致；相对红候选仅修改准备历史模块，相对前批候选还增加测试child参数。其它测试AST不变，root参数常量展开与原根测试AST一致；前批根验收保留为历史证据，不称本轮重新运行。",
+    "audit_note": "只读AST审计脚本曾因先遍历被排除child分支及Python3.8 Constant.kind字段缺省而失败；修正归一化后精确AST比较通过，未因此改算法或验收条件。",
+    "warning": "cryptography Python3.8弃用提示保留；按约束不升级依赖。"
+  },
+  "remaining": [
+    "默认选择取消（合作返回与强制停止）、真实预算耗尽及选择后导出前间隙；保留原取消请求、监督证明和完整计费。",
+    "正式自动接管、准备/导入失败后续接、登记/队列、多代预算耗尽及正向HTTP；满足全部对应准入才开放Linux。",
+    "多目标、多种子、GPU、跨宿主、目标Ubuntu部署不由本批放行；WIN01待审、FMU暂缓。"
+  ],
+  "preservation": {
+    "tasks_models_failed_and_partial_evidence_preserved": true,
+    "dependencies_changed": false,
+    "packages_rebuilt": false,
+    "install_deploy_cleanup_push": false
+  },
+  "documentation_checks": {
+    "status": "passed",
+    "catalog_files": 277,
+    "catalog_errors": [],
+    "ruff": "passed",
+    "diff_check": "passed; existing CRLF normalization notices only",
+    "report": ".artifact-work/selection-child-docs-20261115.xml",
+    "report_sha256": "24e7da80dfaf2446a4c95d231434fae00d0c636e8c9b00d2482595928556f2cf",
+    "tests": 4,
+    "failures": 0,
+    "seconds": 2.501
+  }
+}

@@ -989,7 +989,7 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
         delivery_fields = ("tpe_delivery_reservation", "tpe_selection_settlement", "tpe_export_settlement",
                            "tpe_publication", "tpe_publication_settlement")
         if "tpe_selection_settlement" in run:
-            # Recognize only scalar interrupted/selected windows. Their own
+            # Recognize only scalar interrupted/returned-failure/selected windows. Their own
             # inspectors prove original stop, prefix and cost; this preparation
             # reader must neither recurse into them nor authorize a later bill.
             claim = {"version": "tpe-delivery-reservation-v1", "phase": "verifying",
@@ -997,9 +997,24 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
             selection_bill = run["tpe_selection_settlement"]
             selection = run.get("tpe_delivery_reservation")
             selection_completed = (isinstance(selection_bill, dict) and selection_bill.get("phase") == "selected")
-            valid_window = (run.get("status") in {"running", "succeeded", "failed", "canceled"} and isinstance(selection, dict)
-                            and selection.get("phase") in {"reserved", "executing", "exported", "failed", "canceled"}) if selection_completed else (
-                run.get("status") in {"running", "failed"} and selection == claim)
+            if selection_completed:
+                valid_window = (run.get("status") in {"running", "succeeded", "failed", "canceled"}
+                                and isinstance(selection, dict)
+                                and selection.get("phase") in {"reserved", "executing", "exported", "failed", "canceled"})
+            elif isinstance(selection_bill, dict) and selection_bill.get("phase") == "failed":
+                # Recognition only: the outer selection inspector rechecks the
+                # original response, recorded worker failure and stopped cost.
+                valid_window = (run.get("status") in {"running", "failed"} and type(selection) is dict
+                    and set(selection) == set(claim) | {"verification_elapsed_seconds", "error_type"}
+                    and selection == {**claim, "phase": "verification_failed",
+                                      "verification_elapsed_seconds": selection.get("verification_elapsed_seconds"),
+                                      "error_type": selection.get("error_type")}
+                    and _seconds(selection.get("verification_elapsed_seconds"))
+                    and type(selection.get("error_type")) is str and selection["error_type"].isidentifier()
+                    and len(selection["error_type"]) <= 200 and selection["error_type"] != "CancellationRequested")
+            else:
+                valid_window = (isinstance(selection_bill, dict) and selection_bill.get("phase") == "interrupted"
+                                and run.get("status") in {"running", "failed"} and selection == claim)
             if _multi or not valid_window:
                 raise ValueError("selection bill is outside its qualified preparation lifecycle")
             if run["status"] in {"failed", "canceled"}:
