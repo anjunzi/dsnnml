@@ -179,7 +179,11 @@ def _selection_cancellation(root, order, source, binding, stopped):
     else:
         request_raw, response_raw = [_read(stage / name) for name in ("request.json", "response.json")]
         response = _decode(response_raw)
-        if (original["reason"] != "completed" or stopped["tree"]["exitcode"] != 0 or stopped["timed_out"]
+        completed = original["reason"] == "completed" and stopped["tree"]["exitcode"] == 0
+        forced_after_response = original["reason"] == "owner_cancel" and stopped["tree"]["exitcode"] != 0
+        # A canceled response does not itself prove exit. The original owner
+        # may have had to stop outstanding worker activity after it was written.
+        if (not (completed or forced_after_response) or stopped["timed_out"]
                 or hashlib.sha256(request_raw).hexdigest() != binding["request_sha256"]
                 or hashlib.sha256(response_raw).hexdigest() != response_sha
                 or type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "reason", "safe_point"}

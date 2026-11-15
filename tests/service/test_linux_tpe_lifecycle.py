@@ -341,6 +341,108 @@ def test_default_cooperative_cancel_after_guardian_exit_requires_original_proof(
         assert proof["phase"] == "canceled" and not proof["recovery_authorized"]
 
 
+def _selection_canceled_response_with_live_thread(context):
+    import threading
+
+    # A genuine canceled transport response is written by the original worker,
+    # but process shutdown must still wait for this unresponsive owned thread.
+    threading.Thread(target=threading.Event().wait, daemon=False).start()
+    return _selection_cooperative_cancel(context)
+
+
+@pytest.mark.parametrize("kind,fault", [("root", None), ("child", None), ("root", "truncated"), ("root", "failed")])
+def test_default_selection_owner_cancel_after_response_uses_original_stop(tmp_path, monkeypatch, kind, fault):
+    import hashlib
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.domain.cancellation import CancellationToken
+    from dsnnml.service import tpe_selection_supervision as selection
+    from dsnnml.service.app import create_app
+    from dsnnml.service.linux_tpe_binding import _digest
+    from dsnnml.service.tpe_lifecycle import TPELifecycleUnresolved
+
+    budget = 120 if kind == "root" else 300
+    repo, root = _setup(tmp_path, timeout_seconds=budget)
+    initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    ancestor = None
+    if kind == "child":
+        from tests.service.test_tpe_supervision import _partial_tpe_failure
+
+        with monkeypatch.context() as patch:
+            patch.setattr(dispatch, "_search_worker", _partial_tpe_failure)
+            assert execute_tpe_lifecycle(repo, tmp_path, root.name)["status"] == "failed"
+        ancestor = root, repo.get_run_with_order(root.name), _files(root)
+        root = _queued_child(repo, tmp_path, root.name, "response-before-stop-child")
+
+    class CancelAfterResponse(CancellationToken):
+        observed = None
+        training_files = None
+
+        @property
+        def is_requested(self):
+            requested = super().is_requested
+            if requested and self.observed is None:
+                binding = json.loads((root / "tpe-selection-start.json").read_text())
+                self.stage = root / ".linux-tpe-stages" / _digest(binding)
+                response_path = self.stage / "response.json"
+                deadline = time.monotonic() + 5
+                while not response_path.exists():
+                    if time.monotonic() >= deadline:
+                        raise AssertionError("original cancellation response did not arrive")
+                    time.sleep(.01)
+                self.observed = response_path.read_bytes()
+                assert json.loads(self.observed)["status"] == "canceled"
+                self.training_files = _files(root / "tpe")
+                if fault == "truncated":
+                    response_path.write_bytes(b'{"schema_version":')
+                elif fault == "failed":
+                    response_path.write_text(json.dumps({**json.loads(self.observed), "status": "failed"}), encoding="utf-8")
+                self.stopped_response = response_path.read_bytes()
+            return requested
+
+    token = CancelAfterResponse()
+    monkeypatch.setattr(selection, "_selection_worker", _selection_canceled_response_with_live_thread)
+    if fault is None:
+        final = execute_tpe_lifecycle(repo, tmp_path, root.name, cancellation_token=token)
+    else:
+        with pytest.raises(TPELifecycleUnresolved):
+            execute_tpe_lifecycle(repo, tmp_path, root.name, cancellation_token=token)
+        final = repo.get_run(root.name)
+    assert token.observed is not None
+    stopped = json.loads((token.stage / "stopped.json").read_text())
+    assert stopped["reason"] == "owner_cancel" and stopped["tree"]["exitcode"] != 0
+    assert stopped["response_sha256"] == hashlib.sha256(token.stopped_response).hexdigest()
+    assert (token.stage / "response.json").read_bytes() == token.stopped_response
+    assert _files(root / "tpe") == token.training_files
+    if fault is not None:
+        assert final["status"] == "running" and "tpe_selection_settlement" not in final
+        assert not (token.stage / "recorded.json").exists()
+        assert not (root / "tpe-selection-exit.json").exists()
+        assert not (root / "tpe-selection-failure-completion").exists()
+        return
+    assert final["status"] == "canceled" and token.stopped_response == token.observed
+    bill = final["tpe_selection_settlement"]
+    assert bill["phase"] == "canceled" and bill["response_sha256"] == stopped["response_sha256"]
+    assert bill["reserved_epochs"] == (2 if kind == "root" else 3) and not bill["recovery_authorized"]
+    assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(budget)
+    proof = selection.inspect_closed_selection_failure(repo, tmp_path, root.name)
+    assert proof["phase"] == "canceled" and proof["charged_seconds"] == bill["charged_seconds"]
+    original = _files(root)
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "canceled"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "response-before-stop"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+    assert repo.get_run(root.name) == final and _files(root) == original
+    if ancestor is not None:
+        source_root, record, files = ancestor
+        assert repo.get_run_with_order(source_root.name) == record and _files(source_root) == files
+
+
 @pytest.mark.parametrize("kind", ["root", "child"])
 def test_default_selection_returned_failure_closes_and_recovers_without_training(tmp_path, monkeypatch, kind):
     import hashlib
