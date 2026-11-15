@@ -105,6 +105,119 @@ def _exit_after_finalization_commit(context):
     os._exit(95)
 
 
+def _exit_during_finalization(context, target, occurrence):
+    import os
+
+    original = context.cancellation_token
+
+    class ExitBeforeCommit:
+        count = 0
+
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == target:
+                self.count += 1
+                if self.count == occurrence:
+                    os._exit(96)
+
+    context.cancellation_token = ExitBeforeCommit()
+    return _checked_finalization_success(context)
+
+
+def _exit_before_finalization_commit(context):
+    return _exit_during_finalization(context, "tpe_completion_before_commit", 1)
+
+
+def _exit_after_finalization_card(context):
+    return _exit_during_finalization(context, "tpe_completion_publish", 2)
+
+
+def _exit_after_finalization_entry(context):
+    return _exit_during_finalization(context, "tpe_completion_publish", 3)
+
+
+@pytest.mark.parametrize("window", ["card", "entry", "transaction"])
+def test_finalization_partial_exit_preserves_files_and_recovers_without_training(tmp_path, monkeypatch, window):
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.app import create_app
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_completion import (
+        close_tpe_finalization_failure,
+        inspect_closed_tpe_finalization_failure,
+        load_completed_tpe_run,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_selection_supervision import _recover_selected_finalization
+
+    repo, root, order, request = _published_selected_root(tmp_path)
+    original, original_files = repo.get_run_with_order(root.name), _files(root)
+    worker = {"card": _exit_after_finalization_card, "entry": _exit_after_finalization_entry,
+              "transaction": _exit_before_finalization_commit}[window]
+    monkeypatch.setattr(supervision, "_finalization_worker", worker)
+    with pytest.raises(NodeWorkerError, match="exited"):
+        supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    assert before["run"]["status"] == "running" and "tpe_completion" not in before["run"]
+    assert before["run"]["tpe_finalization"]["phase"] == "finalizing"
+    assert all(files[name] == raw for name, raw in original_files.items())
+    directory = root / "tpe-completion"
+    partial = {p.name: p.read_bytes() for p in directory.iterdir()}
+    expected = {"card.json"}
+    if window != "card":
+        expected.add("entry.json")
+    if window == "transaction":
+        expected.add("run.json")
+        assert json.loads(partial["run.json"])["status"] == "succeeded"  # File is not the committed Run.
+    assert set(partial) == expected
+    with pytest.raises(ValueError):
+        load_completed_tpe_run(repo, tmp_path, root.name)
+    with pytest.raises(ValueError):
+        supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "running"
+        for endpoint in ("card", "model"):
+            assert client.get("/jobs/" + root.name + "/" + endpoint).status_code == 409
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "uncommitted"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+    assert repo.get_run_with_order(root.name) == before and _files(root) == files
+    stopped = supervision.inspect_finalization_stopped(repo, request, order)
+    assert stopped["exitcode"] == 96 and not stopped["timed_out"]
+    cost, replayed = supervision.settle_interrupted_finalization(repo, request, order)
+    assert not replayed and cost["phase"] == "failed" and cost["files_may_exist"]
+    assert cost["partial_files"] == {name: hashlib.sha256(raw).hexdigest() for name, raw in partial.items()}
+    assert cost["elapsed_seconds"] == stopped["elapsed_seconds_upper_bound"]
+    assert cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(300)
+    assert cost["reserved_epochs"] == 2
+    assert cost["charged_seconds"] > original["run"]["tpe_publication_settlement"]["charged_seconds"]
+    assert supervision.settle_interrupted_finalization(repo, request, order) == (cost, True)
+    assert _files(root) == files
+    # The partial success-looking replica must remain bound after settlement.
+    name = "run.json" if window == "transaction" else "entry.json" if window == "entry" else "card.json"
+    path = directory / name
+    try:
+        path.write_bytes(b"{}")
+        changed, settled = _files(root), repo.get_run_with_order(root.name)
+        with pytest.raises(ValueError):
+            close_tpe_finalization_failure(repo, tmp_path, root.name, error="transaction interrupted")
+        assert _files(root) == changed and repo.get_run_with_order(root.name) == settled
+        assert settled["run"]["status"] == "running"
+    finally:
+        path.write_bytes(partial[name])
+    final, replayed = close_tpe_finalization_failure(repo, tmp_path, root.name, error="transaction interrupted")
+    assert final["status"] == "failed" and not replayed
+    assert inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)["charged_seconds"] == cost["charged_seconds"]
+    assert close_tpe_finalization_failure(repo, tmp_path, root.name, error="transaction interrupted") == (final, True)
+    assert {p.name: p.read_bytes() for p in directory.iterdir()} == partial
+    _recover_selected_finalization(repo, root, cost)
+    assert {p.name: p.read_bytes() for p in directory.iterdir()} == partial
+
+
 def _pause_after_finalization_commit(context):
     from tests.service.test_linux_tpe_owner_exit import _wait
 
