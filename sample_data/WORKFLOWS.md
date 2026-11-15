@@ -1,6 +1,6 @@
 # 最小样例操作流程
 
-Linux TPE 新增监督选择后导出中协作取消的内部 CPU／HTTP 验收，见[本批记录](../design/LinuxTPE监督选择后导出取消验收记录.json)。查询得到`canceled`后，不生成失败重试操作；`POST /cnn/tpe/jobs/{id}/retry`对此来源返回409 `TPE_RETRY_NOT_AVAILABLE`。已消耗费用、检查点和原数据保留，不静默重训。其它公开Linux成功提交样例仍不新增；预算和停止证明由服务端核对，样例不能自行构造。发布／间隙取消、退出及正式准入仍待，既有[导出失败恢复](../design/LinuxTPE监督选择后导出失败恢复验收记录.json)及下述段落保留各自历史范围。
+Linux TPE 的[导出中取消](../design/LinuxTPE监督选择后导出取消验收记录.json)及[发布凭据提交前取消](../design/LinuxTPE发布凭据前取消验收记录.json)已完成限定内部 CPU／HTTP 验收；发布文件即使存在，也不代表成功产物，模型／模型卡读取仍返回409。查询得到`canceled`后，不生成失败重试操作；`POST /cnn/tpe/jobs/{id}/retry`对此来源返回409 `TPE_RETRY_NOT_AVAILABLE`。已消耗费用、检查点和原数据保留，不静默重训。其它公开Linux成功提交样例仍不新增；预算和停止证明由服务端核对，样例不能自行构造。发布其余窗口／间隙取消、退出及正式准入仍待，既有[导出失败恢复](../design/LinuxTPE监督选择后导出失败恢复验收记录.json)及下述段落保留各自历史范围。
 
 本说明随样例准备目录一起交付。`sample_catalog.json`列出真实数据与生产请求；
 `operation_workflows.json`列出操作顺序，但不是可自动执行的任务计划。所有模型能力均以

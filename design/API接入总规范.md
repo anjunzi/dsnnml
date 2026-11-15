@@ -1,8 +1,8 @@
 # DSNNML API 接入总规范
 
-Linux 单目标 TPE 当前内部增量：[监督选择后导出取消](LinuxTPE监督选择后导出取消验收记录.json)的根／训练子Run两条 CPU／HTTP 查询与拒绝链已通过，相邻回归进度以记录为准。取消后保留已消耗费用、原轮数与部分产物；`GET /jobs/{job_id}`返回`status: "canceled"`。对该来源调用`POST /cnn/tpe/jobs/{job_id}/retry`，请求`{"idempotency_key":"retry-canceled-01"}`，返回409且`error.code`为`TPE_RETRY_NOT_AVAILABLE`，不登记新Run。取消来源拒绝先于平台门禁，不能笼统当作503。其它符合来源条件的公开Linux提交／重试仍受未开放门禁限制；状态查询、原型操作或本批私有取消链均不构成执行许可。
+Linux 单目标 TPE 当前内部增量：[导出取消](LinuxTPE监督选择后导出取消验收记录.json)及[发布凭据提交前取消](LinuxTPE发布凭据前取消验收记录.json)的根／训练子Run检查分别通过；后者保留已写文件，但模型／模型卡读取仍返回409，文件存在不等于成功交付。取消后保留已消耗费用、原轮数与部分产物；`GET /jobs/{job_id}`返回`status: "canceled"`。对该来源调用`POST /cnn/tpe/jobs/{job_id}/retry`，请求`{"idempotency_key":"retry-canceled-01"}`，返回409且`error.code`为`TPE_RETRY_NOT_AVAILABLE`，不登记新Run。取消来源拒绝先于平台门禁，不能笼统当作503。其它符合来源条件的公开Linux提交／重试仍受未开放门禁限制；状态查询、原型操作或本批私有取消链均不构成执行许可。
 
-既有[导出失败仅交付恢复](LinuxTPE监督选择后导出失败恢复验收记录.json)保留原身份。前后端不得上传或替换停止凭据／预算，不把取消改写成失败来重试，也不得自动改用从头训练。发布中／阶段间隙取消、退出、预算、默认调度及正式公开准入仍需独立验收，HTTP Schema未改。
+既有[导出失败仅交付恢复](LinuxTPE监督选择后导出失败恢复验收记录.json)保留原身份。前后端不得上传或替换停止凭据／预算，不把取消改写成失败来重试，也不得自动改用从头训练。发布其余窗口／阶段间隙取消、退出、预算、默认调度及正式公开准入仍需独立验收，HTTP Schema未改。
 
 P1操作样例入口（2026-11-12）：[六类操作指南](../sample_data/WORKFLOWS.md)及准备器生成的`operation_workflows.json`串联已有API；没有新增请求字段或恢复许可。CNN/Field候选请求必须引用本服务真实成功父Run，先预检再提交；导入旧样例须重准备本机URI。机器操作列表不是自动执行授权，完成点仅交付也不是客户端跳过训练开关。
 

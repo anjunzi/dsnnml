@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "5a03545",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_before_publication_receipt_cancellation_public_linux_closed",
+  "included_in_release": false,
+  "production_changes": false,
+  "test_file": "tests/service/test_linux_tpe_selection_supervision.py",
+  "test_sha256": "622502af0a01d16ab6f9bc9eea9675ec8b8efa9209106c165360bb90b0ef045e",
+  "scope": [
+    "Real Linux root and completed-training-child supervised selection, export and publication. Cancel cooperatively after publication files exist but before tpe-publication.json is committed.",
+    "Record the actual durable cancellation request and original supervisor receipt. Publication workers prohibit optimizer updates and further export; source exports, written model/checkpoint/card bytes and all ancestors remain unchanged.",
+    "Reject successful publication loading and completion despite files existing. Strict canceled closure and replay preserve the latest publication bill, original 300-second cumulative budget and 2/3 reserved epochs.",
+    "Final-hook original-stop corruption rolls back. Closure ancestry/bill/snapshot/status/stop tampering is rejected without repair. Canceled retry registration creates no Run; HTTP status query is 200, retry is 409 TPE_RETRY_NOT_AVAILABLE, and model/card reads are 409."
+  ],
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-selection-publication-cancel-check-0t4n3exs",
+    "source_manifest_sha256": "caeada9335163ede781e3a7bf9352a0cbfd74474fdff9b411e2c30356c750d2b",
+    "files": 2011, "bytes": 14579218,
+    "report": ".artifact-work/linux-tpe-selection-publication-cancel-check-20261115.xml",
+    "sha256": "14c36b3cf8de2dddfc762ccc1c6d579c8d33a42e2c2261d0ab335e6cd2c3f50e",
+    "passed": 2, "deselected": 14, "seconds": 208.95,
+    "returncode": 0, "unchanged_sources": true,
+    "candidate_and_workspace_rechecked": true, "mismatches": [],
+    "closed_runs": [
+      {"kind": "root", "run_id": "run", "reserved_epochs": 2,
+       "charged_seconds": 17.9236744, "remaining_seconds": 282.07632559999996, "original_timeout_seconds": 300},
+      {"kind": "training_child", "run_id": "retry-15f71b29c1ad9b39b94e", "reserved_epochs": 3,
+       "charged_seconds": 74.62035336599999, "remaining_seconds": 225.37964663399995, "original_timeout_seconds": 300}
+    ]
+  },
+  "reused_evidence": {
+    "record": "LinuxTPE监督选择后导出取消验收记录.json",
+    "production_commit": "5a03545",
+    "scope": "No production/script/dependency change since the proven export cancellation candidate. Existing adjacent failure chains and Linux/Windows shared contracts retain their original source/test identity; they are not counted as reruns of this new test candidate."
+  },
+  "documentation": {
+    "report": ".artifact-work/tpe-selection-publication-cancel-final-docs-20261115.xml",
+    "sha256": "8ec61d47fceb5f47b95aa19f6ec029612a78986cd0181d8eb9d3e6110ab963ca",
+    "passed": 4, "seconds": 3.22, "catalog_files": 252, "catalog_errors": [],
+    "scope": "Final plan/status, registered requirement, API/sample refusal semantics, local links and JSON inventory. Initial four checks remain in the separate docs report and are not counted again.",
+    "warning": "Exit 0 with existing ignored Windows pyreadline3 destructor warning; Linux reports existing Python 3.8 cryptography deprecation. No dependency change."
+  },
+  "remaining": [
+    "Selected stage-gap cancellation before export, before publication and after publication; do not infer these from a canceled publication worker.",
+    "Earlier partial-file publication cancellation and rollback-failure windows are not newly qualified by this post-file/pre-receipt case.",
+    "Original-service exit, budget exhaustion, default controller/automatic takeover, formal registration, queues and positive HTTP before public Linux opening."
+  ],
+  "constraints": [
+    "Python 3.8, dependencies and both sealed packages unchanged. No installation, deployment, GPU, stress, cleanup, repack or push.",
+    "Preserve real tasks/models, partial outputs and all previous evidence. No fabricated stops, cost refunds or silent retraining. WIN01 pending; FMU deferred.",
+    "Only scalar serial CPU private acceptance. No multi-seed, multi-objective, parallel, cross-host or public execution authorization."
+  ]
+}
