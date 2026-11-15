@@ -105,6 +105,175 @@ def _exit_after_finalization_commit(context):
     os._exit(95)
 
 
+def _fail_finalization_after_card(context):
+    original = context.cancellation_token
+
+    class FailAfterCard:
+        count = 0
+
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "tpe_completion_publish":
+                self.count += 1
+                if self.count == 2:
+                    raise OSError("owned finalization persistence failure")
+
+    context.cancellation_token = FailAfterCard()
+    return _checked_finalization_success(context)
+
+
+def test_returned_finalization_failure_preserves_original_cost_and_recovers(tmp_path, monkeypatch):
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_completion import (
+        close_tpe_finalization_failure,
+        inspect_closed_tpe_finalization_failure,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_selection_supervision import _recover_selected_finalization
+
+    repo, root, order, request = _published_selected_root(tmp_path)
+    monkeypatch.setattr(supervision, "_finalization_worker", _fail_finalization_after_card)
+    with pytest.raises(NodeWorkerError, match="owned finalization persistence failure"):
+        supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    worker_cost = before["run"]["tpe_finalization"]
+    assert before["run"]["status"] == "running" and worker_cost["phase"] == "failed"
+    assert worker_cost["error_type"] == "OSError" and set(worker_cost["partial_files"]) == {"card.json"}
+    receipt = json.loads((root / "tpe-finalization-exit.json").read_text())
+    assert receipt["worker_finalization"] == worker_cost
+    stopped = supervision.inspect_finalization_stopped(repo, request, order)
+    assert stopped["exitcode"] == 0 and not stopped["timed_out"]
+    with pytest.raises(ValueError):
+        supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    assert repo.get_run_with_order(root.name) == before and _files(root) == files
+    cost, reused = supervision.settle_interrupted_finalization(repo, request, order)
+    assert not reused and cost["phase"] == "failed" and cost["reserved_epochs"] == 2
+    assert cost["charged_seconds"] >= worker_cost["charged_seconds"]
+    assert cost["elapsed_seconds"] == stopped["elapsed_seconds_upper_bound"]
+    assert cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(300)
+    assert cost["partial_files"] == worker_cost["partial_files"]
+    assert supervision.settle_interrupted_finalization(repo, request, order) == (cost, True)
+    assert _files(root) == files  # Original worker accounting is preserved in the original receipt.
+    final, reused = close_tpe_finalization_failure(repo, tmp_path, root.name, error="returned finalization failure")
+    assert final["status"] == "failed" and not reused
+    assert inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)["charged_seconds"] == cost["charged_seconds"]
+    _recover_selected_finalization(repo, root, cost)
+
+
+@pytest.fixture(scope="module")
+def returned_finalization(tmp_path_factory):
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_finalization_supervision import TPEFinalizationStopRecorder
+
+    repo, root, order, request = _published_selected_root(tmp_path_factory.mktemp("returned-finalization"))
+    owner = TPEFinalizationStopRecorder(repo, request, order)
+    with pytest.raises(NodeWorkerError, match="owned finalization persistence failure"):
+        dispatch._execute(request, _fail_finalization_after_card, owner,
+                          repo.get_run(root.name)["tpe_publication_settlement"]["remaining_seconds"], None)
+    assert owner.recorded
+    return repo, root, order, request
+
+
+@pytest.mark.parametrize("fault", ["nan", "type", "source", "partial", "charged", "epochs", "canceled", "missing"])
+def test_returned_finalization_resigned_worker_cost_is_still_rejected(returned_finalization, fault):
+    import hashlib
+
+    from dsnnml.service.tpe_finalization_supervision import settle_interrupted_finalization
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request = returned_finalization
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    path = root / "tpe-finalization-exit.json"
+    original = path.read_bytes()
+    receipt = json.loads(original)
+    marker = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"] / "recorded.json"
+    original_marker = marker.read_bytes()
+    worker = receipt["worker_finalization"]
+    if fault == "nan":
+        worker["elapsed_seconds"] = float("nan")
+    elif fault == "type":
+        worker["error_type"] = "ValueError"
+    elif fault == "source":
+        worker["before_run"]["job_id"] = "another-run"
+    elif fault == "partial":
+        worker["partial_files"]["card.json"] = "0" * 64
+    elif fault == "charged":
+        worker["charged_seconds"] -= 1
+    elif fault == "epochs":
+        worker["reserved_epochs"] = 0
+    elif fault == "canceled":
+        worker["phase"] = "canceled"
+    else:
+        receipt.pop("worker_finalization")
+    try:
+        # Negative-only corruption of this synthetic receipt, including its
+        # digest marker: hashes alone must not authorize a false worker bill.
+        raw = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        path.write_bytes(raw)
+        changed_marker = json.loads(original_marker)
+        changed_marker["receipt_sha256"] = hashlib.sha256(raw).hexdigest()
+        marker.write_text(json.dumps(changed_marker, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+        changed = _files(root)
+        with pytest.raises(ValueError):
+            settle_interrupted_finalization(repo, request, order)
+        assert repo.get_run_with_order(root.name) == before and _files(root) == changed
+    finally:
+        path.write_bytes(original)
+        marker.write_bytes(original_marker)
+    assert _files(root) == files
+
+
+@pytest.mark.parametrize("name", ["response.json", "recorded.json", "tpe-finalization-exit.json"])
+def test_returned_finalization_missing_proof_is_not_reconstructed(returned_finalization, name):
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_finalization_supervision import settle_interrupted_finalization
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request = returned_finalization
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    receipt = json.loads((root / "tpe-finalization-exit.json").read_text())
+    stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+    path = root / name if name.startswith("tpe-") else stage / name
+    original = path.read_bytes()
+    try:
+        path.unlink()
+        changed = _files(root)
+        with pytest.raises((ValueError, OSError, NodeWorkerError)):
+            settle_interrupted_finalization(repo, request, order)
+        assert repo.get_run_with_order(root.name) == before and _files(root) == changed
+    finally:
+        path.write_bytes(original)
+    assert _files(root) == files
+
+
+@pytest.mark.parametrize("name", ["tpe-finalization-exit.json", "tpe-completion/card.json"])
+def test_returned_finalization_settlement_rechecks_before_commit(returned_finalization, name):
+    from dsnnml.service.tpe_finalization_supervision import settle_interrupted_finalization
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request = returned_finalization
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    path, calls = root / name, []
+    original = path.read_bytes()
+
+    class ChangeBeforeCommit:
+        def raise_if_requested(self, point):
+            if point == "tpe_finalization_interruption_before_commit":
+                calls.append(point)
+                path.write_bytes(b"{}")
+
+    try:
+        with pytest.raises(ValueError):
+            settle_interrupted_finalization(repo, request, order, cancellation_token=ChangeBeforeCommit())
+        assert calls == ["tpe_finalization_interruption_before_commit"]
+        assert repo.get_run_with_order(root.name) == before and path.read_bytes() == b"{}"
+    finally:
+        path.write_bytes(original)
+    assert _files(root) == files
+
+
 def _exit_during_finalization(context, target, occurrence):
     import os
 

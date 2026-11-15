@@ -27,6 +27,55 @@ def _paths(root):
     return tuple(root / ("tpe-finalization-" + name + ".json") for name in ("baseline", "start", "exit"))
 
 
+def _receipt_shape(value):
+    keys = {"binding", "stopped", "recovery_authorized", "run_success_authorized"}
+    return type(value) is dict and set(value) in (keys, keys | {"worker_finalization"})
+
+
+def _worker_failure(root, source, run):
+    """Validate the original worker's failed accounting, not its stopped cost."""
+    from dsnnml.service.tpe_completion import _finalization_cost, _partial_finalization_files
+
+    cost = run.get("tpe_finalization")
+    if (type(cost) is not dict or cost.get("phase") != "failed"
+            or not _seconds(cost.get("elapsed_seconds"))
+            or type(cost.get("error_type")) is not str or not cost["error_type"].isidentifier()
+            or len(cost["error_type"]) > 200 or cost["error_type"] == "CancellationRequested"
+            or type(cost.get("files_may_exist")) is not bool):
+        raise ValueError("finalization worker failure has invalid accounting")
+    expected = _finalization_cost(root.name, source, "failed", cost["elapsed_seconds"])
+    expected.update(error_type=cost["error_type"], files_may_exist=os.path.lexists(root / "tpe-completion"),
+                    partial_files=_partial_finalization_files(root))
+    if (_bytes(cost) != _bytes(expected) or not _seconds(cost["charged_seconds"])
+            or _bytes(run) != _bytes({**source, "tpe_finalization": expected})):
+        raise ValueError("finalization worker failure differs from original source or files")
+    return cost
+
+
+def _returned_failure_response(root, binding, stopped, worker_cost):
+    """An actual failed response is distinct from a crash or cancellation."""
+    from dsnnml.service.node_runner import NodeExecutionRequest
+
+    stage = root / ".linux-tpe-stages" / stopped["linux"]["binding_sha256"]
+    request_raw = _read(stage / "request.json")
+    request = NodeExecutionRequest.from_json(request_raw.decode("utf-8"))
+    envelope = request.envelope
+    prefix = (f"NodeExecutionError: node execution failed [stage={envelope.stage_id}, "
+              f"node={envelope.node_id}, component={envelope.component}]: {worker_cost['error_type']}: ")
+    raw_stop = _decode(_read(stage / "stopped.json"))
+    raw = _read(stage / "response.json")
+    response = _decode(raw)
+    if (hashlib.sha256(request_raw).hexdigest() != binding["request_sha256"]
+            or raw_stop["reason"] != "completed" or stopped["tree"]["exitcode"] != 0 or stopped["timed_out"]
+            or stopped["elapsed_seconds"] < worker_cost["elapsed_seconds"]
+            or hashlib.sha256(raw).hexdigest() != raw_stop["response_sha256"]
+            or type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "error"}
+            or response["schema_version"] != "1.0" or response["request_id"] != binding["request_id"]
+            or response["status"] != "failed" or type(response["error"]) is not str
+            or not response["error"].startswith(prefix)):
+        raise ValueError("finalization failed response differs from original worker accounting")
+
+
 def _bound(request, order, baseline):
     root, binding = _binding(request, order)
     if (not sys.platform.startswith("linux") or type(baseline) is not dict
@@ -74,6 +123,10 @@ def _current(repository, root, baseline, token=None):
         if entry["before_run"] != source:
             raise ValueError("finalization completion differs from original armed source")
         return authorities
+    finalization = before["run"].get("tpe_finalization")
+    if type(finalization) is dict and finalization.get("phase") == "failed":
+        _worker_failure(root, source, before["run"])
+        return authorities
     # An unconfirmed claim is not a settled failure or success.
     if before["run"] not in (source, {**source, "tpe_finalization": claim}):
         raise ValueError("finalization stop is outside the uncommitted claim window")
@@ -113,9 +166,13 @@ class TPEFinalizationStopRecorder:
         if (_read(_paths(self.root)[0]) != _bytes(self.baseline)
                 or _read(_paths(self.root)[1]) != _bytes(self.binding)):
             raise ValueError("finalization startup binding changed")
-        _current(self.repository, self.root, self.baseline)
-        _publish(_paths(self.root)[2], dict(binding=self.binding, stopped=stopped,
-                                          recovery_authorized=False, run_success_authorized=False))
+        authorities = _current(self.repository, self.root, self.baseline)
+        receipt = dict(binding=self.binding, stopped=stopped, recovery_authorized=False, run_success_authorized=False)
+        current = authorities[-1]["run"].get("tpe_finalization", {})
+        if current.get("phase") == "failed":
+            _returned_failure_response(self.root, self.binding, stopped, current)
+            receipt["worker_finalization"] = copy.deepcopy(current)
+        _publish(_paths(self.root)[2], receipt)
         self.recorded = True
 
 
@@ -134,13 +191,19 @@ def inspect_finalization_stopped(repository, request, order, *, cancellation_tok
     baseline, start, receipt = [_decode(value) for value in raw]
     _, binding = _bound(request, order, baseline)
     if (start != binding or raw[:2] != [_bytes(baseline), _bytes(binding)]
-            or type(receipt) is not dict
-            or set(receipt) != {"binding", "stopped", "recovery_authorized", "run_success_authorized"}
+            or not _receipt_shape(receipt)
             or receipt["binding"] != binding or receipt["recovery_authorized"] is not False
             or receipt["run_success_authorized"] is not False
             or read_formal(root, binding, paths[2].name) != receipt):
         raise ValueError("finalization formal stop differs from original start")
     authorities = _current(repository, root, baseline, cancellation_token)
+    worker = authorities[-1]["run"].get("tpe_finalization", {})
+    if worker.get("phase") == "failed":
+        if receipt.get("worker_finalization") != worker:
+            raise ValueError("finalization receipt lost original worker accounting")
+        _returned_failure_response(root, binding, receipt["stopped"], worker)
+    elif "worker_finalization" in receipt:
+        raise ValueError("finalization receipt has an unrelated worker failure")
     bill = baseline["authorities"][-1]["run"]["tpe_publication_settlement"]
     stopped = receipt["stopped"]
     elapsed = stopped["elapsed_seconds"]
@@ -179,8 +242,7 @@ def _interrupted_cost(root, order, authorities, token=None):
     baseline, start, receipt = [_decode(value) for value in raw]
     _, binding = _bound(_request_for(root, order), order, baseline)
     if (raw[:2] != [_bytes(baseline), _bytes(binding)] or start != binding
-            or type(receipt) is not dict
-            or set(receipt) != {"binding", "stopped", "recovery_authorized", "run_success_authorized"}
+            or not _receipt_shape(receipt)
             or receipt["binding"] != binding or receipt["recovery_authorized"] is not False
             or receipt["run_success_authorized"] is not False
             or read_formal(root, binding, paths[2].name) != receipt
@@ -199,9 +261,14 @@ def _interrupted_cost(root, order, authorities, token=None):
     stage = root / ".linux-tpe-stages" / stopped["linux"]["binding_sha256"]
     original_stop = _decode(_read(stage / "stopped.json"))
     guardian = _decode(_read(stage / "binding.json"))["guardian"]
-    if (stopped["tree"]["exitcode"] == 0 or original_stop["reason"] not in {"completed", "owner_lost", "deadline"}
-            or original_stop["response_sha256"] is not None or os.path.lexists(stage / "response.json")
-            or launch["owner"] != prefix[-1][0]["stopped"]["linux"]["launch"]["owner"]
+    returned = "worker_finalization" in receipt
+    if returned:
+        worker_cost = _worker_failure(root, source, {**source, "tpe_finalization": receipt["worker_finalization"]})
+        _returned_failure_response(root, binding, stopped, worker_cost)
+    elif (stopped["tree"]["exitcode"] == 0 or original_stop["reason"] not in {"completed", "owner_lost", "deadline"}
+            or original_stop["response_sha256"] is not None or os.path.lexists(stage / "response.json")):
+        raise ValueError("finalization interruption requires an exact unreturned stage")
+    if (launch["owner"] != prefix[-1][0]["stopped"]["linux"]["launch"]["owner"]
             or launch["started_ns"] < prefix[-1][2]["stopped_ns"]):
         raise ValueError("finalization interruption requires an exact unreturned ordered stage")
     identities = (guardian, launch["owner"]) if original_stop["reason"] == "owner_lost" else (guardian,)
@@ -211,7 +278,8 @@ def _interrupted_cost(root, order, authorities, token=None):
     cost = _finalization_cost(root.name, source, "failed", stopped["elapsed_seconds"])
     if not _seconds(cost["charged_seconds"]):
         raise ValueError("interrupted finalization cost overflow")
-    cost.update(time_scope="through_original_finalization_stop", error_type="LinuxFinalizationInterrupted",
+    cost.update(time_scope="through_original_finalization_stop",
+                error_type="LinuxFinalizationReturnedFailure" if returned else "LinuxFinalizationInterrupted",
                 files_may_exist=os.path.lexists(root / "tpe-completion"), partial_files=_partial_finalization_files(root),
                 supervision={"baseline_sha256": binding["baseline_sha256"],
                              "receipt_sha256": hashlib.sha256(raw[2]).hexdigest(),
@@ -251,7 +319,11 @@ def inspect_interrupted_finalization(repository, request, order, *, cancellation
     claim = dict(version="tpe-finalization-v1", phase="finalizing", run_id=root.name,
                  before_run=source, source_bill_sha256=_digest(source["tpe_publication_settlement"]),
                  run_success_authorized=False)
-    if before["run"] not in ({**source, "tpe_finalization": claim}, {**source, "tpe_finalization": cost}):
+    allowed = [{**source, "tpe_finalization": claim}, {**source, "tpe_finalization": cost}]
+    receipt = _decode(_read(_paths(root)[2]))
+    if "worker_finalization" in receipt:
+        allowed.append({**source, "tpe_finalization": receipt["worker_finalization"]})
+    if before["run"] not in allowed:
         raise ValueError("interrupted finalization requires its original claim or exact settled cost")
     frozen = tuple(baseline["authorities"])
     reader = _FinalizationReader(repository, authorities, frozen, token)
