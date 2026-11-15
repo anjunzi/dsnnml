@@ -64,7 +64,9 @@ def _source_bill_field(run):
         original = cost.get("before_run") if isinstance(cost, dict) else None
         contract = run.get("internal_execution_contract")
         selected_scalar = contract == CONTRACT and "tpe_selection_settlement" in run
-        if (not (contract == MULTI_CONTRACT or selected_scalar)
+        recovered_scalar = (contract == CONTRACT and FIELD in run and isinstance(cost, dict)
+                            and isinstance(cost.get("supervision"), dict))
+        if (not (contract == MULTI_CONTRACT or selected_scalar or recovered_scalar)
                 or not isinstance(cost, dict) or cost.get("version") != "tpe-finalization-v1"
                 or cost.get("phase") != "failed" or cost.get("run_success_authorized") is not False
                 or not isinstance(original, dict) or "tpe_finalization" in original

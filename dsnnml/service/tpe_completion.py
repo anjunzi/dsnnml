@@ -206,7 +206,7 @@ class _FinalizationReader:
 
 
 def inspect_selected_finalization_binding(root, record, authorities):
-    """Bind original finalization closure for selection history, not retry.
+    """Bind original selected/recovered finalization closure, not retry permission.
 
     The dedicated finalizer sometimes supplies its exact terminal historical
     view without the finalization field. Accept only that projection or the
@@ -236,7 +236,7 @@ def inspect_selected_finalization_binding(root, record, authorities):
             or entry["version"] != "tpe-failure-completion-v1" or entry["run_id"] != root.name
             or not isinstance(original, dict) or original.get("status") != "running"
             or original.get("job_id") != root.name or original.get("internal_execution_contract") != CONTRACT
-            or any(key in original for key in ("tpe_finalization", "tpe_completion", "tpe_delivery_recovery"))
+            or any(key in original for key in ("tpe_finalization", "tpe_completion"))
             or before != {**original, "tpe_finalization": cost} or cost.get("phase") != outcome
             or not isinstance(proof, dict) or not authorities or authorities[-1] != record
             or not isinstance(entry["error"], str) or not entry["error"].strip()
@@ -248,9 +248,16 @@ def inspect_selected_finalization_binding(root, record, authorities):
         raise ValueError("selected finalization lacks its original closure identity")
     bill = original.get("tpe_publication_settlement", {})
     selection = original.get("tpe_selection_settlement", {})
+    recovered = "tpe_delivery_recovery" in original
+    if recovered:
+        from dsnnml.service.tpe_finalization_supervision import _stage_names
+
+        if "supervision" not in cost:
+            raise ValueError("recovered finalization requires original supervised stopped cost")
+        _stage_names(original)
     elapsed = cost.get("elapsed_seconds")
     if (bill.get("phase") != "published" or bill.get("settlement_performed") is not True
-            or selection.get("phase") != "selected" or selection.get("settlement_performed") is not True
+            or (not recovered and (selection.get("phase") != "selected" or selection.get("settlement_performed") is not True))
             or not _seconds(elapsed) or not _seconds(bill.get("charged_seconds"))
             or not _seconds(bill.get("remaining_seconds")) or not 0 < bill["remaining_seconds"] <= 3600
             or not isinstance(cost.get("error_type"), str) or not cost["error_type"]
@@ -357,7 +364,7 @@ def _inspect_finalization_failure(repository, jobs_root, run_id, *, closed, canc
 
     evidence = (observe_historical_view(repository, jobs_root, run_id, reader, authorities, frozen,
                                        inspect_history, cancellation_token=token, _multi=_multi)
-                if _multi or "tpe_selection_settlement" in original else inspect_history())
+                if _multi or "tpe_selection_settlement" in original or "supervision" in cost else inspect_history())
     if bool(os.path.lexists(root / "tpe-completion")) != cost["files_may_exist"]:
         raise ValueError("partial finalization presence changed")
     if _partial_finalization_files(root) != cost["partial_files"]:
@@ -383,10 +390,12 @@ def inspect_closed_multi_finalization_failure(repository, jobs_root, run_id, *, 
 
 
 def inspect_closed_tpe_finalization_failure(repository, jobs_root, run_id, *, cancellation_token=None):
-    """Reprove selected scalar finalization; no reservation or execution grant."""
+    """Reprove selected/recovered scalar finalization; no execution grant."""
     run = repository.get_run_with_order(run_id)["run"]
-    if run.get("internal_execution_contract") != CONTRACT or "tpe_selection_settlement" not in run:
-        raise ValueError("scalar finalization source requires its original supervised selection")
+    cost = run.get("tpe_finalization")
+    recovered = ("tpe_delivery_recovery" in run and isinstance(cost, dict) and "supervision" in cost)
+    if run.get("internal_execution_contract") != CONTRACT or not ("tpe_selection_settlement" in run or recovered):
+        raise ValueError("scalar finalization source requires its original supervised selection or recovery")
     return _inspect_finalization_failure(repository, jobs_root, run_id, closed=True,
                                          cancellation_token=cancellation_token)
 
@@ -407,7 +416,7 @@ def close_tpe_finalization_failure(repository, jobs_root, run_id, *, error, canc
     phase = run.get("tpe_finalization", {}).get("phase")
     if phase not in {"failed", "canceled"}:
         raise ValueError("finalization has no settled stopped outcome")
-    selected = not _multi and "tpe_selection_settlement" in run
+    selected = not _multi and ("tpe_selection_settlement" in run or "supervision" in run["tpe_finalization"])
 
     def inspect_running(repo, root, key, *, cancellation_token=None):
         return _inspect_finalization_failure(repo, root, key, closed=False,

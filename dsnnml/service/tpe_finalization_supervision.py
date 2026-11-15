@@ -1,4 +1,4 @@
-"""Original Linux stop for selected finalization, before and after commit.
+"""Original Linux stop for selected/recovered finalization, before and after commit.
 
 Private stop observation and interrupted cost settlement; no retry grant.
 The existing lifecycle is not switched to this stage until all windows qualify.
@@ -126,6 +126,33 @@ def _returned_failure_response(root, binding, stopped, worker_cost, cancellation
         raise ValueError("finalization failed response differs from original error")
 
 
+def _stage_names(run):
+    """Bind one execution kind; recovered delivery must not invent training/selection."""
+    if "tpe_delivery_recovery" in run:
+        recovery, exported = run["tpe_delivery_recovery"], run.get("tpe_recovery_export_settlement")
+        source = run.get("source_job_id")
+        if (type(source) is not str or not source or source == run.get("job_id")
+                or type(run.get("attempt")) is not int or run["attempt"] < 2
+                or any(key in run for key in ("tpe_selection_settlement", "tpe_delivery_reservation",
+                    "tpe_recovery_reservation", "tpe_supervised_settlement", "tpe_export_settlement"))
+                or type(recovery) is not dict or recovery.get("version") != "tpe-delivery-recovery-terminal-v1"
+                or recovery.get("phase") != "exported" or recovery.get("source_run_id") != source
+                or recovery.get("child_run_id") != run.get("job_id")
+                or type(exported) is not dict or exported.get("version") != "tpe-recovery-export-settlement-v1"
+                or exported.get("phase") != "exported" or exported.get("settlement_performed") is not True
+                or exported.get("source_run_id") != source or exported.get("child_run_id") != run.get("job_id")):
+            raise ValueError("finalization requires one bound completed delivery recovery")
+        return ("tpe-delivery-verification-exit.json", "tpe-delivery-preparation-exit.json",
+                "tpe-recovery-export-exit.json", "tpe-publication-supervised-exit.json")
+    selection = run.get("tpe_selection_settlement")
+    if (type(selection) is not dict or selection.get("phase") != "selected"
+            or selection.get("settlement_performed") is not True or "tpe_recovery_export_settlement" in run):
+        raise ValueError("finalization requires its original supervised selection")
+    names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
+             ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
+    return names + ("tpe-selection-exit.json", "tpe-export-supervised-exit.json", "tpe-publication-supervised-exit.json")
+
+
 def _bound(request, order, baseline):
     root, binding = _binding(request, order)
     if (not sys.platform.startswith("linux") or type(baseline) is not dict
@@ -138,12 +165,10 @@ def _bound(request, order, baseline):
             or type(before["run"]) is not dict):
         raise ValueError("finalization baseline has no original Run authority")
     run = before["run"]
-    bill, selection = run.get("tpe_publication_settlement"), run.get("tpe_selection_settlement")
+    bill = run.get("tpe_publication_settlement")
     if (before.get("order") != order or run.get("job_id") != root.name or run.get("status") != "running"
             or run.get("device") != "cpu" or run.get("internal_execution_contract") != CONTRACT
-            or any(key in run for key in ("tpe_completion", "tpe_finalization", "tpe_delivery_recovery"))
-            or not isinstance(selection, dict) or selection.get("phase") != "selected"
-            or selection.get("settlement_performed") is not True
+            or any(key in run for key in ("tpe_completion", "tpe_finalization"))
             or not isinstance(bill, dict) or bill.get("version") != "tpe-publication-settlement-v1"
             or bill.get("phase") != "published" or bill.get("settlement_performed") is not True
             or bill.get("run_success_authorized") is not False
@@ -152,7 +177,8 @@ def _bound(request, order, baseline):
             or type(bill.get("reserved_epochs")) is not int or bill["reserved_epochs"] < 0
             or not isinstance(run.get("tpe_publication"), dict)
             or run["tpe_publication"].get("phase") != "published"):
-        raise ValueError("finalization supervision requires unused selected published authority")
+        raise ValueError("finalization supervision requires unused published authority")
+    _stage_names(run)
     return root, {**binding, "version": "tpe-finalization-supervision-v1", "baseline_sha256": _digest(baseline)}
 
 
@@ -319,9 +345,7 @@ def _interrupted_cost(root, order, authorities, token=None):
         raise ValueError("interrupted finalization lacks its original stop")
     source = baseline["authorities"][-1]["run"]
     cancellation = _receipt_cancellation(root, order, source, receipt)
-    names = (("tpe-supervised-exit.json",) if source["attempt"] == 1 else
-             ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
-    names += ("tpe-selection-exit.json", "tpe-export-supervised-exit.json", "tpe-publication-supervised-exit.json")
+    names = _stage_names(source)
     publication = _decode(_read(root / names[-1]))["binding"]
     prefix = _training_handoff(root, publication, names=names, _sealed=True,
                                _owner_stopped=False, _following=(binding,))
@@ -458,9 +482,7 @@ def _completed_handoff(repository, request, order, token=None):
         raise ValueError("completed finalization requires its actual committed success")
     receipt = _decode(_read(_paths(root)[2]))
     binding, stopped = receipt["binding"], receipt["stopped"]
-    names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
-             ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
-    names += ("tpe-selection-exit.json", "tpe-export-supervised-exit.json", "tpe-publication-supervised-exit.json")
+    names = _stage_names(run)
     publication = _decode(_read(root / names[-1]))["binding"]
     prefix = _training_handoff(root, publication, names=names, _sealed=True,
                                _owner_stopped=False, _following=(binding,))

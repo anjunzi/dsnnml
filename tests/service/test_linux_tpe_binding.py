@@ -63,6 +63,139 @@ def _published_selected_root(tmp_path, *, timeout_seconds=300):
     return repo, root, order, request
 
 
+def _published_delivery_retry(tmp_path):
+    from dsnnml.service import tpe_delivery_dispatch as delivery
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_completion import close_tpe_finalization_failure
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_lifecycle import _queued_child
+    from tests.service.test_tpe_delivery_dispatch import _export, _prepare, _publish, _verify
+
+    repo, source, order, request = _published_selected_root(tmp_path)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(supervision, "_finalization_worker", _exit_after_finalization_claim)
+        with pytest.raises(NodeWorkerError, match="exited"):
+            supervision.execute_owned_finalization(repo, tmp_path, source.name)
+    supervision.settle_interrupted_finalization(repo, request, order)
+    close_tpe_finalization_failure(repo, tmp_path, source.name, error="original finalization interrupted")
+    original, files = repo.get_run_with_order(source.name), _files(source)
+    target = _queued_child(repo, tmp_path, source.name, "owned-delivery-finalization")
+    with pytest.MonkeyPatch.context() as patch:
+        for name, worker in (("verification", _verify), ("preparation", _prepare),
+                             ("export", _export), ("publication", _publish)):
+            patch.setattr(delivery, "_" + name + "_worker", worker)
+        delivery.execute_delivery_retry(repo, tmp_path, target.name)
+    assert repo.get_run_with_order(source.name) == original and _files(source) == files
+    return repo, source, target
+
+
+def test_delivery_retry_owned_finalization_preserves_source_and_budget(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.app import create_app
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, source, root = _published_delivery_retry(tmp_path)
+    original, files = repo.get_run_with_order(source.name), _files(source)
+    published = repo.get_run(root.name)
+    assert published["tpe_delivery_recovery"]["phase"] == "exported" and "tpe_selection_settlement" not in published
+    untouched = _files(root)
+    for fault in ("mixed_selection", "recovery_source", "recovery_phase", "export_source", "missing_recovery"):
+        changed = copy.deepcopy(published)
+        if fault == "mixed_selection":
+            changed["tpe_selection_settlement"] = {"phase": "selected", "settlement_performed": True}
+        elif fault == "recovery_source":
+            changed["tpe_delivery_recovery"]["source_run_id"] = root.name
+        elif fault == "recovery_phase":
+            changed["tpe_delivery_recovery"]["phase"] = "prepared"
+        elif fault == "export_source":
+            changed["tpe_recovery_export_settlement"]["source_run_id"] = root.name
+        else:
+            changed.pop("tpe_delivery_recovery")
+        try:
+            # Ordinary status updates intentionally preserve these protected fields.
+            # Inject corruption only into this synthetic database, then prove it landed.
+            with repo._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                repo._upsert_run(connection, changed)
+            assert repo.get_run(root.name) == changed
+            with pytest.raises(ValueError):
+                supervision.execute_owned_finalization(repo, tmp_path, root.name)
+            assert repo.get_run(root.name) == changed and _files(root) == untouched
+        finally:
+            # Preserve any unexpected execution result rather than overwriting evidence.
+            if repo.get_run(root.name) == changed:
+                with repo._connect() as connection:
+                    repo._upsert_run(connection, published)
+    monkeypatch.setattr(supervision, "_finalization_worker", _checked_finalization_success)
+    result = supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    final, budget = result["run"], result["supervised_budget"]
+    assert final["status"] == "succeeded" and final["attempt"] == 2 and final["source_job_id"] == source.name
+    assert not result["already_completed"] and result["response_observed"]
+    assert budget["reserved_epochs"] == 2 and budget["charged_seconds"] + budget["remaining_seconds"] == pytest.approx(300)
+    assert budget["charged_seconds"] >= final["tpe_finalization"]["charged_seconds"]
+    assert budget["charged_seconds"] > published["tpe_publication_settlement"]["charged_seconds"]
+    assert not budget["run_cost_rewritten"] and not budget["recovery_authorized"]
+    current = _files(root)
+    replay = supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    assert replay == {**result, "already_completed": True} and _files(root) == current
+    assert len(list((root / ".linux-tpe-stages").iterdir())) == 5
+    for path in (root / "tpe-delivery-verification-exit.json", root / "tpe-recovery-export-exit.json",
+                 root / "tpe-finalization-exit.json", source / "tpe-finalization-exit.json"):
+        raw = path.read_bytes()
+        try:
+            path.write_bytes(b"{}")
+            changed, changed_source = _files(root), _files(source)
+            with pytest.raises(ValueError):
+                supervision.execute_owned_finalization(repo, tmp_path, root.name)
+            assert _files(root) == changed and _files(source) == changed_source
+            assert repo.get_run(root.name) == final and repo.get_run_with_order(source.name) == original
+        finally:
+            path.write_bytes(raw)
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        for path, status in ((source, "failed"), (root, "succeeded")):
+            response = client.get("/jobs/" + path.name)
+            assert response.status_code == 200 and response.json()["status"] == status
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "completed-delivery"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+    assert repo.get_run_with_order(source.name) == original and _files(source) == files
+    assert repo.get_run(root.name) == final and _files(root) == current
+
+
+def test_delivery_retry_finalization_exit_recovers_next_generation_without_training(tmp_path, monkeypatch):
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_completion import (
+        close_tpe_finalization_failure,
+        inspect_closed_tpe_finalization_failure,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_selection_supervision import _recover_selected_finalization
+
+    repo, ancestor, root = _published_delivery_retry(tmp_path)
+    original, files = repo.get_run_with_order(ancestor.name), _files(ancestor)
+    order = repo.get_run_with_order(root.name)["order"]
+    context = prepare_tpe_order(order, root, root.name)["context"]
+    request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
+    monkeypatch.setattr(supervision, "_finalization_worker", _exit_after_finalization_card)
+    with pytest.raises(NodeWorkerError, match="exited"):
+        supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    partial = _files(root)
+    cost, reused = supervision.settle_interrupted_finalization(repo, request, order)
+    assert not reused and cost["phase"] == "failed" and cost["reserved_epochs"] == 2
+    assert cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(300)
+    assert supervision.settle_interrupted_finalization(repo, request, order) == (cost, True) and _files(root) == partial
+    final, reused = close_tpe_finalization_failure(repo, tmp_path, root.name, error="delivery finalizer exited")
+    assert not reused and final["status"] == "failed"
+    proof = inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)
+    assert proof["charged_seconds"] == cost["charged_seconds"] and proof["reserved_epochs"] == 2
+    assert close_tpe_finalization_failure(repo, tmp_path, root.name, error="delivery finalizer exited") == (final, True)
+    _recover_selected_finalization(repo, root, cost)
+    assert repo.get_run_with_order(ancestor.name) == original and _files(ancestor) == files
+
+
 def _exit_after_finalization_claim(context):
     import os
 

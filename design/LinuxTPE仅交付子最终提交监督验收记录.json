@@ -1,0 +1,1452 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "1c9b975",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_delivery_retry_finalization_and_three_generation_recovery",
+  "algorithm_changed": true,
+  "included_in_release": false,
+  "public_linux_enabled": false,
+  "source_files": {
+    "dsnnml/service/tpe_finalization_supervision.py": "168706a139f7427866cfba83ca8377376a30e9ae98b6372525bf56a631a64cf0",
+    "dsnnml/service/tpe_completion.py": "7faf6b72fc0cf414a5a5c3399773f03dc583e22bec098934bbf86762b962ca3c",
+    ".artifact-work/verify_delivery_finalization_rechecked_20261115.py": "0ede51d73fd4cf47d60669e6716e4cf022885752ceccdfde1153d74376e17ad3",
+    "tests/service/test_linux_tpe_binding.py": "f05f609aec0ff709ddb7473bfda63744109d7454f23d0dca97e821b9b2fc48be",
+    "dsnnml/service/tpe_delivery_recovery.py": "5c870a388ae989103a35b961184519baa886b82901c1ec68004d6c2e967a862d"
+  },
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-delivery-finalization-refusal-rechecked-y_7qw067",
+    "source_manifest_sha256": "2476940e78b3a875af8412fc173e0851aee60e8348d379f9c2c6077c05db23f8",
+    "files": 2012,
+    "bytes": 14760558,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "-k",
+      "delivery_retry_owned_finalization",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-delivery-finalization-refusal-rechecked-y_7qw067/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-delivery-finalization-refusal-rechecked-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "67c0571d92199d39ba33df297394da2d199cc7eecc5c49f73c5e938f788ba34f"
+  },
+  "earlier_candidates": {
+    "delivery-finalization-red": {
+      "source_copy": "/tmp/dsnnml-tpe-delivery-finalization-red-x6rb6idu",
+      "source_manifest_sha256": "0b366ae7ea2d71275a4d413bf20302c7179edef7d5895a4e4b58808f0f082050",
+      "files": 2012,
+      "bytes": 14753902,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_binding.py",
+        "-k",
+        "delivery_retry_owned_finalization",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-delivery-finalization-red-x6rb6idu/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-delivery-finalization-red-20261115.xml",
+        "--tb=short"
+      ],
+      "source_files": {
+        "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+        "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+        "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+        "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+      },
+      "returncode": 1,
+      "unchanged_sources": true,
+      "report_sha256": "3b2fd513638e148aaaf2b221f3ea21c10d209d1d10ac0e441998eec00785e7d4"
+    },
+    "delivery-finalization-recovery-green": {
+      "source_copy": "/tmp/dsnnml-tpe-delivery-finalization-recovery-green-7y2ay49j",
+      "source_manifest_sha256": "8e656c2d4dd05043246ccee0ceed23f9f00991d2a6138d789da8cdb095ef9980",
+      "files": 2012,
+      "bytes": 14759998,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_binding.py",
+        "-k",
+        "delivery_retry_finalization_exit",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-delivery-finalization-recovery-green-7y2ay49j/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-delivery-finalization-recovery-green-20261115.xml",
+        "--tb=short"
+      ],
+      "source_files": {
+        "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+        "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+        "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+        "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+      },
+      "returncode": 0,
+      "unchanged_sources": true,
+      "report_sha256": "481f2d4ac2b691b8d14b4e90ac8fefbd02dd749bf1c996393d50915029630b7a"
+    },
+    "delivery-finalization-green": {
+      "source_copy": "/tmp/dsnnml-tpe-delivery-finalization-green-5f_f1ywf",
+      "source_manifest_sha256": "36de2c3bbf06b3830ff838e9c41f0c327bf50474f277cd2e6e8d77b05a99aa10",
+      "files": 2012,
+      "bytes": 14755327,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_binding.py",
+        "-k",
+        "delivery_retry_owned_finalization",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-delivery-finalization-green-5f_f1ywf/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-delivery-finalization-green-20261115.xml",
+        "--tb=short"
+      ],
+      "source_files": {
+        "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+        "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+        "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+        "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+      },
+      "returncode": 0,
+      "unchanged_sources": true,
+      "report_sha256": "7d1b6d4b62c1783a41bf702c20aa9bb76a89d3b0704def0be11ca71ecc8d8bc2"
+    },
+    "delivery-finalization-recovery-red": {
+      "source_copy": "/tmp/dsnnml-tpe-delivery-finalization-recovery-red-80lny9mu",
+      "source_manifest_sha256": "c87d21217f940cc5c5ec783d9d2045c2ebb99ff62f188695095067c540891da9",
+      "files": 2012,
+      "bytes": 14759257,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_binding.py",
+        "-k",
+        "delivery_retry_finalization_exit",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-delivery-finalization-recovery-red-80lny9mu/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-delivery-finalization-recovery-red-20261115.xml",
+        "--tb=short"
+      ],
+      "source_files": {
+        "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+        "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+        "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+        "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+      },
+      "returncode": 1,
+      "unchanged_sources": true,
+      "report_sha256": "fb775e067e535d524e04af3898d81324857910b818f76156ead8157659c14d84"
+    }
+  },
+  "reports": [
+    {
+      "report": ".artifact-work/linux-tpe-delivery-finalization-red-20261115.xml",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 110.608,
+      "sha256": "3b2fd513638e148aaaf2b221f3ea21c10d209d1d10ac0e441998eec00785e7d4",
+      "cases": [
+        {
+          "name": "test_delivery_retry_owned_finalization_preserves_source_and_budget",
+          "failed": true
+        }
+      ]
+    },
+    {
+      "report": ".artifact-work/linux-tpe-delivery-finalization-green-20261115.xml",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 128.927,
+      "sha256": "7d1b6d4b62c1783a41bf702c20aa9bb76a89d3b0704def0be11ca71ecc8d8bc2",
+      "cases": [
+        {
+          "name": "test_delivery_retry_owned_finalization_preserves_source_and_budget",
+          "failed": false
+        }
+      ]
+    },
+    {
+      "report": ".artifact-work/linux-tpe-delivery-finalization-recovery-red-20261115.xml",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 151.294,
+      "sha256": "fb775e067e535d524e04af3898d81324857910b818f76156ead8157659c14d84",
+      "cases": [
+        {
+          "name": "test_delivery_retry_finalization_exit_recovers_next_generation_without_training",
+          "failed": true
+        }
+      ]
+    },
+    {
+      "report": ".artifact-work/linux-tpe-delivery-finalization-recovery-green-20261115.xml",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 327.546,
+      "sha256": "481f2d4ac2b691b8d14b4e90ac8fefbd02dd749bf1c996393d50915029630b7a",
+      "cases": [
+        {
+          "name": "test_delivery_retry_finalization_exit_recovers_next_generation_without_training",
+          "failed": false
+        }
+      ]
+    },
+    {
+      "report": ".artifact-work/delivery-finalization-linux-contracts-20261115.xml",
+      "tests": 131,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 25.401,
+      "sha256": "43bb0ecf75c44ef449705537c0769f98c2699df7ac24cc3ec2ea82b0841cd79d",
+      "cases": [
+        {
+          "name": "test_completion_is_readonly_detached_and_not_success_authorization",
+          "failed": false
+        },
+        {
+          "name": "test_completion_acceptance_uses_frozen_criteria_without_changing_delivery[True-0.8-passed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_acceptance_uses_frozen_criteria_without_changing_delivery[True-0.95-failed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_acceptance_uses_frozen_criteria_without_changing_delivery[False-0.8-passed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_acceptance_uses_frozen_criteria_without_changing_delivery[False-0.95-failed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[pending]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[failed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[succeeded]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[canceled]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[canceling]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[missing_bill]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[unsettled]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[bill_phase]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[publication_phase]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[bill_cost]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[card]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[ancestor]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[run]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[cancel]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[delivery]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[report]",
+          "failed": false
+        },
+        {
+          "name": "test_closed_proof_reader_matches_terminal_replica",
+          "failed": false
+        },
+        {
+          "name": "test_owner_closes_finalization_without_rewriting_publication[timeout]",
+          "failed": false
+        },
+        {
+          "name": "test_owner_closes_finalization_without_rewriting_publication[cancel]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[charged]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[remaining]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[epochs]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[phase]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[error_type]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[before_run]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[partial]",
+          "failed": false
+        },
+        {
+          "name": "test_failed_claim_transaction_cannot_run_proof_or_leave_a_consumed_claim",
+          "failed": false
+        },
+        {
+          "name": "test_partial_finalization_bytes_are_preserved_and_revalidated[unchanged]",
+          "failed": false
+        },
+        {
+          "name": "test_partial_finalization_bytes_are_preserved_and_revalidated[changed]",
+          "failed": false
+        },
+        {
+          "name": "test_partial_finalization_bytes_are_preserved_and_revalidated[missing]",
+          "failed": false
+        },
+        {
+          "name": "test_partial_finalization_bytes_are_preserved_and_revalidated[extra]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_close_faults_preserve_budget_and_replay_only_owned_replica[commit]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_close_faults_preserve_budget_and_replay_only_owned_replica[replica]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_close_faults_preserve_budget_and_replay_only_owned_replica[changed_replica]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[None-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[None-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[bytes-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[bytes-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[exit_bytes-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[exit_bytes-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[authority-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[authority-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[binding-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[binding-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[error-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[error-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[cancel-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[cancel-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[timeout-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[timeout-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[fallback-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[fallback-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_guard_does_not_cross_thread_or_closed_scope",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_proof_reused_only_under_full_operation_guard[None]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_proof_reused_only_under_full_operation_guard[2]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_proof_reused_only_under_full_operation_guard[3]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_proof_reused_only_under_full_operation_guard[4]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_claim_uses_latest_cost_without_refunding[False]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_claim_uses_latest_cost_without_refunding[True]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[canceled]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[completed]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[missing]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[nested]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[completion]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[publication_changed]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[nan_budget]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[boolean_budget]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[unselected]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[contract]",
+          "failed": false
+        },
+        {
+          "name": "test_grandparent_change_cannot_commit_recovery_reservation",
+          "failed": false
+        },
+        {
+          "name": "test_ambiguous_or_orphan_source_bill_cannot_claim_recovery[False]",
+          "failed": false
+        },
+        {
+          "name": "test_ambiguous_or_orphan_source_bill_cannot_claim_recovery[True]",
+          "failed": false
+        },
+        {
+          "name": "test_protected_single_use_cumulative_recovery_budget",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[orphan]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[tpe_export_settlement]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[tpe_recovery_export_settlement]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[tpe_publication]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[tpe_publication_settlement]",
+          "failed": false
+        },
+        {
+          "name": "test_unusable_preparation_budget_rejected_before_claim[0.0]",
+          "failed": false
+        },
+        {
+          "name": "test_unusable_preparation_budget_rejected_before_claim[-1.0]",
+          "failed": false
+        },
+        {
+          "name": "test_unusable_preparation_budget_rejected_before_claim[nan]",
+          "failed": false
+        },
+        {
+          "name": "test_unusable_preparation_budget_rejected_before_claim[True]",
+          "failed": false
+        },
+        {
+          "name": "test_recovery_competition_verifies_only_once",
+          "failed": false
+        },
+        {
+          "name": "test_failed_or_canceled_verification_remains_consumed[False]",
+          "failed": false
+        },
+        {
+          "name": "test_failed_or_canceled_verification_remains_consumed[True]",
+          "failed": false
+        },
+        {
+          "name": "test_recovery_settlement_failure_preserves_verifying_claim",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[None-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[None-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[None-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[missing-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[missing-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[missing-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[uncommitted-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[uncommitted-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[uncommitted-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[version-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[version-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[version-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[ledger-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[ledger-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[ledger-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[orphan_publication-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[orphan_publication-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[orphan_publication-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_start_change_and_tampered_intent_do_not_produce_stop[verification]",
+          "failed": false
+        },
+        {
+          "name": "test_start_change_and_tampered_intent_do_not_produce_stop[preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_unarmed_invalid_or_wrong_stage_evidence_rejected[verification]",
+          "failed": false
+        },
+        {
+          "name": "test_unarmed_invalid_or_wrong_stage_evidence_rejected[preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_exit_observation_survives_authority_change_but_grants_nothing[verification]",
+          "failed": false
+        },
+        {
+          "name": "test_exit_observation_survives_authority_change_but_grants_nothing[preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_supervision_implementation_is_pinned",
+          "failed": false
+        },
+        {
+          "name": "test_pins_entire_lineage_oldest_first_without_writes[3]",
+          "failed": false
+        },
+        {
+          "name": "test_pins_entire_lineage_oldest_first_without_writes[12]",
+          "failed": false
+        },
+        {
+          "name": "test_any_ancestor_change_rejects_recheck_and_real_transaction[0]",
+          "failed": false
+        },
+        {
+          "name": "test_any_ancestor_change_rejects_recheck_and_real_transaction[1]",
+          "failed": false
+        },
+        {
+          "name": "test_any_ancestor_change_rejects_recheck_and_real_transaction[2]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[skip]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[cycle]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[missing]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[root]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[attempt]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[device]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[status]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[order]",
+          "failed": false
+        },
+        {
+          "name": "test_source_changes_during_capture_are_rejected",
+          "failed": false
+        },
+        {
+          "name": "test_capture_and_recheck_remain_cancelable",
+          "failed": false
+        }
+      ]
+    },
+    {
+      "report": ".artifact-work/delivery-finalization-win-contracts-20261115.xml",
+      "tests": 131,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 28.391,
+      "sha256": "304a9c35119b341c9aa96e76bc3a7214b4832900cf9a7c48cf5fd8387060c94f",
+      "cases": [
+        {
+          "name": "test_completion_is_readonly_detached_and_not_success_authorization",
+          "failed": false
+        },
+        {
+          "name": "test_completion_acceptance_uses_frozen_criteria_without_changing_delivery[True-0.8-passed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_acceptance_uses_frozen_criteria_without_changing_delivery[True-0.95-failed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_acceptance_uses_frozen_criteria_without_changing_delivery[False-0.8-passed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_acceptance_uses_frozen_criteria_without_changing_delivery[False-0.95-failed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[pending]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[failed]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[succeeded]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[canceled]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[canceling]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[missing_bill]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[unsettled]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[bill_phase]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[publication_phase]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rejects_noncurrent_or_unsettled_delivery[bill_cost]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[card]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[ancestor]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[run]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[cancel]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[delivery]",
+          "failed": false
+        },
+        {
+          "name": "test_completion_rechecks_evidence_after_acceptance[report]",
+          "failed": false
+        },
+        {
+          "name": "test_closed_proof_reader_matches_terminal_replica",
+          "failed": false
+        },
+        {
+          "name": "test_owner_closes_finalization_without_rewriting_publication[timeout]",
+          "failed": false
+        },
+        {
+          "name": "test_owner_closes_finalization_without_rewriting_publication[cancel]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[charged]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[remaining]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[epochs]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[phase]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[error_type]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[before_run]",
+          "failed": false
+        },
+        {
+          "name": "test_changed_finalization_accounting_cannot_authorize_close[partial]",
+          "failed": false
+        },
+        {
+          "name": "test_failed_claim_transaction_cannot_run_proof_or_leave_a_consumed_claim",
+          "failed": false
+        },
+        {
+          "name": "test_partial_finalization_bytes_are_preserved_and_revalidated[unchanged]",
+          "failed": false
+        },
+        {
+          "name": "test_partial_finalization_bytes_are_preserved_and_revalidated[changed]",
+          "failed": false
+        },
+        {
+          "name": "test_partial_finalization_bytes_are_preserved_and_revalidated[missing]",
+          "failed": false
+        },
+        {
+          "name": "test_partial_finalization_bytes_are_preserved_and_revalidated[extra]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_close_faults_preserve_budget_and_replay_only_owned_replica[commit]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_close_faults_preserve_budget_and_replay_only_owned_replica[replica]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_close_faults_preserve_budget_and_replay_only_owned_replica[changed_replica]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[None-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[None-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[bytes-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[bytes-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[exit_bytes-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[exit_bytes-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[authority-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[authority-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[binding-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[binding-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[error-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[error-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[cancel-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[cancel-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[timeout-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[timeout-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[fallback-scalar]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_shares_bytes_only_inside_actual_authority_guard[fallback-vector]",
+          "failed": false
+        },
+        {
+          "name": "test_historical_view_guard_does_not_cross_thread_or_closed_scope",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_proof_reused_only_under_full_operation_guard[None]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_proof_reused_only_under_full_operation_guard[2]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_proof_reused_only_under_full_operation_guard[3]",
+          "failed": false
+        },
+        {
+          "name": "test_finalization_proof_reused_only_under_full_operation_guard[4]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_claim_uses_latest_cost_without_refunding[False]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_claim_uses_latest_cost_without_refunding[True]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[canceled]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[completed]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[missing]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[nested]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[completion]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[publication_changed]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[nan_budget]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[boolean_budget]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[unselected]",
+          "failed": false
+        },
+        {
+          "name": "test_selected_finalization_cannot_fall_back_to_earlier_cost[contract]",
+          "failed": false
+        },
+        {
+          "name": "test_grandparent_change_cannot_commit_recovery_reservation",
+          "failed": false
+        },
+        {
+          "name": "test_ambiguous_or_orphan_source_bill_cannot_claim_recovery[False]",
+          "failed": false
+        },
+        {
+          "name": "test_ambiguous_or_orphan_source_bill_cannot_claim_recovery[True]",
+          "failed": false
+        },
+        {
+          "name": "test_protected_single_use_cumulative_recovery_budget",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[orphan]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[tpe_export_settlement]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[tpe_recovery_export_settlement]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[tpe_publication]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_bill_must_have_unambiguous_owner[tpe_publication_settlement]",
+          "failed": false
+        },
+        {
+          "name": "test_unusable_preparation_budget_rejected_before_claim[0.0]",
+          "failed": false
+        },
+        {
+          "name": "test_unusable_preparation_budget_rejected_before_claim[-1.0]",
+          "failed": false
+        },
+        {
+          "name": "test_unusable_preparation_budget_rejected_before_claim[nan]",
+          "failed": false
+        },
+        {
+          "name": "test_unusable_preparation_budget_rejected_before_claim[True]",
+          "failed": false
+        },
+        {
+          "name": "test_recovery_competition_verifies_only_once",
+          "failed": false
+        },
+        {
+          "name": "test_failed_or_canceled_verification_remains_consumed[False]",
+          "failed": false
+        },
+        {
+          "name": "test_failed_or_canceled_verification_remains_consumed[True]",
+          "failed": false
+        },
+        {
+          "name": "test_recovery_settlement_failure_preserves_verifying_claim",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[None-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[None-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[None-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[missing-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[missing-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[missing-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[uncommitted-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[uncommitted-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[uncommitted-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[version-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[version-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[version-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[ledger-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[ledger-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[ledger-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[orphan_publication-preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[orphan_publication-export]",
+          "failed": false
+        },
+        {
+          "name": "test_sealed_source_selects_latest_bill_without_downgrading[orphan_publication-publication]",
+          "failed": false
+        },
+        {
+          "name": "test_start_change_and_tampered_intent_do_not_produce_stop[verification]",
+          "failed": false
+        },
+        {
+          "name": "test_start_change_and_tampered_intent_do_not_produce_stop[preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_unarmed_invalid_or_wrong_stage_evidence_rejected[verification]",
+          "failed": false
+        },
+        {
+          "name": "test_unarmed_invalid_or_wrong_stage_evidence_rejected[preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_exit_observation_survives_authority_change_but_grants_nothing[verification]",
+          "failed": false
+        },
+        {
+          "name": "test_exit_observation_survives_authority_change_but_grants_nothing[preparation]",
+          "failed": false
+        },
+        {
+          "name": "test_preparation_supervision_implementation_is_pinned",
+          "failed": false
+        },
+        {
+          "name": "test_pins_entire_lineage_oldest_first_without_writes[3]",
+          "failed": false
+        },
+        {
+          "name": "test_pins_entire_lineage_oldest_first_without_writes[12]",
+          "failed": false
+        },
+        {
+          "name": "test_any_ancestor_change_rejects_recheck_and_real_transaction[0]",
+          "failed": false
+        },
+        {
+          "name": "test_any_ancestor_change_rejects_recheck_and_real_transaction[1]",
+          "failed": false
+        },
+        {
+          "name": "test_any_ancestor_change_rejects_recheck_and_real_transaction[2]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[skip]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[cycle]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[missing]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[root]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[attempt]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[device]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[status]",
+          "failed": false
+        },
+        {
+          "name": "test_invalid_ancestry_is_not_a_snapshot[order]",
+          "failed": false
+        },
+        {
+          "name": "test_source_changes_during_capture_are_rejected",
+          "failed": false
+        },
+        {
+          "name": "test_capture_and_recheck_remain_cancelable",
+          "failed": false
+        }
+      ]
+    },
+    {
+      "report": ".artifact-work/delivery-finalization-qualified-20261115.xml",
+      "tests": 9,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 414.968,
+      "sha256": "55e77356824a1a25728458b79661e99fdf72f4603ff74bca1964746e90b97cb4",
+      "cases": [
+        {
+          "name": "test_delivery_retry_owned_finalization_preserves_source_and_budget",
+          "failed": true
+        },
+        {
+          "name": "test_forced_finalization_cancellation_binds_request_and_closes",
+          "failed": false
+        },
+        {
+          "name": "test_returned_finalization_cancellation_closes_without_retry",
+          "failed": false
+        },
+        {
+          "name": "test_returned_finalization_failure_preserves_original_cost_and_recovers",
+          "failed": false
+        },
+        {
+          "name": "test_owned_finalization_success_reloads_without_rewriting_completed_run",
+          "failed": false
+        },
+        {
+          "name": "test_original_supervision_implementation_is_bound_to_recovery_identity[linux_tpe_process.py]",
+          "failed": false
+        },
+        {
+          "name": "test_original_supervision_implementation_is_bound_to_recovery_identity[linux_tpe_binding.py]",
+          "failed": false
+        },
+        {
+          "name": "test_original_supervision_implementation_is_bound_to_recovery_identity[linux_tpe_reconcile.py]",
+          "failed": false
+        },
+        {
+          "name": "test_original_supervision_implementation_is_bound_to_recovery_identity[tpe_finalization_supervision.py]",
+          "failed": false
+        }
+      ]
+    },
+    {
+      "report": ".artifact-work/linux-tpe-delivery-finalization-refusal-rechecked-20261115.xml",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 134.869,
+      "sha256": "67c0571d92199d39ba33df297394da2d199cc7eecc5c49f73c5e938f788ba34f",
+      "cases": [
+        {
+          "name": "test_delivery_retry_owned_finalization_preserves_source_and_budget",
+          "failed": false
+        }
+      ]
+    }
+  ],
+  "authoritative_three_generation_costs": [
+    {
+      "test": "test_delivery_retry_finalizati0",
+      "run_id": "run",
+      "status": "failed",
+      "attempt": 1,
+      "final_phase": "failed",
+      "charged": 22.060905787,
+      "remaining": 277.93909421300003,
+      "epochs": 2
+    },
+    {
+      "test": "test_delivery_retry_finalizati0",
+      "run_id": "retry-77139b67eb2566d3667e",
+      "status": "failed",
+      "attempt": 2,
+      "final_phase": "failed",
+      "charged": 80.278944358,
+      "remaining": 219.72105564200004,
+      "epochs": 2
+    },
+    {
+      "test": "test_delivery_retry_finalizati0",
+      "run_id": "retry-e81c9a2b21f3e586d945",
+      "status": "succeeded",
+      "attempt": 3,
+      "final_phase": "completed",
+      "charged": 177.97692591499944,
+      "remaining": 122.02307408500062,
+      "epochs": 2
+    }
+  ],
+  "implementation": [
+    "最终提交按原执行种类校验监督链：仅交付子使用验证、准备、恢复导出和发布原回执，不补造训练或选择阶段；来源与子Run身份、阶段及混合权威均严格检查。",
+    "仅交付子的失败最终提交按原监督完整停止费用闭合、历史重验及选择下一代来源账单；不得回退较早发布费用。全祖先和提交前原始字节复核不变。",
+    "正常完成补充完整监督费用，保持已提交Run账单不变；重复读取不重新执行，也不授恢复许可。"
+  ],
+  "evidence_reuse": {
+    "audit": ".artifact-work/verify_delivery_finalization_rechecked_20261115.py",
+    "files_checked": 2012,
+    "old_candidate_unchanged": true,
+    "new_candidate_matches_workspace": true,
+    "only_changed_between_green_recovery_and_final_candidate": "tests/service/test_linux_tpe_binding.py",
+    "only_changed_test": "test_delivery_retry_owned_finalization_preserves_source_and_budget",
+    "other_tests_ast_identical": true,
+    "production_scripts_other_test_files_byte_identical": true,
+    "scope": "复用三代恢复、8项相邻/原监督身份检查、Linux和Windows各131项合同；不把重跑及早期绿色结果相加为独立覆盖。每平台4项real_owner未选入，不计通过。"
+  },
+  "negative_acceptance": [
+    "启动前5种隔离数据库故障：混入选择结算、恢复来源自指、恢复阶段错误、导出来源自指、缺失恢复账单；确认故障已落入合成数据库，拒绝且不写文件。",
+    "成功后4种回执篡改：目标验证、恢复导出、最终提交及来源最终提交；完整历史读取拒绝，不改任务状态或重训。"
+  ],
+  "failures_preserved": [
+    "第一红测：仅交付来源被最终提交监督整体拒绝；已按真实执行种类支持。",
+    "第二红测：第二代已失败闭合，但历史读取要求原监督选择；已接通仅交付来源完整监督历史。",
+    "资格检查8通过1失败：普通upsert_run保护TPE账单，测试没有注入预期损坏，合法最终提交正常成功。仅修正合成数据库故障注入并核对落库；新专项通过。原成功任务及失败报告保留，不回写。"
+  ],
+  "http_scope": [
+    "GET /jobs/{job_id} 查询来源failed、目标succeeded为200。",
+    "已成功目标 POST /cnn/tpe/jobs/{job_id}/retry 返回409 TPE_RETRY_NOT_AVAILABLE。",
+    "三代恢复沿既有队列登记和私有生命周期执行；符合来源条件的公开Linux重试仍拒绝503。没有正向公开HTTP提交/恢复许可。"
+  ],
+  "limitations": [
+    "第三代成功仍用现有生命周期直接最终提交，不代表每代均启用新独立最终提交监督。",
+    "本批仅交付第二代正常成功和工作进程写card后实际退出96已验；原服务退出、强制/协作取消、真实预算耗尽在此新执行种类尚待专项。",
+    "训练恢复子及更深祖先的独立最终提交监督待验；默认选择/最终提交调度、自动接管/正式登记/队列和正向HTTP尚未汇合。",
+    "总测试327.546秒包含重复重验与多次调用，不是单次300秒预算或端到端性能承诺；记录内权威Run费用始终按原300秒累计，保留2轮。",
+    "不是WIN01复测、FMU放行、多目标/多种子/GPU/并行或跨宿主验收。"
+  ],
+  "next": [
+    "训练恢复子及仅交付子最终提交监督剩余停止/取消/期限窗口，复用原始监督与证据。",
+    "接入默认调度、自动接管/登记/队列与最新账单读取。",
+    "准备/导入失败下一代、祖先与轮数/时间耗尽、HTTP提交/重试/幂等/取消通过后才开放Linux单目标。"
+  ],
+  "preservation": "不清理任务、模型、部分产物或失败证据；不安装、升级、部署、推送或重打包。Python3.8/锁定依赖及两份封存包不变。",
+  "documentation_validation": {
+    "status": "passed",
+    "catalog_files": 271,
+    "report": {
+      "report": ".artifact-work/delivery-finalization-doc-contracts-20261115.xml",
+      "sha256": "f90ce549cfb839935e3ed0be5073882efa15096b4f678c0f724b400746a30736",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 4.21
+    },
+    "ruff": "passed",
+    "diff_check": "passed"
+  }
+}
