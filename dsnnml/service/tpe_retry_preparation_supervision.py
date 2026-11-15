@@ -989,7 +989,7 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
         delivery_fields = ("tpe_delivery_reservation", "tpe_selection_settlement", "tpe_export_settlement",
                            "tpe_publication", "tpe_publication_settlement")
         if "tpe_selection_settlement" in run:
-            # Recognize only scalar interrupted/returned-failure/selected windows. Their own
+            # Recognize only scalar interrupted/canceled/returned-failure/selected windows. Their own
             # inspectors prove original stop, prefix and cost; this preparation
             # reader must neither recurse into them nor authorize a later bill.
             claim = {"version": "tpe-delivery-reservation-v1", "phase": "verifying",
@@ -1012,6 +1012,10 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
                     and _seconds(selection.get("verification_elapsed_seconds"))
                     and type(selection.get("error_type")) is str and selection["error_type"].isidentifier()
                     and len(selection["error_type"]) <= 200 and selection["error_type"] != "CancellationRequested")
+            elif isinstance(selection_bill, dict) and selection_bill.get("phase") == "canceled":
+                # Structural recognition only. The selection inspector must
+                # reprove the original cancellation, guardian stop and cost.
+                valid_window = run.get("status") in {"running", "canceled"} and selection == claim
             else:
                 valid_window = (isinstance(selection_bill, dict) and selection_bill.get("phase") == "interrupted"
                                 and run.get("status") in {"running", "failed"} and selection == claim)
@@ -1069,7 +1073,13 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
                 if before_export:
                     from dsnnml.service.tpe_stage_cancellation import require_export_unstarted
 
-                    require_export_unstarted(root, run)
+                    selection_canceled = (isinstance(run.get("tpe_selection_settlement"), dict)
+                                          and run["tpe_selection_settlement"].get("phase") == "canceled")
+                    # The exact verifying claim and canceled closure were
+                    # bound above. It is not an executable export reservation.
+                    guarded = ({key: value for key, value in run.items() if key != "tpe_delivery_reservation"}
+                               if selection_canceled else run)
+                    require_export_unstarted(root, guarded)
                 if not training_canceled and not export_canceled and not before_export:
                     raise ValueError("canceled preparation history requires canceled execution evidence")
             if not _unstarted and (not isinstance(bill, dict) or bill.get("settlement_performed") is not True

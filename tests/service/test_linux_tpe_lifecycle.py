@@ -32,6 +32,135 @@ def _selection_returned_failure(context):
     return _without_training(_selection_worker, context)
 
 
+def _selection_unresponsive(context):
+    import time
+
+    from dsnnml.service.tpe_selection_supervision import _selection_worker
+    from tests.service.test_tpe_delivery_dispatch import _without_training
+
+    original = context.cancellation_token
+
+    class UnresponsiveRead:
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "tpe_delivery_verification_budget":
+                (context.runtime.local_workspace() / "selection-ready").write_text("ready")
+                while True:
+                    time.sleep(.05)
+
+    context.cancellation_token = UnresponsiveRead()
+    return _without_training(_selection_worker, context)
+
+
+@pytest.mark.parametrize("kind", ["root", "child"])
+def test_default_selection_forced_cancellation_closes_without_retry(tmp_path, monkeypatch, kind):
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.domain.cancellation import CancellationToken
+    from dsnnml.service import tpe_selection_supervision as selection
+    from dsnnml.service.app import create_app
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.order_repository import OrderConflictError
+    from dsnnml.service.tpe_cancellation import request_tpe_cancellation
+
+    budget = 120 if kind == "root" else 300
+    repo, root = _setup(tmp_path, timeout_seconds=budget)
+    initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
+    repo.upsert_run(initial)
+    (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
+    ancestor = None
+    if kind == "child":
+        from tests.service.test_tpe_supervision import _partial_tpe_failure
+
+        with monkeypatch.context() as patch:
+            patch.setattr(dispatch, "_search_worker", _partial_tpe_failure)
+            assert execute_tpe_lifecycle(repo, tmp_path, root.name)["status"] == "failed"
+        ancestor = root, repo.get_run_with_order(root.name), _files(root)
+        root = _queued_child(repo, tmp_path, root.name, "selection-cancel-child")
+    requests = []
+
+    class CancelAtSelection(CancellationToken):
+        @property
+        def is_requested(self):
+            if not requests and (root / "selection-ready").exists():
+                requests.append(request_tpe_cancellation(repo, tmp_path, root.name,
+                                                        reason="stop unresponsive selection"))
+                self.request(requests[0]["request"]["reason"])
+            return super().is_requested
+
+    monkeypatch.setattr(selection, "_selection_worker", _selection_unresponsive)
+    final = execute_tpe_lifecycle(repo, tmp_path, root.name, cancellation_token=CancelAtSelection())
+    assert final["status"] == "canceled" and final == repo.get_run(root.name)
+    assert len(requests) == 1
+    bill = final["tpe_selection_settlement"]
+    assert bill["phase"] == "canceled" and bill["settlement_performed"]
+    assert bill["reserved_epochs"] == (2 if kind == "root" else 3) and not bill["recovery_authorized"]
+    assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(budget)
+    receipt = json.loads((root / "tpe-selection-exit.json").read_text())
+    assert receipt["cancellation_request"] == requests[0]["request"]
+    assert bill["supervised_elapsed_seconds"] == receipt["stopped"]["elapsed_seconds"] > 0
+    stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+    stopped = json.loads((stage / "stopped.json").read_text())
+    assert stopped["reason"] == "owner_cancel" and stopped["tree"]["exitcode"] != 0
+    assert stopped["response_sha256"] is None and not (stage / "response.json").exists()
+    assert final["tpe_delivery_reservation"]["phase"] == "verifying"
+    assert not any(key in final for key in ("tpe_export_settlement", "tpe_publication", "tpe_completion"))
+    proof = selection.inspect_closed_selection_failure(repo, tmp_path, root.name)
+    assert proof["phase"] == "canceled" and proof["charged_seconds"] == bill["charged_seconds"]
+    original = _files(root)
+    source = repo.get_run_with_order(root.name)
+    proposal = child(source, "cannot-retry-canceled-selection")
+    with pytest.raises((ValueError, OrderConflictError)):
+        repo.reserve_retry(source=source, initial_run=proposal)
+    assert repo.get_run(proposal["job_id"]) is None
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "canceled"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "selection-canceled"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+    assert repo.get_run(root.name) == final and _files(root) == original
+    receipt_path, marker_path = root / "tpe-selection-exit.json", stage / "recorded.json"
+    cancel_path, stop_path = root / "cancel-request.json", stage / "stopped.json"
+    originals = {path: path.read_bytes() for path in (receipt_path, marker_path, cancel_path, stop_path)}
+    for fault in ("missing_request", "changed_reason", "missing_sealed_request", "wrong_binding", "missing_stop"):
+        try:
+            if fault == "missing_request":
+                cancel_path.unlink()
+            elif fault == "changed_reason":
+                changed_request = json.loads(originals[cancel_path])
+                changed_request["reason"] = "different later reason"
+                cancel_path.write_text(json.dumps(changed_request), encoding="utf-8")
+            elif fault == "missing_stop":
+                stop_path.unlink()
+            else:
+                changed_receipt = json.loads(originals[receipt_path])
+                if fault == "missing_sealed_request":
+                    changed_receipt.pop("cancellation_request")
+                else:
+                    changed_receipt["cancellation_request"]["binding"]["run"]["job_id"] = "different-run"
+                receipt_path.write_text(json.dumps(changed_receipt), encoding="utf-8")
+                marker = json.loads(originals[marker_path])
+                marker["receipt_sha256"] = hashlib.sha256(receipt_path.read_bytes()).hexdigest()
+                marker_path.write_text(json.dumps(marker), encoding="utf-8")
+            changed = _files(root)
+            with pytest.raises((ValueError, OSError, NodeWorkerError)):
+                selection.inspect_closed_selection_failure(repo, tmp_path, root.name)
+            assert repo.get_run(root.name) == final and _files(root) == changed
+        finally:
+            for path, raw in originals.items():
+                path.write_bytes(raw)
+    assert _files(root) == original
+    assert selection.inspect_closed_selection_failure(repo, tmp_path, root.name) == proof
+    replay, reused = selection.close_selection_failure(repo, tmp_path, root.name, error=final["error"])
+    assert reused and replay == final and _files(root) == original
+    if ancestor is not None:
+        source_root, record, files = ancestor
+        assert repo.get_run_with_order(source_root.name) == record and _files(source_root) == files
+
+
 @pytest.mark.parametrize("kind", ["root", "child"])
 def test_default_selection_returned_failure_closes_and_recovers_without_training(tmp_path, monkeypatch, kind):
     import hashlib

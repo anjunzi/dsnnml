@@ -103,7 +103,7 @@ def _close_stopped(repository, jobs_root, run_id, error, cancel_requested):
         return close_tpe_finalization_failure(repository, jobs_root, run_id, error=reason)[0]
     if owned_linux and os.path.lexists(root / "tpe-selection-start.json"):
         selection = run.get("tpe_selection_settlement", {})
-        if selection.get("phase") in {"interrupted", "failed"}:
+        if selection.get("phase") in {"interrupted", "failed", "canceled"}:
             from dsnnml.service.tpe_selection_supervision import close_selection_failure
 
             return close_selection_failure(repository, jobs_root, run_id, error=reason)[0]
