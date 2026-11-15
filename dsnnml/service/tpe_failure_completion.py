@@ -113,7 +113,8 @@ def close_delivery_failure(repository, jobs_root, run_id, *, error, cancellation
 
     def replica_recheck():
         run = repository.get_run(run_id)
-        if selected and isinstance(run.get("tpe_export_settlement"), dict) and run["tpe_export_settlement"].get("phase") == "interrupted":
+        if (selected and "tpe_publication_settlement" not in run and isinstance(run.get("tpe_export_settlement"), dict)
+                and run["tpe_export_settlement"].get("phase") in {"interrupted", "failed"}):
             from dsnnml.service.linux_tpe_reconcile import inspect_export_replica_stop
 
             inspect_export_replica_stop(repository, jobs_root, run_id)
@@ -174,6 +175,17 @@ def close_delivery_cancellation(repository, jobs_root, run_id, *, reason, cancel
 
     selected = "tpe_selection_settlement" in repository.get_run_with_order(run_id)["run"]
 
+    def replica_recheck():
+        run = repository.get_run(run_id)
+        if (selected and "tpe_publication_settlement" not in run and isinstance(run.get("tpe_export_settlement"), dict)
+                and run["tpe_export_settlement"].get("phase") == "canceled"):
+            from dsnnml.service.linux_tpe_reconcile import inspect_export_replica_stop
+
+            inspect_export_replica_stop(repository, jobs_root, run_id)
+
+    if selected and repository.get_run(run_id).get("status") == "canceled":
+        replica_recheck()
+
     def recheck():
         inspect_delivery_cancellation(repository, jobs_root, run_id, cancellation_token=cancellation_token)
 
@@ -183,6 +195,8 @@ def close_delivery_cancellation(repository, jobs_root, run_id, *, reason, cancel
                 cancellation_token.raise_if_requested(point)
             if point == "tpe_failure_before_commit":
                 recheck()
+            if point == "tpe_failure_before_status_replace":
+                replica_recheck()
 
     return _close_failure(repository, jobs_root, run_id, error=reason,
         cancellation_token=FinalRecheck() if selected else cancellation_token,

@@ -29,7 +29,7 @@
 宿主运行算法不需要 Python，但需要 Docker Engine 与 Compose；GPU 另需宿主驱动及容器 GPU 支持。
 
 同环境仅更release已验：新 CPU/GPU 镜像各两条最小 HTTP 链路、各七项断网 gRPC 通过，见[交付验收记录](deployment/docker/release-only-acceptance-20261114.json)。Linux CPU串行TPE仍为内部验收：监督预算已贯通正常交付及导出／发布失败后的仅交付恢复；已验取消窗口保留完整费用和部分产物，原预算可查不等于可继续执行，取消任务不可失败重试。持续目标按[当前计划](design/算法服务演进计划.md)推进，不设小时任务；其它取消／退出、预算、默认调度、队列及正向HTTP尚未全部闭合，公开Linux入口保持关闭，不回写封存release。
-最新私有增量：[中断导出读取性能](design/LinuxTPE中断导出读取性能验收记录.json)：限定全字节保护内复用只读证明，6条根／子CPU／HTTP链通过；微型冷态读取约11秒（对照20秒内未完成），不改超时或恢复规则。下一项补导出返回终态等接管窗口，公开Linux TPE仍关闭；WIN01待审、FMU暂缓，封存两包不变。
+最新私有增量：[导出返回终态接管](design/LinuxTPE导出返回终态接管验收记录.json)：12条失败／取消接管链及6条相邻CPU／HTTP回归通过，保留原响应、停止证明、累计预算和部分模型，不重新训练。下一项先补取消原因边界，再推进提交不确定等退出窗口；公开Linux TPE仍关闭，WIN01待审、FMU暂缓，封存两包不变。
 现有 `scripts.offline_delivery` 仍是完整服务镜像联合包流程，不能冒充新两份式工具。
 用户已确认本轮生成两份交付包；目标 Ubuntu/GPU 配置及正式部署批准单独确认。见[快速部署](deployment/docker/QUICKSTART_OFFLINE.md)与[分步规范](deployment/docker/SPLIT_DELIVERY.md)。
 

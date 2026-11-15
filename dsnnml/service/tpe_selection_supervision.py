@@ -728,6 +728,8 @@ def inspect_selection_delivery_closure(root, record, authorities, *, _pending_re
     interrupted_export = (outcome == "failed" and stage == "export" and type(bill) is dict
                           and bill.get("phase") == "interrupted" and type(run.get(FIELD)) is dict
                           and run[FIELD].get("phase") == "executing")
+    returned_export = (stage == "export" and type(bill) is dict and bill.get("phase") == outcome
+                       and type(run.get(FIELD)) is dict and run[FIELD].get("phase") == outcome)
     if (root.resolve(strict=True) != root or directory.resolve(strict=True) != directory
             or run.get("internal_execution_contract") != CONTRACT
             or not authorities or authorities[-1] != record
@@ -742,7 +744,7 @@ def inspect_selection_delivery_closure(root, record, authorities, *, _pending_re
             or type(entry["finished_at"]) is not str or type(entry["error"]) is not str or not entry["error"].strip()
             or _final(entry) != run or raw[0] != _bytes(entry) or raw[1] != _bytes(run)
             or type(_pending_replica) is not bool
-            or (raw[2] != raw[1] and not (_pending_replica and interrupted_export
+            or (raw[2] != raw[1] and not (_pending_replica and (interrupted_export or returned_export)
                 and hashlib.sha256(raw[2]).hexdigest() == entry["status_before_sha256"]))
             or entry["order_sha256"] != _digest(order)
             or type(entry["status_before_sha256"]) is not str or len(entry["status_before_sha256"]) != 64

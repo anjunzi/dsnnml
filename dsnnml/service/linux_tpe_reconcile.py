@@ -105,10 +105,13 @@ def reconcile_selection_interruption(repository, jobs_root, run_id):
 
 
 def reconcile_export_interruption(repository, jobs_root, run_id):
-    """Settle an original interrupted export; partial files are never promoted."""
+    """Close original stopped export failures; partial files are never promoted."""
     from dsnnml.service.tpe_attempt_evidence import _decode, _read
     from dsnnml.service.tpe_export_supervision import settle_export_supervision
-    from dsnnml.service.tpe_failure_completion import close_delivery_failure
+    from dsnnml.service.tpe_failure_completion import (
+        close_delivery_cancellation,
+        close_delivery_failure,
+    )
     from dsnnml.service.tpe_selection_supervision import _request_for
 
     before = repository.get_run_with_order(run_id)
@@ -123,8 +126,12 @@ def reconcile_export_interruption(repository, jobs_root, run_id):
                "tpe-retry-supervised-exit.json") if before["run"].get("source_job_id")
               else ("tpe-supervised-exit.json",))
     names = (*prefix, "tpe-selection-exit.json", "tpe-export-supervised-exit.json")
+    phase = before["run"].get("tpe_delivery_reservation", {}).get("phase")
+    returned = phase in {"failed", "canceled"}
 
     def inspect():
+        if returned:
+            return _returned_export_handoff(root, binding, before, names)
         proof = _training_handoff(root, binding, names=names)
         stage = root / ".linux-tpe-stages" / _digest(binding)
         if (os.path.lexists(stage / "response.json") or os.path.lexists(root / "tpe-delivery/terminal.json")
@@ -146,11 +153,69 @@ def reconcile_export_interruption(repository, jobs_root, run_id):
                 raise ValueError("export takeover original stage prefix changed")
 
     token = OriginalOwnerStopped()
-    settle_export_supervision(repository, request, before["order"], interrupted=True, cancellation_token=token)
-    entry = root / "tpe-delivery-failure-completion/entry.json"
+    settle_export_supervision(repository, request, before["order"], interrupted=not returned, cancellation_token=token)
+    canceled = returned and phase == "canceled"
+    category = "cancellation" if canceled else "failure"
+    entry = root / ("tpe-delivery-" + category + "-completion/entry.json")
     error = (_decode(_read(entry))["error"] if os.path.lexists(entry)
              else "Linux original owner exited; guardian proved stopped export")
+    if canceled:
+        reason = _decode(_read(entry))["error"] if os.path.lexists(entry) else original[-1]["reason"]
+        return close_delivery_cancellation(repository, jobs_root, run_id, reason=reason, cancellation_token=token)[0]
     return close_delivery_failure(repository, jobs_root, run_id, error=error, cancellation_token=token)[0]
+
+
+def _returned_export_handoff(root, binding, record, names, *, _allow_current_owner=False):
+    """Original returned failure/cancel with exact stage prefix, never success.
+
+    Full export accounting and numerical history are checked by the existing
+    settlement reader. This proves the original response, terminal and owner
+    stop at each takeover boundary; it cannot authorize a missing response.
+    """
+    from dsnnml.service.tpe_attempt_evidence import _decode, _read
+    from dsnnml.service.tpe_selection_supervision import _selection_cancellation
+
+    owner_stopped = True
+    if _allow_current_owner:
+        from dsnnml.service.pod_process_identity import capture_pod_process
+
+        original_owner = read_formal(root, binding, "tpe-export-supervised-exit.json")["stopped"]["linux"]["launch"]["owner"]
+        # Normal online closure is allowed only to the exact live original
+        # owner, not any process that happens to observe another live owner.
+        owner_stopped = original_owner != capture_pod_process(os.getpid())
+    proof = _training_handoff(root, binding, names=names, _sealed=True, _owner_stopped=owner_stopped)
+    stage = root / ".linux-tpe-stages" / _digest(binding)
+    paths = (root / "tpe-delivery/terminal.json", stage / "request.json", stage / "response.json",
+             root / "tpe-export-reserved.json")
+    raw = [_read(path) for path in paths]
+    terminal, response, reserved = _decode(raw[0]), _decode(raw[2]), _decode(raw[3])
+    phase = terminal.get("phase") if type(terminal) is dict else None
+    terminal_keys = {"version", "run_id", "phase", "reservation_sha256", "execution_elapsed_seconds",
+                     "charged_seconds", "remaining_seconds", "reserved_epochs", "artifacts", "error_type",
+                     "publication_authorized"}
+    if (phase not in {"failed", "canceled"} or set(terminal) != terminal_keys or type(reserved) is not dict
+            or terminal["version"] != "tpe-export-terminal-v1"
+            or record["run"].get("tpe_delivery_reservation") != {**reserved, **terminal}
+            or terminal.get("run_id") != root.name or terminal.get("publication_authorized") is not False
+            or terminal.get("artifacts") != {} or type(terminal.get("error_type")) is not str
+            or not terminal["error_type"].isidentifier() or len(terminal["error_type"]) > 200
+            or (terminal["error_type"] == "CancellationRequested") != (phase == "canceled")
+            or hashlib.sha256(raw[1]).hexdigest() != binding["request_sha256"]
+            or hashlib.sha256(raw[2]).hexdigest() != proof[-1][2]["response_sha256"]
+            or proof[-1][0]["stopped"]["timed_out"]):
+        raise ValueError("returned export differs from original failed terminal and stop")
+    cancellation = None
+    if phase == "canceled":
+        cancellation, _ = _selection_cancellation(root, record["order"], record["run"], binding,
+                                                   proof[-1][0]["stopped"])
+    elif (type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "error"}
+            or response["schema_version"] != "1.0" or response["request_id"] != binding["request_id"]
+            or response["status"] != "failed" or type(response["error"]) is not str or not response["error"].strip()):
+        raise ValueError("returned export lacks its original failed response")
+    if ([_read(path) for path in paths] != raw
+            or _training_handoff(root, binding, names=names, _sealed=True, _owner_stopped=owner_stopped) != proof):
+        raise ValueError("returned export original evidence changed")
+    return proof, tuple(raw), cancellation
 
 
 def inspect_export_replica_stop(repository, jobs_root, run_id):
@@ -174,25 +239,33 @@ def inspect_export_replica_stop(repository, jobs_root, run_id):
     from dsnnml.service.tpe_journal import _bytes
 
     before = repository.get_run_with_order(run_id)
-    if (not sys.platform.startswith("linux") or before["run"].get("status") != "failed"
+    if (not sys.platform.startswith("linux") or before["run"].get("status") not in {"failed", "canceled"}
             or before["run"].get("internal_execution_contract") != CONTRACT or before["run"].get("device") != "cpu"):
         raise ValueError("export replica requires its committed Linux scalar CPU failure")
     authorities = capture_delivery_authorities(repository, before)
     root = Path(jobs_root).absolute() / run_id
     entry = selection.inspect_selection_delivery_closure(root, before, authorities, _pending_replica=True)
     run, order = before["run"], before["order"]
-    if run.get("tpe_export_settlement", {}).get("phase") != "interrupted":
-        raise ValueError("export replica requires interrupted export accounting")
+    phase = run.get("tpe_export_settlement", {}).get("phase")
+    if phase not in {"interrupted", "failed", "canceled"}:
+        raise ValueError("export replica requires stopped failed/canceled export accounting")
+    returned = phase != "interrupted"
     request = selection._request_for(root, order)
     reserved = load_export_reservation(repository, request, order)
     _, binding = _export_binding(request, order, reserved)
     names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
              ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
     names = (*names, "tpe-selection-exit.json", "tpe-export-supervised-exit.json")
-    proof = _training_handoff(root, binding, names=names)
+    def handoff():
+        if returned:
+            return _returned_export_handoff(root, binding, before, names, _allow_current_owner=True)
+        return _training_handoff(root, binding, names=names)
+
+    observed = handoff()
+    proof = observed[0] if returned else observed
     stage = root / ".linux-tpe-stages" / _digest(binding)
-    if (os.path.lexists(stage / "response.json") or os.path.lexists(root / "tpe-delivery/terminal.json")
-            or proof[-1][2]["tree"]["exitcode"] == 0):
+    if not returned and (os.path.lexists(stage / "response.json") or os.path.lexists(root / "tpe-delivery/terminal.json")
+                         or proof[-1][2]["tree"]["exitcode"] == 0):
         raise ValueError("export replica cannot reinterpret a returned export")
     paths = (*selection._paths(root), root / "tpe-selection-export-budget.json", root / "tpe-delivery/reservation.json")
     raw = [_read(path) for path in paths]
@@ -249,12 +322,31 @@ def inspect_export_replica_stop(repository, jobs_root, run_id):
         "remaining_seconds": max(0., budget["remaining_seconds"] - elapsed),
         "reserved_epochs": reserved["reserved_epochs"], "settlement_performed": True, "publication_authorized": False,
         "pending_checks": ["selected_checkpoint_numerical_restore", "separate_delivery_recovery_admission"]}
+    if returned:
+        terminal_raw = observed[1][0]
+        terminal = _decode(terminal_raw)
+        duration = terminal["execution_elapsed_seconds"]
+        if (terminal["phase"] != phase or terminal["reservation_sha256"] != digest(reserved)
+                or not all(_seconds(terminal[key]) for key in ("execution_elapsed_seconds", "charged_seconds", "remaining_seconds"))
+                or terminal["charged_seconds"] != budget["charged_seconds"] + duration
+                or terminal["remaining_seconds"] != max(0., budget["remaining_seconds"] - duration)
+                or type(terminal["reserved_epochs"]) is not int or terminal["reserved_epochs"] != reserved["reserved_epochs"]
+                or duration > elapsed):
+            raise ValueError("export replica changed original terminal accounting")
+        expected_bill = {"version": "tpe-export-settlement-evidence-v1", "run_id": run_id,
+            "phase": phase, "terminal_phase": phase, "identity": source["identity"],
+            "reservation_sha256": digest(reserved), "terminal_sha256": hashlib.sha256(terminal_raw).hexdigest(),
+            "stopped_receipt_sha256": export_stop["receipt_sha256"], "artifacts": {},
+            "execution_seconds_observed": duration, "execution_seconds_upper_bound": elapsed,
+            "charged_seconds": budget["charged_seconds"] + elapsed,
+            "remaining_seconds": max(0., budget["remaining_seconds"] - elapsed),
+            "reserved_epochs": reserved["reserved_epochs"], "settlement_performed": True, "publication_authorized": False}
     if (run[selection.BILL] != selected_bill or budget != expected_budget
             or run["tpe_export_settlement"] != expected_bill):
         raise ValueError("export replica differs from original cumulative accounting")
     check_delivery_authorities(repository, authorities)
     if (repository.get_run_with_order(run_id) != before or [_read(path) for path in paths] != raw
-            or _read(response_path) != response_raw or _training_handoff(root, binding, names=names) != proof
+            or _read(response_path) != response_raw or handoff() != observed
             or load_export_reservation(repository, request, order) != reserved
             or inspect_export_stopped(request, order, reserved) != export_stop
             or selection.inspect_selection_delivery_closure(root, before, authorities, _pending_replica=True) != entry):
