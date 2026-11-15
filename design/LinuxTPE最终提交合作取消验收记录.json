@@ -1,0 +1,297 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "be733e3",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_root_cooperative_finalization_cancellation",
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/linux_tpe_binding.py": "59f2a1857a0730120bba7ac2f3ae65410533f2e5f230a80d832ffdb7c4492a65",
+    "dsnnml/service/tpe_completion.py": "11eb8ca1f22702a1ffba9b7607c2484f219561990bb428dfb60e4fcbdeddf65f",
+    "tests/service/test_linux_tpe_binding.py": "0a62abee1f46cea7778590e3e663fafba3bc313b146be59677bedb76588662bd",
+    "dsnnml/service/tpe_finalization_supervision.py": "d764f60b1d968a9b93e31ca7767d804709b0b3a97d37b9da7898e7b29f2585cd"
+  },
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-finalization-returned-cancel-rechecked-eek_to24",
+    "source_manifest_sha256": "2778331117adabf71f711ea955f86cdf40f62106f6e83a03861a6e63b949063f",
+    "files": 2012,
+    "bytes": 14722220,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "tests/service/test_linux_tpe_identity.py",
+      "-k",
+      "returned_finalization or owned_finalization_success or original_supervision_implementation",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-finalization-returned-cancel-rechecked-eek_to24/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-finalization-returned-cancel-rechecked-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "144957765e98aa1c2bbd3dd06bb0322b470f218c886aafaaafecf1c0a285da75"
+  },
+  "implementation": [
+    "原已armed监督方接受与原来源完全一致的canceled内部账单；必须有实际canceled响应及原持久取消请求，不能从文件缺失或PID消失补造停止。",
+    "正式停止凭据同时保留worker_finalization和cancellation_request。请求作用域、规范字节、原因、原响应摘要、请求ID、非空安全点、正常返回且未超时的停止与完整阶段前缀均重验。",
+    "按原监督完整耗时结算canceled，不把内部时间重复相加、不退款、不增加轮数；保持CancellationRequested类型及祖先/事务保护，沿用现有取消闭合。",
+    "取消请求在观察末尾和结算提交前再次检查；先验证账单阶段/错误类型一致性，再读取取消文件。旧失败账单不能伪装为取消，已取消任务不能失败重试。",
+    "只改私有最终提交监督实现，不新增API、不改变训练、HTTP请求/响应或公开Linux门禁。"
+  ],
+  "scope": [
+    "真实最小2轮CPU根Run完成受监督选择/导出/发布；最终提交在card已写、entry未写时通过现有request_tpe_cancellation持久请求并合作式抛出CancellationRequested。",
+    "原guardian实际记录停止，Run原保持running/canceled；再次原地执行拒绝、完整费用结算幂等、严格取消闭合和完整历史重验；取消后的原请求、原失败账单、停止凭据和部分card均保留。",
+    "新取消链1、拒绝11：缺请求、原因/作用域/时间错误、缺取消快照、请求和快照一起改但原响应不变、伪装失败、缺响应、观察/提交末尾变化，以及只读停止观察最终请求变化。闭合后另嵌入请求/停止/card篡改检查，不独立重复计数。",
+    "回归原已捕获失败完整仅交付恢复与13项拒绝、正常监督成功、4项实现身份；不把旧历史候选结果计入本轮。",
+    "HTTP仅现有TestClient GET /jobs/{id}显示canceled、/card及/model为409、POST /cnn/tpe/jobs/{id}/retry为409 TPE_RETRY_NOT_AVAILABLE；不是HTTP取消传播或公开正向提交验收。",
+    "默认根流程正常/导出失败/发布失败3项及持久取消幂等/身份/终态拒绝16项同最终候选通过；两平台共享合同各131项通过，排除的4项真实owner测试不计通过。"
+  ],
+  "reports": [
+    {
+      "report": ".artifact-work/finalization-returned-cancel-adjacent-20261115.xml",
+      "sha256": "3cc1c05b2241b6023ea6b13f2bb8f37e1e0b6e56e24003207213a0c98492a4f6",
+      "tests": 19,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 42.219
+    },
+    {
+      "report": ".artifact-work/finalization-returned-cancel-linux-contracts-20261115.xml",
+      "sha256": "f561bec25ac1f1b4f310d51464be71f60f83493692083af47c214cf93e37bd69",
+      "tests": 131,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 23.828
+    },
+    {
+      "report": ".artifact-work/finalization-returned-cancel-rechecked-adjacent-20261115.xml",
+      "sha256": "f5a5abd519e4f70ff47cace7ab7bb683feeaba9b936c0ada746fcf68bd1fa80b",
+      "tests": 19,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 42.257
+    },
+    {
+      "report": ".artifact-work/finalization-returned-cancel-rechecked-linux-contracts-20261115.xml",
+      "sha256": "adb60f89d3bdf3d615228f5c10e1dd79f57ed26eec223cc7f39278042887c240",
+      "tests": 131,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 23.388
+    },
+    {
+      "report": ".artifact-work/finalization-returned-cancel-rechecked-win-contracts-20261115.xml",
+      "sha256": "81ada49caafaf93654f894d3e96eb064882726a0fbb6a48cfdbb9b4208711b28",
+      "tests": 131,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 27.156
+    },
+    {
+      "report": ".artifact-work/finalization-returned-cancel-win-contracts-20261115.xml",
+      "sha256": "6546aaf317e8ae4e0304b75e3e16c01a72b02f85e6eb807522a8d0cd290fbc24",
+      "tests": 131,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 27.57
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-returned-cancel-green-20261115.xml",
+      "sha256": "98f6be26c4f123a6f6e65af36bcdd18a942d987516428ef4e5b7489294b18fb5",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 42.636
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-returned-cancel-observation-red-20261115.xml",
+      "sha256": "4f0735da53896b98f7bcafc742c1ced76810ee4bb10a344a8f709feb6097d0d7",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 31.658
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-returned-cancel-qualified-20261115.xml",
+      "sha256": "1c4ddb44ee04e9cba290ecc51a3b33fbc9e771036364b245a74625989b35a826",
+      "tests": 30,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 271.684
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-returned-cancel-rechecked-20261115.xml",
+      "sha256": "144957765e98aa1c2bbd3dd06bb0322b470f218c886aafaaafecf1c0a285da75",
+      "tests": 31,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 271.268
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-returned-cancel-red-20261115.xml",
+      "sha256": "f7ebedf57453249ed129c53aa7f2616e3d1ca9f48d78c067b6dec67b5adace0f",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 31.824
+    },
+    {
+      "report": ".artifact-work/finalization-returned-cancel-docs-20261115.xml",
+      "sha256": "32e070a5968858612efa32eaf1303173ce460a3587d6674413ab0486268a4bf0",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 2.454
+    }
+  ],
+  "qualified_results": {
+    "linux_primary": 31,
+    "linux_primary_deselected": 64,
+    "new_cancellation_chain_and_rejections": 12,
+    "existing_returned_failure": 14,
+    "normal_success": 1,
+    "implementation_identity": 4,
+    "linux_adjacent": 19,
+    "linux_adjacent_deselected": 7,
+    "linux_shared_contracts": 131,
+    "windows_shared_contracts": 131,
+    "shared_deselected_per_platform": 4,
+    "note": "主专项271.26秒为多个独立合成Run的总墙钟，不是单Run预算。初次绿测、第一次资格验收和最终重验重叠，不合并计数。",
+    "docs": {
+      "tests": 4,
+      "passed": 4,
+      "catalog_files": 267,
+      "catalog_errors": []
+    }
+  },
+  "diagnostic_history": [
+    {
+      "label": "original_red",
+      "manifest": "5f5c38d9a0e1d8fecff663a660534787e5d4d0a1fb61b7a4d4311ffb27db98f7",
+      "result": "1失败；原worker已存canceled账单和响应，guardian的_current拒绝canceled，无法生成正式停止。"
+    },
+    {
+      "label": "initial_green",
+      "manifest": "f7508a8e1d788825d5b29591ad751c0d90de02e128df0bfef5914261f4eff1d2",
+      "result": "1取消完整链通过；存在Ruff导入排序问题，已在候选结束后修正。"
+    },
+    {
+      "label": "first_qualification",
+      "manifest": "ab7cc73d8ee3abc2f7f38fd2083863c29bc551903923f5c7fb9f58a791ffc3e5",
+      "result": "29通过/1失败：篡改失败账单为canceled时先读取消文件，得到FileNotFoundError而不是拒绝账单不一致；没有放行恢复。其131/131/19相邻报告仅属于该候选。"
+    },
+    {
+      "label": "last_observation_red",
+      "manifest": "d8c885ad2815f2c2d7445a0854c5484df30502b57a4dbf0bedf075940f3ae839",
+      "result": "1失败：只读停止观察第二次回调更改原取消请求后未拒绝。补最后无回调原请求重验；不以当时的观察结果作为恢复批准。"
+    },
+    {
+      "label": "rechecked",
+      "manifest": "2778331117adabf71f711ea955f86cdf40f62106f6e83a03861a6e63b949063f",
+      "result": "31项全通过，外层退出码0，2012文件与工作区一致。"
+    }
+  ],
+  "actual_costs": {
+    "authority": "ReadOnlyRunRepository只读读取最终候选数据库；不从部分完成文件判成功",
+    "canceled": [
+      {
+        "test": "test_returned_finalization_can0",
+        "run_id": "run",
+        "status": "canceled",
+        "attempt": 1,
+        "final_phase": "canceled",
+        "charged": 24.219666088999997,
+        "remaining": 275.780333911,
+        "epochs": 2
+      }
+    ],
+    "failed_recovery_regression": [
+      {
+        "test": "test_returned_finalization_fai0",
+        "run_id": "run",
+        "status": "failed",
+        "attempt": 1,
+        "final_phase": "failed",
+        "charged": 25.444144978999997,
+        "remaining": 274.555855021,
+        "epochs": 2
+      },
+      {
+        "test": "test_returned_finalization_fai0",
+        "run_id": "retry-8d72e3af402156476d48",
+        "status": "succeeded",
+        "attempt": 2,
+        "final_phase": "completed",
+        "charged": 82.39665997800186,
+        "remaining": 217.60334002199815,
+        "epochs": 2
+      }
+    ],
+    "original_timeout_seconds": 300,
+    "reserved_epochs": 2,
+    "cancellation_does_not_authorize_retry": true
+  },
+  "unverified": [
+    "本批是持久请求与合作式canceled响应正常返回；HTTP取消信号传播、owner_cancel强制终止、无响应/有部分文件时服务退出、回执/完成标记写入间隙仍待。",
+    "实际deadline/累计时间预算耗尽及恢复拒绝；训练子/更深祖先/仅交付自身最终提交新监督前缀尚待。",
+    "准备/导入失败多代续接、默认受监督选择及最终提交、正式自动接管/登记/队列重启、正向HTTP提交/重试/幂等尚未全准入。",
+    "WIN01待审、FMU暂缓；不授GPU、多目标、多种子、并行、跨宿主或目标Ubuntu生产资格。"
+  ],
+  "next": [
+    "优先用原监督实际deadline到期验收完整费用、严格闭合与耗尽后恢复拒绝，不伪造费用或放宽超时。",
+    "补强制取消/退出窗口及训练子深层链，再汇合默认控制器、自动接管/队列和正向HTTP准入。"
+  ],
+  "preservation": {
+    "task_data_models_evidence_partial_artifacts": "preserved",
+    "sealed_packages": "size/mtime unchanged; not rehashed or rebuilt",
+    "environment": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "release": "REL-0.1.16-20261114.1",
+    "install_deploy_cleanup_gpu_stress_repack_push": false
+  },
+  "warnings": [
+    "Python3.8 cryptography弃用警告保留，未升级环境。"
+  ],
+  "changed_files": [
+    "dsnnml/service/tpe_finalization_supervision.py",
+    "tests/service/test_linux_tpe_binding.py",
+    "README.md",
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md",
+    "design/API接入总规范.md",
+    "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md",
+    "design/文档清单与维护规则.md",
+    "design/LinuxTPE最终提交合作取消验收记录.json"
+  ],
+  "final_checks": {
+    "ruff": "passed",
+    "git_diff_check": "passed",
+    "candidate_source_files": 2012,
+    "unchanged_sources": true,
+    "all_current_acceptance_processes_terminal": true
+  }
+}

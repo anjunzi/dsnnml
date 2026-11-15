@@ -123,6 +123,217 @@ def _fail_finalization_after_card(context):
     return _checked_finalization_success(context)
 
 
+def _cancel_finalization_after_card(context):
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_cancellation import DurableTPECancellation, request_tpe_cancellation
+
+    root = context.runtime.local_workspace()
+    repo = ProductionOrderRepository(root.parent)
+    original = context.cancellation_token
+
+    class CancelAfterCard:
+        count = 0
+
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "tpe_completion_publish":
+                self.count += 1
+                if self.count == 2:
+                    request_tpe_cancellation(repo, root.parent, root.name, reason="cancel owned finalization")
+                    DurableTPECancellation(repo, root.parent, root.name).raise_if_requested(point)
+
+    context.cancellation_token = CancelAfterCard()
+    return _checked_finalization_success(context)
+
+
+def test_returned_finalization_cancellation_closes_without_retry(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.domain.cancellation import CancellationRequested
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.app import create_app
+    from dsnnml.service.tpe_completion import (
+        close_tpe_finalization_failure,
+        inspect_closed_tpe_finalization_failure,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request = _published_selected_root(tmp_path)
+    monkeypatch.setattr(supervision, "_finalization_worker", _cancel_finalization_after_card)
+    with pytest.raises(CancellationRequested, match="cancel owned finalization"):
+        supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    worker = before["run"]["tpe_finalization"]
+    assert before["run"]["status"] == "running" and worker["phase"] == "canceled"
+    assert worker["error_type"] == "CancellationRequested" and set(worker["partial_files"]) == {"card.json"}
+    receipt = json.loads((root / "tpe-finalization-exit.json").read_text())
+    assert receipt["worker_finalization"] == worker
+    stop = supervision.inspect_finalization_stopped(repo, request, order)
+    assert stop["exitcode"] == 0 and not stop["timed_out"]
+    with pytest.raises(ValueError):
+        supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    assert repo.get_run_with_order(root.name) == before and _files(root) == files
+    cost, reused = supervision.settle_interrupted_finalization(repo, request, order)
+    assert not reused and cost["phase"] == "canceled" and cost["error_type"] == "CancellationRequested"
+    assert cost["elapsed_seconds"] == stop["elapsed_seconds_upper_bound"]
+    assert cost["charged_seconds"] >= worker["charged_seconds"] and cost["reserved_epochs"] == 2
+    assert cost["charged_seconds"] + cost["remaining_seconds"] == pytest.approx(300)
+    assert _files(root) == files and supervision.settle_interrupted_finalization(repo, request, order) == (cost, True)
+    final, replayed = close_tpe_finalization_failure(repo, tmp_path, root.name, error="cancel owned finalization")
+    assert not replayed and final["status"] == "canceled" and final["tpe_finalization"] == cost
+    assert inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)["phase"] == "canceled"
+    assert close_tpe_finalization_failure(repo, tmp_path, root.name, error="cancel owned finalization") == (final, True)
+    for name in ("cancel-request.json", "tpe-finalization-exit.json", "tpe-completion/card.json"):
+        path = root / name
+        original = path.read_bytes()
+        try:
+            path.write_bytes(b"{}")
+            damaged = _files(root)
+            with pytest.raises(ValueError):
+                inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)
+            assert repo.get_run(root.name) == final and _files(root) == damaged
+        finally:
+            path.write_bytes(original)
+    observed = _files(root)
+    for name, raw in files.items():
+        if str(name).replace("\\", "/") != "status.json":
+            assert observed[name] == raw
+    app = create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)
+    with TestClient(app) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "canceled"
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "finalization-canceled"})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "TPE_RETRY_NOT_AVAILABLE"
+        for endpoint in ("card", "model"):
+            assert client.get("/jobs/" + root.name + "/" + endpoint).status_code == 409
+    assert repo.get_run(root.name) == final and _files(root) == observed
+
+
+@pytest.fixture(scope="module")
+def returned_finalization_canceled(tmp_path_factory):
+    from dsnnml.domain.cancellation import CancellationRequested
+    from dsnnml.service.tpe_finalization_supervision import TPEFinalizationStopRecorder
+
+    repo, root, order, request = _published_selected_root(tmp_path_factory.mktemp("returned-canceled-finalization"))
+    owner = TPEFinalizationStopRecorder(repo, request, order)
+    with pytest.raises(CancellationRequested, match="cancel owned finalization"):
+        dispatch._execute(request, _cancel_finalization_after_card, owner,
+                          owner.baseline["authorities"][-1]["run"]["tpe_publication_settlement"]["remaining_seconds"], None)
+    assert owner.recorded
+    return repo, root, order, request
+
+
+@pytest.mark.parametrize("fault", ["missing", "reason", "scope", "timestamp", "receipt_missing",
+                                   "receipt_reason", "failed_phase", "missing_response"])
+def test_returned_finalization_canceled_proof_tampering_is_rejected(returned_finalization_canceled, fault):
+    import hashlib
+
+    from dsnnml.service.node_worker import NodeWorkerError
+    from dsnnml.service.tpe_finalization_supervision import settle_interrupted_finalization
+    from dsnnml.service.tpe_journal import _bytes
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request = returned_finalization_canceled
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    path = root / "cancel-request.json"
+    receipt_path = root / "tpe-finalization-exit.json"
+    receipt = json.loads(receipt_path.read_text())
+    stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+    marker_path = stage / "recorded.json"
+    response_path = stage / "response.json"
+    originals = {item: item.read_bytes() for item in (path, receipt_path, marker_path, response_path)}
+    value = json.loads(originals[path])
+    try:
+        if fault == "missing":
+            path.unlink()
+        elif fault in {"reason", "scope", "timestamp"}:
+            if fault == "reason":
+                value["reason"] = "different owner intent"
+            elif fault == "scope":
+                value["binding"]["run"]["job_id"] = "different-run"
+            else:
+                value["requested_at"] = "2026-11-15T00:00:00"  # No timezone.
+            path.write_bytes(_bytes(value))
+        elif fault == "missing_response":
+            response_path.unlink()
+        else:
+            if fault == "receipt_missing":
+                receipt.pop("cancellation_request")
+            elif fault == "receipt_reason":
+                value["reason"] = "changed request and receipt, not original response"
+                path.write_bytes(_bytes(value))
+                receipt["cancellation_request"] = value
+            else:
+                receipt["worker_finalization"]["phase"] = "failed"
+                receipt["worker_finalization"]["error_type"] = "OSError"
+            receipt_path.write_bytes(_bytes(receipt))
+            marker = json.loads(originals[marker_path])
+            marker["receipt_sha256"] = hashlib.sha256(receipt_path.read_bytes()).hexdigest()
+            marker_path.write_bytes(_bytes(marker))  # Corrupt only this synthetic proof; never grant recovery.
+        changed = _files(root)
+        with pytest.raises((ValueError, OSError, NodeWorkerError)):
+            settle_interrupted_finalization(repo, request, order)
+        assert repo.get_run_with_order(root.name) == before and _files(root) == changed
+    finally:
+        for item, raw in originals.items():
+            item.write_bytes(raw)
+    assert _files(root) == files
+
+
+@pytest.mark.parametrize("point", ["tpe_finalization_interrupted_binding_checked",
+                                   "tpe_finalization_interruption_before_commit"])
+def test_returned_finalization_canceled_request_is_rechecked(returned_finalization_canceled, point):
+    from dsnnml.service.tpe_finalization_supervision import settle_interrupted_finalization
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request = returned_finalization_canceled
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    path, calls = root / "cancel-request.json", []
+    raw = path.read_bytes()
+
+    class ChangeRequest:
+        def raise_if_requested(self, current):
+            if current == point:
+                calls.append(current)
+                path.write_bytes(b"{}")
+
+    try:
+        with pytest.raises(ValueError):
+            settle_interrupted_finalization(repo, request, order, cancellation_token=ChangeRequest())
+        assert calls == [point] and path.read_bytes() == b"{}"
+        assert repo.get_run_with_order(root.name) == before
+    finally:
+        path.write_bytes(raw)
+    assert _files(root) == files
+
+
+def test_returned_finalization_canceled_stop_rechecks_final_request(returned_finalization_canceled):
+    from dsnnml.service.tpe_finalization_supervision import inspect_finalization_stopped
+    from tests.service.test_cnn_progress_inspection import _files
+
+    repo, root, order, request = returned_finalization_canceled
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    path, calls = root / "cancel-request.json", []
+    raw = path.read_bytes()
+
+    class ChangeAtLastStopCheck:
+        def raise_if_requested(self, point):
+            if point == "tpe_finalization_stop_observation":
+                calls.append(point)
+                if len(calls) == 2:
+                    path.write_bytes(b"{}")
+
+    try:
+        with pytest.raises(ValueError):
+            inspect_finalization_stopped(repo, request, order, cancellation_token=ChangeAtLastStopCheck())
+        assert len(calls) == 2 and path.read_bytes() == b"{}"
+        assert repo.get_run_with_order(root.name) == before
+    finally:
+        path.write_bytes(raw)
+    assert _files(root) == files
+
+
 def test_returned_finalization_failure_preserves_original_cost_and_recovers(tmp_path, monkeypatch):
     from dsnnml.service import tpe_finalization_supervision as supervision
     from dsnnml.service.node_worker import NodeWorkerError

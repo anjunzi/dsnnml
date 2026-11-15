@@ -29,21 +29,49 @@ def _paths(root):
 
 def _receipt_shape(value):
     keys = {"binding", "stopped", "recovery_authorized", "run_success_authorized"}
-    return type(value) is dict and set(value) in (keys, keys | {"worker_finalization"})
+    return type(value) is dict and set(value) in (
+        keys, keys | {"worker_finalization"}, keys | {"worker_finalization", "cancellation_request"})
+
+
+def _original_cancellation(root, order, source):
+    from dsnnml.service.tpe_cancellation import _binding as cancel_binding
+    from dsnnml.service.tpe_cancellation import _load
+
+    path, binding = cancel_binding(root.parent, {"order": order, "run": source})
+    if path != root:
+        raise ValueError("finalization cancellation workspace changed")
+    value = _load(root / "cancel-request.json", binding)
+    if _read(root / "cancel-request.json") != _bytes(value):
+        raise ValueError("finalization cancellation request is not canonical")
+    return value
+
+
+def _receipt_cancellation(root, order, source, receipt):
+    worker = receipt.get("worker_finalization")
+    if type(worker) is dict and worker.get("phase") == "canceled":
+        _worker_failure(root, source, {**source, "tpe_finalization": worker})
+        value = _original_cancellation(root, order, source)
+        if _bytes(value) != _bytes(receipt.get("cancellation_request")):
+            raise ValueError("finalization canceled stop lost its original request")
+        return value
+    if "cancellation_request" in receipt or os.path.lexists(root / "cancel-request.json"):
+        raise ValueError("finalization failed stop cannot consume cancellation")
+    return None
 
 
 def _worker_failure(root, source, run):
-    """Validate the original worker's failed accounting, not its stopped cost."""
+    """Validate original failed/canceled worker accounting, not its stopped cost."""
     from dsnnml.service.tpe_completion import _finalization_cost, _partial_finalization_files
 
     cost = run.get("tpe_finalization")
-    if (type(cost) is not dict or cost.get("phase") != "failed"
+    if (type(cost) is not dict or cost.get("phase") not in {"failed", "canceled"}
             or not _seconds(cost.get("elapsed_seconds"))
             or type(cost.get("error_type")) is not str or not cost["error_type"].isidentifier()
-            or len(cost["error_type"]) > 200 or cost["error_type"] == "CancellationRequested"
+            or len(cost["error_type"]) > 200
+            or (cost["error_type"] == "CancellationRequested") != (cost["phase"] == "canceled")
             or type(cost.get("files_may_exist")) is not bool):
         raise ValueError("finalization worker failure has invalid accounting")
-    expected = _finalization_cost(root.name, source, "failed", cost["elapsed_seconds"])
+    expected = _finalization_cost(root.name, source, cost["phase"], cost["elapsed_seconds"])
     expected.update(error_type=cost["error_type"], files_may_exist=os.path.lexists(root / "tpe-completion"),
                     partial_files=_partial_finalization_files(root))
     if (_bytes(cost) != _bytes(expected) or not _seconds(cost["charged_seconds"])
@@ -52,8 +80,8 @@ def _worker_failure(root, source, run):
     return cost
 
 
-def _returned_failure_response(root, binding, stopped, worker_cost):
-    """An actual failed response is distinct from a crash or cancellation."""
+def _returned_failure_response(root, binding, stopped, worker_cost, cancellation_request=None):
+    """Bind a returned failure or cooperative cancellation, never infer a crash."""
     from dsnnml.service.node_runner import NodeExecutionRequest
 
     stage = root / ".linux-tpe-stages" / stopped["linux"]["binding_sha256"]
@@ -65,15 +93,24 @@ def _returned_failure_response(root, binding, stopped, worker_cost):
     raw_stop = _decode(_read(stage / "stopped.json"))
     raw = _read(stage / "response.json")
     response = _decode(raw)
+    canceled = worker_cost["phase"] == "canceled"
+    keys = {"schema_version", "request_id", "status"} | ({"reason", "safe_point"} if canceled else {"error"})
     if (hashlib.sha256(request_raw).hexdigest() != binding["request_sha256"]
             or raw_stop["reason"] != "completed" or stopped["tree"]["exitcode"] != 0 or stopped["timed_out"]
             or stopped["elapsed_seconds"] < worker_cost["elapsed_seconds"]
             or hashlib.sha256(raw).hexdigest() != raw_stop["response_sha256"]
-            or type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "error"}
+            or type(response) is not dict or set(response) != keys
             or response["schema_version"] != "1.0" or response["request_id"] != binding["request_id"]
-            or response["status"] != "failed" or type(response["error"]) is not str
-            or not response["error"].startswith(prefix)):
+            or response["status"] != ("canceled" if canceled else "failed")):
         raise ValueError("finalization failed response differs from original worker accounting")
+    if canceled:
+        if (type(cancellation_request) is not dict or response["reason"] != cancellation_request["reason"]
+                or type(response["safe_point"]) is not str or not response["safe_point"]
+                or len(response["safe_point"]) > 200):
+            raise ValueError("finalization canceled response differs from original request")
+    elif (cancellation_request is not None or type(response["error"]) is not str
+            or not response["error"].startswith(prefix)):
+        raise ValueError("finalization failed response differs from original error")
 
 
 def _bound(request, order, baseline):
@@ -124,7 +161,7 @@ def _current(repository, root, baseline, token=None):
             raise ValueError("finalization completion differs from original armed source")
         return authorities
     finalization = before["run"].get("tpe_finalization")
-    if type(finalization) is dict and finalization.get("phase") == "failed":
+    if type(finalization) is dict and finalization.get("phase") in {"failed", "canceled"}:
         _worker_failure(root, source, before["run"])
         return authorities
     # An unconfirmed claim is not a settled failure or success.
@@ -169,9 +206,13 @@ class TPEFinalizationStopRecorder:
         authorities = _current(self.repository, self.root, self.baseline)
         receipt = dict(binding=self.binding, stopped=stopped, recovery_authorized=False, run_success_authorized=False)
         current = authorities[-1]["run"].get("tpe_finalization", {})
-        if current.get("phase") == "failed":
-            _returned_failure_response(self.root, self.binding, stopped, current)
+        if current.get("phase") in {"failed", "canceled"}:
+            cancellation = (_original_cancellation(self.root, self.order, current["before_run"])
+                            if current["phase"] == "canceled" else None)
+            _returned_failure_response(self.root, self.binding, stopped, current, cancellation)
             receipt["worker_finalization"] = copy.deepcopy(current)
+            if cancellation is not None:
+                receipt["cancellation_request"] = cancellation
         _publish(_paths(self.root)[2], receipt)
         self.recorded = True
 
@@ -198,10 +239,12 @@ def inspect_finalization_stopped(repository, request, order, *, cancellation_tok
         raise ValueError("finalization formal stop differs from original start")
     authorities = _current(repository, root, baseline, cancellation_token)
     worker = authorities[-1]["run"].get("tpe_finalization", {})
-    if worker.get("phase") == "failed":
+    cancellation = None
+    if worker.get("phase") in {"failed", "canceled"}:
         if receipt.get("worker_finalization") != worker:
             raise ValueError("finalization receipt lost original worker accounting")
-        _returned_failure_response(root, binding, receipt["stopped"], worker)
+        cancellation = _receipt_cancellation(root, order, baseline["authorities"][-1]["run"], receipt)
+        _returned_failure_response(root, binding, receipt["stopped"], worker, cancellation)
     elif "worker_finalization" in receipt:
         raise ValueError("finalization receipt has an unrelated worker failure")
     bill = baseline["authorities"][-1]["run"]["tpe_publication_settlement"]
@@ -214,7 +257,9 @@ def inspect_finalization_stopped(repository, request, order, *, cancellation_tok
     check_delivery_authorities(repository, authorities, cancellation_token=cancellation_token)
     if ([_read(path) for path in paths] != raw
             or read_formal(root, binding, paths[2].name) != receipt
-            or _current(repository, root, baseline, cancellation_token) != authorities):
+            or _current(repository, root, baseline, cancellation_token) != authorities
+            or (worker.get("phase") in {"failed", "canceled"}
+                and _receipt_cancellation(root, order, baseline["authorities"][-1]["run"], receipt) != cancellation)):
         raise ValueError("finalization stopped evidence changed during observation")
     return dict(version="tpe-finalization-stop-evidence-v1", run_id=root.name,
                 baseline_sha256=binding["baseline_sha256"], receipt_sha256=hashlib.sha256(raw[2]).hexdigest(),
@@ -247,9 +292,10 @@ def _interrupted_cost(root, order, authorities, token=None):
             or receipt["run_success_authorized"] is not False
             or read_formal(root, binding, paths[2].name) != receipt
             or not authorities or list(authorities[:-1]) != baseline["authorities"][:-1]
-            or authorities[-1]["order"] != order or os.path.lexists(root / "cancel-request.json")):
-        raise ValueError("interrupted finalization lacks its original non-canceled stop")
+            or authorities[-1]["order"] != order):
+        raise ValueError("interrupted finalization lacks its original stop")
     source = baseline["authorities"][-1]["run"]
+    cancellation = _receipt_cancellation(root, order, source, receipt)
     names = (("tpe-supervised-exit.json",) if source["attempt"] == 1 else
              ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
     names += ("tpe-selection-exit.json", "tpe-export-supervised-exit.json", "tpe-publication-supervised-exit.json")
@@ -264,7 +310,7 @@ def _interrupted_cost(root, order, authorities, token=None):
     returned = "worker_finalization" in receipt
     if returned:
         worker_cost = _worker_failure(root, source, {**source, "tpe_finalization": receipt["worker_finalization"]})
-        _returned_failure_response(root, binding, stopped, worker_cost)
+        _returned_failure_response(root, binding, stopped, worker_cost, cancellation)
     elif (stopped["tree"]["exitcode"] == 0 or original_stop["reason"] not in {"completed", "owner_lost", "deadline"}
             or original_stop["response_sha256"] is not None or os.path.lexists(stage / "response.json")):
         raise ValueError("finalization interruption requires an exact unreturned stage")
@@ -275,11 +321,13 @@ def _interrupted_cost(root, order, authorities, token=None):
     for identity in identities:
         if observe_pod_process(identity["identity"], expected_sha256=identity["sha256"])["status"] != "stopped":
             raise ValueError("finalization supervisor or lost owner stop is unproven")
-    cost = _finalization_cost(root.name, source, "failed", stopped["elapsed_seconds"])
+    phase = "canceled" if cancellation is not None else "failed"
+    cost = _finalization_cost(root.name, source, phase, stopped["elapsed_seconds"])
     if not _seconds(cost["charged_seconds"]):
         raise ValueError("interrupted finalization cost overflow")
     cost.update(time_scope="through_original_finalization_stop",
-                error_type="LinuxFinalizationReturnedFailure" if returned else "LinuxFinalizationInterrupted",
+                error_type=("CancellationRequested" if cancellation is not None else
+                            "LinuxFinalizationReturnedFailure" if returned else "LinuxFinalizationInterrupted"),
                 files_may_exist=os.path.lexists(root / "tpe-completion"), partial_files=_partial_finalization_files(root),
                 supervision={"baseline_sha256": binding["baseline_sha256"],
                              "receipt_sha256": hashlib.sha256(raw[2]).hexdigest(),
@@ -291,7 +339,7 @@ def _interrupted_cost(root, order, authorities, token=None):
                                  _owner_stopped=False, _following=(binding,)) != prefix
             or _partial_finalization_files(root) != cost["partial_files"]
             or os.path.lexists(root / "tpe-completion") != cost["files_may_exist"]
-            or os.path.lexists(root / "cancel-request.json")):
+            or _receipt_cancellation(root, order, source, receipt) != cancellation):
         raise ValueError("finalization stop or ordered prefix changed during accounting")
     return baseline, cost
 
