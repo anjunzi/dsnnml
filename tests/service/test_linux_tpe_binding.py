@@ -19,7 +19,7 @@ from tests.service.test_tpe_supervision import _success
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux stage binding")
 
 
-def _published_selected_root(tmp_path):
+def _published_selected_root(tmp_path, *, timeout_seconds=300):
     """Real selected/exported/published root, before any finalization claim."""
     from dsnnml.service.tpe_export_supervision import (
         TPEExportStopRecorder,
@@ -40,14 +40,15 @@ def _published_selected_root(tmp_path):
         _selected_publish,
     )
 
-    repo, root = _setup(tmp_path, timeout_seconds=300)
+    repo, root = _setup(tmp_path, timeout_seconds=timeout_seconds)
     initial = {**repo.get_run(root.name), "submitted_at": "2026-11-15T00:00:00+00:00"}
     repo.upsert_run(initial)
     (root / "status.json").write_text(json.dumps(initial), encoding="utf-8")
     order = repo.get_run_with_order(root.name)["order"]
     context = prepare_tpe_order(order, root, root.name)["context"]
     request = NodeExecutionRequest(f"{root.name}:{context.stage_id}:{context.node_id}", context.envelope, context.runtime)
-    dispatch._execute(request, dispatch._search_worker, TPERegisteredRootStopRecorder(repo, request, order), 300, None)
+    dispatch._execute(request, dispatch._search_worker, TPERegisteredRootStopRecorder(repo, request, order),
+                      timeout_seconds, None)
     selection = TPESelectionStopRecorder(repo, request, order)
     dispatch._execute(request, _returned_selection, selection, selection.baseline["source"]["remaining_seconds"], None)
     settle_completed_selection(repo, request, order)
@@ -96,6 +97,89 @@ def _checked_finalization_success(context):
 
     torch.optim.Adam.step = torch.optim.SGD.step = torch.onnx.export = forbidden
     return _finalization_worker(context)
+
+
+def _exhaust_finalization_after_card(context):
+    from tests.service.test_linux_tpe_owner_exit import _wait
+
+    original = context.cancellation_token
+
+    class WaitForOriginalDeadline:
+        count = 0
+
+        def raise_if_requested(self, point):
+            if original is not None:
+                original.raise_if_requested(point)
+            if point == "tpe_completion_publish":
+                self.count += 1
+                if self.count == 2:
+                    _wait(context)  # Only the original guardian deadline may end this worker.
+
+    context.cancellation_token = WaitForOriginalDeadline()
+    return _checked_finalization_success(context)
+
+
+def test_finalization_actual_deadline_closes_and_refuses_delivery_recovery(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service import tpe_finalization_supervision as supervision
+    from dsnnml.service.app import create_app
+    from dsnnml.service.node_worker import NodeWorkerTimeoutError
+    from dsnnml.service.tpe_completion import (
+        close_tpe_finalization_failure,
+        inspect_closed_tpe_finalization_failure,
+    )
+    from dsnnml.service.tpe_delivery_recovery import (
+        inspect_delivery_recovery,
+        reserve_delivery_recovery,
+    )
+    from tests.service.test_cnn_progress_inspection import _files
+    from tests.service.test_linux_tpe_lifecycle import _queued_child
+
+    repo, root, order, request = _published_selected_root(tmp_path, timeout_seconds=30)
+    published = repo.get_run(root.name)["tpe_publication_settlement"]
+    assert 0 < published["remaining_seconds"] < 30 and published["reserved_epochs"] == 2
+    monkeypatch.setattr(supervision, "_finalization_worker", _exhaust_finalization_after_card)
+    with pytest.raises(NodeWorkerTimeoutError, match="deadline"):
+        supervision.execute_owned_finalization(repo, tmp_path, root.name)
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    assert (root / "worker-ready").read_text() == "ready"
+    assert before["run"]["status"] == "running" and before["run"]["tpe_finalization"]["phase"] == "finalizing"
+    assert {p.name for p in (root / "tpe-completion").iterdir()} == {"card.json"}
+    receipt = json.loads((root / "tpe-finalization-exit.json").read_text())
+    stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+    stopped = json.loads((stage / "stopped.json").read_text())
+    assert stopped["reason"] == "deadline" and stopped["tree"]["active_processes"] == 0
+    assert stopped["tree"]["exitcode"] != 0 and stopped["response_sha256"] is None
+    assert not (stage / "response.json").exists()
+    cost, reused = supervision.settle_interrupted_finalization(repo, request, order)
+    assert not reused and cost["phase"] == "failed" and cost["remaining_seconds"] == 0
+    assert cost["elapsed_seconds"] >= published["remaining_seconds"] and cost["charged_seconds"] >= 30
+    assert cost["charged_seconds"] == pytest.approx(published["charged_seconds"] + cost["elapsed_seconds"])
+    assert cost["reserved_epochs"] == 2 and cost["partial_files"] and not cost["run_success_authorized"]
+    assert _files(root) == files and supervision.settle_interrupted_finalization(repo, request, order) == (cost, True)
+    final, replayed = close_tpe_finalization_failure(repo, tmp_path, root.name, error="original finalization deadline")
+    assert not replayed and final["status"] == "failed"
+    proof = inspect_closed_tpe_finalization_failure(repo, tmp_path, root.name)
+    assert proof["remaining_seconds"] == 0 and proof["charged_seconds"] == cost["charged_seconds"]
+    assert close_tpe_finalization_failure(repo, tmp_path, root.name, error="original finalization deadline") == (final, True)
+    source, saved = repo.get_run_with_order(root.name), _files(root)
+    target = _queued_child(repo, tmp_path, root.name, "no-finalization-time")
+    target_before, target_files = repo.get_run_with_order(target.name), _files(target)
+    with pytest.raises(ValueError, match="no remaining time"):
+        inspect_delivery_recovery(repo, tmp_path, root.name, target.name)
+    with pytest.raises(ValueError, match="remaining budget"):
+        reserve_delivery_recovery(repo, tmp_path, root.name, target.name)
+    assert repo.get_run_with_order(root.name) == source and _files(root) == saved
+    assert repo.get_run_with_order(target.name) == target_before and _files(target) == target_files
+    with TestClient(create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)) as client:
+        response = client.get("/jobs/" + root.name)
+        assert response.status_code == 200 and response.json()["status"] == "failed"
+        for endpoint in ("card", "model"):
+            assert client.get("/jobs/" + root.name + "/" + endpoint).status_code == 409
+        response = client.post("/cnn/tpe/jobs/" + root.name + "/retry", json={"idempotency_key": "exhausted-source"})
+        assert response.status_code == 503  # Public Linux gate, not the private budget verdict above.
+    assert repo.get_run_with_order(root.name) == source and _files(root) == saved
 
 
 def _exit_after_finalization_commit(context):

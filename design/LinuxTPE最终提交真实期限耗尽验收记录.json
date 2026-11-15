@@ -1,0 +1,216 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "4a48329",
+  "requirement_id": "OPT-01i",
+  "status": "qualified_private_root_actual_finalization_deadline_and_zero_budget_refusal",
+  "algorithm_changed": false,
+  "included_in_release": false,
+  "source_files": {
+    "dsnnml/service/tpe_completion.py": "11eb8ca1f22702a1ffba9b7607c2484f219561990bb428dfb60e4fcbdeddf65f",
+    "tests/service/test_linux_tpe_binding.py": "80fd948984d79c505f7a24f2b258adea4e833ebcb20c782a5b6bd6a8254ed886",
+    "dsnnml/service/tpe_finalization_supervision.py": "d764f60b1d968a9b93e31ca7767d804709b0b3a97d37b9da7898e7b29f2585cd",
+    "dsnnml/service/linux_tpe_binding.py": "59f2a1857a0730120bba7ac2f3ae65410533f2e5f230a80d832ffdb7c4492a65"
+  },
+  "candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-finalization-actual-deadline-qualified-ywx_25ro",
+    "source_manifest_sha256": "2dc38e1b1afab34a923ab0271ef5c929935ef498096505a1da9473bef5b30557",
+    "files": 2012,
+    "bytes": 14727414,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "tests/service/test_linux_tpe_identity.py",
+      "-k",
+      "finalization_actual_deadline or owned_finalization_success or original_supervision_implementation",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-finalization-actual-deadline-qualified-ywx_25ro/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-finalization-actual-deadline-qualified-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "ab788f29326b0389b6910e1651a4804a89248b4fc4f97f3df137328b2ec82164"
+  },
+  "reuse_audit": {
+    "files": 2012,
+    "changed_files": [
+      "tests/service/test_linux_tpe_binding.py"
+    ],
+    "old_candidate_unchanged": true,
+    "new_candidate_matches_workspace": true,
+    "production_scripts_and_other_tests_identical": true,
+    "old_tests_identical_except_explicit_timeout_parameter": true,
+    "helper_default_seconds": 300,
+    "new_scenario_seconds": 30,
+    "added_ast_nodes": [
+      "_exhaust_finalization_after_card",
+      "test_finalization_actual_deadline_closes_and_refuses_delivery_recovery"
+    ]
+  },
+  "reused_evidence": {
+    "record": "LinuxTPE最终提交合作取消验收记录.json",
+    "basis": "2012文件逐一摘要核对；全部算法/脚本/其它测试字节相同。既有测试语法树相同，只将_published_selected_root的300秒常量参数化且默认值保持300；本轮另验该默认成功链。原候选的31/19/131/131及资料结果归属原记录，不重复计数。"
+  },
+  "scope": [
+    "真实最小根Run使用原始30秒累计预算，完成2轮训练及受监督选择/导出/发布；最终提交工作进程在card已写时等待，由原guardian的原期限实际到期终止，不改时钟/账单/停止凭据。",
+    "实际原停止reason=deadline，进程树为空、子进程非零退出且没有response。Run保持running/finalizing，部分card不授成功；已训练checkpoint、原账单和部分产物保留。",
+    "完整原停止耗时结算、幂等结算、严格失败闭合及完整历史重验通过；原2轮不增加，剩余为0。停止回收耗时如实纳入charged，不把费用截断到30秒来制造余量。",
+    "合成第二代仅登记并作pending→running转换，无worker启动；inspect_delivery_recovery完整重验后拒绝no remaining time，reserve_delivery_recovery拒绝remaining budget，两操作前后来源和目标Run/文件均不变。原较早publication预算仍正，不得回退旧账单。",
+    "HTTP TestClient启动后，GET源Run为failed/200，模型与模型卡为409，公开Linux重试为503。503是公开Linux未开放，不冒充HTTP预算错误码验收。",
+    "额外只读核对：上述HTTP服务初始化将未启动worker的合成第二代标failed，error=service restart before first worker，无最终提交账单；不是恢复成功，不推定完整队列恢复已验。",
+    "最终提交工作进程禁止Adam/SGD更新及ONNX导出；拒绝阶段不调训练/导入/导出执行器。算法实现无需变更。"
+  ],
+  "reports": [
+    {
+      "report": ".artifact-work/linux-tpe-finalization-actual-deadline-first-20261115.xml",
+      "sha256": "a47a3c1de1cc9e9657327cb9446b1462d4ea123631dd537cd6814cb423dd7f3a",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 49.055
+    },
+    {
+      "report": ".artifact-work/linux-tpe-finalization-actual-deadline-qualified-20261115.xml",
+      "sha256": "ab788f29326b0389b6910e1651a4804a89248b4fc4f97f3df137328b2ec82164",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 80.995
+    },
+    {
+      "report": ".artifact-work/finalization-actual-deadline-docs-20261115.xml",
+      "sha256": "503ffd3f004adeb731f876c193ba2c7f079784a08a8271328e12fa494a7b8ca7",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 2.463
+    }
+  ],
+  "qualified_results": {
+    "linux_cpu_deadline": 1,
+    "default_300_seconds_success": 1,
+    "implementation_identity": 4,
+    "linux_total": 6,
+    "linux_deselected": 90,
+    "first_probe": 1,
+    "first_probe_deselected": 91,
+    "note": "首次探针与最终期限测试重叠，不计为7个独立场景；本轮未重复算法字节相同的共享合同。",
+    "docs": {
+      "tests": 4,
+      "passed": 4,
+      "catalog_files": 268,
+      "catalog_errors": []
+    }
+  },
+  "actual_budget": {
+    "authority": "最终候选ReadOnlyRunRepository及合成子Run status.json只读核对",
+    "original_timeout_seconds": 30,
+    "source": {
+      "test": "test_finalization_actual_deadl0",
+      "run_id": "run",
+      "status": "failed",
+      "attempt": 1,
+      "final_phase": "failed",
+      "charged": 30.020937750999998,
+      "remaining": 0,
+      "epochs": 2
+    },
+    "synthetic_target_after_http_startup": {
+      "test": "test_finalization_actual_deadl0",
+      "run_id": "retry-a2275a8b51d57df939c8",
+      "status": "failed",
+      "attempt": 2,
+      "final_phase": null,
+      "charged": null,
+      "remaining": null,
+      "epochs": null
+    },
+    "synthetic_target_error": "service restart before first worker",
+    "note": "charged=30.020937750999998包含停止回收的实际耗时；剩余严格0，无新执行额度。不是超时放宽或性能保证。"
+  },
+  "diagnostic_history": [
+    "首次1项CPU链通过，但测试导入排序被Ruff提示；在测试与外层结束后修正，最终候选Ruff通过。",
+    "只读复用工具首次AST比较失败：Python3.8手工ast.arg/Constant缺省字段与解析结果不同；改为解析等价参数后，2012文件及完整模块归一化比较通过。未改算法或验收候选以迎合比较。"
+  ],
+  "unverified": [
+    "本批仅根Run部分最终提交card窗口的实际监督期限耗尽；其它阶段、训练子/深层祖先、合作式TimeoutError响应与回执写入间隙不由本批推定。",
+    "强制取消owner_cancel、部分文件阶段原服务退出、缺响应取消及监督回执完成间隙仍待。",
+    "准备/导入失败后的多代续接、默认受监督总流程、自动接管/登记/队列重启及正向HTTP提交/重试/幂等仍未全部闭合；公开Linux保持关闭。",
+    "WIN01待审、FMU暂缓；不授GPU、多目标、多种子、并行、跨宿主或目标Ubuntu生产资格。"
+  ],
+  "next": [
+    "接着补最终提交强制取消/部分文件阶段服务退出；复用原监督，不补造旧凭据。",
+    "补训练子/更深祖先及剩余准备/导入预算窗口，再汇合默认控制器、正式登记/队列与正向HTTP准入。"
+  ],
+  "preservation": {
+    "task_data_models_partial_artifacts": "preserved",
+    "necessary_and_failure_evidence": "preserved",
+    "sealed_packages": "untouched; not rebuilt",
+    "environment": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "release": "REL-0.1.16-20261114.1",
+    "install_deploy_cleanup_gpu_stress_repack_push": false
+  },
+  "changed_files": [
+    "tests/service/test_linux_tpe_binding.py",
+    "README.md",
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md",
+    "design/API接入总规范.md",
+    "design/CNN自动调参接入指南.md",
+    "sample_data/WORKFLOWS.md",
+    "design/文档清单与维护规则.md",
+    "design/LinuxTPE最终提交真实期限耗尽验收记录.json"
+  ],
+  "first_candidate": {
+    "source_copy": "/tmp/dsnnml-tpe-finalization-actual-deadline-first-mo6_4p_v",
+    "source_manifest_sha256": "b5bcfc1bb2639472b294b2d35d72d824f87d41676b915d1221daadc279859a4f",
+    "files": 2012,
+    "bytes": 14727389,
+    "command": [
+      "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+      "-B",
+      "-m",
+      "pytest",
+      "tests/service/test_linux_tpe_binding.py",
+      "-k",
+      "finalization_actual_deadline",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp=/tmp/dsnnml-tpe-finalization-actual-deadline-first-mo6_4p_v/acceptance-jobs",
+      "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-finalization-actual-deadline-first-20261115.xml",
+      "--tb=short"
+    ],
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "8fc82c24a32a79208396abb42fc8b4d398baf0d843d649a37a8f6b12b1f0ea9d",
+      "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+      "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+      "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+    },
+    "returncode": 0,
+    "unchanged_sources": true,
+    "report_sha256": "a47a3c1de1cc9e9657327cb9446b1462d4ea123631dd537cd6814cb423dd7f3a"
+  },
+  "final_checks": {
+    "ruff": "passed",
+    "git_diff_check": "passed",
+    "source_manifest": "2012 files unchanged before/after acceptance",
+    "all_test_processes_terminal": true
+  }
+}
