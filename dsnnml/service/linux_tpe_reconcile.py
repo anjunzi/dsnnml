@@ -153,6 +153,114 @@ def reconcile_export_interruption(repository, jobs_root, run_id):
     return close_delivery_failure(repository, jobs_root, run_id, error=error, cancellation_token=token)[0]
 
 
+def inspect_export_replica_stop(repository, jobs_root, run_id):
+    """Prove stopped cost before copying an already committed failed Run.
+
+    Only the exact pinned old replica may differ. This is not numerical restore
+    or recovery admission: normal full history is still revalidated afterwards.
+    """
+    from dsnnml.service import tpe_selection_supervision as selection
+    from dsnnml.service.node_runner import NodeExecutionResult
+    from dsnnml.service.tpe_attempt_evidence import _decode, _read, _seconds
+    from dsnnml.service.tpe_delivery_authority import (
+        capture_delivery_authorities,
+        check_delivery_authorities,
+    )
+    from dsnnml.service.tpe_export_supervision import (
+        _export_binding,
+        inspect_export_stopped,
+        load_export_reservation,
+    )
+    from dsnnml.service.tpe_journal import _bytes
+
+    before = repository.get_run_with_order(run_id)
+    if (not sys.platform.startswith("linux") or before["run"].get("status") != "failed"
+            or before["run"].get("internal_execution_contract") != CONTRACT or before["run"].get("device") != "cpu"):
+        raise ValueError("export replica requires its committed Linux scalar CPU failure")
+    authorities = capture_delivery_authorities(repository, before)
+    root = Path(jobs_root).absolute() / run_id
+    entry = selection.inspect_selection_delivery_closure(root, before, authorities, _pending_replica=True)
+    run, order = before["run"], before["order"]
+    if run.get("tpe_export_settlement", {}).get("phase") != "interrupted":
+        raise ValueError("export replica requires interrupted export accounting")
+    request = selection._request_for(root, order)
+    reserved = load_export_reservation(repository, request, order)
+    _, binding = _export_binding(request, order, reserved)
+    names = (("tpe-supervised-exit.json",) if run["attempt"] == 1 else
+             ("tpe-retry-verification-exit.json", "tpe-retry-preparation-exit.json", "tpe-retry-supervised-exit.json"))
+    names = (*names, "tpe-selection-exit.json", "tpe-export-supervised-exit.json")
+    proof = _training_handoff(root, binding, names=names)
+    stage = root / ".linux-tpe-stages" / _digest(binding)
+    if (os.path.lexists(stage / "response.json") or os.path.lexists(root / "tpe-delivery/terminal.json")
+            or proof[-1][2]["tree"]["exitcode"] == 0):
+        raise ValueError("export replica cannot reinterpret a returned export")
+    paths = (*selection._paths(root), root / "tpe-selection-export-budget.json", root / "tpe-delivery/reservation.json")
+    raw = [_read(path) for path in paths]
+    baseline, start, receipt, budget, consumed = [_decode(value) for value in raw]
+    _, selected_binding = selection._selection_binding(request, order, baseline)
+    current = {key: value for key, value in entry["before_run"].items()
+               if key not in (selection.FIELD, selection.BILL, "tpe_export_settlement")}
+    if (raw[0] != _bytes(baseline) or raw[1] != _bytes(selected_binding) or start != selected_binding
+            or baseline["authorities"] != [*authorities[:-1], {"order": order, "run": current}]
+            or receipt != proof[-2][0] or receipt["binding"] != selected_binding
+            or consumed != reserved or raw[3] != _bytes(budget)):
+        raise ValueError("export replica changed original selection or ancestor binding")
+    response_path = root / ".linux-tpe-stages" / _digest(selected_binding) / "response.json"
+    response_raw = _read(response_path)
+    response = _decode(response_raw)
+    if (type(response) is not dict or set(response) != {"schema_version", "request_id", "status", "result"}
+            or response["schema_version"] != "1.0" or response["request_id"] != selected_binding["request_id"]
+            or response["status"] != "succeeded"
+            or NodeExecutionResult.from_transport_dict(response["result"]).outputs != reserved):
+        raise ValueError("export replica lost original selected response")
+    def digest(value):
+        return hashlib.sha256(_bytes(value)).hexdigest()
+    response_sha = hashlib.sha256(response_raw).hexdigest()
+    source, stopped = baseline["source"], receipt["stopped"]
+    upper = stopped["elapsed_seconds"]
+    if (not all(_seconds(source[key]) for key in ("charged_seconds", "remaining_seconds"))
+            or not _seconds(upper) or upper >= source["remaining_seconds"]
+            or upper < reserved["verification_elapsed_seconds"] or reserved["source"] != source
+            or proof[-2][2]["response_sha256"] != response_sha):
+        raise ValueError("export replica changed selected stop or cumulative budget")
+    selected_bill = {"version": "tpe-selection-settlement-v1", "run_id": run_id, "phase": "selected",
+        "source_identity": source["identity"], "source_sha256": digest(source),
+        "baseline_sha256": digest(baseline), "stopped_receipt_sha256": hashlib.sha256(raw[2]).hexdigest(),
+        "stage_prefix_sha256": digest(proof[:-1]), "response_sha256": response_sha,
+        "reservation_sha256": digest(reserved), "supervised_elapsed_seconds": upper,
+        "charged_seconds": source["charged_seconds"] + upper, "remaining_seconds": source["remaining_seconds"] - upper,
+        "reserved_epochs": source["reserved_epochs"], "time_budget_exhausted": False,
+        "exitcode": 0, "timed_out": False, "settlement_performed": True, "recovery_authorized": False}
+    original = [*authorities[:-1], {"order": order, "run": {**current, selection.FIELD: reserved, selection.BILL: selected_bill}}]
+    expected_budget = {"version": "tpe-selection-export-budget-v1", "run_id": run_id,
+        "source_identity": selected_bill["source_identity"], "authority_sha256": digest(original),
+        "selection_bill_sha256": digest(selected_bill), "reservation_sha256": digest(reserved),
+        "response_sha256": response_sha, "baseline_sha256": digest(baseline),
+        "stopped_receipt_sha256": selected_bill["stopped_receipt_sha256"],
+        **{key: selected_bill[key] for key in ("charged_seconds", "remaining_seconds", "reserved_epochs")}, "export_authorized": False}
+    export_stop = inspect_export_stopped(request, order, reserved)
+    elapsed = export_stop["elapsed_seconds_upper_bound"]
+    expected_bill = {"version": "tpe-interrupted-export-evidence-v1", "run_id": run_id, "phase": "interrupted",
+        "identity": source["identity"], "reservation_sha256": digest(reserved),
+        "start_sha256": hashlib.sha256(raw[4]).hexdigest(), "terminal_sha256": None,
+        "stopped_receipt_sha256": export_stop["receipt_sha256"], "exitcode": export_stop["exitcode"],
+        "artifacts": None, "execution_seconds_observed": None, "execution_seconds_upper_bound": elapsed,
+        "charged_seconds": budget["charged_seconds"] + elapsed,
+        "remaining_seconds": max(0., budget["remaining_seconds"] - elapsed),
+        "reserved_epochs": reserved["reserved_epochs"], "settlement_performed": True, "publication_authorized": False,
+        "pending_checks": ["selected_checkpoint_numerical_restore", "separate_delivery_recovery_admission"]}
+    if (run[selection.BILL] != selected_bill or budget != expected_budget
+            or run["tpe_export_settlement"] != expected_bill):
+        raise ValueError("export replica differs from original cumulative accounting")
+    check_delivery_authorities(repository, authorities)
+    if (repository.get_run_with_order(run_id) != before or [_read(path) for path in paths] != raw
+            or _read(response_path) != response_raw or _training_handoff(root, binding, names=names) != proof
+            or load_export_reservation(repository, request, order) != reserved
+            or inspect_export_stopped(request, order, reserved) != export_stop
+            or selection.inspect_selection_delivery_closure(root, before, authorities, _pending_replica=True) != entry):
+        raise ValueError("export replica original proof changed")
+
+
 def inspect_closed_root_source(repository, jobs_root, run_id, identity, *, cancellation_token=None):
     """Read a committed owner-loss closure, without fabricating a worker terminal.
 

@@ -111,6 +111,16 @@ def close_delivery_failure(repository, jobs_root, run_id, *, error, cancellation
 
     selected = "tpe_selection_settlement" in repository.get_run_with_order(run_id)["run"]
 
+    def replica_recheck():
+        run = repository.get_run(run_id)
+        if selected and isinstance(run.get("tpe_export_settlement"), dict) and run["tpe_export_settlement"].get("phase") == "interrupted":
+            from dsnnml.service.linux_tpe_reconcile import inspect_export_replica_stop
+
+            inspect_export_replica_stop(repository, jobs_root, run_id)
+
+    if selected and repository.get_run(run_id).get("status") == "failed":
+        replica_recheck()
+
     def recheck():
         # Reprove actual selection, downstream stops and cumulative costs inside
         # the ancestor transaction, including after the final cancellation hook.
@@ -122,6 +132,8 @@ def close_delivery_failure(repository, jobs_root, run_id, *, error, cancellation
                 cancellation_token.raise_if_requested(point)
             if point == "tpe_failure_before_commit":
                 recheck()
+            if point == "tpe_failure_before_status_replace":
+                replica_recheck()
 
     return _close_failure(repository, jobs_root, run_id, error=error,
         cancellation_token=FinalRecheck() if selected else cancellation_token,

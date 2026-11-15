@@ -239,13 +239,6 @@ def test_service_restart_closes_original_export_interruption(tmp_path, monkeypat
             assert repo.get_run(root.name)["status"] == ("failed" if window == "before_status_replace" else "running")
             assert (root / "status.json").read_bytes() == original["status.json"]
             intent = (root / "tpe-delivery-failure-completion/entry.json").read_bytes()
-        if window == "before_status_replace":
-            # This distinct committed-replica window is not qualified yet.
-            # Even intact evidence must not enter generic write-then-reprove.
-            state, pending_files = repo.get_run_with_order(root.name), _files(root)
-            reconcile_unstarted(manager, state["run"])
-            assert repo.get_run_with_order(root.name) == state and _files(root) == pending_files
-            return
         receipt = json.loads((root / "tpe-export-supervised-exit.json").read_text())
         stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
         faults = [(stage / "recorded.json", None), (stage / "stopped.json", None),
@@ -292,6 +285,8 @@ def test_service_restart_closes_original_export_interruption(tmp_path, monkeypat
                 with repo._connect() as connection:
                     repo._upsert_run(connection, record["run"])
             assert _files(path) == source_files
+        if window == "before_status_replace":
+            _check_export_replica_refusals(repo, root)
         app = create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)
         with TestClient(app) as client:
             response = client.get("/jobs/" + root.name)
@@ -310,7 +305,7 @@ def test_service_restart_closes_original_export_interruption(tmp_path, monkeypat
         after = _files(root)
         assert all(after[name] == raw for name, raw in original.items() if name != "status.json")
         assert all(after[name] == raw for name, raw in files.items() if name != "status.json")
-        if window == "before_commit":
+        if window != "owner_exit":
             assert (root / "tpe-delivery-failure-completion/entry.json").read_bytes() == intent
             assert final["error"] == "original interrupted export close"
         reconcile_unstarted(manager, final)
@@ -323,6 +318,66 @@ def test_service_restart_closes_original_export_interruption(tmp_path, monkeypat
             owner.kill()
             owner.join(5)
         owner.close()
+
+
+def _check_export_replica_refusals(repo, root):
+    """Consistently rewritten closure metadata is not original stop accounting."""
+    import copy
+    import hashlib
+    from types import SimpleNamespace
+
+    from dsnnml.service.tpe_delivery_authority import capture_delivery_authorities
+    from dsnnml.service.tpe_failure_completion import close_delivery_failure
+    from dsnnml.service.tpe_journal import _bytes
+    from dsnnml.service.tpe_manager import reconcile_unstarted
+    from tests.service.test_cnn_progress_inspection import _files
+
+    before, files = repo.get_run_with_order(root.name), _files(root)
+    directory = root / "tpe-delivery-failure-completion"
+    paths = [directory / name for name in ("entry.json", "run.json", "status.pending.json")]
+    raw = [path.read_bytes() for path in paths]
+    entry = json.loads(raw[0])
+    changed = copy.deepcopy(entry)
+    bill = changed["before_run"]["tpe_export_settlement"]
+    bill["charged_seconds"] += 1
+    bill["remaining_seconds"] -= 1
+    ancestors = capture_delivery_authorities(repo, before)[:-1]
+    original = (*ancestors, {"order": before["order"], "run": changed["before_run"]})
+    changed["evidence"].update(charged_seconds=bill["charged_seconds"], remaining_seconds=bill["remaining_seconds"],
+        bill_sha256=hashlib.sha256(_bytes(bill)).hexdigest(), authority_sha256=hashlib.sha256(_bytes(original)).hexdigest())
+    final = {**changed["before_run"], "status": "failed", "finished_at": changed["finished_at"], "error": changed["error"]}
+    try:
+        for path, value in zip(paths, (changed, final, final)):
+            path.write_bytes(_bytes(value))
+        with repo._connect() as connection:
+            repo._upsert_run(connection, final)
+        damaged = _files(root)
+        reconcile_unstarted(SimpleNamespace(jobs_dir=root.parent, _orders=repo), final)
+        assert repo.get_run(root.name) == final and _files(root) == damaged
+    finally:
+        for path, value in zip(paths, raw):
+            path.write_bytes(value)
+        with repo._connect() as connection:
+            repo._upsert_run(connection, before["run"])
+    assert _files(root) == files
+    receipt = json.loads((root / "tpe-export-supervised-exit.json").read_text())
+    marker = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"] / "recorded.json"
+    original_marker = marker.read_bytes()
+
+    class ChangeAtReplace:
+        def raise_if_requested(self, point):
+            if point == "tpe_failure_before_status_replace":
+                marker.write_bytes(b"{}")
+
+    try:
+        with pytest.raises((ValueError, KeyError)):
+            close_delivery_failure(repo, root.parent, root.name, error=before["run"]["error"],
+                                   cancellation_token=ChangeAtReplace())
+        assert _files(root) == {**files, marker.relative_to(root).as_posix(): b"{}"}
+        assert repo.get_run_with_order(root.name) == before
+    finally:
+        marker.write_bytes(original_marker)
+    assert _files(root) == files
 
 
 def _selected_export_failure(context):

@@ -1,0 +1,360 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "base_commit": "9a9532f",
+  "requirement_id": "OPT-01i",
+  "status": "interrupted_selected_export_replica_prewrite_proof_qualified",
+  "public_linux_enabled": false,
+  "included_in_release": false,
+  "source_audit": {
+    "files_verified": 2012,
+    "manifest_sha256": "a13581ea588024f7345af7964024f2276df7f52a4d2354a7094bf0c87387a597",
+    "compared_candidate": "/tmp/dsnnml-tpe-export-restart-final-92lvlic8",
+    "changed_definitions": {
+      "dsnnml/service/linux_tpe_reconcile.py": [
+        "inspect_export_replica_stop"
+      ],
+      "dsnnml/service/tpe_failure_completion.py": [
+        "close_delivery_failure"
+      ],
+      "dsnnml/service/tpe_manager.py": [
+        "reconcile_terminal"
+      ],
+      "dsnnml/service/tpe_selection_supervision.py": [
+        "inspect_selection_delivery_closure"
+      ],
+      "tests/service/test_linux_tpe_selection_supervision.py": [
+        "_check_export_replica_refusals",
+        "test_service_restart_closes_original_export_interruption"
+      ]
+    },
+    "all_other_ast_unchanged": true,
+    "source_files": {
+      "dsnnml/service/linux_tpe_reconcile.py": "2a00bdb1eace859241e5e184e2e48a27e182d5a4ac095fb9096cea75706c1dbd",
+      "dsnnml/service/tpe_failure_completion.py": "2c43445c78012f02ead6c2faa61b8e004238004dcc7361ca95a58f403407fe50",
+      "dsnnml/service/tpe_manager.py": "fb783676ab9a3159860e5b1e3a5cb589862975eeaf555bd6cd04db522a76958e",
+      "dsnnml/service/tpe_selection_supervision.py": "0f8bab0513f4504f6239240023c7e12685721e194f204d3c925ccb0bdc487943",
+      "tests/service/test_linux_tpe_selection_supervision.py": "fdb4471a0860c0f4c6d7f51245c4b009b6d9c78abc35d332247eaafdde5986a4"
+    },
+    "observations": [
+      {
+        "case": "test_service_restart_closes_or2",
+        "run_id": "run",
+        "attempt": 1,
+        "charged_seconds": 11.498452545,
+        "remaining_seconds": 288.501547455,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-0ba0ab7c9b7a43f5b4881a0b950ed65d.pt": "5da2ce20217c6d6f38253dc2589b7054a8b5b239571866601a40cb3c9bb37042"
+        },
+        "replica_sha256": "30dad368cc168c0b3cf08d3f1473b4e70f00de8f50e7ba0d9b8a158b33835492",
+        "receipt_sha256": "b33d88303e1fa7019a0ce69d6b01198f70490cbc826f7c60ff5f9e3a510de36e",
+        "closure_sha256": "e19bfe16d77180c4d2e496fb4591e3ad40b8f985fe2b910822d19836211cebbb"
+      },
+      {
+        "case": "test_service_restart_closes_or0",
+        "run_id": "run",
+        "attempt": 1,
+        "charged_seconds": 11.389475638,
+        "remaining_seconds": 288.61052436200004,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-007cb0a3ea1e4a998b44321afb0c7a88.pt": "ffdf7db0aab5dbf1964505d78d99171169675aa4c7b684c3fc4db0a7322cbf47"
+        },
+        "replica_sha256": "3197ff2523260fa7328d6d57cac10ddc2d409b2ae7c1dfc12749523e7890282c",
+        "receipt_sha256": "19e23ced0108c0eef9eeaa81e172ef5eb5600fc21582264a8d1578c9f2371310",
+        "closure_sha256": "742026ef97d5ebe2802baa492e6655ba14f0fe887450de1bf05be5162ba13c6f"
+      },
+      {
+        "case": "test_service_restart_closes_or3",
+        "run_id": "retry-88748f96b75882015280",
+        "attempt": 2,
+        "charged_seconds": 54.258220746,
+        "remaining_seconds": 245.741779254,
+        "reserved_epochs": 3,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-b711c5216782478ea1c5f8be88a83dbe.pt": "71143b6fc5507c40ef3b9a6ffa1d1ce03def75ce4d7f54b5204dada89d6b3941"
+        },
+        "replica_sha256": "4b42e6b8363ef59845ee3602c4816f930181fe79741f2dd6e4b45525e38722df",
+        "receipt_sha256": "ad691c12ac2cad28b62fb17c65fa97572166687c58bde061a45d1548ca7493c9",
+        "closure_sha256": "973887a7c3d6d8e6439c630520a5b4f6d688ef16c8de9c3996f6f49485707fb1"
+      },
+      {
+        "case": "test_service_restart_closes_or1",
+        "run_id": "run",
+        "attempt": 1,
+        "charged_seconds": 11.439995126,
+        "remaining_seconds": 288.56000487399996,
+        "reserved_epochs": 2,
+        "partials": {
+          "tpe-delivery/trial-001/checkpoints/in_progress/d9c1576caa70b24d5dbf-4bb9396b105e43f083be7db350de3587.pt": "39d79416e35e661ea0d2e9b5945cf85437c83559956d1108eb8e81aac9ea1a98"
+        },
+        "replica_sha256": "7b34995cf17aafb11d383dc871e5a642e840308ceeda63730f1b0c73183c1dd4",
+        "receipt_sha256": "96e7bd37b4c9e3849b5a40b5e65df4d10f3f63654ebb68ffd3d0365c132a2e5b",
+        "closure_sha256": "159127f0f6f7098498178afff074ad5d4fe09ceeafee157fd5eb89e832d8041a"
+      }
+    ]
+  },
+  "reports": [
+    {
+      "name": "linux-tpe-export-replica-proof-red",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-export-replica-proof-red-fvhokw_f",
+        "source_manifest_sha256": "1288469444a4ac2a30e9a4c8ed220f6da323a5a4ec0e6e4b96b184555b752176",
+        "files": 2012,
+        "bytes": 14863601,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_selection_supervision.py",
+          "-k",
+          "test_service_restart_closes_original_export_interruption and before_status_replace and root",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-export-replica-proof-red-fvhokw_f/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-export-replica-proof-red-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "7db0259cf17871df52b142c1f1dff628e383fa50a04bf3c0d18a14fafea16c1c",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 1,
+        "unchanged_sources": true,
+        "report_sha256": "6921ee98507d803d6dc626ae4231d918be6ea4133aa1f8a13767a5bd48a6b143"
+      },
+      "report": {
+        "errors": 0,
+        "tests": 1,
+        "path": ".artifact-work/linux-tpe-export-replica-proof-red-20261115.xml",
+        "sha256": "6921ee98507d803d6dc626ae4231d918be6ea4133aa1f8a13767a5bd48a6b143",
+        "cases": [
+          {
+            "name": "test_service_restart_closes_original_export_interruption[before_status_replace-root]",
+            "seconds": 23.508
+          }
+        ],
+        "seconds": 24.073,
+        "failures": 1
+      }
+    },
+    {
+      "name": "linux-tpe-export-replica-proof-green",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-export-replica-proof-green-9mjw6spc",
+        "source_manifest_sha256": "0d7e0fb1f521f297914d949e829adb6948371541ba4fb137e0594e4f46b3e558",
+        "files": 2012,
+        "bytes": 14871670,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_selection_supervision.py",
+          "-k",
+          "test_service_restart_closes_original_export_interruption and before_status_replace and root",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-export-replica-proof-green-9mjw6spc/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-export-replica-proof-green-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "2a00bdb1eace859241e5e184e2e48a27e182d5a4ac095fb9096cea75706c1dbd",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "c8e157e1de659be0a43092e3d49be040705aa72d44d332aaba59e9312019bf79"
+      },
+      "report": {
+        "errors": 0,
+        "tests": 1,
+        "path": ".artifact-work/linux-tpe-export-replica-proof-green-20261115.xml",
+        "sha256": "c8e157e1de659be0a43092e3d49be040705aa72d44d332aaba59e9312019bf79",
+        "cases": [
+          {
+            "name": "test_service_restart_closes_original_export_interruption[before_status_replace-root]",
+            "seconds": 24.458
+          }
+        ],
+        "seconds": 24.855,
+        "failures": 0
+      }
+    },
+    {
+      "name": "linux-tpe-export-replica-proof-qualified",
+      "candidate": {
+        "source_copy": "/tmp/dsnnml-tpe-export-replica-proof-qualified-yf43tpht",
+        "source_manifest_sha256": "a13581ea588024f7345af7964024f2276df7f52a4d2354a7094bf0c87387a597",
+        "files": 2012,
+        "bytes": 14874793,
+        "command": [
+          "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+          "-B",
+          "-m",
+          "pytest",
+          "tests/service/test_linux_tpe_selection_supervision.py",
+          "-k",
+          "test_service_restart_closes_original_export_interruption and (before_status_replace or root)",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--basetemp=/tmp/dsnnml-tpe-export-replica-proof-qualified-yf43tpht/acceptance-jobs",
+          "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-export-replica-proof-qualified-20261115.xml",
+          "--tb=short"
+        ],
+        "source_files": {
+          "dsnnml/service/linux_tpe_reconcile.py": "2a00bdb1eace859241e5e184e2e48a27e182d5a4ac095fb9096cea75706c1dbd",
+          "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+          "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+          "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+        },
+        "returncode": 0,
+        "unchanged_sources": true,
+        "report_sha256": "d687b7909ff925636939f77592b88a13239782cb500f80ae105eb90aca2fa016"
+      },
+      "report": {
+        "errors": 0,
+        "tests": 4,
+        "path": ".artifact-work/linux-tpe-export-replica-proof-qualified-20261115.xml",
+        "sha256": "d687b7909ff925636939f77592b88a13239782cb500f80ae105eb90aca2fa016",
+        "cases": [
+          {
+            "name": "test_service_restart_closes_original_export_interruption[owner_exit-root]",
+            "seconds": 24.256
+          },
+          {
+            "name": "test_service_restart_closes_original_export_interruption[before_commit-root]",
+            "seconds": 22.282
+          },
+          {
+            "name": "test_service_restart_closes_original_export_interruption[before_status_replace-root]",
+            "seconds": 21.049
+          },
+          {
+            "name": "test_service_restart_closes_original_export_interruption[before_status_replace-child]",
+            "seconds": 185.229
+          }
+        ],
+        "seconds": 253.248,
+        "failures": 0
+      }
+    },
+    {
+      "name": "export-replica-proof-contracts",
+      "candidate": null,
+      "report": {
+        "errors": 0,
+        "tests": 126,
+        "path": ".artifact-work/export-replica-proof-contracts-20261115.xml",
+        "sha256": "e4226f304067cf77758e7eb36323880318f57fddbdd53123235e30504910442d",
+        "cases": [],
+        "seconds": 44.971,
+        "failures": 0
+      }
+    },
+    {
+      "name": "export-replica-proof-win-contracts",
+      "candidate": null,
+      "report": {
+        "errors": 0,
+        "tests": 41,
+        "path": ".artifact-work/export-replica-proof-win-contracts-20261115.xml",
+        "sha256": "e70f3c648e369601dcb3e545cc10abd07479877462f915ed7ec5f9f05e566d41",
+        "cases": [],
+        "seconds": 18.315,
+        "failures": 0
+      }
+    },
+    {
+      "name": "export-replica-proof-adjacent",
+      "candidate": null,
+      "report": {
+        "errors": 0,
+        "tests": 2,
+        "path": ".artifact-work/export-replica-proof-adjacent-20261115.xml",
+        "sha256": "e924963d9a66d9ad5fcb921024bc024b48499d88d4065a664c7e7c4dcf7e8f6a",
+        "cases": [
+          {
+            "name": "test_supervised_selection_budget_reaches_completed_delivery[export_failure-root]",
+            "seconds": 79.532
+          },
+          {
+            "name": "test_supervised_selection_budget_reaches_completed_delivery[export_canceled-root]",
+            "seconds": 22.074
+          }
+        ],
+        "seconds": 101.989,
+        "failures": 0
+      }
+    }
+  ],
+  "implementation": [
+    "linux_tpe_reconcile.inspect_export_replica_stop新增只读证明：实际failed CPU单目标Run、精确原闭合与旧副本摘要、同一原owner的完整当前阶段前缀、原选择响应、原预算绑定、选择及导出监督费用逐项重算、全祖先权威绑定前后不变。",
+    "tpe_failure_completion.close_delivery_failure在已failed入口及最终status替换前调用上述证明；缺失/变化时不进入或不中途完成复制。正常完整模型数值历史仍在复制后并于任何恢复前重验，不用此有限证明代替恢复准入。",
+    "tpe_selection_supervision.inspect_selection_delivery_closure仅对interrupted export提供私有的精确旧副本读取；正常读者默认仍要求已完成副本。不允许任意旧状态或其他终态借此通过。",
+    "tpe_manager删除前批临时全面拒绝，恢复使用原失败闭合入口；不新增HTTP参数/接口、不重新训练、不制造新停止凭据。"
+  ],
+  "acceptance_scope": {
+    "matrix": "最终同候选4项：owner_exit-root、before_commit-root、before_status_replace-root/child，4条均通过真实create_app/JobManager启动及HTTP TestClient。54项未选；中间root绿测不与最终结果相加。",
+    "proof_refusals": "两条副本修复链沿用缺formal标记/stop、损坏receipt/预算、额外response/未知阶段、OS观察running/unknown及子Run祖先权威变化的拒绝检查；全部保持Run和文件原样。",
+    "resigned_cost": "在合成任务中同步改写受保护导出账单、闭合before_run/evidence/摘要、最终Run和pending副本，使元数据内部一致；原停止与预算不改。恢复协调器仍拒绝，证明不是仅比对几份可一起重写的JSON。",
+    "race": "先通过入口证明，再在原before_status_replace安全点改写formal完成标记；直接原闭合入口拒绝，status不替换，除故障注入的marker外文件/Run均不变。恢复原marker后真实HTTP重启修复成功。",
+    "mechanism": "原服务owner实际终止、原guardian持久停止并退出；闭合提交前/副本替换前采用既有安全点故障注入，不声称在这些安全点逐一真实杀死进程。",
+    "http": "GET /jobs/{id} 200 failed；状态副本精确等于提交的Run；POST /cnn/tpe/jobs/{id}/retry仍503 TPE_RUNTIME_UNAVAILABLE且无future。不是公开Linux正向提交/恢复验收。",
+    "boundary": "写入前重验停止/费用和全祖先权威绑定；完整检查点/优化器/数值历史仍由正常完整读者在复制后、任何恢复前校验。状态同步不发布产物、不证明已成功交付、不授予恢复许可。",
+    "preservation": "原闭合entry/error、原阶段凭据、祖先和部分.pt不变；原300秒及根2轮/训练子3轮保留，重复协调无重复费用。审计逐项记录实际预算和原证据摘要。",
+    "adjacent": "同一候选另2条根导出返回失败/取消回归通过；没有重跑全模型矩阵。原Windows训练/性能路径未跑，WIN01未解封。",
+    "contracts": "Linux126项、Windows41项无训练合同通过，分别13/6项真实数值测试未选。包括共享交付失败、重启、恢复历史和Linux门禁，不能替代上述真实CPU链。",
+    "warning": "Python3.8/cryptography既有弃用提示保留，无依赖升级。"
+  },
+  "red_green": [
+    "红测在原门禁下失败：查询Run已failed，但status仍为被锁定的旧running副本；保持失败报告与候选。",
+    "根绿测通过后扩展根/训练子及重签费用、替换前变化拒绝矩阵；不为了绿测去掉正常历史校验或开放Linux。"
+  ],
+  "reuse": {
+    "previous_record": "design/LinuxTPE导出中断接管验收记录.json",
+    "previous_candidate": "/tmp/dsnnml-tpe-export-restart-final-92lvlic8",
+    "basis": "2012份候选文件及所有未列定义AST核对；本批4个生产定义/入口范围和测试变化详见source_audit。上一批子Run退出/提交前等结果按原身份保留，不作为本轮重跑数；本轮补两个副本修复和根回归。",
+    "not_added_to_current_pass_count": true
+  },
+  "remaining": [
+    "首要：子Run历史读取性能收敛。复用既有全祖先字节前后保护与单次只读作用域，不跨请求缓存、不降低最终重验、不放宽执行预算；本批未合入该性能优化。",
+    "原导出返回失败/取消、提交不确定、真实期限及阶段间隙的正式重启接管；不能从本批未返回owner_lost推定通过。",
+    "发布/收尾接管、选择真实期限重启、准备/导入下一代续接、登记/队列/幂等/取消及多代预算、正向HTTP；对应准入全部完成后才开放Linux。",
+    "闭合事务/副本替换过程的真实进程退出仍待独立验收，本批仅安全点故障；中断导出闭合后的新Run仅交付及更深祖先还须本路径实际验证。",
+    "WIN01待审、FMU暂缓；多目标/多种子/GPU/跨宿主不由本批放行。"
+  ],
+  "preservation": {
+    "dependencies_changed": false,
+    "install_deploy_cleanup_push": false,
+    "packages_rebuilt": false,
+    "sealed_environment": "ENV-PY38-LINUX-AMD64-20261113.1",
+    "sealed_release": "REL-0.1.16-20261114.1",
+    "tasks_models_and_evidence_preserved": true
+  },
+  "documentation_checks": {
+    "status": "passed",
+    "catalog_files": 285,
+    "catalog_errors": [],
+    "report": {
+      "path": ".artifact-work/export-replica-proof-docs-20261115.xml",
+      "sha256": "f1335b349d8f2227965b8dcde9c4404fc6f150ff06266f04b292734c9d69a2c0",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "seconds": 2.472
+    },
+    "ruff": "four changed production files and test file passed",
+    "diff_check": "passed; existing CRLF notices only"
+  }
+}

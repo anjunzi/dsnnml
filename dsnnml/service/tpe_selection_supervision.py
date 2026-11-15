@@ -684,7 +684,7 @@ def inspect_selection_publication_gap_closure(root, record, authorities, *, stag
     return entry
 
 
-def inspect_selection_delivery_closure(root, record, authorities):
+def inspect_selection_delivery_closure(root, record, authorities, *, _pending_replica=False):
     """Bind selected delivery failure/cancellation; stop and cost need reproof.
 
     This structural reader breaks the history/closure recursion, not the proof
@@ -740,7 +740,10 @@ def inspect_selection_delivery_closure(root, record, authorities):
             or entry["version"] != "tpe-failure-completion-v1" or entry["run_id"] != root.name
             or type(entry["before_run"]) is not dict or entry["before_run"].get("status") != "running"
             or type(entry["finished_at"]) is not str or type(entry["error"]) is not str or not entry["error"].strip()
-            or _final(entry) != run or raw[0] != _bytes(entry) or raw[1] != _bytes(run) or raw[2] != raw[1]
+            or _final(entry) != run or raw[0] != _bytes(entry) or raw[1] != _bytes(run)
+            or type(_pending_replica) is not bool
+            or (raw[2] != raw[1] and not (_pending_replica and interrupted_export
+                and hashlib.sha256(raw[2]).hexdigest() == entry["status_before_sha256"]))
             or entry["order_sha256"] != _digest(order)
             or type(entry["status_before_sha256"]) is not str or len(entry["status_before_sha256"]) != 64
             or any(char not in "0123456789abcdef" for char in entry["status_before_sha256"])):
