@@ -1,0 +1,167 @@
+{
+  "schema_version": "1.0",
+  "models": {
+    "altitude_cfd": {
+      "base_url": "",
+      "model_id": "altitude_cfd",
+      "model_version": "",
+      "solver_name": "",
+      "solver_version": "",
+      "case_sha256": "",
+      "mesh_sha256": "",
+      "source_kind": "real_solver",
+      "state_mode": "checkpoint_restore",
+      "token_env": "DSNNML_ALTITUDE_CFD_TOKEN",
+      "operation_timeout_seconds": 300.0,
+      "recovery_timeout_seconds": 60.0,
+      "inputs": {
+        "mass_flux": {"unit": "kg/(m^2*s)", "shape": [2]},
+        "total_enthalpy": {"unit": "J/kg", "shape": [2]}
+      },
+      "outputs": {
+        "density": {"unit": "kg/m^3", "shape": [2]},
+        "velocity": {"unit": "m/s", "shape": [2, 3]},
+        "total_enthalpy": {"unit": "J/kg", "shape": [2]},
+        "static_pressure": {"unit": "Pa", "shape": [2]}
+      }
+    },
+    "altitude_engine": {
+      "base_url": "",
+      "model_id": "altitude_engine",
+      "model_version": "",
+      "solver_name": "",
+      "solver_version": "",
+      "case_sha256": "",
+      "mesh_sha256": "",
+      "source_kind": "real_solver",
+      "state_mode": "stateless",
+      "token_env": "DSNNML_ALTITUDE_ENGINE_TOKEN",
+      "operation_timeout_seconds": 30.0,
+      "recovery_timeout_seconds": 10.0,
+      "inputs": {
+        "mass_flow": {"unit": "kg/s", "shape": []},
+        "total_enthalpy": {"unit": "J/kg", "shape": []},
+        "static_pressure": {"unit": "Pa", "shape": []}
+      },
+      "outputs": {
+        "target_mass_flow": {"unit": "kg/s", "shape": []}
+      }
+    }
+  },
+  "groups": {
+    "altitude_steady": {
+      "variables": [
+        {"name": "target_mass_flow", "unit": "kg/s", "shape": [], "atol": 1e-8, "rtol": 1e-6, "scale": 2.0},
+        {"name": "inlet_mass_flux", "unit": "kg/(m^2*s)", "shape": [2], "atol": 1e-8, "rtol": 1e-6, "scale": 2.0},
+        {"name": "inlet_total_enthalpy", "unit": "J/kg", "shape": [2], "atol": 1e-3, "rtol": 1e-6, "scale": 300000.0},
+        {"name": "field_density", "unit": "kg/m^3", "shape": [2], "atol": 1e-8, "rtol": 1e-6, "scale": 1.2},
+        {"name": "field_velocity", "unit": "m/s", "shape": [2, 3], "atol": 1e-8, "rtol": 1e-6, "scale": 2.0},
+        {"name": "field_total_enthalpy", "unit": "J/kg", "shape": [2], "atol": 1e-3, "rtol": 1e-6, "scale": 300000.0},
+        {"name": "field_pressure", "unit": "Pa", "shape": [2], "atol": 1e-2, "rtol": 1e-6, "scale": 100000.0},
+        {"name": "section_mass_flow", "unit": "kg/s", "shape": [], "atol": 1e-8, "rtol": 1e-6, "scale": 2.0},
+        {"name": "section_total_enthalpy", "unit": "J/kg", "shape": [], "atol": 1e-3, "rtol": 1e-6, "scale": 300000.0},
+        {"name": "section_pressure", "unit": "Pa", "shape": [], "atol": 1e-2, "rtol": 1e-6, "scale": 100000.0}
+      ],
+      "nodes": [
+        {
+          "node_id": "boundary",
+          "operator": "mass_flow_inlet",
+          "configuration": {
+            "mesh_id": "REPLACE_WITH_ACTUAL_BOUNDARY_MESH_ID",
+            "face_ids": ["REPLACE_INLET_FACE_0", "REPLACE_INLET_FACE_1"],
+            "areas": [0.5, 0.5],
+            "normals": [[-1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]],
+            "density": [1.2, 1.2],
+            "flux_shape": [1.0, 1.0],
+            "target_total_enthalpy": 300000.0,
+            "mass_atol": 1e-10,
+            "energy_atol": 1e-6,
+            "rtol": 1e-10
+          },
+          "input_bindings": {"target_mass_flow": "target_mass_flow"},
+          "output_bindings": {"mass_flux": "inlet_mass_flux", "total_enthalpy": "inlet_total_enthalpy"},
+          "input_specs": {"target_mass_flow": {"unit": "kg/s", "shape": []}},
+          "output_specs": {
+            "mass_flux": {"unit": "kg/(m^2*s)", "shape": [2]},
+            "total_enthalpy": {"unit": "J/kg", "shape": [2]}
+          },
+          "output_fields": {"mass_flux": "mass_flux", "total_enthalpy": "total_enthalpy"}
+        },
+        {
+          "node_id": "cfd",
+          "model": "altitude_cfd",
+          "input_bindings": {"mass_flux": "inlet_mass_flux", "total_enthalpy": "inlet_total_enthalpy"},
+          "output_bindings": {
+            "density": "field_density",
+            "velocity": "field_velocity",
+            "total_enthalpy": "field_total_enthalpy",
+            "static_pressure": "field_pressure"
+          }
+        },
+        {
+          "node_id": "summary",
+          "operator": "surface_summary",
+          "configuration": {
+            "mesh_id": "REPLACE_WITH_ACTUAL_BOUNDARY_MESH_ID",
+            "face_ids": ["REPLACE_OUTLET_FACE_0", "REPLACE_OUTLET_FACE_1"],
+            "areas": [0.5, 0.5],
+            "normals": [[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+            "normal_convention": "outward",
+            "backflow_policy": "signed"
+          },
+          "input_bindings": {
+            "density": "field_density",
+            "velocity": "field_velocity",
+            "total_enthalpy": "field_total_enthalpy",
+            "static_pressure": "field_pressure"
+          },
+          "output_bindings": {
+            "mass_flow": "section_mass_flow",
+            "total_enthalpy": "section_total_enthalpy",
+            "static_pressure": "section_pressure"
+          },
+          "input_specs": {
+            "density": {"unit": "kg/m^3", "shape": [2]},
+            "velocity": {"unit": "m/s", "shape": [2, 3]},
+            "total_enthalpy": {"unit": "J/kg", "shape": [2]},
+            "static_pressure": {"unit": "Pa", "shape": [2]}
+          },
+          "output_specs": {
+            "mass_flow": {"unit": "kg/s", "shape": []},
+            "total_enthalpy": {"unit": "J/kg", "shape": []},
+            "static_pressure": {"unit": "Pa", "shape": []}
+          },
+          "output_fields": {
+            "mass_flow": "mass_flow",
+            "total_enthalpy": "mass_average_total_enthalpy",
+            "static_pressure": "mass_average_static_pressure"
+          }
+        },
+        {
+          "node_id": "engine",
+          "model": "altitude_engine",
+          "input_bindings": {
+            "mass_flow": "section_mass_flow",
+            "total_enthalpy": "section_total_enthalpy",
+            "static_pressure": "section_pressure"
+          },
+          "output_bindings": {"target_mass_flow": "target_mass_flow"}
+        }
+      ],
+      "solver": {
+        "method": "aitken",
+        "omega": 0.5,
+        "omega_min": 0.05,
+        "omega_max": 1.0,
+        "max_iterations": 50,
+        "max_evaluations": 200,
+        "timeout_seconds": 900.0,
+        "model_timeout_seconds": 300.0
+      },
+      "conservation_requirements": [
+        {"node_id": "boundary", "metric": "mass", "tolerance": 1.0},
+        {"node_id": "boundary", "metric": "energy", "tolerance": 1.0}
+      ]
+    }
+  }
+}

@@ -7,10 +7,20 @@
   · AkimaTimeAligner —— 多速率时间对齐（Akima 样条 + 守恒量三级残差处理，6.3.1.3）
 """
 
-from .conservation_filter import ConservationFilter, ConservationFilterConfig, FilterResult
-from .time_alignment import AkimaTimeAligner, AlignResult, TimeAlignConfig
-
 __all__ = [
     "ConservationFilter", "ConservationFilterConfig", "FilterResult",
     "AkimaTimeAligner", "TimeAlignConfig", "AlignResult",
 ]
+
+
+def __getattr__(name):
+    """Keep numerical coupling tools usable without importing training dependencies."""
+    if name in {"ConservationFilter", "ConservationFilterConfig", "FilterResult"}:
+        from . import conservation_filter
+
+        return getattr(conservation_filter, name)
+    if name in {"AkimaTimeAligner", "TimeAlignConfig", "AlignResult"}:
+        from . import time_alignment
+
+        return getattr(time_alignment, name)
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))

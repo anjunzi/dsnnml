@@ -180,6 +180,7 @@ def create_app(
     tpe_multi_submission_enabled=False,
     tpe_multi_retry_enabled=False,
     maintainer_session=None,
+    coupling_runtime=None,
 ) -> FastAPI:
     """构造服务实例。runner 可注入（测试用快速 fake），jobs_dir 缺省用临时目录。"""
     import tempfile
@@ -253,7 +254,11 @@ def create_app(
                                 if dataset_transition is not None:
                                     dataset_transition.shutdown()
                             finally:
-                                manager.shutdown(wait=True)
+                                try:
+                                    manager.shutdown(wait=True)
+                                finally:
+                                    if coupling_runtime is not None:
+                                        coupling_runtime.close()
 
     app = FastAPI(
         title="DSNNML 训练控制面",
@@ -262,6 +267,7 @@ def create_app(
         responses=_error_responses(404, 405, 422),
     )
     app.state.manager = manager
+    app.state.coupling_runtime = coupling_runtime
     app.state.tpe_data_roots = tpe_data_roots
     app.state.tpe_submission_enabled = tpe_submission_enabled
     app.state.tpe_seeded_submission_enabled = tpe_seeded_submission_enabled
@@ -290,6 +296,9 @@ def create_app(
 
     app.include_router(lstm_coverage_task_router)
     app.include_router(coupling_router)
+    from dsnnml.service.coupling_nextstage_api import router as coupling_nextstage_router
+
+    app.include_router(coupling_nextstage_router)
     from dsnnml.service.benchmark_api import router as benchmark_router
 
     app.include_router(benchmark_router)

@@ -1,0 +1,1144 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DSNNML Steady Coupling",
+    "version": "1.0"
+  },
+  "paths": {
+    "/coupling/capabilities": {
+      "get": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "Capabilities",
+        "operationId": "capabilities_coupling_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coupling/surface-integral": {
+      "post": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "截面面积积分或法向通量积分",
+        "operationId": "integral_coupling_surface_integral_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SurfaceIntegralRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coupling/surface-average": {
+      "post": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "显式面积/质量加权平均；零净流量不定义均值",
+        "operationId": "average_coupling_surface_average_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SurfaceAverageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coupling/surface-summary": {
+      "post": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "汇总截面质量流量、总焓流及显式压力平均",
+        "operationId": "summary_coupling_surface_summary_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SurfaceSummaryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coupling/boundary-reconstruct": {
+      "post": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "受约束入口重构或压力出口边界",
+        "operationId": "boundary_coupling_boundary_reconstruct_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MassFlowBoundaryRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PressureBoundaryRequest"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coupling/solver-groups/{group_id}/preflight": {
+      "get": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "只读检查已注册模型的协议与固定身份",
+        "operationId": "group_preflight_coupling_solver_groups__group_id__preflight_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coupling/solver-groups/{group_id}/solve": {
+      "post": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "有界同步稳态求解；使用幂等键防重复执行",
+        "operationId": "solve_coupling_solver_groups__group_id__solve_post",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolverGroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coupling/solver-groups/{group_id}/runs": {
+      "post": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "异步提交有界耦合运行；同键重放不会再次调用模型",
+        "operationId": "submit_coupling_solver_groups__group_id__runs_post",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolverGroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coupling/solver-groups/{group_id}/result": {
+      "get": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "按幂等键查询持久运行回执",
+        "operationId": "result_coupling_solver_groups__group_id__result_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "idempotency_key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Idempotency Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coupling/rom-assessments": {
+      "post": {
+        "tags": [
+          "高空稳态耦合"
+        ],
+        "summary": "按真实高维成本与独立验证证据提出ROM评审建议",
+        "operationId": "rom_assessment_coupling_rom_assessments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ROMAssessmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MassFlowBoundaryRequest": {
+        "properties": {
+          "mesh_id": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Mesh Id"
+          },
+          "face_ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Face Ids"
+          },
+          "areas": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Areas",
+            "description": "Face areas in m^2"
+          },
+          "mode": {
+            "type": "string",
+            "const": "mass_flow_inlet",
+            "title": "Mode",
+            "default": "mass_flow_inlet"
+          },
+          "normals": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "title": "Normals",
+            "description": "Outward from the high-dimensional domain"
+          },
+          "target_mass_flow": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Target Mass Flow",
+            "description": "Positive into the domain, kg/s"
+          },
+          "target_total_enthalpy": {
+            "type": "number",
+            "title": "Target Total Enthalpy",
+            "description": "J/kg"
+          },
+          "density": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "title": "Density",
+            "description": "Current-iterate density, used for feasibility only"
+          },
+          "flux_shape": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 4096
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flux Shape"
+          },
+          "enthalpy_profile": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 4096
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enthalpy Profile"
+          },
+          "tangential_velocity": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array",
+                "maxItems": 4096
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tangential Velocity"
+          },
+          "min_static_enthalpy": {
+            "type": "number",
+            "title": "Min Static Enthalpy",
+            "default": 0.0
+          },
+          "mass_atol": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Mass Atol",
+            "default": 1e-10
+          },
+          "energy_atol": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Energy Atol",
+            "default": 1e-06
+          },
+          "rtol": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Rtol",
+            "default": 1e-10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mesh_id",
+          "face_ids",
+          "areas",
+          "normals",
+          "target_mass_flow",
+          "target_total_enthalpy",
+          "density"
+        ],
+        "title": "MassFlowBoundaryRequest"
+      },
+      "PressureBoundaryRequest": {
+        "properties": {
+          "mesh_id": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Mesh Id"
+          },
+          "face_ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Face Ids"
+          },
+          "areas": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Areas",
+            "description": "Face areas in m^2"
+          },
+          "mode": {
+            "type": "string",
+            "const": "pressure_outlet",
+            "title": "Mode",
+            "default": "pressure_outlet"
+          },
+          "normals": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "title": "Normals"
+          },
+          "static_pressure": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Static Pressure"
+          },
+          "backflow_total_enthalpy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backflow Total Enthalpy"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mesh_id",
+          "face_ids",
+          "areas",
+          "normals",
+          "static_pressure"
+        ],
+        "title": "PressureBoundaryRequest"
+      },
+      "ROMAssessmentRequest": {
+        "properties": {
+          "evidence": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Evidence"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Thresholds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence",
+          "thresholds"
+        ],
+        "title": "ROMAssessmentRequest"
+      },
+      "SolverGroupRequest": {
+        "properties": {
+          "initial_state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Initial State"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "initial_state",
+          "idempotency_key"
+        ],
+        "title": "SolverGroupRequest"
+      },
+      "SurfaceAverageRequest": {
+        "properties": {
+          "mesh_id": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Mesh Id"
+          },
+          "face_ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Face Ids"
+          },
+          "areas": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Areas",
+            "description": "Face areas in m^2"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Values"
+          },
+          "value_unit": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Value Unit"
+          },
+          "weighting": {
+            "type": "string",
+            "enum": [
+              "area",
+              "signed_mass",
+              "forward_mass"
+            ],
+            "title": "Weighting",
+            "default": "area"
+          },
+          "mass_flux": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 4096
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mass Flux"
+          },
+          "zero_atol": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Zero Atol",
+            "default": 1e-12
+          },
+          "zero_rtol": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Zero Rtol",
+            "default": 1e-10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mesh_id",
+          "face_ids",
+          "areas",
+          "values",
+          "value_unit"
+        ],
+        "title": "SurfaceAverageRequest"
+      },
+      "SurfaceIntegralRequest": {
+        "properties": {
+          "mesh_id": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Mesh Id"
+          },
+          "face_ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Face Ids"
+          },
+          "areas": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Areas",
+            "description": "Face areas in m^2"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Values"
+          },
+          "value_unit": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Value Unit"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "area",
+              "normal_flux"
+            ],
+            "title": "Mode",
+            "default": "area"
+          },
+          "normals": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normals"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mesh_id",
+          "face_ids",
+          "areas",
+          "values",
+          "value_unit"
+        ],
+        "title": "SurfaceIntegralRequest"
+      },
+      "SurfaceSummaryRequest": {
+        "properties": {
+          "mesh_id": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Mesh Id"
+          },
+          "face_ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Face Ids"
+          },
+          "areas": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "minItems": 1,
+            "title": "Areas",
+            "description": "Face areas in m^2"
+          },
+          "normals": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "title": "Normals"
+          },
+          "density": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "title": "Density",
+            "description": "kg/m^3"
+          },
+          "velocity": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "title": "Velocity",
+            "description": "m/s"
+          },
+          "total_enthalpy": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 4096,
+            "title": "Total Enthalpy",
+            "description": "J/kg, including kinetic energy"
+          },
+          "normal_convention": {
+            "type": "string",
+            "const": "outward",
+            "title": "Normal Convention",
+            "default": "outward"
+          },
+          "backflow_policy": {
+            "type": "string",
+            "enum": [
+              "signed",
+              "reject"
+            ],
+            "title": "Backflow Policy",
+            "default": "signed"
+          },
+          "static_pressure": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 4096
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Static Pressure"
+          },
+          "total_pressure": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 4096
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Pressure"
+          },
+          "total_pressure_rule": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "area",
+                  "signed_mass",
+                  "forward_mass"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Pressure Rule"
+          },
+          "zero_atol": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Zero Atol",
+            "default": 1e-12
+          },
+          "zero_rtol": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Zero Rtol",
+            "default": 1e-10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mesh_id",
+          "face_ids",
+          "areas",
+          "normals",
+          "density",
+          "velocity",
+          "total_enthalpy"
+        ],
+        "title": "SurfaceSummaryRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
