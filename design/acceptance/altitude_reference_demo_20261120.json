@@ -1,0 +1,1579 @@
+{
+  "schema_version": "1.0",
+  "evidence_scope": "reference_integration_only",
+  "source_kind": "reference",
+  "real_cfd_connected": false,
+  "engineering_validated": false,
+  "rom_replacement": false,
+  "description": "Eight-face analytical reference bridge; no CFD/PDE or calibrated engine computation.",
+  "created_at": "2026-11-20T09:17:22.543526+00:00",
+  "passed": true,
+  "face_count": 8,
+  "case_sha256": "6ed7993685c4e71bc7da14305f22a18a267dbc36e16f2bd6e2f7b82569819f98",
+  "mesh_sha256": "36b0403edc600559b7e72f3f7269fc355e066971588e54c35c6461029db00ec5",
+  "execution_order": [
+    "mass_flow_inlet",
+    "reference_http",
+    "surface_summary",
+    "reference_feedback"
+  ],
+  "normal_conventions": {
+    "inlet": "outward (-x); inward flux is negative",
+    "outlet": "outward (+x); outgoing flux is positive"
+  },
+  "prescribed_inlet_fields": [
+    "mass_flux",
+    "total_enthalpy"
+  ],
+  "reference_model_outputs": [
+    "density",
+    "velocity",
+    "total_enthalpy",
+    "static_pressure"
+  ],
+  "preflight": {
+    "schema_version": "dsnnml-steady-model-v1",
+    "status": "protocol_verified",
+    "model_id": "eight-face-analytical-reference",
+    "model_version": "1",
+    "case_sha256": "6ed7993685c4e71bc7da14305f22a18a267dbc36e16f2bd6e2f7b82569819f98",
+    "mesh_sha256": "36b0403edc600559b7e72f3f7269fc355e066971588e54c35c6461029db00ec5",
+    "source_kind": "reference",
+    "real_solver_declared": false,
+    "actual_evaluation_observed": false,
+    "engineering_validated": false,
+    "remaining_evidence": [
+      "independent physical accuracy and validity envelope",
+      "coupled conservation and final performance acceptance"
+    ]
+  },
+  "preflight_wall_seconds": 0.002946159000202897,
+  "cost_scope": "SolverGroup costs include calls/operators/checkpoint/restore/commit; preflight is separate.",
+  "actual_http_requests": {
+    "health": 1,
+    "capabilities": 1,
+    "evaluate": 7,
+    "quiesce": 0
+  },
+  "evaluation_count_matches_costs": true,
+  "analytic_check": {
+    "available": true,
+    "passed": true,
+    "expected_mass_flow_kg_s": 2.0202020202020203,
+    "expected_pressure_Pa": 102020.20202020202,
+    "expected_total_enthalpy_J_kg": 300000.0,
+    "mass_flow_absolute_error_kg_s": 1.0200729150255938e-12,
+    "pressure_absolute_error_Pa": 1.0186340659856796e-09,
+    "total_enthalpy_absolute_error_J_kg": 0.0
+  },
+  "solver_result": {
+    "status": "converged",
+    "reason": "residual_and_conservation_satisfied",
+    "run_id": "reference-1795166242528061202",
+    "iterations": 7,
+    "state": {
+      "target_mass_flow": 2.02020202020201,
+      "inlet_mass_flux": [
+        -1.6357911094744944,
+        -2.453686664211741,
+        -1.840264998158806,
+        -2.24921277552743,
+        -2.658160552896053,
+        -1.431317220790182,
+        -2.862634441580364,
+        -1.2268433321058705
+      ],
+      "inlet_total_enthalpy": [
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0
+      ],
+      "field_density": [
+        1.15,
+        1.2,
+        1.25,
+        1.3,
+        1.1,
+        1.18,
+        1.22,
+        1.28
+      ],
+      "field_velocity": [
+        [
+          1.4224270517169517,
+          0.0,
+          0.0
+        ],
+        [
+          2.0447388868431178,
+          0.0,
+          0.0
+        ],
+        [
+          1.4722119985270448,
+          0.0,
+          0.0
+        ],
+        [
+          1.7301636734826382,
+          0.0,
+          0.0
+        ],
+        [
+          2.4165095935418663,
+          0.0,
+          0.0
+        ],
+        [
+          1.2129806955849,
+          0.0,
+          0.0
+        ],
+        [
+          2.346421673426528,
+          0.0,
+          0.0
+        ],
+        [
+          0.9584713532077113,
+          0.0,
+          0.0
+        ]
+      ],
+      "field_total_enthalpy": [
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0
+      ],
+      "field_pressure": [
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201
+      ],
+      "section_mass_flow": 2.0202020202010003,
+      "section_total_enthalpy": 300000.0,
+      "section_pressure": 102020.202020201
+    },
+    "last_trial_state": {
+      "target_mass_flow": 2.02020202020201,
+      "inlet_mass_flux": [
+        -1.6357911094744944,
+        -2.453686664211741,
+        -1.840264998158806,
+        -2.24921277552743,
+        -2.658160552896053,
+        -1.431317220790182,
+        -2.862634441580364,
+        -1.2268433321058705
+      ],
+      "inlet_total_enthalpy": [
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0
+      ],
+      "field_density": [
+        1.15,
+        1.2,
+        1.25,
+        1.3,
+        1.1,
+        1.18,
+        1.22,
+        1.28
+      ],
+      "field_velocity": [
+        [
+          1.4224270517169517,
+          0.0,
+          0.0
+        ],
+        [
+          2.0447388868431178,
+          0.0,
+          0.0
+        ],
+        [
+          1.4722119985270448,
+          0.0,
+          0.0
+        ],
+        [
+          1.7301636734826382,
+          0.0,
+          0.0
+        ],
+        [
+          2.4165095935418663,
+          0.0,
+          0.0
+        ],
+        [
+          1.2129806955849,
+          0.0,
+          0.0
+        ],
+        [
+          2.346421673426528,
+          0.0,
+          0.0
+        ],
+        [
+          0.9584713532077113,
+          0.0,
+          0.0
+        ]
+      ],
+      "field_total_enthalpy": [
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0,
+        300000.0
+      ],
+      "field_pressure": [
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201,
+        102020.202020201
+      ],
+      "section_mass_flow": 2.0202020202010003,
+      "section_total_enthalpy": 300000.0,
+      "section_pressure": 102020.202020201
+    },
+    "committed": true,
+    "restored": false,
+    "history": [
+      {
+        "iteration": 1,
+        "max_scaled_residual": 9677419354.838709,
+        "residuals": {
+          "target_mass_flow": {
+            "max_absolute": 0.020000000000000018,
+            "max_normalized": 66225165.56291397,
+            "unit": "kg/s"
+          },
+          "inlet_mass_flux": {
+            "max_absolute": 2.8340080971659916,
+            "max_normalized": 7391763463.569165,
+            "unit": "kg/(m^2*s)"
+          },
+          "inlet_total_enthalpy": {
+            "max_absolute": 300000.0,
+            "max_normalized": 9677419354.838709,
+            "unit": "J/kg"
+          },
+          "field_density": {
+            "max_absolute": 1.3,
+            "max_normalized": 5652173913.043478,
+            "unit": "kg/m^3"
+          },
+          "field_velocity": {
+            "max_absolute": 2.3923444976076556,
+            "max_normalized": 7052186177.715092,
+            "unit": "m/s"
+          },
+          "field_total_enthalpy": {
+            "max_absolute": 300000.0,
+            "max_normalized": 9677419354.838709,
+            "unit": "J/kg"
+          },
+          "field_pressure": {
+            "max_absolute": 102000.0,
+            "max_normalized": 5049504950.4950485,
+            "unit": "Pa"
+          },
+          "section_mass_flow": {
+            "max_absolute": 2.0,
+            "max_normalized": 6666666666.666667,
+            "unit": "kg/s"
+          },
+          "section_total_enthalpy": {
+            "max_absolute": 300000.0,
+            "max_normalized": 9677419354.838709,
+            "unit": "J/kg"
+          },
+          "section_pressure": {
+            "max_absolute": 102000.0,
+            "max_normalized": 5049504950.4950485,
+            "unit": "Pa"
+          }
+        },
+        "conservation": {
+          "boundary.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "boundary.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          }
+        },
+        "conservation_passed": true,
+        "relaxation": 0.5,
+        "evaluation_ids": {
+          "boundary": "reference-1795166242528061202:1:boundary",
+          "reference_http": "reference-1795166242528061202:1:reference_http",
+          "summary": "reference-1795166242528061202:1:summary",
+          "feedback": "reference-1795166242528061202:1:feedback"
+        }
+      },
+      {
+        "iteration": 2,
+        "max_scaled_residual": 4838709677.419354,
+        "residuals": {
+          "target_mass_flow": {
+            "max_absolute": 0.010099999999999998,
+            "max_normalized": 33442601.238369588,
+            "unit": "kg/s"
+          },
+          "inlet_mass_flux": {
+            "max_absolute": 1.4311740890688256,
+            "max_normalized": 3719095213.045765,
+            "unit": "kg/(m^2*s)"
+          },
+          "inlet_total_enthalpy": {
+            "max_absolute": 150000.0,
+            "max_normalized": 4838709677.419354,
+            "unit": "J/kg"
+          },
+          "field_density": {
+            "max_absolute": 0.65,
+            "max_normalized": 2826086956.521739,
+            "unit": "kg/m^3"
+          },
+          "field_velocity": {
+            "max_absolute": 1.208133971291866,
+            "max_normalized": 3548840477.863668,
+            "unit": "m/s"
+          },
+          "field_total_enthalpy": {
+            "max_absolute": 150000.0,
+            "max_normalized": 4838709677.419354,
+            "unit": "J/kg"
+          },
+          "field_pressure": {
+            "max_absolute": 51010.0,
+            "max_normalized": 2525122518.6871934,
+            "unit": "Pa"
+          },
+          "section_mass_flow": {
+            "max_absolute": 1.0099999999999998,
+            "max_normalized": 3355481727.57475,
+            "unit": "kg/s"
+          },
+          "section_total_enthalpy": {
+            "max_absolute": 150000.0,
+            "max_normalized": 4838709677.419354,
+            "unit": "J/kg"
+          },
+          "section_pressure": {
+            "max_absolute": 51010.0,
+            "max_normalized": 2525122518.6871934,
+            "unit": "Pa"
+          }
+        },
+        "conservation": {
+          "boundary.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "boundary.energy": {
+            "residual": 1.8991080232778926e-06,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          }
+        },
+        "conservation_passed": true,
+        "relaxation": 1.0,
+        "evaluation_ids": {
+          "boundary": "reference-1795166242528061202:2:boundary",
+          "reference_http": "reference-1795166242528061202:2:reference_http",
+          "summary": "reference-1795166242528061202:2:summary",
+          "feedback": "reference-1795166242528061202:2:feedback"
+        }
+      },
+      {
+        "iteration": 3,
+        "max_scaled_residual": 37053147.94530557,
+        "residuals": {
+          "target_mass_flow": {
+            "max_absolute": 0.00010100000000035081,
+            "max_normalized": 334414.8286830936,
+            "unit": "kg/s"
+          },
+          "inlet_mass_flux": {
+            "max_absolute": 0.014311740890688096,
+            "max_normalized": 37053147.94530557,
+            "unit": "kg/(m^2*s)"
+          },
+          "inlet_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_density": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "kg/m^3"
+          },
+          "field_velocity": {
+            "max_absolute": 0.01208133971291847,
+            "max_normalized": 35362907.46122279,
+            "unit": "m/s"
+          },
+          "field_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_pressure": {
+            "max_absolute": 10.10000000000582,
+            "max_normalized": 499950.2524751656,
+            "unit": "Pa"
+          },
+          "section_mass_flow": {
+            "max_absolute": 0.010099999999999998,
+            "max_normalized": 33442601.238369588,
+            "unit": "kg/s"
+          },
+          "section_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "section_pressure": {
+            "max_absolute": 10.10000000000582,
+            "max_normalized": 499950.2524751656,
+            "unit": "Pa"
+          }
+        },
+        "conservation": {
+          "boundary.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "boundary.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          }
+        },
+        "conservation_passed": true,
+        "relaxation": 1.0,
+        "evaluation_ids": {
+          "boundary": "reference-1795166242528061202:3:boundary",
+          "reference_http": "reference-1795166242528061202:3:reference_http",
+          "summary": "reference-1795166242528061202:3:summary",
+          "feedback": "reference-1795166242528061202:3:feedback"
+        }
+      },
+      {
+        "iteration": 4,
+        "max_scaled_residual": 370517.7506056013,
+        "residuals": {
+          "target_mass_flow": {
+            "max_absolute": 1.0100000000790033e-06,
+            "max_normalized": 3344.147168748501,
+            "unit": "kg/s"
+          },
+          "inlet_mass_flux": {
+            "max_absolute": 0.00014311740890748936,
+            "max_normalized": 370517.7506056013,
+            "unit": "kg/(m^2*s)"
+          },
+          "inlet_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_density": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "kg/m^3"
+          },
+          "field_velocity": {
+            "max_absolute": 0.00012081339712954886,
+            "max_normalized": 353616.5697032626,
+            "unit": "m/s"
+          },
+          "field_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_pressure": {
+            "max_absolute": 0.10099999999511056,
+            "max_normalized": 4999.500025005447,
+            "unit": "Pa"
+          },
+          "section_mass_flow": {
+            "max_absolute": 0.00010100000000035081,
+            "max_normalized": 334414.8286830936,
+            "unit": "kg/s"
+          },
+          "section_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "section_pressure": {
+            "max_absolute": 0.10100000000966247,
+            "max_normalized": 4999.500025725767,
+            "unit": "Pa"
+          }
+        },
+        "conservation": {
+          "boundary.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "boundary.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          }
+        },
+        "conservation_passed": true,
+        "relaxation": 1.0,
+        "evaluation_ids": {
+          "boundary": "reference-1795166242528061202:4:boundary",
+          "reference_http": "reference-1795166242528061202:4:reference_http",
+          "summary": "reference-1795166242528061202:4:summary",
+          "feedback": "reference-1795166242528061202:4:feedback"
+        }
+      },
+      {
+        "iteration": 5,
+        "max_scaled_residual": 3705.1761330730246,
+        "residuals": {
+          "target_mass_flow": {
+            "max_absolute": 1.0099999503410118e-08,
+            "max_normalized": 33.441469928808615,
+            "unit": "kg/s"
+          },
+          "inlet_mass_flux": {
+            "max_absolute": 1.431174089017162e-06,
+            "max_normalized": 3705.1761330730246,
+            "unit": "kg/(m^2*s)"
+          },
+          "inlet_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_density": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "kg/m^3"
+          },
+          "field_velocity": {
+            "max_absolute": 1.2081339710867667e-06,
+            "max_normalized": 3536.1644459753634,
+            "unit": "m/s"
+          },
+          "field_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_pressure": {
+            "max_absolute": 0.001009999992675148,
+            "max_normalized": 49.994999639944574,
+            "unit": "Pa"
+          },
+          "section_mass_flow": {
+            "max_absolute": 1.0100000000790033e-06,
+            "max_normalized": 3344.147168748501,
+            "unit": "kg/s"
+          },
+          "section_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "section_pressure": {
+            "max_absolute": 0.0010099999781232327,
+            "max_normalized": 49.99499891962477,
+            "unit": "Pa"
+          }
+        },
+        "conservation": {
+          "boundary.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "boundary.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.mass": {
+            "residual": 1.4703957165105742e-06,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          }
+        },
+        "conservation_passed": true,
+        "relaxation": 1.0,
+        "evaluation_ids": {
+          "boundary": "reference-1795166242528061202:5:boundary",
+          "reference_http": "reference-1795166242528061202:5:reference_http",
+          "summary": "reference-1795166242528061202:5:summary",
+          "feedback": "reference-1795166242528061202:5:feedback"
+        }
+      },
+      {
+        "iteration": 6,
+        "max_scaled_residual": 37.05175950337985,
+        "residuals": {
+          "target_mass_flow": {
+            "max_absolute": 1.0100054126382929e-10,
+            "max_normalized": 0.334416507863628,
+            "unit": "kg/s"
+          },
+          "inlet_mass_flux": {
+            "max_absolute": 1.4311740237360482e-08,
+            "max_normalized": 37.05175950337985,
+            "unit": "kg/(m^2*s)"
+          },
+          "inlet_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_density": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "kg/m^3"
+          },
+          "field_velocity": {
+            "max_absolute": 1.208133948438217e-08,
+            "max_normalized": 35.36164367179419,
+            "unit": "m/s"
+          },
+          "field_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_pressure": {
+            "max_absolute": 1.0100004146806896e-05,
+            "max_normalized": 0.4999502052671938,
+            "unit": "Pa"
+          },
+          "section_mass_flow": {
+            "max_absolute": 1.0099999503410118e-08,
+            "max_normalized": 33.441469928808615,
+            "unit": "kg/s"
+          },
+          "section_total_enthalpy": {
+            "max_absolute": 5.820766091346741e-11,
+            "max_normalized": 1.8776664810795932e-06,
+            "unit": "J/kg"
+          },
+          "section_pressure": {
+            "max_absolute": 1.0100018698722124e-05,
+            "max_normalized": 0.4999509255869976,
+            "unit": "Pa"
+          }
+        },
+        "conservation": {
+          "boundary.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "boundary.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.energy": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          }
+        },
+        "conservation_passed": true,
+        "relaxation": 1.0,
+        "evaluation_ids": {
+          "boundary": "reference-1795166242528061202:6:boundary",
+          "reference_http": "reference-1795166242528061202:6:reference_http",
+          "summary": "reference-1795166242528061202:6:summary",
+          "feedback": "reference-1795166242528061202:6:feedback"
+        }
+      },
+      {
+        "iteration": 7,
+        "max_scaled_residual": 0.37051904364901206,
+        "residuals": {
+          "target_mass_flow": {
+            "max_absolute": 1.0098588631990424e-12,
+            "max_normalized": 0.003343679848050352,
+            "unit": "kg/s"
+          },
+          "inlet_mass_flux": {
+            "max_absolute": 1.4311796192600923e-10,
+            "max_normalized": 0.37051904364901206,
+            "unit": "kg/(m^2*s)"
+          },
+          "inlet_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_density": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "kg/m^3"
+          },
+          "field_velocity": {
+            "max_absolute": 1.2081402545049968e-10,
+            "max_normalized": 0.35361828246837385,
+            "unit": "m/s"
+          },
+          "field_total_enthalpy": {
+            "max_absolute": 0.0,
+            "max_normalized": 0.0,
+            "unit": "J/kg"
+          },
+          "field_pressure": {
+            "max_absolute": 1.0100484360009432e-07,
+            "max_normalized": 0.004999739758204694,
+            "unit": "Pa"
+          },
+          "section_mass_flow": {
+            "max_absolute": 1.0100054126382929e-10,
+            "max_normalized": 0.334416507863628,
+            "unit": "kg/s"
+          },
+          "section_total_enthalpy": {
+            "max_absolute": 5.820766091346741e-11,
+            "max_normalized": 1.8776664810795932e-06,
+            "unit": "J/kg"
+          },
+          "section_pressure": {
+            "max_absolute": 1.0099029168486595e-07,
+            "max_normalized": 0.00499901943840089,
+            "unit": "Pa"
+          }
+        },
+        "conservation": {
+          "boundary.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "boundary.energy": {
+            "residual": 1.8896732023073074e-06,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.mass": {
+            "residual": 0.0,
+            "tolerance": 1.0,
+            "passed": true
+          },
+          "reference_http.energy": {
+            "residual": 1.8896732023073079e-06,
+            "tolerance": 1.0,
+            "passed": true
+          }
+        },
+        "conservation_passed": true,
+        "relaxation": 1.0,
+        "evaluation_ids": {
+          "boundary": "reference-1795166242528061202:7:boundary",
+          "reference_http": "reference-1795166242528061202:7:reference_http",
+          "summary": "reference-1795166242528061202:7:summary",
+          "feedback": "reference-1795166242528061202:7:feedback"
+        }
+      }
+    ],
+    "costs": {
+      "boundary": {
+        "evaluation_count": 7,
+        "failed_evaluation_count": 0,
+        "evaluation_seconds": 0.0020375399999466026,
+        "checkpoint_seconds": 4.5100023271515965e-07,
+        "restore_seconds": 3.273999482189538e-06,
+        "restore_count": 6,
+        "commit_seconds": 1.482000243413495e-06,
+        "capabilities_seconds": 1.1519996405695565e-06,
+        "evaluation_fraction_of_total": 0.13328531013048564
+      },
+      "reference_http": {
+        "evaluation_count": 7,
+        "failed_evaluation_count": 0,
+        "evaluation_seconds": 0.010252420000142592,
+        "checkpoint_seconds": 2.1939999896858353e-06,
+        "restore_seconds": 5.110499978400185e-05,
+        "restore_count": 6,
+        "commit_seconds": 2.9540001378336456e-06,
+        "capabilities_seconds": 1.9119997887173668e-06,
+        "evaluation_fraction_of_total": 0.6706601977594602
+      },
+      "summary": {
+        "evaluation_count": 7,
+        "failed_evaluation_count": 0,
+        "evaluation_seconds": 0.001369296000120812,
+        "checkpoint_seconds": 1.5100022210390307e-07,
+        "restore_seconds": 5.157000941835577e-06,
+        "restore_count": 6,
+        "commit_seconds": 3.6100027500651777e-07,
+        "capabilities_seconds": 4.309999894758221e-07,
+        "evaluation_fraction_of_total": 0.08957224989022
+      },
+      "feedback": {
+        "evaluation_count": 7,
+        "failed_evaluation_count": 0,
+        "evaluation_seconds": 0.0001114359997700376,
+        "checkpoint_seconds": 2.4099972506519407e-07,
+        "restore_seconds": 1.184899974759901e-05,
+        "restore_count": 6,
+        "commit_seconds": 5.809997674077749e-07,
+        "capabilities_seconds": 5.910001164011192e-07,
+        "evaluation_fraction_of_total": 0.007289565745673425
+      }
+    },
+    "evaluations": [
+      {
+        "node_id": "boundary",
+        "evaluation_id": "reference-1795166242528061202:1:boundary",
+        "iteration": 1,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "ac6931e7d699b18b4e28ffa63bbf03ae8e757fa1a2cf5d772c7173fc4a7eb084",
+          "equation_of_state_verified": false,
+          "prescribed_fields": [
+            "mass_flux",
+            "total_enthalpy"
+          ],
+          "boundary_conservation": {
+            "passed": true,
+            "mass": {
+              "actual": -2.0,
+              "target": -2.0,
+              "absolute_error": 0.0,
+              "allowed_error": 3e-10,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "total_enthalpy_flow": {
+              "actual": -600000.0,
+              "target": -600000.0,
+              "absolute_error": 0.0,
+              "allowed_error": 6.1e-05,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "units": {
+              "mass": "kg/s",
+              "total_enthalpy_flow": "W"
+            }
+          },
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1"
+        },
+        "elapsed_seconds": 0.0005046429996582447
+      },
+      {
+        "node_id": "reference_http",
+        "evaluation_id": "reference-1795166242528061202:1:reference_http",
+        "iteration": 1,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "source_kind": "reference",
+          "equation": "p = 100000 + 1000*m",
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1",
+          "internal_residuals": {
+            "reference_mass_balance_kg_s": 0.0,
+            "reference_total_enthalpy_balance_W": 0.0
+          },
+          "transport_wall_seconds": 0.0013627049997921858,
+          "solver_exit_code": 0
+        },
+        "elapsed_seconds": 0.0014697540000270237
+      },
+      {
+        "node_id": "summary",
+        "evaluation_id": "reference-1795166242528061202:1:summary",
+        "iteration": 1,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "b2a9853ded2195a60ea5aaf38dfba0fe2eb080f5016a6dd3485c319a1dd64622"
+        },
+        "elapsed_seconds": 0.00023762499995427788
+      },
+      {
+        "node_id": "feedback",
+        "evaluation_id": "reference-1795166242528061202:1:feedback",
+        "iteration": 1,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {},
+        "elapsed_seconds": 1.7375999959767796e-05
+      },
+      {
+        "node_id": "boundary",
+        "evaluation_id": "reference-1795166242528061202:2:boundary",
+        "iteration": 2,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "ac6931e7d699b18b4e28ffa63bbf03ae8e757fa1a2cf5d772c7173fc4a7eb084",
+          "equation_of_state_verified": false,
+          "prescribed_fields": [
+            "mass_flux",
+            "total_enthalpy"
+          ],
+          "boundary_conservation": {
+            "passed": true,
+            "mass": {
+              "actual": -2.01,
+              "target": -2.01,
+              "absolute_error": 0.0,
+              "allowed_error": 3.01e-10,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "total_enthalpy_flow": {
+              "actual": -603000.0,
+              "target": -602999.9999999999,
+              "absolute_error": 1.1641532182693481e-10,
+              "allowed_error": 6.13e-05,
+              "normalized_residual": 1.8991080232778926e-06,
+              "passed": true
+            },
+            "units": {
+              "mass": "kg/s",
+              "total_enthalpy_flow": "W"
+            }
+          },
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 1.8991080232778926e-06
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1"
+        },
+        "elapsed_seconds": 0.00025085500010391115
+      },
+      {
+        "node_id": "reference_http",
+        "evaluation_id": "reference-1795166242528061202:2:reference_http",
+        "iteration": 2,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "source_kind": "reference",
+          "equation": "p = 100000 + 1000*m",
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1",
+          "internal_residuals": {
+            "reference_mass_balance_kg_s": 0.0,
+            "reference_total_enthalpy_balance_W": 0.0
+          },
+          "transport_wall_seconds": 0.001470075000270299,
+          "solver_exit_code": 0
+        },
+        "elapsed_seconds": 0.0015564440000161994
+      },
+      {
+        "node_id": "summary",
+        "evaluation_id": "reference-1795166242528061202:2:summary",
+        "iteration": 2,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "b2a9853ded2195a60ea5aaf38dfba0fe2eb080f5016a6dd3485c319a1dd64622"
+        },
+        "elapsed_seconds": 0.00019477100022413651
+      },
+      {
+        "node_id": "feedback",
+        "evaluation_id": "reference-1795166242528061202:2:feedback",
+        "iteration": 2,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {},
+        "elapsed_seconds": 1.7545999980939087e-05
+      },
+      {
+        "node_id": "boundary",
+        "evaluation_id": "reference-1795166242528061202:3:boundary",
+        "iteration": 3,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "ac6931e7d699b18b4e28ffa63bbf03ae8e757fa1a2cf5d772c7173fc4a7eb084",
+          "equation_of_state_verified": false,
+          "prescribed_fields": [
+            "mass_flux",
+            "total_enthalpy"
+          ],
+          "boundary_conservation": {
+            "passed": true,
+            "mass": {
+              "actual": -2.0201,
+              "target": -2.0201,
+              "absolute_error": 0.0,
+              "allowed_error": 3.0200999999999997e-10,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "total_enthalpy_flow": {
+              "actual": -606029.9999999999,
+              "target": -606029.9999999999,
+              "absolute_error": 0.0,
+              "allowed_error": 6.160299999999999e-05,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "units": {
+              "mass": "kg/s",
+              "total_enthalpy_flow": "W"
+            }
+          },
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1"
+        },
+        "elapsed_seconds": 0.00030447500012087403
+      },
+      {
+        "node_id": "reference_http",
+        "evaluation_id": "reference-1795166242528061202:3:reference_http",
+        "iteration": 3,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "source_kind": "reference",
+          "equation": "p = 100000 + 1000*m",
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1",
+          "internal_residuals": {
+            "reference_mass_balance_kg_s": 0.0,
+            "reference_total_enthalpy_balance_W": 0.0
+          },
+          "transport_wall_seconds": 0.001113012000132585,
+          "solver_exit_code": 0
+        },
+        "elapsed_seconds": 0.0011898769998879288
+      },
+      {
+        "node_id": "summary",
+        "evaluation_id": "reference-1795166242528061202:3:summary",
+        "iteration": 3,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "b2a9853ded2195a60ea5aaf38dfba0fe2eb080f5016a6dd3485c319a1dd64622"
+        },
+        "elapsed_seconds": 0.00018242299984194688
+      },
+      {
+        "node_id": "feedback",
+        "evaluation_id": "reference-1795166242528061202:3:feedback",
+        "iteration": 3,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {},
+        "elapsed_seconds": 1.6273999790428206e-05
+      },
+      {
+        "node_id": "boundary",
+        "evaluation_id": "reference-1795166242528061202:4:boundary",
+        "iteration": 4,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "ac6931e7d699b18b4e28ffa63bbf03ae8e757fa1a2cf5d772c7173fc4a7eb084",
+          "equation_of_state_verified": false,
+          "prescribed_fields": [
+            "mass_flux",
+            "total_enthalpy"
+          ],
+          "boundary_conservation": {
+            "passed": true,
+            "mass": {
+              "actual": -2.020201,
+              "target": -2.020201,
+              "absolute_error": 0.0,
+              "allowed_error": 3.0202010000000004e-10,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "total_enthalpy_flow": {
+              "actual": -606060.3,
+              "target": -606060.3,
+              "absolute_error": 0.0,
+              "allowed_error": 6.160603000000001e-05,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "units": {
+              "mass": "kg/s",
+              "total_enthalpy_flow": "W"
+            }
+          },
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1"
+        },
+        "elapsed_seconds": 0.00023680300000705756
+      },
+      {
+        "node_id": "reference_http",
+        "evaluation_id": "reference-1795166242528061202:4:reference_http",
+        "iteration": 4,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "source_kind": "reference",
+          "equation": "p = 100000 + 1000*m",
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1",
+          "internal_residuals": {
+            "reference_mass_balance_kg_s": 0.0,
+            "reference_total_enthalpy_balance_W": 0.0
+          },
+          "transport_wall_seconds": 0.0010910689998127054,
+          "solver_exit_code": 0
+        },
+        "elapsed_seconds": 0.0011645989998214645
+      },
+      {
+        "node_id": "summary",
+        "evaluation_id": "reference-1795166242528061202:4:summary",
+        "iteration": 4,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "b2a9853ded2195a60ea5aaf38dfba0fe2eb080f5016a6dd3485c319a1dd64622"
+        },
+        "elapsed_seconds": 0.00017878700009532622
+      },
+      {
+        "node_id": "feedback",
+        "evaluation_id": "reference-1795166242528061202:4:feedback",
+        "iteration": 4,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {},
+        "elapsed_seconds": 1.5052999970066594e-05
+      },
+      {
+        "node_id": "boundary",
+        "evaluation_id": "reference-1795166242528061202:5:boundary",
+        "iteration": 5,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "ac6931e7d699b18b4e28ffa63bbf03ae8e757fa1a2cf5d772c7173fc4a7eb084",
+          "equation_of_state_verified": false,
+          "prescribed_fields": [
+            "mass_flux",
+            "total_enthalpy"
+          ],
+          "boundary_conservation": {
+            "passed": true,
+            "mass": {
+              "actual": -2.02020201,
+              "target": -2.02020201,
+              "absolute_error": 0.0,
+              "allowed_error": 3.02020201e-10,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "total_enthalpy_flow": {
+              "actual": -606060.6030000001,
+              "target": -606060.6030000001,
+              "absolute_error": 0.0,
+              "allowed_error": 6.160606030000001e-05,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "units": {
+              "mass": "kg/s",
+              "total_enthalpy_flow": "W"
+            }
+          },
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1"
+        },
+        "elapsed_seconds": 0.00027957700012848363
+      },
+      {
+        "node_id": "reference_http",
+        "evaluation_id": "reference-1795166242528061202:5:reference_http",
+        "iteration": 5,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "source_kind": "reference",
+          "equation": "p = 100000 + 1000*m",
+          "conservation_residuals": {
+            "mass": 1.4703957165105742e-06,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1",
+          "internal_residuals": {
+            "reference_mass_balance_kg_s": 4.440892098500626e-16,
+            "reference_total_enthalpy_balance_W": 0.0
+          },
+          "transport_wall_seconds": 0.0010880549998546485,
+          "solver_exit_code": 0
+        },
+        "elapsed_seconds": 0.0011656210003820888
+      },
+      {
+        "node_id": "summary",
+        "evaluation_id": "reference-1795166242528061202:5:summary",
+        "iteration": 5,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "b2a9853ded2195a60ea5aaf38dfba0fe2eb080f5016a6dd3485c319a1dd64622"
+        },
+        "elapsed_seconds": 0.00020339299999250215
+      },
+      {
+        "node_id": "feedback",
+        "evaluation_id": "reference-1795166242528061202:5:feedback",
+        "iteration": 5,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {},
+        "elapsed_seconds": 1.518199997008196e-05
+      },
+      {
+        "node_id": "boundary",
+        "evaluation_id": "reference-1795166242528061202:6:boundary",
+        "iteration": 6,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "ac6931e7d699b18b4e28ffa63bbf03ae8e757fa1a2cf5d772c7173fc4a7eb084",
+          "equation_of_state_verified": false,
+          "prescribed_fields": [
+            "mass_flux",
+            "total_enthalpy"
+          ],
+          "boundary_conservation": {
+            "passed": true,
+            "mass": {
+              "actual": -2.0202020200999997,
+              "target": -2.0202020200999997,
+              "absolute_error": 0.0,
+              "allowed_error": 3.0202020201e-10,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "total_enthalpy_flow": {
+              "actual": -606060.6060299999,
+              "target": -606060.6060299999,
+              "absolute_error": 0.0,
+              "allowed_error": 6.160606060299999e-05,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "units": {
+              "mass": "kg/s",
+              "total_enthalpy_flow": "W"
+            }
+          },
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1"
+        },
+        "elapsed_seconds": 0.0002142690000255243
+      },
+      {
+        "node_id": "reference_http",
+        "evaluation_id": "reference-1795166242528061202:6:reference_http",
+        "iteration": 6,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "source_kind": "reference",
+          "equation": "p = 100000 + 1000*m",
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 0.0
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1",
+          "internal_residuals": {
+            "reference_mass_balance_kg_s": 0.0,
+            "reference_total_enthalpy_balance_W": 0.0
+          },
+          "transport_wall_seconds": 0.0024076050003714045,
+          "solver_exit_code": 0
+        },
+        "elapsed_seconds": 0.0025439589999223244
+      },
+      {
+        "node_id": "summary",
+        "evaluation_id": "reference-1795166242528061202:6:summary",
+        "iteration": 6,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "b2a9853ded2195a60ea5aaf38dfba0fe2eb080f5016a6dd3485c319a1dd64622"
+        },
+        "elapsed_seconds": 0.000193399000181671
+      },
+      {
+        "node_id": "feedback",
+        "evaluation_id": "reference-1795166242528061202:6:feedback",
+        "iteration": 6,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {},
+        "elapsed_seconds": 1.5113000245037256e-05
+      },
+      {
+        "node_id": "boundary",
+        "evaluation_id": "reference-1795166242528061202:7:boundary",
+        "iteration": 7,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "ac6931e7d699b18b4e28ffa63bbf03ae8e757fa1a2cf5d772c7173fc4a7eb084",
+          "equation_of_state_verified": false,
+          "prescribed_fields": [
+            "mass_flux",
+            "total_enthalpy"
+          ],
+          "boundary_conservation": {
+            "passed": true,
+            "mass": {
+              "actual": -2.0202020202010003,
+              "target": -2.0202020202010003,
+              "absolute_error": 0.0,
+              "allowed_error": 3.0202020202010003e-10,
+              "normalized_residual": 0.0,
+              "passed": true
+            },
+            "total_enthalpy_flow": {
+              "actual": -606060.6060603001,
+              "target": -606060.6060603,
+              "absolute_error": 1.1641532182693481e-10,
+              "allowed_error": 6.160606060603002e-05,
+              "normalized_residual": 1.8896732023073074e-06,
+              "passed": true
+            },
+            "units": {
+              "mass": "kg/s",
+              "total_enthalpy_flow": "W"
+            }
+          },
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 1.8896732023073074e-06
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1"
+        },
+        "elapsed_seconds": 0.0002469179999025073
+      },
+      {
+        "node_id": "reference_http",
+        "evaluation_id": "reference-1795166242528061202:7:reference_http",
+        "iteration": 7,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "source_kind": "reference",
+          "equation": "p = 100000 + 1000*m",
+          "conservation_residuals": {
+            "mass": 0.0,
+            "energy": 1.8896732023073079e-06
+          },
+          "conservation_residual_definition": "absolute_error / allowed_error; accept <= 1",
+          "internal_residuals": {
+            "reference_mass_balance_kg_s": 0.0,
+            "reference_total_enthalpy_balance_W": 1.1641532182693481e-10
+          },
+          "transport_wall_seconds": 0.00108565099981206,
+          "solver_exit_code": 0
+        },
+        "elapsed_seconds": 0.0011621660000855627
+      },
+      {
+        "node_id": "summary",
+        "evaluation_id": "reference-1795166242528061202:7:summary",
+        "iteration": 7,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {
+          "geometry_sha256": "b2a9853ded2195a60ea5aaf38dfba0fe2eb080f5016a6dd3485c319a1dd64622"
+        },
+        "elapsed_seconds": 0.00017889799983095145
+      },
+      {
+        "node_id": "feedback",
+        "evaluation_id": "reference-1795166242528061202:7:feedback",
+        "iteration": 7,
+        "success": true,
+        "timeout_seconds": 5,
+        "diagnostics": {},
+        "elapsed_seconds": 1.4891999853716698e-05
+      }
+    ],
+    "provenance": {
+      "boundary": {
+        "source_kind": "operator",
+        "operator": "mass_flow_inlet",
+        "evaluation_id": "reference-1795166242528061202:7:boundary",
+        "mesh_id": "reference-mesh-36b0403edc600559b7e72f3f7269fc355e066971588e54c35c6461029db00ec5"
+      },
+      "reference_http": {
+        "model_id": "eight-face-analytical-reference",
+        "model_version": "1",
+        "solver_name": "analytical-reference-bridge",
+        "solver_version": "1",
+        "case_sha256": "6ed7993685c4e71bc7da14305f22a18a267dbc36e16f2bd6e2f7b82569819f98",
+        "mesh_sha256": "36b0403edc600559b7e72f3f7269fc355e066971588e54c35c6461029db00ec5",
+        "source_kind": "reference",
+        "protocol": "dsnnml-steady-model-v1",
+        "evaluation_id": "reference-1795166242528061202:7:reference_http",
+        "input_sha256": "d2a2e7e32ba89254b27609491c70674176eee344de8c7f30ca0167f326683be0",
+        "engineering_validated": false
+      },
+      "summary": {
+        "source_kind": "operator",
+        "operator": "surface_summary",
+        "evaluation_id": "reference-1795166242528061202:7:summary",
+        "mesh_id": "reference-mesh-36b0403edc600559b7e72f3f7269fc355e066971588e54c35c6461029db00ec5"
+      },
+      "feedback": {
+        "source_kind": "reference",
+        "evaluation_id": "reference-1795166242528061202:7:feedback",
+        "equation": "m = 2 + 1e-5*(p - 100000)",
+        "engineering_validated": false
+      }
+    },
+    "elapsed_seconds": 0.015287056000033772,
+    "rollback_errors": {},
+    "error": null,
+    "schema_version": "1.0",
+    "mode": "steady_gauss_seidel",
+    "state_known": true,
+    "last_trial_diagnostic_only": false
+  },
+  "real_connection_missing": [
+    "actual solver bridge endpoint and credentials",
+    "real mesh/case/physical properties/boundary identities",
+    "real run results and independent engineering acceptance"
+  ]
+}

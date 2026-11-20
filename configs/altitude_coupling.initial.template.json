@@ -1,0 +1,38 @@
+{
+  "target_mass_flow": 2.0,
+  "inlet_mass_flux": [
+    0.0,
+    0.0
+  ],
+  "inlet_total_enthalpy": [
+    0.0,
+    0.0
+  ],
+  "field_density": [
+    0.0,
+    0.0
+  ],
+  "field_velocity": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "field_total_enthalpy": [
+    0.0,
+    0.0
+  ],
+  "field_pressure": [
+    0.0,
+    0.0
+  ],
+  "section_mass_flow": 0.0,
+  "section_total_enthalpy": 0.0,
+  "section_pressure": 0.0
+}
