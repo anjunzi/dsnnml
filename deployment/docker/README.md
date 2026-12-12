@@ -1,6 +1,6 @@
 # 离线 Ubuntu 部署
 
-**2026-12-13：`e3b162d` 已在本机 Ubuntu WSL 完成 CPU、GPU 及独立 MinIO＋CPU 验收，尚未签发新的正式两包。** 见[实测范围](SPLIT_DELIVERY.md)和[当前队列](../../design/当前推进计划-20261124.md)。默认 CPU/GPU 镜像不含 S3 客户端或 MinIO 服务；测试客户端和网络配置不直接用于后端实例。旧两包按原版本成套使用。Linux TPE暂停、WIN01待审、FMU暂缓。
+**2026-12-13 新两包请先看[交付核对单](交付核对-20261213.md)**，再按[快速启动](QUICKSTART_OFFLINE.md)操作。离线受控候选，未获生产批准。CPU/GPU 镜像均带客户端，S3 只接受限定 CPU 订单。旧版历史摘要不得用于新包。[当前队列](../../design/当前推进计划-20261124.md)。Linux TPE暂停、WIN01待审、FMU暂缓。
 
 > **2026-11-25 运行时变更：**开发入口已回迁至 Python 3.8.20 / PyTorch 2.4.1，限定离线/受控环境与可信输入，不是联网生产安全基线。Windows/Linux本轮CPU兼容范围已验，旧Windows主环境已清理；GPU和更广恢复范围未复验。Windows使用 `.venv38`；S3依赖使用 `deployment/validation/requirements-s3-py38.txt`。本轮实测、待验与清理见[回迁记录](../../design/Python38受控回迁与清理记录.md)。本文此前3.12和旧候选通过数均按历史保留，不自动继承到新运行时；旧两包不回写、不重打包。
 

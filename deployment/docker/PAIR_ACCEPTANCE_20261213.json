@@ -1,0 +1,303 @@
+{
+  "date": "2026-12-13",
+  "scope": "controlled_offline_candidate_only",
+  "production_approved": false,
+  "registry": "DELIVERY_VERSIONS_20261213.json",
+  "source_commit": "89c017b7438f26895febed36c06232e09c84915b",
+  "transport_commit": "228bf07352e7da7488021dae9eb607604e270bda",
+  "plan_sha256": "6a5411325ac93868a2389846aebf89745fd950a8e74f57efb8a78fcbcb34f9fd",
+  "environment_zip_sha256": "7e5284d78a4573aa88d2e4eabca54e949afc1bdf6c8c8beac243ee3822384f40",
+  "release_zip_sha256": "3bc0d671342e14e444e43574cf81ca34db8989a5d1cbdd16d821a065de003f80",
+  "host": {
+    "linux": "WSL2 Ubuntu 20.04.4 x86_64",
+    "same_docker_engine": true,
+    "python": "3.8.20",
+    "torch": "2.4.1",
+    "cuda": "12.1",
+    "gpu": "RTX 3060 Laptop 6144 MiB",
+    "driver": "566.36"
+  },
+  "transport": {
+    "cpu_distributions": 64,
+    "gpu_distributions": 77,
+    "source_files": 3277,
+    "installed_files": 735,
+    "embedded_historical_models": 21,
+    "original_bad_release_sha256": "9faf9ddef5ba1baf79d5bfe2452e441a5ea2c7e12713e374ec21b8165f0c6f0e",
+    "initial_unzip_missing": 226,
+    "final_unzip_missing": 0,
+    "changed_payload_files": 0,
+    "original_failure_retained": true
+  },
+  "apps": {
+    "gpu": {
+      "image_id": "sha256:e00a965c29598d547f44f274965415f65495a47c70826f13faeff51fd1f35ee1",
+      "compose": {
+        "verified_public_operations": 133,
+        "preflight": true,
+        "orders": [
+          {
+            "order_id": "po-e3e175a9d1a8",
+            "job_id": "b21345200965",
+            "status": "succeeded",
+            "acceptance_status": "not_requested",
+            "components": [
+              "LSTMBlackbox"
+            ],
+            "executors": [
+              "node_process"
+            ],
+            "onnx_bytes": 4189,
+            "onnx_checksum": "sha256:1938fc39364a009123e1e9c67faa4315d7c2211cce54e1fa5c3fcd888fb5acda",
+            "onnx_structure_valid": true,
+            "device": "cuda:0",
+            "stages": [
+              "cuda:0"
+            ]
+          },
+          {
+            "order_id": "po-25fd55c923de",
+            "job_id": "a7f9f16280fe",
+            "status": "succeeded",
+            "acceptance_status": "passed",
+            "components": [
+              "PODReducer",
+              "GNNTopologyModel",
+              "PODDecoder"
+            ],
+            "executors": [
+              "node_process",
+              "node_process",
+              "node_process"
+            ],
+            "onnx_bytes": 6630,
+            "onnx_checksum": "sha256:2c40149776835882301509eb955c2b0ad9e1b1b07b7f9054c5ca51124cc93027",
+            "onnx_structure_valid": true,
+            "device": "cuda:0",
+            "stages": [
+              "cuda:0",
+              "cuda:0",
+              "cuda:0"
+            ]
+          }
+        ]
+      },
+      "inference": {
+        "batch": [
+          1,
+          2,
+          4
+        ],
+        "steps": 4,
+        "nonzero_hc": true,
+        "finite": true,
+        "single_vs_batched": true,
+        "onnxruntime": "1.19.2",
+        "hashes": [
+          "1938fc39364a009123e1e9c67faa4315d7c2211cce54e1fa5c3fcd888fb5acda",
+          "2c40149776835882301509eb955c2b0ad9e1b1b07b7f9054c5ca51124cc93027"
+        ]
+      },
+      "storage_cpu_order": {
+        "status": "passed",
+        "algorithm": "sha256:e00a965c29598d547f44f274965415f65495a47c70826f13faeff51fd1f35ee1",
+        "storage": "sha256:8716ebaf1858c6978b1b830ac24b8a1229c696b424492f147c3b5c8bf5f57736",
+        "old_versions": 842,
+        "unchanged_digest": "b752de688a5780268c8797aaff4cd5d0fdf1633947a32742fbc60508c383caa8",
+        "version_delta": 4,
+        "roles": [
+          "manifest",
+          "model",
+          "model_card"
+        ],
+        "readonly_write_denied": true,
+        "version_readback": true,
+        "service_restart": true,
+        "job_id": "42b95bac584e",
+        "production_approved": false
+      }
+    },
+    "cpu": {
+      "image_id": "sha256:cefba6b1a066d35f9b7121e392e4b39707dd993ba211e782ca0cd1970d04d9b7",
+      "compose": {
+        "verified_public_operations": 133,
+        "preflight": true,
+        "orders": [
+          {
+            "order_id": "po-245e163a18a4",
+            "job_id": "e73633119bcf",
+            "status": "succeeded",
+            "acceptance_status": "not_requested",
+            "components": [
+              "LSTMBlackbox"
+            ],
+            "executors": [
+              "node_process"
+            ],
+            "onnx_bytes": 4189,
+            "onnx_checksum": "sha256:c97853083c7c538461dde103d1963a36f04ee1fe9ebbd89b6eb279a387d68bba",
+            "onnx_structure_valid": true
+          },
+          {
+            "order_id": "po-d34f6572cc9f",
+            "job_id": "8bbcbe516523",
+            "status": "succeeded",
+            "acceptance_status": "passed",
+            "components": [
+              "PODReducer",
+              "GNNTopologyModel",
+              "PODDecoder"
+            ],
+            "executors": [
+              "node_process",
+              "node_process",
+              "node_process"
+            ],
+            "onnx_bytes": 6630,
+            "onnx_checksum": "sha256:58d3d6779146654e90d4aec176fc2bd5ae0b86c0aca09150460d566b4544c71a",
+            "onnx_structure_valid": true
+          }
+        ]
+      },
+      "inference": {
+        "batch": [
+          1,
+          2,
+          4
+        ],
+        "steps": 4,
+        "nonzero_hc": true,
+        "finite": true,
+        "single_vs_batched": true,
+        "onnxruntime": "1.19.2",
+        "hashes": [
+          "c97853083c7c538461dde103d1963a36f04ee1fe9ebbd89b6eb279a387d68bba",
+          "58d3d6779146654e90d4aec176fc2bd5ae0b86c0aca09150460d566b4544c71a"
+        ]
+      },
+      "storage_cpu_order": {
+        "status": "passed",
+        "algorithm": "sha256:cefba6b1a066d35f9b7121e392e4b39707dd993ba211e782ca0cd1970d04d9b7",
+        "storage": "sha256:8716ebaf1858c6978b1b830ac24b8a1229c696b424492f147c3b5c8bf5f57736",
+        "old_versions": 838,
+        "unchanged_digest": "a359b18c2f639667bd00fae61d20d0ea4cc051a19ce421f7418f6cd4ae6889e8",
+        "version_delta": 4,
+        "roles": [
+          "manifest",
+          "model",
+          "model_card"
+        ],
+        "readonly_write_denied": true,
+        "version_readback": true,
+        "service_restart": true,
+        "job_id": "f06bb6328a02",
+        "production_approved": false
+      }
+    }
+  },
+  "direct_cuda_s3_rejected": {
+    "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+    "reasons": [
+      "S3_INPUT_NOT_READY"
+    ],
+    "http_status": "422",
+    "no_jobs": true
+  },
+  "isolated_minio_stopped": true,
+  "required_suites": {
+    "cpu-cpu-stop": {
+      "counts": {
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "verification_sha256": "f90a9f81e87cebc4a7b82592778053bde4efd9a93308a7a25cea90af2595eb9d",
+      "runtime_sha256": "1da806a1013779b150d3fe9cf542dee9900ec19f442361836a9402055dcbb417",
+      "junit_sha256": "7e99e121a892f626621e2ab879c0a7c87e2488a4d1f328c5682877ccbeb1ddf9"
+    },
+    "cpu-grpc": {
+      "counts": {
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "verification_sha256": "35d9adff143457f5d128daf81bea6acb59538a0968d2f47993cf7f0fe71c9a2c",
+      "runtime_sha256": "16727342fb9e7c596f479608fbc83bc14e82d756c3aaf05f0ee51220e4d8ec2c",
+      "junit_sha256": "efec8cb238efe4c9ff5ae192f5e2abbc0fa2964891d932b711d5a7ee554f8961"
+    },
+    "cpu-linux-fence": {
+      "counts": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "verification_sha256": "333ca79d7890ea0b772b645f206dc3384d1ad0dfca364bb95508f4bbc9a00103",
+      "runtime_sha256": "d4e7b758f6da79cb9aa1fb1d80e399e5f71d209653a5a0fcf854eed0ef479a0f",
+      "junit_sha256": "3bdac7f5856a6adb8d996d6c4a3b90285c2b02a3d4484464c8a609ef0b0f1e65"
+    },
+    "gpu-gpu": {
+      "counts": {
+        "tests": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "verification_sha256": "2139ea6f89d988545ed5b7d36161aeee79a9a0ee48e7a24a1611777cf529b23d",
+      "runtime_sha256": "5b27b6fd02af334b67aea4cafbde62c561cd1933d43da613f947478f4c694fc6",
+      "junit_sha256": "d1068c4708a6db42798490201a7ae17dcec84555347f1e2c539a5a859c00b1e0"
+    },
+    "gpu-gpu-stop": {
+      "counts": {
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "verification_sha256": "dd25ba6d2fe1537ff0625ded58da1240462f80cc4334f46037fdf924bfe50f31",
+      "runtime_sha256": "6e6d35af4b40d79296a0aac40a32e6e4c8d529ecdeac2154d432d9d5478b0697",
+      "junit_sha256": "fedbaada09f099d20c2f20bef865ea2cb46b7427849289396d834a6d4c9ad269"
+    },
+    "gpu-grpc": {
+      "counts": {
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "verification_sha256": "d6e8285a7a4a94721b3b530b02e08964fdfef9c5e648b217075b4e0a87a9f402",
+      "runtime_sha256": "16e4249ce7d4befd76c274453b388a443ccc9ce7de74fbc999a9b03439ca9dc4",
+      "junit_sha256": "90a742725e3d3f325ebe1d93f2f0877d5415998c95618b3d19bb5d776033564d"
+    }
+  },
+  "required_executions": 54,
+  "additional_cpu_recovery_with_overlap": {
+    "passed": true,
+    "suite": "cpu",
+    "image_id": "sha256:cefba6b1a066d35f9b7121e392e4b39707dd993ba211e782ca0cd1970d04d9b7",
+    "counts": {
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "harness_unchanged": true,
+    "application_unchanged": true,
+    "production_approved": false
+  },
+  "first_attempt_notes": [
+    "Ubuntu Info-ZIP 6.00 recoded Windows UTF-8 names. Rewrapped unchanged release payload using Unix metadata. Retested ordinary unzip and start-offline.sh on both variants.",
+    "WSL test client transient MKL load error and file access error before individual prefixes were created. Isolated imports and replays succeeded with no dependency change; cause not established."
+  ],
+  "excluded": [
+    "GPU training with direct S3 I/O",
+    "backend-owned endpoint",
+    "cross-host recovery",
+    "production authorization",
+    "business accuracy",
+    "capacity"
+  ],
+  "local_evidence": ".artifact-work/final38-1213/"
+}
