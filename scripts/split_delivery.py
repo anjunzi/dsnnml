@@ -300,7 +300,15 @@ def archive(folder, pin, kind, output):
         allowZip64=True,
     ) as stream:
         for name in sorted(files):
-            stream.write(folder / name, folder.name + "/" + name)
+            path = folder / name
+            entry = zipfile.ZipInfo.from_file(path, folder.name + "/" + name)
+            # Ubuntu Info-ZIP 6.0 recodes Windows entries even with UTF-8 bit 11.
+            # The target is Linux. Stream large image files without buffering them.
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            entry.compress_type = stream.compression
+            with path.open("rb") as source, stream.open(entry, "w") as target:
+                shutil.copyfileobj(source, target, length=1024 * 1024)
     if inventory(folder) != files:
         raise ValueError("package changed during transport archive creation")
     return dict(archive=str(output), sha256=old.sha(output), size=output.stat().st_size)

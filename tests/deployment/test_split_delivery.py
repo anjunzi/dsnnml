@@ -130,6 +130,29 @@ def test_environment_changes_are_refused_without_loading_images(tmp_path, fault)
     assert result.returncode == 1, result.stdout + result.stderr
 
 
+def test_release_zip_uses_linux_utf8_filenames_even_when_built_on_windows(tmp_path):
+    from scripts.split_delivery import seal
+
+    root = tmp_path / "release"
+    root.mkdir()
+    name = "交付说明.md"
+    (root / name).write_bytes(b"delivery")
+    pin = seal(root, "dsnnml_release")["manifest_sha256"]
+    path = tmp_path / "release.zip"
+    result = subprocess.run([
+        sys.executable, "-B", "-m", "scripts.split_delivery", "archive", "--directory", str(root),
+        "--manifest-sha256", pin, "--kind", "dsnnml_release", "--output", str(path),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    with zipfile.ZipFile(path) as archive:
+        entry = archive.getinfo("release/" + name)
+        assert entry.create_system == 3 and entry.flag_bits & 0x800
+        assert archive.read(entry) == b"delivery"
+    if sys.platform.startswith("linux"):
+        subprocess.run(["unzip", "-q", str(path), "-d", str(tmp_path / "unpacked")], check=True)
+        assert (tmp_path / "unpacked/release" / name).read_bytes() == b"delivery"
+
+
 def test_transport_archive_requires_matching_pin_and_new_destination(tmp_path):
     root, pin = environment(tmp_path)
     output = tmp_path / "transport.zip"
