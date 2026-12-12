@@ -2,14 +2,34 @@
 
 ## 2026-12-13 已确认范围（优先于下方历史批次）
 
-**本机 CPU 候选已验，尚未签发新两包。** 测试 MinIO 独立运行，交付后由后端提供外部 MinIO。默认 CPU 候选仅使用本地数据，不含 MinIO 服务或 S3 SDK。接入前由后端/运维提供端点、受信 CA、开启版本控制的桶、限定前缀及相互独立的读写权限；批准配置文件和摘要分开传递。由受控启动环境注入 `DSNNML_S3_ACCESS_KEY`、`DSNNML_S3_SECRET_KEY` 以及独立的 `DSNNML_S3_OUTPUT_ACCESS_KEY`、`DSNNML_S3_OUTPUT_SECRET_KEY`，仅挂载文件不会自动读取凭据。不得写入请求、Git、镜像或日志。算法服务仍持久保存任务、恢复与停止凭据。
+**冻结源码 `e3b162d` 已在指定的本机 WSL 目标完成两条独立验证：本地数据＋GPU；外部 MinIO＋CPU。尚未签发新两包。** 默认 CPU/GPU 镜像不含 MinIO 服务或 S3 SDK。后端提供外部 MinIO，运维提供端点、受信 CA、开启版本控制的桶、限定前缀及相互独立的读写权限；批准配置文件和摘要分开传递。由受控启动环境注入 `DSNNML_S3_ACCESS_KEY`、`DSNNML_S3_SECRET_KEY` 以及独立的 `DSNNML_S3_OUTPUT_ACCESS_KEY`、`DSNNML_S3_OUTPUT_SECRET_KEY`，使用 STS 时分别注入 `DSNNML_S3_SESSION_TOKEN`、`DSNNML_S3_OUTPUT_SESSION_TOKEN`。仅挂载文件不会自动读取凭据。不得写入请求、Git、镜像或日志。算法服务仍持久保存任务、恢复与停止凭据。
 
 - **默认 CPU**：59项（含 gRPC、Optuna）。容器内监听 `0.0.0.0`、process 执行，宿主只发布回环端口；断网由宿主保障，不能用回环发布代替出站控制。
-- **对接后端 MinIO 前**：单独准备64项客户端环境。现行 `scripts/serve.py` 要求应用进程绑定 `127.0.0.1`、thread 和绝对 jobs 目录。宿主端口映射不是容器内回环。不能直接给默认 Compose 追加 S3 参数；先审定入口与网络边界，再验 TLS、权限、固定版本/摘要、任务持久化与严格恢复。
+- **对接后端 MinIO**：本次独立 CPU 客户端验收镜像使用64项依赖，服务端不是算法镜像的一部分。现行 `scripts/serve.py` 要求应用进程绑定 `127.0.0.1`、thread 和绝对 jobs 目录。宿主端口映射不是容器内回环。不能直接给默认 Compose 追加 S3 参数；交付时需单独配置访问边界及调用入口，并复验后端实例权限。
 - **旧包保留，不混装**：`ENV-PY38-LINUX-AMD64-20261113.1` 与 `REL-0.1.16-20261114.1` 仅作历史配对。当前环境复用门禁为 `review_required`，不能仅替换 release，也不能据此推断必须重建。审查运行输入、导入和动态调用后决定。比较用版本不是签发版本。
-- **正式交付前**：现有两包工具要求 CPU/GPU 镜像身份，release 还要核对环境复用合同。本次仅独立 CPU 验收，未绕过门禁签发。请提供 Ubuntu 版本、架构、Docker/Compose 版本；GPU 另需型号、显存、驱动和 NVIDIA Container Toolkit 条件。
+- **正式交付前**：本轮目标已确定为本机 WSL，无需等待另一台 Ubuntu 的配置。两包工具仍需校验环境、release 和配置身份；不能把单独环境 tar、源码 ZIP 或客户端验收镜像当作正式交付包。更换宿主、驱动或后端存储实例时需重新核对对应条件。
 
-### 2026-12-13 本机验收记录（非生产）
+### 2026-12-13 WSL GPU 与真实 MinIO 验收
+
+WSL2 Ubuntu 20.04.4 x86_64（内核 5.15.167.4），Docker 客户端 28.1.1、Docker Desktop 引擎 29.9.3、Compose 5.7.0。RTX 3060 Laptop 6144 MiB，驱动 566.36。与下文 CPU 候选共用源码及应用 wheel；本轮 Docker 操作均在本机，未推送镜像。
+
+| 验收路径 | 实际结果 |
+|---|---|
+| GPU 离线构建 | Python 3.8.20、torch 2.4.1+cu121、CUDA 12.1、cuDNN 90100，张量计算及安装载荷核对通过。环境 tar 的9个 OCI 对象通过校验，由 WSL 在同一引擎重载、ID 不变。不是空机安装。 |
+| GPU 镜像断网专项 | 恢复12项、停止凭据/退出11项、gRPC 7项通过，无跳过。gRPC 是通信验证，不表示使用 GPU 运算。 |
+| WSL Compose | 使用 `compose.offline.yaml` 加 `compose.offline.gpu.yaml`，选择 GPU 0，实际订单明确指定 `device: cuda:0`。预检和任务阶段均记录 cuda:0。LSTM、POD→GNN→PODDecoder 下载成功；前者未要求精度门槛，后者通过样例条件。两个 ONNX 在断网 CPU 容器完成批量1/2/4及逐条对照，LSTM 非零状态回传4步。 |
+| 独立 MinIO＋客户端 | [本机临时实例](../minio-test/README.md)，仅合成数据。独立 CPU 客户端在59包应用镜像上从已核验的 D119 清单离线补5项，未修改默认镜像。真实 HTTP 单轮 LSTM：版本化输入、整单预检、训练、模型下载、3项固定版本产物回读、重启后幂等通过。只读会话写入获403。 |
+| 发布中断 | WSL 下真实模型卡 PUT 后模拟丢失成功响应、撤销本次发布会话。旧权限重试拒绝；独立服务进程换会话后新 Run 仅交付，不再训练或重新导出。保留原部分产物，5项检查通过。 |
+
+本机证据 `.artifact-work/rc38-target-1213/summary.json`，SHA-256 `14a3a0d07a0c22ab325fc17e77128081eb46eb2f62609bc0fa1291b3f6eae731`。下列为验收身份，不是生产批准：
+
+- GPU 环境：`sha256:0d2ec3bd4ccdaff5431f2286befdb8a43b7920c07e553c18a71ca3ab1fdc7ca5`；环境 tar：`sha256:fc2582ac3f56e7064ea94876fa8643cc59d3d9361cd27897c0f2af18784131e8`。
+- GPU 应用：`sha256:b614f71b3b511e12a922520f769b5621274ec81d8639801ca5f83918df689121`。
+- 独立 CPU＋S3 客户端：`sha256:27ad6d711d2828fab85f821132fc33602f3918214507cbb42444213dbfe7cd81`。
+
+两条路径不可合并解读为 GPU＋S3 已开放；未在后端正式实例测试，未验证跨宿主恢复、生产容量或生产出站策略。
+
+### 2026-12-13 前一批默认 CPU 验收记录（非生产）
 
 干净提交 `e3b162d9d19e8a45a3e2aacdc49b634a7078fc65`，Python 3.8.20 / torch 2.4.1+cpu / linux/amd64。下列 SHA-256 仅标识本机候选，验收后的文档和测试修订未进入镜像。原始记录位于本机 `.artifact-work/rc38-1213/`。原部署测试仍预期16份模板，漏计已入库的 ResNet-18；后续改为逐项核对17份模板和数据摘要，运行代码与样例未变。
 

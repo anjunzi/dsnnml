@@ -1,6 +1,6 @@
 # DSNNML 算法服务
 
-> **2026-12-13：CPU 候选 `e3b162d` 已冻结、推送并通过本机限定验收，尚未签发正式离线包。** [验收范围与镜像身份](deployment/docker/SPLIT_DELIVERY.md) · [剩余事项](design/当前推进计划-20261124.md)。原型已对齐18项目录。默认 CPU 镜像使用本地数据；外部 MinIO 接入需单独的 S3 客户端配置与验收。不要将新源码替换进历史交付包。
+> **2026-12-13：冻结候选 `e3b162d` 已通过本机 Ubuntu WSL 的 CPU、GPU 验收，尚未签发正式新包。** [验收范围与镜像身份](deployment/docker/SPLIT_DELIVERY.md) · [剩余事项](design/当前推进计划-20261124.md)。原型已对齐18项目录。默认镜像使用本地数据；[独立 MinIO 接入](design/S3生产输入接入指南.md)已用专用 CPU 客户端验证，未验证 GPU 与 S3 联用。
 
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
 本仓库不实现正式前端、业务数据库、用户权限或审批平台。
@@ -41,7 +41,7 @@
 
 历史 Python 3.8 环境仅更 release 的结果见[原交付验收](deployment/docker/release-only-acceptance-20261114.json)，不转计当前候选。Linux TPE 的[最后私有阶段证据](design/LinuxTPE成功导出后退出接管验收记录.json)按原候选保留；自动推进暂停，公开 Linux 入口仍关闭。WIN01待审、FMU暂缓。
 现有 `scripts.offline_delivery` 仍是完整服务镜像联合包流程，不能冒充新两份式工具。
-本轮不生成新交付包；完成受控回迁验收后另行决定。目标 Ubuntu/GPU 配置及正式部署批准单独确认。历史两包的操作见[快速部署](deployment/docker/QUICKSTART_OFFLINE.md)与[分步规范](deployment/docker/SPLIT_DELIVERY.md)。
+本轮目标为本机 WSL，验收镜像不替代正式交付包。历史两包须成套使用，不混入新源码，操作见[快速部署](deployment/docker/QUICKSTART_OFFLINE.md)与[分步规范](deployment/docker/SPLIT_DELIVERY.md)。
 
 ## 算法与模型
 
