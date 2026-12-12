@@ -3,7 +3,8 @@
 import copy
 import hashlib
 import os
-from datetime import datetime, timezone
+from datetime import datetime
+from datetime import timezone
 from pathlib import Path
 
 from dsnnml.domain.cancellation import CancellationToken

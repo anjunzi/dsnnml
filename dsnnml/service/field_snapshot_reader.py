@@ -34,13 +34,16 @@ class FieldSnapshotDetails:
 
 
 def read_field_snapshot_details(path, *, sha256, node_id, execution_fingerprint, expected_parameters=None,
-                                candidate_id=None, check=lambda: None):
+                                candidate_id=None, check=lambda: None, read_guard=None):
     """Return an independent CPU model and evidence; never fit or restore training.
 
     Reads the bounded file twice so changes during decoding/validation fail
     closed. This does not authenticate a caller-provided path or digest, nor
     prove that the artifact remains unchanged after this function returns.
     """
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = require_independent_path if read_guard is None else read_guard
     check()
     if (not isinstance(sha256, str) or re.fullmatch("[0-9a-f]{64}", sha256) is None
             or not isinstance(node_id, str) or not node_id or node_id.strip() != node_id
@@ -51,7 +54,7 @@ def read_field_snapshot_details(path, *, sha256, node_id, execution_fingerprint,
 
     def pinned_bytes():
         check()
-        raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING")
+        raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING", read_guard=guard)
         check()
         if hashlib.sha256(raw).hexdigest() != sha256:
             raise ValueError("FieldSurrogate snapshot checksum mismatch")
@@ -79,6 +82,7 @@ def read_field_snapshot_details(path, *, sha256, node_id, execution_fingerprint,
         root = copy.deepcopy(payload["root_fit"])
     pinned_bytes()
     check()
+    guard(path)
     return FieldSnapshotDetails(model, evidence, root, copy.deepcopy(payload["history"]))
 
 

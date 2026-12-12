@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/cnn-temporal-inference-metadata-v1.schema.json",
+  "title": "预置冻结CNN→LSTM原始推理说明 v1",
+  "description": "原执行器基于真实完整ONNX生成。固定二维网格历史到下一时刻目标向量；模型内含冻结编码与尺度变换，无外露状态。此Schema不是发布授权或训练恢复合同；须独立原执行回执、权威订单和ONNX原始拟合事实重验。源CNN与训练数据不随文件上传；未知物理单位/坐标不推断。服务准入仍须独立验收。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "execution_shape",
+    "source_run_id",
+    "order_id",
+    "order_checksum",
+    "model",
+    "model_identity",
+    "dataset_identity",
+    "cnn_source",
+    "source_data",
+    "geometry",
+    "variables",
+    "temporal",
+    "inference"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "cnn-temporal-inference-metadata-v1"
+    },
+    "execution_shape": {
+      "const": "cnn_temporal_v1"
+    },
+    "source_run_id": {
+      "$ref": "#/$defs/label"
+    },
+    "order_id": {
+      "$ref": "#/$defs/label"
+    },
+    "order_checksum": {
+      "$ref": "#/$defs/digest"
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "size_bytes",
+        "checksum"
+      ],
+      "properties": {
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456
+        },
+        "checksum": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "model_identity": {
+      "$ref": "#/$defs/hex"
+    },
+    "dataset_identity": {
+      "$ref": "#/$defs/hex"
+    },
+    "cnn_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_job_id",
+        "source_identity",
+        "order_sha256",
+        "model_sha256",
+        "checkpoint_sha256",
+        "source_dataset_sha256",
+        "stage_sha256"
+      ],
+      "properties": {
+        "source_job_id": {
+          "$ref": "#/$defs/label"
+        },
+        "source_identity": {
+          "$ref": "#/$defs/hex"
+        },
+        "order_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "checkpoint_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "source_dataset_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "stage_sha256": {
+          "$ref": "#/$defs/hex"
+        }
+      }
+    },
+    "source_data": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "description": "原CNN training_data端口的版本身份，不含URI/宿主路径或密钥。",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "artifact_id",
+          "version",
+          "checksum"
+        ],
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/$defs/label"
+          },
+          "version": {
+            "$ref": "#/$defs/label"
+          },
+          "checksum": {
+            "$ref": "#/$defs/digest"
+          }
+        }
+      }
+    },
+    "geometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spatial_shape",
+        "physical_coordinates",
+        "coordinate_unit",
+        "coordinate_system"
+      ],
+      "properties": {
+        "kind": {
+          "const": "fixed_regular_grid"
+        },
+        "spatial_shape": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 2
+          }
+        },
+        "physical_coordinates": {
+          "type": "null"
+        },
+        "coordinate_unit": {
+          "type": "null"
+        },
+        "coordinate_system": {
+          "type": "null"
+        }
+      }
+    },
+    "variables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs",
+        "targets",
+        "input_units",
+        "target_units",
+        "names_source"
+      ],
+      "properties": {
+        "inputs": {
+          "$ref": "#/$defs/names"
+        },
+        "targets": {
+          "$ref": "#/$defs/names"
+        },
+        "input_units": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/label"
+              }
+            ]
+          }
+        },
+        "target_units": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/label"
+              }
+            ]
+          }
+        },
+        "names_source": {
+          "const": "recipe"
+        }
+      }
+    },
+    "temporal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence_length",
+        "sampling_interval",
+        "time_unit",
+        "prediction_horizon_steps",
+        "training_window_stride",
+        "mode"
+      ],
+      "properties": {
+        "sequence_length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "sampling_interval": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "原数据参数sample_period_seconds，显式以秒为单位；不是stride。"
+        },
+        "time_unit": {
+          "const": "s"
+        },
+        "prediction_horizon_steps": {
+          "const": 1
+        },
+        "training_window_stride": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mode": {
+          "const": "observed_history_one_step"
+        }
+      }
+    },
+    "inference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs",
+        "outputs",
+        "state",
+        "batch_axis",
+        "flatten_order",
+        "output_order",
+        "encoder",
+        "normalization",
+        "native_reconstruction_requires_source",
+        "training_resume_supported"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/tensor"
+              },
+              {
+                "properties": {
+                  "name": {
+                    "const": "grid_history"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/tensor"
+              },
+              {
+                "properties": {
+                  "name": {
+                    "const": "next_targets"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "const": "none"
+        },
+        "batch_axis": {
+          "const": 0
+        },
+        "flatten_order": {
+          "const": "time_then_NCHW_C_order"
+        },
+        "output_order": {
+          "const": "target_variable_order"
+        },
+        "encoder": {
+          "const": "frozen_embedded"
+        },
+        "normalization": {
+          "const": "embedded"
+        },
+        "native_reconstruction_requires_source": {
+          "const": true
+        },
+        "training_resume_supported": {
+          "const": false
+        }
+      }
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?!.*[\\u0000-\\u001f]).*\\S.*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "names": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "tensor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "dtype",
+        "shape"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/label"
+        },
+        "dtype": {
+          "const": "float32"
+        },
+        "shape": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "prefixItems": [
+            {
+              "const": "batch"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ],
+          "items": false
+        }
+      }
+    }
+  }
+}

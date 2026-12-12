@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import typing as _typing
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -29,7 +30,7 @@ def _require_identifier(name: str, value: str) -> None:
         raise ValueError(f"remote execution {name} is invalid")
 
 
-def _require_json_object(name: str, value: dict[str, Any]) -> None:
+def _require_json_object(name: str, value: _typing.Dict[str, Any]) -> None:
     if not isinstance(value, dict):
         raise TypeError(f"remote execution {name} must be an object")
     try:
@@ -68,7 +69,11 @@ def _validate_remote_artifact(name: str, artifact: ArtifactRef) -> None:
         raise ValueError(f"remote execution {name}.checksum is required")
 
 
-class RemoteNodeState(str, Enum):
+class RemoteNodeState(str, Enum):  # noqa: UP042 -- Preserve qualified Python display and plain JSON value.
+    def __format__(self, format_spec):
+        # Python 3.8 otherwise formats the str mixin value, unlike Python 3.12.
+        return format(str(self), format_spec)
+
     """Worker-visible lifecycle for one logical node attempt."""
 
     QUEUED = "queued"
@@ -119,8 +124,8 @@ _REMOTE_STATE_TRANSITIONS = {
 
 
 def validate_remote_state_transition(
-    previous: RemoteNodeState | str,
-    current: RemoteNodeState | str,
+    previous: _typing.Union[RemoteNodeState, str],
+    current: _typing.Union[RemoteNodeState, str],
 ) -> None:
     """Reject lifecycle regressions while accepting duplicate status delivery."""
     try:
@@ -142,10 +147,10 @@ class RemoteResourceRequirements:
     memory_mb: int = 1024
     accelerator_kind: str = ""
     accelerator_count: int = 0
-    capabilities: tuple[str, ...] = ()
+    capabilities: _typing.Tuple[str, ...] = ()
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> RemoteResourceRequirements:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> RemoteResourceRequirements:
         if not isinstance(raw, dict):
             raise TypeError("remote resource requirements must be an object")
         capabilities = raw.get("capabilities") or []
@@ -188,7 +193,7 @@ class RemoteResourceRequirements:
         if len(set(self.capabilities)) != len(self.capabilities):
             raise ValueError("remote resource capabilities contain duplicates")
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         self.validate()
         return {
             "cpu_cores": self.cpu_cores,
@@ -222,7 +227,7 @@ class RemoteNodeTask:
     protocol_version: str = REMOTE_EXECUTION_PROTOCOL_VERSION
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> RemoteNodeTask:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> RemoteNodeTask:
         if not isinstance(raw, dict):
             raise TypeError("remote node task must be an object")
         value = cls(
@@ -281,7 +286,7 @@ class RemoteNodeTask:
             raise ValueError("remote execution lease_seconds cannot exceed timeout_seconds")
         self.requirements.validate()
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         self.validate()
         return {
             "protocol_version": self.protocol_version,
@@ -314,12 +319,12 @@ class RemoteNodeResult:
     component: str
     node_id: str
     stage_id: str
-    output_artifacts: dict[str, ArtifactRef]
-    metrics: dict[str, Any] = field(default_factory=dict)
-    outputs: dict[str, Any] = field(default_factory=dict)
+    output_artifacts: _typing.Dict[str, ArtifactRef]
+    metrics: _typing.Dict[str, Any] = field(default_factory=dict)
+    outputs: _typing.Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> RemoteNodeResult:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> RemoteNodeResult:
         if not isinstance(raw, dict):
             raise TypeError("remote node result must be an object")
         raw_artifacts = raw.get("output_artifacts") or {}
@@ -354,7 +359,7 @@ class RemoteNodeResult:
         _require_json_object("result.metrics", self.metrics)
         _require_json_object("result.outputs", self.outputs)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         self.validate()
         return {
             "request_id": self.request_id,
@@ -377,10 +382,10 @@ class RemoteNodeError:
     code: str
     message: str
     retryable: bool = False
-    details: dict[str, Any] = field(default_factory=dict)
+    details: _typing.Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> RemoteNodeError:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> RemoteNodeError:
         if not isinstance(raw, dict):
             raise TypeError("remote node error must be an object")
         value = cls(
@@ -401,7 +406,7 @@ class RemoteNodeError:
             raise TypeError("remote node error retryable must be a boolean")
         _require_json_object("error.details", self.details)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         self.validate()
         return {
             "code": self.code,
@@ -424,13 +429,13 @@ class RemoteNodeStatus:
     worker_id: str = ""
     progress: float = 0.0
     lease_expires_at: str = ""
-    result: RemoteNodeResult | None = None
-    error: RemoteNodeError | None = None
+    result: _typing.Union[RemoteNodeResult, None] = None
+    error: _typing.Union[RemoteNodeError, None] = None
     cancel_safe_point: str = ""
     protocol_version: str = REMOTE_EXECUTION_PROTOCOL_VERSION
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> RemoteNodeStatus:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> RemoteNodeStatus:
         if not isinstance(raw, dict):
             raise TypeError("remote node status must be an object")
         raw_result = raw.get("result")
@@ -504,7 +509,7 @@ class RemoteNodeStatus:
         if self.state is RemoteNodeState.CANCELED and not self.cancel_safe_point.strip():
             raise ValueError("canceled remote node status requires cancel_safe_point")
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         self.validate()
         value = {
             "protocol_version": self.protocol_version,
@@ -548,7 +553,7 @@ class RemoteNodeCancelRequest:
     protocol_version: str = REMOTE_EXECUTION_PROTOCOL_VERSION
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> RemoteNodeCancelRequest:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> RemoteNodeCancelRequest:
         if not isinstance(raw, dict):
             raise TypeError("remote node cancel request must be an object")
         value = cls(
@@ -582,7 +587,7 @@ class RemoteNodeCancelRequest:
             raise ValueError("remote cancel reason is required")
         _require_aware_timestamp("requested_at", self.requested_at)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         self.validate()
         return {
             "protocol_version": self.protocol_version,

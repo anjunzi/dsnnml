@@ -1,0 +1,9 @@
+# Optional S3 transport candidate. Not an installed/released production profile.
+# Versions reuse the existing reviewed Python 3.12 candidate; no upgrades.
+boto3==1.44.9
+botocore==1.44.9
+s3transfer==0.19.3
+urllib3==2.8.0
+jmespath==1.0.1
+python-dateutil==2.9.0.post0
+six==1.17.0

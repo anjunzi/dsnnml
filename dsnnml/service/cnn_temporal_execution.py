@@ -175,7 +175,13 @@ def execute_cnn_temporal_node(context):
         fit = run_cnn_temporal_training(**kwargs, require_completed=True).fit
         identity = _model_identity(fit.model, fit.context, fit.best_epoch)
     else:
-        manifest = run_cnn_temporal_delivery(**kwargs, evaluation_batch_size=options["evaluation_batch_size"])
+        order = metadata.get("production_order")
+        if order is not None and (_canonical_recipe(order["recipe_snapshot"]) != recipe
+                or order.get("order_id") != fresh_order_id
+                or ArtifactRef.from_value(order["data_bindings"][recipe["nodes"][0]["node_id"] + ".training_data"]).to_dict() != artifact.to_dict()):
+            raise ValueError("CNN temporal original metadata order differs from worker request")
+        manifest = run_cnn_temporal_delivery(**kwargs, evaluation_batch_size=options["evaluation_batch_size"],
+                                             inference_order=order)
         identity = manifest["model_identity"]
     paths = inspect_cnn_temporal_delivery(workspace, expected_model_identity=identity)
     report = json.loads(paths["report.json"].read_text(encoding="utf-8"))
@@ -193,13 +199,20 @@ def execute_cnn_temporal_node(context):
                                                   "resume_source_job_id", "checkpoint_interval_batches")},
         "sample_count": report["evaluation"]["sample_count"], "model_identity": identity,
         "delivery_reused": reused, "onnx_step_model": str(registered["model"]), "production_ready": False}
-    return NodeExecutionResult(metrics=metrics, outputs={"summary": summary},
+    outputs = {"summary": summary}
+    if not reused:
+        from dsnnml.service.cnn_temporal_inference_metadata import write_cnn_temporal_metadata
+
+        receipt = write_cnn_temporal_metadata(context, model_path=registered["model"])
+        if receipt is not None:
+            outputs["inference_metadata"] = receipt
+    return NodeExecutionResult(metrics=metrics, outputs=outputs,
         output_artifacts={"predictions": prediction}, artifacts={**{k: str(v) for k, v in registered.items()},
         "delivery_manifest": str(commit)})
 
 
 def run_cnn_temporal_graph(workspace, recipe, artifact, *, resume_source_run_id=None, cancellation_token=None, backend=None,
-                           fresh_order_id=None, ordinary_launch_token=None):
+                           fresh_order_id=None, ordinary_launch_token=None, production_order=None):
     """Internal supervised two-node execution, without job/order registration.
 
     Caller serializes access to this owned Run. No global stage restoration or
@@ -243,7 +256,9 @@ def run_cnn_temporal_graph(workspace, recipe, artifact, *, resume_source_run_id=
         envelope = NodeExecutionEnvelope.from_plan(graph, plan, node.node_id, inputs=inputs, execution_fingerprint=fingerprint)
         request = NodeExecutionRequest(request_id=f"{workspace.name}:{envelope.stage_id}:{node.node_id}",
             envelope=envelope,
-            runtime=NodeRuntimeResources.from_local_workspace(workspace.name, workspace, device="cpu", metadata=metadata))
+            runtime=NodeRuntimeResources.from_local_workspace(workspace.name, workspace, device="cpu", metadata={
+                **metadata, **({"production_order": production_order}
+                              if node.component == "LSTMBlackbox" and production_order is not None else {})}))
         result = backend.execute(request, observer=observer, cancellation_token=cancellation_token)
         flow.publish(node.node_id, result.output_artifacts)
         return result

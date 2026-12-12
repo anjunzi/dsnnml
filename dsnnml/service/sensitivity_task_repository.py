@@ -8,6 +8,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+from dsnnml.service.sensitivity_owner_lock import require_analysis_access
 from dsnnml.service.sensitivity_source import _digest
 
 
@@ -16,10 +17,12 @@ class SensitivityTaskConflict(ValueError):
 
 
 class SensitivityTaskRepository:
-    def __init__(self, path):
+    def __init__(self, path, *, access_guard=None):
         self.path = Path(path).absolute()
+        self._access_guard = access_guard
         if self.path.resolve() != self.path:
             raise ValueError("analysis state path must not redirect")
+        require_analysis_access(self.path, self._access_guard)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as db:
             db.execute("CREATE TABLE IF NOT EXISTS sensitivity_tasks ("
@@ -31,12 +34,18 @@ class SensitivityTaskRepository:
     def _connection(self):
         if self.path.resolve() != self.path:
             raise ValueError("analysis state path changed")
+        require_analysis_access(self.path, self._access_guard)
         db = sqlite3.connect(str(self.path), timeout=5)
         db.row_factory = sqlite3.Row
         try:
             db.execute("BEGIN IMMEDIATE")
+            require_analysis_access(self.path, self._access_guard)
             yield db
+            require_analysis_access(self.path, self._access_guard)
             db.commit()
+            # A refusal after commit does not undo the committed state. Never
+            # acknowledge success or dispatch work after this check fails.
+            require_analysis_access(self.path, self._access_guard)
         except BaseException:
             db.rollback()
             raise

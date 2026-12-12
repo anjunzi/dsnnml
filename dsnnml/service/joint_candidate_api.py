@@ -78,7 +78,8 @@ def submission_report(manager, job_id, report):
 def create(manager, job_id, body):
     with _errors():
         _require_available(manager)
-        parent = _authority(manager._orders, manager.jobs_dir, job_id, "succeeded")
+        parent = _authority(manager._orders, manager.jobs_dir, job_id, "succeeded",
+                            read_guard=manager.validate_storage_read)
         requested = body.device or parent["run"].get("device", "cpu")
         if not isinstance(requested, str) or requested.strip().lower() != "cpu":
             raise CandidateParentError("COMPUTE_DEVICE_UNSUPPORTED", "Joint候选仅CPU；父为CUDA时须显式指定cpu，不自动降级。", 422)
@@ -104,7 +105,7 @@ def _source(manager, job_id):
     source = manager._orders.get_run(job_id)
     if source is None or source.get("status") != "failed":
         raise CandidateParentError("JOB_NOT_RETRYABLE", "仅失败Joint候选可原样重试；不接受成功、取消或运行中任务。", 409)
-    observed = _authority(manager._orders, manager.jobs_dir, job_id, "failed")
+    observed = _authority(manager._orders, manager.jobs_dir, job_id, "failed", read_guard=manager.validate_storage_read)
     if observed["run"].get("internal_execution_contract") != CONTRACT:
         raise CandidateParentError("JOINT_CANDIDATE_RETRY_INVALID", "来源不是经受理链路登记的Joint候选，不能直接重试。", 409)
     return observed
@@ -128,7 +129,8 @@ def retry_report(manager, job_id, body):
             _require_available(manager)
             source = _source(manager, job_id)
             parent = _observe(manager, source["order"])[0]
-            inspect_joint_candidate_retry(manager._orders, manager.jobs_dir, job_id)
+            inspect_joint_candidate_retry(manager._orders, manager.jobs_dir, job_id,
+                                          read_guard=manager.validate_storage_read)
             if body.idempotency_key:
                 retry_id = "retry-" + hashlib.sha256(f"{job_id}\0{body.idempotency_key}".encode()).hexdigest()[:20]
                 existing = manager._orders.get_run(retry_id)

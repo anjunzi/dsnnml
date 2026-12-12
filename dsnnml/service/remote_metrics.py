@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import threading
+import typing as _typing
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -36,11 +37,11 @@ class RemoteControlMetrics:
         crl_next_update: str = "",
     ) -> None:
         self._lock = threading.Lock()
-        self._requests: Counter[tuple[str, str]] = Counter()
+        self._requests: Counter[_typing.Tuple[str, str]] = Counter()
         self._errors: Counter[str] = Counter()
         self._ledger_count: Counter[str] = Counter()
         self._ledger_sum: Counter[str] = Counter()
-        self._ledger_buckets: Counter[tuple[str, float]] = Counter()
+        self._ledger_buckets: Counter[_typing.Tuple[str, float]] = Counter()
         self._replays: Counter[str] = Counter()
         self._certificate_expiries = {
             "server": server_certificate_not_after,
@@ -77,7 +78,7 @@ class RemoteControlMetrics:
         self,
         ledger: RemoteLedgerMetricsSnapshot,
         *,
-        observed_at: datetime | None = None,
+        observed_at: _typing.Union[datetime, None] = None,
     ) -> str:
         now = observed_at or datetime.now(timezone.utc)
         if now.tzinfo is None:
@@ -176,7 +177,7 @@ class RemoteControlMetrics:
         lines.extend(self._certificate_metrics(now.astimezone(timezone.utc)))
         return "\n".join(lines) + "\n"
 
-    def _certificate_metrics(self, now: datetime) -> list[str]:
+    def _certificate_metrics(self, now: datetime) -> _typing.List[str]:
         lines = [
             "# HELP dsnnml_remote_certificate_expiry_seconds Seconds until certificate or CRL expiry.",
             "# TYPE dsnnml_remote_certificate_expiry_seconds gauge",
@@ -219,7 +220,7 @@ def _is_stable_error_code(value: str) -> bool:
     )
 
 
-def _metric(name: str, value: int | float, labels: dict[str, str] | None = None) -> str:
+def _metric(name: str, value: _typing.Union[int, float], labels: _typing.Union[_typing.Dict[str, str], None] = None) -> str:
     suffix = ""
     if labels:
         suffix = "{" + ",".join(
@@ -228,11 +229,11 @@ def _metric(name: str, value: int | float, labels: dict[str, str] | None = None)
     return f"{name}{suffix} {_number(value)}"
 
 
-def _help_gauge(name: str, help_text: str, value: int | float) -> str:
+def _help_gauge(name: str, help_text: str, value: _typing.Union[int, float]) -> str:
     return f"# HELP {name} {help_text}\n# TYPE {name} gauge\n{_metric(name, value)}"
 
 
-def _number(value: int | float) -> str:
+def _number(value: _typing.Union[int, float]) -> str:
     numeric = float(value)
     if not math.isfinite(numeric):
         return "0"

@@ -37,7 +37,8 @@ def production_shape_sources(manager, graph, bindings, dataset_reports):
         from dsnnml.service.cnn_temporal_source_validation import cnn_temporal_source_report
 
         preview = cnn_temporal_source_report(manager.order_path(job_id).parent,
-            dict(recipe_snapshot=graph.to_dict(), artifact=copy.deepcopy(bindings[binding])))
+            dict(recipe_snapshot=graph.to_dict(), artifact=copy.deepcopy(bindings[binding])),
+            read_guard=manager.validate_storage_read)
         if not preview["valid"]:
             codes = [error["code"] for error in preview.get("error_items", [])]
             fail("CNN_TEMPORAL_SOURCE_FAILED")

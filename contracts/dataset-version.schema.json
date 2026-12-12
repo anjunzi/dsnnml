@@ -53,7 +53,8 @@
         "pod-fixed-basis-v1",
         "pod-projection-trajectory-v1",
         "pod-identification-basis-v1",
-        "pod-identification-trajectory-v1"
+        "pod-identification-trajectory-v1",
+        "cifar100-train-subset-v1"
       ]
     },
     "status": {
@@ -143,6 +144,10 @@
     "description": {"type": "string"}
   },
   "allOf": [
+    {
+      "if": {"properties": {"contract_id": {"const": "cifar100-train-subset-v1"}}},
+      "then": {"properties": {"artifact": {"properties": {"format": {"const": "npz"}}}}}
+    },
     {
       "if": {"properties": {"contract_id": {"enum": ["pod-continuous-source-v1", "pod-fixed-basis-v1", "pod-projection-trajectory-v1", "pod-identification-basis-v1", "pod-identification-trajectory-v1"]}}},
       "then": {"properties": {

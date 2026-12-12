@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+import typing as _typing
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -17,6 +18,7 @@ import onnx
 import torch
 
 from dsnnml.export.step_wrapper import ONNXStepWrapper
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.lstm_blackbox import LSTMBlackbox
 
 logger = logging.getLogger(__name__)
@@ -33,13 +35,13 @@ class ONNXExportConfig:
 @dataclass
 class ExportReport:
     step_model_path: str
-    training_model_path: str | None
+    training_model_path: _typing.Union[str, None]
     opset: int
-    input_names: list[str]
-    output_names: list[str]
+    input_names: _typing.List[str]
+    output_names: _typing.List[str]
     model_size_mb: float
     simplify_applied: bool
-    warnings: list[str] = field(default_factory=list)
+    warnings: _typing.List[str] = field(default_factory=list)
 
     def summary(self) -> str:
         lines = [
@@ -58,16 +60,16 @@ class ExportReport:
 
 
 class ONNXExporter:
-    def __init__(self, config: ONNXExportConfig | None = None):
+    def __init__(self, config: _typing.Union[ONNXExportConfig, None] = None):
         self.config = config or ONNXExportConfig()
         self._device = torch.device(self.config.device)
 
-    def export(self, model: LSTMBlackbox, output_dir: str | Path) -> ExportReport:
+    def export(self, model: LSTMBlackbox, output_dir: _typing.Union[str, Path]) -> ExportReport:
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
 
         model = model.eval().to(self._device)
-        warnings: list[str] = []
+        warnings: _typing.List[str] = []
 
         step_path = output_dir / "blackbox_step.onnx"
         self._export_step_model(model, step_path)
@@ -78,7 +80,7 @@ class ONNXExporter:
             if not simplified:
                 warnings.append("onnxsim 简化失败，使用原始模型")
 
-        train_path: Path | None = None
+        train_path: _typing.Union[Path, None] = None
         if self.config.export_training_model:
             train_path = output_dir / "blackbox_train.onnx"
             self._export_training_model(model, train_path)
@@ -103,13 +105,13 @@ class ONNXExporter:
         wrapper = ONNXStepWrapper(model).to(self._device)
         dummy_inputs = wrapper.dummy_inputs(self._device)
 
-        dynamic_axes: dict[str, dict[int, str]] = {}
+        dynamic_axes: _typing.Dict[str, _typing.Dict[int, str]] = {}
         for name in wrapper.input_names() + wrapper.output_names():
             # batch_first applies to x/y, not LSTM h/c: states are (1, B, H).
             dynamic_axes[name] = {0 if name in {"x_t", "y_t"} else 1: "batch"}
 
         with torch.no_grad():
-            torch.onnx.export(
+            torchscript_export(
                 model=wrapper,
                 args=dummy_inputs,
                 f=str(output_path),
@@ -131,7 +133,7 @@ class ONNXExporter:
         dummy_x = torch.randn(4, cfg.seq_len, cfg.input_dim, device=self._device)
 
         with torch.no_grad():
-            torch.onnx.export(
+            torchscript_export(
                 model=model,
                 args=(dummy_x,),
                 f=str(output_path),

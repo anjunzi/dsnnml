@@ -1,6 +1,6 @@
 """Chinese schemas for the immutable nested Benchmark evidence."""
-
-from typing import List, Literal
+import typing as _typing
+from typing import Literal
 
 from pydantic import BaseModel, Field, StrictInt
 
@@ -17,8 +17,8 @@ class BenchmarkModelIdentity(BaseModel):
 class BenchmarkSelection(BaseModel):
     name: str = Field(..., description="用例名称。")
     output_index: int = Field(..., description="实际比较的模型输出列，从0开始。")
-    input_names: List[str] = Field(..., description="声明输入变量顺序。")
-    input_units: List[str] = Field(..., description="声明输入单位顺序。")
+    input_names: _typing.List[str] = Field(..., description="声明输入变量顺序。")
+    input_units: _typing.List[str] = Field(..., description="声明输入单位顺序。")
 
 
 class BenchmarkExecutionSettings(BaseModel):
@@ -30,15 +30,15 @@ class BenchmarkExecutionSettings(BaseModel):
 class BenchmarkNumericalEvidence(BaseModel):
     contract: Literal["registered-onnx-benchmark-v1"] = Field(..., description="已登记ONNX实际推理报告版本。")
     report: BenchmarkResults = Field(..., description="实际预测对应的指标及判定结果。")
-    cases: List[BenchmarkCaseIdentity] = Field(..., description="逐用例输出语义及样本计数。")
+    cases: _typing.List[BenchmarkCaseIdentity] = Field(..., description="逐用例输出语义及样本计数。")
     submitted_samples: int = Field(..., description="评估的标量预测/真值对总数。")
     model_execution_verified: bool = Field(..., description="true表示已执行固定摘要模型，不表示业务批准。")
     dataset_binding_verified: bool = Field(..., description="数值层固定false；文件绑定由外层证明。")
     training_performed: bool = Field(..., description="固定false，只运行推理。")
-    limitations: List[str] = Field(..., description="指标定义及未认证事项。")
+    limitations: _typing.List[str] = Field(..., description="指标定义及未认证事项。")
     model: BenchmarkModelIdentity = Field(..., description="已执行模型身份与维度。")
     input_request_sha256: str = Field(..., description="数值层完整用例请求摘要。")
-    selections: List[BenchmarkSelection] = Field(..., description="实际输出列及声明输入语义。")
+    selections: _typing.List[BenchmarkSelection] = Field(..., description="实际输出列及声明输入语义。")
     execution: BenchmarkExecutionSettings = Field(..., description="推理执行配置。")
     report_sha256: str = Field(..., description="数值报告摘要，外层保留不改写。")
 

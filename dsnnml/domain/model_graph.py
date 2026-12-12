@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterable
+import typing as _typing
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Any
 
 
-class ComponentKind(str, Enum):
+class ComponentKind(str, Enum):  # noqa: UP042 -- Preserve qualified Python display and plain JSON value.
+    def __format__(self, format_spec):
+        # Python 3.8 otherwise formats the str mixin value, unlike Python 3.12.
+        return format(str(self), format_spec)
+
     NEURAL_NETWORK = "neural_network"
     PHYSICS_CONSTRAINT = "physics_constraint"
     REDUCTION = "reduction"
@@ -18,7 +22,11 @@ class ComponentKind(str, Enum):
     OUTPUT = "output"
 
 
-class TrainingMode(str, Enum):
+class TrainingMode(str, Enum):  # noqa: UP042 -- Preserve qualified Python display and plain JSON value.
+    def __format__(self, format_spec):
+        # Python 3.8 otherwise formats the str mixin value, unlike Python 3.12.
+        return format(str(self), format_spec)
+
     STAGED = "staged"
     JOINT = "joint"
 
@@ -29,13 +37,13 @@ class ComponentNode:
     component: str
     kind: ComponentKind
     trainable: bool = False
-    parameters: dict[str, Any] = field(default_factory=dict)
-    input_ports: tuple[str, ...] = ()
-    output_ports: tuple[str, ...] = ()
-    metadata: dict[str, Any] = field(default_factory=dict)
+    parameters: _typing.Dict[str, Any] = field(default_factory=dict)
+    input_ports: _typing.Tuple[str, ...] = ()
+    output_ports: _typing.Tuple[str, ...] = ()
+    metadata: _typing.Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> ComponentNode:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> ComponentNode:
         if "component_definition" in raw:
             raise ValueError("component_definition belongs in node.parameters, not on the node")
         return cls(
@@ -49,7 +57,7 @@ class ComponentNode:
             metadata=dict(raw.get("metadata", {})),
         )
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         data = asdict(self)
         data["kind"] = self.kind.value
         data["input_ports"] = list(self.input_ports)
@@ -65,7 +73,7 @@ class GraphEdge:
     target_port: str = "input"
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> GraphEdge:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> GraphEdge:
         return cls(
             source_node=str(raw["source_node"]),
             target_node=str(raw["target_node"]),
@@ -75,7 +83,7 @@ class GraphEdge:
 
 
 class GraphValidationError(ValueError):
-    def __init__(self, issues: Iterable[str]):
+    def __init__(self, issues: _typing.Iterable[str]):
         self.issues = list(issues)
         super().__init__("; ".join(self.issues))
 
@@ -84,15 +92,15 @@ class GraphValidationError(ValueError):
 class ModelGraph:
     graph_id: str
     name: str
-    nodes: tuple[ComponentNode, ...]
-    edges: tuple[GraphEdge, ...] = ()
+    nodes: _typing.Tuple[ComponentNode, ...]
+    edges: _typing.Tuple[GraphEdge, ...] = ()
     output_node: str = ""
     training_mode: TrainingMode = TrainingMode.STAGED
     schema_version: str = "1.0"
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: _typing.Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> ModelGraph:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> ModelGraph:
         graph = cls(
             graph_id=str(raw.get("graph_id", "")),
             name=str(raw.get("name", "")),
@@ -107,7 +115,7 @@ class ModelGraph:
         return graph
 
     def validate(self) -> None:
-        issues: list[str] = []
+        issues: _typing.List[str] = []
         if not self.graph_id:
             issues.append("graph_id is required")
         if not self.name:
@@ -116,7 +124,7 @@ class ModelGraph:
             issues.append("at least one node is required")
             raise GraphValidationError(issues)
 
-        node_by_id: dict[str, ComponentNode] = {}
+        node_by_id: _typing.Dict[str, ComponentNode] = {}
         for node in self.nodes:
             if not node.node_id:
                 issues.append("node_id is required")
@@ -125,7 +133,7 @@ class ModelGraph:
             else:
                 node_by_id[node.node_id] = node
 
-        incoming_ports: set[tuple[str, str]] = set()
+        incoming_ports: _typing.Set[_typing.Tuple[str, str]] = set()
         adjacency = {node_id: [] for node_id in node_by_id}
         indegree = {node_id: 0 for node_id in node_by_id}
         for edge in self.edges:
@@ -162,7 +170,7 @@ class ModelGraph:
             for source_id, targets in adjacency.items():
                 for target_id in targets:
                     reverse[target_id].append(source_id)
-            reaches_output: set[str] = set()
+            reaches_output: _typing.Set[str] = set()
             stack = [self.output_node]
             while stack:
                 node_id = stack.pop()
@@ -205,7 +213,7 @@ class ModelGraph:
         if issues:
             raise GraphValidationError(issues)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         return {
             "schema_version": self.schema_version,
             "graph_id": self.graph_id,
@@ -221,11 +229,11 @@ class ModelGraph:
 @dataclass(frozen=True)
 class TrainingStage:
     stage_id: str
-    node_ids: tuple[str, ...]
+    node_ids: _typing.Tuple[str, ...]
     trainable: bool
     cacheable: bool
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         data = asdict(self)
         data["node_ids"] = list(self.node_ids)
         return data
@@ -235,9 +243,9 @@ class TrainingStage:
 class ExecutionPlan:
     graph_id: str
     training_mode: TrainingMode
-    stages: tuple[TrainingStage, ...]
+    stages: _typing.Tuple[TrainingStage, ...]
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         return {
             "graph_id": self.graph_id,
             "training_mode": self.training_mode.value,
@@ -273,7 +281,7 @@ class ExecutionPlanner:
                 indegree[edge.target_node] += 1
 
         ready = [node_id for node_id, degree in indegree.items() if degree == 0]
-        stages: list[TrainingStage] = []
+        stages: _typing.List[TrainingStage] = []
         stage_number = 1
         while ready:
             current = tuple(ready)
@@ -286,7 +294,7 @@ class ExecutionPlanner:
                     cacheable=all(not node.trainable for node in nodes),
                 )
             )
-            next_ready: list[str] = []
+            next_ready: _typing.List[str] = []
             for node_id in current:
                 for target_id in adjacency[node_id]:
                     indegree[target_id] -= 1
@@ -307,8 +315,8 @@ class ProductionOrder:
     order_id: str
     name: str
     recipe_snapshot: ModelGraph
-    data_bindings: dict[str, Any]
-    acceptance_criteria: list[dict[str, Any]] = field(default_factory=list)
+    data_bindings: _typing.Dict[str, Any]
+    acceptance_criteria: _typing.List[_typing.Dict[str, Any]] = field(default_factory=list)
     created_by: str = ""
     schema_version: str = "1.0"
 
@@ -322,7 +330,7 @@ class ProductionOrder:
         self.recipe_snapshot.validate()
         ArtifactBindingSet.from_raw(self.recipe_snapshot, self.data_bindings)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         from dsnnml.domain.artifacts import ArtifactBindingSet
 
         self.validate()

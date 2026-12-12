@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from typing import Any
 
 from dsnnml.domain.execution import ExecutionShape, GraphExecutionProfile
@@ -9,7 +10,7 @@ from dsnnml.domain.initialization import initialization_policies, retraining_sup
 from dsnnml.domain.recovery_capabilities import recovery_capabilities
 
 
-def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[str, Any]:
+def training_capabilities(profile: _typing.Union[GraphExecutionProfile, None] = None) -> _typing.Dict[str, Any]:
     """A graph declaration is not a job-state or artifact-integrity preflight."""
     supported_parent = None
     lstm = anomaly = field = temporal = condition_field = joint = sac = False
@@ -215,6 +216,16 @@ def training_capabilities(profile: GraphExecutionProfile | None = None) -> dict[
             requirements_zh=sac_requirements)
     elif profile is None:
         next(mode for mode in modes if mode["operation"] == "fine_tune")["requirements_zh"].extend(sac_requirements)
+    if profile is not None and profile.shape is ExecutionShape.IMAGE_CLASSIFICATION:
+        for mode in modes:
+            if mode["operation"] == "new_training":
+                mode.update(initialization="fresh", requirements_zh=["Linux默认thread管理器/隔离节点进程、显式CPU、fresh、ONNX、本地千张分类NPZ；未授生产精度资格。"],
+                            description_zh="新建独立图像分类基准单；不读取旧模型或训练进度。",
+                            editable_fields=["name", "recipe_snapshot", "data_bindings", "created_by", "order_id", "idempotency_key"],
+                            frozen_fields=["device", "initialization_policy", "requested_delivery_format", "delivery_options"])
+            elif mode["operation"] == "retry":
+                mode.update(status="unsupported", endpoint=None, editable_fields=[], frozen_fields=[], requirements_zh=[],
+                            reason_code="GRAPH_RETRY_UNSUPPORTED", reason_zh="图像分类不保存检查点；失败后只能另提交新的fresh订单。")
     if profile is not None and profile.shape == ExecutionShape.CNN_TEMPORAL:
         for mode in modes:
             if mode["operation"] in {"new_training", "retrain"}:

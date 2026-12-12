@@ -6,12 +6,17 @@ import sqlite3
 def retry_admission_report(job_id, prepare, *, checks=None):
     from dsnnml.service.compute_device import ComputeDeviceError
     from dsnnml.service.job_manager import (
+        DMDRecoveryNotReadyError,
         HpoRecoveryNotReadyError,
+        ImageRetryUnsupported,
         JobNotRetryableError,
         JointCandidateNotAvailableError,
         OnnxRecoveryNotReadyError,
+        PODIdentificationRecoveryNotReadyError,
+        PODProjectionRecoveryNotReadyError,
         PODRecoveryNotReadyError,
         RecoveryStopUnverifiedError,
+        ROMRecoveryNotReadyError,
     )
     from dsnnml.service.order_repository import OrderConflictError
 
@@ -39,6 +44,30 @@ def retry_admission_report(job_id, prepare, *, checks=None):
             report["checked"].extend(["ordinary_source_authority", "ordinary_launch_records",
                                       "ordinary_recorded_processes_stopped"])
             report["pending_checks"].append("execution_recheck")
+        if not replayed and (checks or {}).get("s3_pod_complete_stage"):
+            report["checkpoint_eligibility"] = "not_fully_evaluated"
+            report["checked"].extend(["s3_pod_direct_stage_identity", "s3_pod_bundle_integrity", "s3_pod_fitted_state"])
+            report["pending_checks"] = ["data_artifacts", "execution_recheck", "actual_recovery"]
+        if not replayed and (checks or {}).get("s3_dmd_complete_stage"):
+            report["checkpoint_eligibility"] = "not_fully_evaluated"
+            report["checked"].extend(["s3_dmd_direct_stage_identity", "s3_dmd_bundle_integrity", "s3_dmd_fitted_state"])
+            report["pending_checks"] = ["data_artifacts", "execution_recheck", "actual_recovery"]
+        if not replayed and (checks or {}).get("s3_rom_complete_stage"):
+            report["checkpoint_eligibility"] = "not_fully_evaluated"
+            report["checked"].extend(["s3_rom_direct_stage_identity", "s3_rom_bundle_integrity", "s3_rom_fitted_state"])
+            report["pending_checks"] = ["data_artifacts", "execution_recheck", "actual_recovery"]
+        if not replayed and (checks or {}).get("s3_rbf_complete_stage"):
+            report["checked"].extend(["s3_rbf_direct_stage_identity", "s3_rbf_fitted_state",
+                                      "s3_rbf_report_consistency", "s3_rbf_ancestor_stages"])
+            report["pending_checks"] = ["data_artifacts", "execution_recheck", "actual_recovery"]
+        if not replayed and (checks or {}).get("s3_projection_complete_stage"):
+            report["checked"].extend(["s3_projection_complete_stage", "s3_projection_pinned_bundle",
+                                      "s3_projection_report_consistency", "s3_projection_ancestor_stages"])
+            report["pending_checks"] = ["data_artifacts", "execution_recheck", "actual_recovery"]
+        if not replayed and (checks or {}).get("s3_identification_complete_stage"):
+            report["checked"].extend(["s3_identification_complete_stage", "s3_identification_fitted_state",
+                                      "s3_identification_report_consistency", "s3_identification_ancestor_stages"])
+            report["pending_checks"] = ["data_artifacts", "execution_recheck", "actual_recovery"]
         if not replayed and (checks or {}).get("hpo_supervised_files"):
             report["checkpoint_eligibility"] = "not_fully_evaluated"
             report["checked"].extend(["hpo_source_authority", "owned_tree_exit",
@@ -54,10 +83,13 @@ def retry_admission_report(job_id, prepare, *, checks=None):
                                             "actual_recovery"]
     except HpoRecoveryNotReadyError as exc:
         code, message = exc.code, str(exc)
-    except (PODRecoveryNotReadyError, OnnxRecoveryNotReadyError, RecoveryStopUnverifiedError) as exc:
+    except (PODRecoveryNotReadyError, DMDRecoveryNotReadyError, ROMRecoveryNotReadyError, PODProjectionRecoveryNotReadyError, PODIdentificationRecoveryNotReadyError, OnnxRecoveryNotReadyError, RecoveryStopUnverifiedError) as exc:
         code, message = exc.code, str(exc)
     except JointCandidateNotAvailableError:
         code, message = "JOINT_CANDIDATE_NOT_AVAILABLE", "Joint候选公开提交与重试尚未开放；文件预检不是运行许可。"
+    except ImageRetryUnsupported as exc:
+        code, message = exc.code, str(exc)
+        report["pending_checks"] = []
     except JobNotRetryableError:
         code, message = "JOB_NOT_RETRYABLE", "仅失败任务可原样重试；成功、取消或运行中任务不可直接重试。"
     except OrderConflictError:

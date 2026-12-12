@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import re
+import typing as _typing
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 
@@ -20,12 +21,12 @@ from dsnnml.models.temporal_field import TemporalFieldPredictor
 @dataclass(frozen=True)
 class TemporalFieldFit:
     model: TemporalFieldPredictor
-    history: list[dict]
+    history: _typing.List[dict]
     best_epoch: int
     basis_identity: str
     pod_report: dict
-    field_variables: tuple[str, ...]
-    point_ids: tuple[str, ...]
+    field_variables: _typing.Tuple[str, ...]
+    point_ids: _typing.Tuple[str, ...]
     time_step: float
     source_identity: str = ""
     resumed_from_epoch: int = 0

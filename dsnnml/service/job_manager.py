@@ -25,6 +25,7 @@ import re
 import tempfile
 import threading
 import time
+import typing as _typing
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
@@ -97,6 +98,13 @@ class JobNotRetryableError(ValueError):
     """The source run is not in a state accepted by the retry endpoint."""
 
 
+class ImageRetryUnsupported(JobNotRetryableError):
+    code = "IMAGE_RETRY_UNSUPPORTED"
+
+    def __init__(self):
+        super().__init__("图像分类未开放失败重试；如需从头训练，请显式提交新的 fresh 订单。")
+
+
 class HpoRecoveryNotReadyError(JobNotRetryableError):
     """HPO source failed read-only recovery admission."""
 
@@ -110,9 +118,29 @@ class ControlRecoveryNotReadyError(JobNotRetryableError):
 
 
 class PODRecoveryNotReadyError(JobNotRetryableError):
-    """POD launch ownership or stopped ancestor evidence is unavailable."""
+    """POD launch ownership, stopped evidence or required fitted stage is invalid."""
 
     code = "POD_RECOVERY_NOT_READY"
+
+
+class DMDRecoveryNotReadyError(JobNotRetryableError):
+    """DMD completed-stage identity or fitted numerical state is invalid."""
+
+    code = "DMD_RECOVERY_NOT_READY"
+
+
+class PODProjectionRecoveryNotReadyError(JobNotRetryableError):
+    code = "POD_PROJECTION_RECOVERY_NOT_READY"
+
+
+class PODIdentificationRecoveryNotReadyError(JobNotRetryableError):
+    code = "POD_IDENTIFICATION_RECOVERY_NOT_READY"
+
+
+class ROMRecoveryNotReadyError(JobNotRetryableError):
+    """Standalone ROM source has not passed strict completed-stage admission."""
+
+    code = "ROM_RECOVERY_NOT_READY"
 
 
 class OnnxRecoveryNotReadyError(JobNotRetryableError):
@@ -163,7 +191,7 @@ def _isolated_runner_entry(
     start_event: Any,
     response_path: str,
     request_id: str,
-    expected_parent_pid: int | None = None,
+    expected_parent_pid: _typing.Union[int, None] = None,
 ) -> None:
     """Execute one runner in a spawn-safe child process."""
     isolate_current_process_group()
@@ -188,18 +216,34 @@ def _isolated_runner_entry(
 class JobManager:
     def __init__(
         self,
-        jobs_dir: str | Path,
-        runner: JobRunner | None = None,
+        jobs_dir: _typing.Union[str, Path],
+        runner: _typing.Union[JobRunner, None] = None,
         max_workers: int = 1,
         execution_mode: str = "thread",
         cancel_grace_seconds: float = 30.0,
-        run_timeout_seconds: float | None = None,
-        compute_devices: ComputeDeviceRuntime | None = None,
-        checkpoint_retention_days: int | None = None,
+        run_timeout_seconds: _typing.Union[float, None] = None,
+        compute_devices: _typing.Union[ComputeDeviceRuntime, None] = None,
+        checkpoint_retention_days: _typing.Union[int, None] = None,
         checkpoint_retention_per_identity: int = 3,
         cnn_control_config=None,
         maintainer_session=None,
+        s3_inputs=None,
+        s3_outputs=None,
     ):
+        if s3_outputs is not None:
+            from dsnnml.service.s3_publication_service import S3PublicationService
+
+            if type(s3_outputs) is not S3PublicationService or execution_mode != "thread":
+                raise ValueError("publication requires service-owned output configuration and thread manager")
+            if s3_inputs is not None:
+                s3_outputs.config.require_separate_input(s3_inputs.materializer.store.profile)
+        self._s3_outputs = s3_outputs
+        if s3_inputs is not None:
+            from dsnnml.service.s3_production_inputs import S3ProductionInputs
+
+            if type(s3_inputs) is not S3ProductionInputs or execution_mode != "thread":
+                raise ValueError("S3 input admission requires service-owned config and thread manager")
+        self._s3_inputs = s3_inputs
         if cnn_control_config is not None:
             from dsnnml.service.cnn_control_config import CNNControlServiceConfig
 
@@ -247,9 +291,9 @@ class JobManager:
         self._lock = threading.Lock()
         self._order_submit_lock = threading.Lock()
         self._retry_lock = threading.Lock()
-        self._jobs: dict[str, dict[str, Any]] = {}
-        self._futures: dict[str, Future[Any]] = {}
-        self._cancel_tokens: dict[str, CancellationToken] = {}
+        self._jobs: _typing.Dict[str, _typing.Dict[str, Any]] = {}
+        self._futures: _typing.Dict[str, Future[Any]] = {}
+        self._cancel_tokens: _typing.Dict[str, CancellationToken] = {}
         self._orders = ProductionOrderRepository(self.jobs_dir)
         self._orders.maintainer_session = maintainer_session
         self._checkpoint_index = CheckpointIndex(self.jobs_dir)
@@ -272,6 +316,15 @@ class JobManager:
         """标记未接管任务；终态本身不是旧进程已停止的证据。"""
         from copy import deepcopy
         for info in self._orders.list_runs():
+            if {"s3_publication", "s3_publication_preparation"}.intersection(info):
+                from dsnnml.service.s3_publication_service import close
+
+                if not {"s3_publication_settlement", "s3_publication_preparation_settlement"}.intersection(info):
+                    try:
+                        close(self, info["job_id"], outcome="canceled" if info.get("status") in {"canceling", "canceled"} else "failed")
+                    except (OSError, ValueError):
+                        _LOGGER.warning("Could not close publication orphan %s; retaining evidence", info["job_id"], exc_info=True)
+                continue  # Never move the original model/card or backfill a training proof.
             if info.get("internal_execution_contract") in _TPE_CONTRACTS:
                 from dsnnml.service.tpe_manager import reconcile_unstarted
 
@@ -386,7 +439,8 @@ class JobManager:
                                                  else "service_restart_verified_exit")
                 try:
                     self._persist_orphan(info, expected=expected,
-                        quarantine=orphan_status == JobStatus.CANCELING or canceled_exit_verified)
+                        quarantine=(orphan_status == JobStatus.CANCELING or canceled_exit_verified)
+                        and "s3_publication_required" not in info)
                 except (OSError, ValueError):
                     continue
 
@@ -415,7 +469,7 @@ class JobManager:
         return self._job_dir(job_id) / "status.json"
 
     # ── 状态读写 ────────────────────────────────────────────────
-    def _persist(self, info: dict[str, Any]) -> None:
+    def _persist(self, info: _typing.Dict[str, Any]) -> None:
         # SQLite owns run state. A missing/unwritable compatibility directory
         # must not prevent admission failures or restart recovery from persisting.
         self._orders.upsert_run(info)
@@ -450,7 +504,7 @@ class JobManager:
             except OSError:
                 pass
 
-    def _set(self, job_id: str, **changes: Any) -> dict[str, Any]:
+    def _set(self, job_id: str, **changes: Any) -> _typing.Dict[str, Any]:
         with self._lock:
             info = self._jobs[job_id]
             info.update(changes)
@@ -490,11 +544,11 @@ class JobManager:
         self,
         *,
         device: str,
-        job_id: str | None = None,
-        delivery_options: dict[str, Any] | None = None,
-        production_order: dict[str, Any] | None = None,
-        lineage: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        job_id: _typing.Union[str, None] = None,
+        delivery_options: _typing.Union[_typing.Dict[str, Any], None] = None,
+        production_order: _typing.Union[_typing.Dict[str, Any], None] = None,
+        lineage: _typing.Union[_typing.Dict[str, Any], None] = None,
+    ) -> _typing.Dict[str, Any]:
         """Freeze the complete run snapshot before durable admission."""
         from dsnnml.service.cnn_parallel_admission import validate_parallel_order
 
@@ -545,11 +599,11 @@ class JobManager:
 
     def _enqueue_run(
         self,
-        info: dict[str, Any],
-        production_order: dict[str, Any] | None,
+        info: _typing.Dict[str, Any],
+        production_order: _typing.Union[_typing.Dict[str, Any], None],
         *,
         reserved: bool = False,
-    ) -> dict[str, Any]:
+    ) -> _typing.Dict[str, Any]:
         """Dispatch an admitted run once; synchronous failures remain retryable."""
         job_id = info["job_id"]
         with self._lock:
@@ -603,7 +657,7 @@ class JobManager:
                 raise
         return dict(info)
 
-    def cancel(self, job_id: str, *, reason: str = "") -> dict[str, Any]:
+    def cancel(self, job_id: str, *, reason: str = "") -> _typing.Dict[str, Any]:
         """Cancel queued work immediately or request cooperative stop."""
         existing = self.get(job_id)
         if existing is None:
@@ -616,6 +670,10 @@ class JobManager:
                     "only jobs owned by the current service process can be "
                     f"canceled; {job_id} is {existing.get('status', 'unknown')}"
                 )
+            durable = self._orders.get_run(job_id)
+            if durable is not None and "s3_publication" in durable:
+                info.clear()
+                info.update(durable)
             status = info.get("status")
             if status == JobStatus.CANCELING:
                 return dict(info)
@@ -660,21 +718,59 @@ class JobManager:
             )
         return result
 
+    def validate_storage_read(self, path):
+        """Check one read path against the live service identity, not a lease."""
+        from dsnnml.inference.storage_scope import ManagedStorageError, require_independent_path
+
+        enrolled_root = None
+        if self._maintainer_session is not None:
+            self._maintainer_session.require_active()
+            enrolled_root = self._maintainer_session.jobs
+        try:
+            require_independent_path(path, enrolled_root=enrolled_root)
+        except ManagedStorageError as exc:
+            raise ValueError("维护任务卷或不可核验目录不能作为未登记服务的读取来源；请使用独立副本。") from exc
+
+    def validate_input_storage(self, order):
+        """Refuse unregistered data reads; this check does not grant maintenance."""
+        from dsnnml.domain.artifacts import ArtifactRef
+
+        if self._maintainer_session is not None:
+            self._maintainer_session.require_active(order)
+        inputs = list(order.get("data_bindings", {}).values())
+        # Candidate evaluation and EWC inputs live in the frozen recipe rather
+        # than external graph ports. Check only these explicit artifact roles;
+        # arbitrary strings in model parameters are not filesystem references.
+        for node in order.get("recipe_snapshot", {}).get("nodes", []):
+            incremental = node.get("parameters", {}).get("incremental", {})
+            assessment = incremental.get("assessment", {})
+            inputs.extend(assessment[role] for role in ("retention_data", "adaptation_data")
+                          if role in assessment)
+            ewc = incremental.get("ewc", {})
+            if "old_training_data" in ewc:
+                inputs.append(ewc["old_training_data"])
+        for raw in inputs:
+            path = ArtifactRef.from_value(raw).local_uri_path()
+            if path is not None:
+                self.validate_storage_read(path)
+
     def submit_production_order(
         self,
         *,
-        order: dict[str, Any],
+        order: _typing.Dict[str, Any],
         device: str = "cpu",
-        delivery_options: dict[str, Any] | None = None,
-        idempotency_key: str | None = None,
-    ) -> tuple[dict[str, Any], str, bool]:
+        delivery_options: _typing.Union[_typing.Dict[str, Any], None] = None,
+        idempotency_key: _typing.Union[str, None] = None,
+    ) -> _typing.Tuple[_typing.Dict[str, Any], str, bool]:
         """Persist an immutable order and submit its first run atomically.
 
         The dedicated lock closes the small race between reserving an
         idempotency key and creating the corresponding job.
         """
         from dsnnml.service.cnn_parallel_admission import validate_parallel_order
-
+        from dsnnml.service.s3_production_inputs import verify_s3_order
+        self.validate_input_storage(order)
+        verify_s3_order(order, device=device, config=self._s3_inputs)
         if self._maintainer_session:
             self._maintainer_session.require_active(order)
         self._check_control_admission(order, device)
@@ -697,6 +793,10 @@ class JobManager:
         from dsnnml.service.cnn_temporal_admission import validate_cnn_temporal_order
 
         validate_cnn_temporal_order(profile, order, device, normalized_delivery_options)
+        from dsnnml.service.image_job import validate_image_order
+
+        self._require_image_runtime(profile)
+        validate_image_order(profile, order, device, normalized_delivery_options, check_bytes=True)
         fingerprint = self._orders.request_fingerprint(
             order,
             device=device,
@@ -720,6 +820,7 @@ class JobManager:
             order_id = record["order"]["order_id"]
             job_id = record["latest_job_id"]
             if replayed:
+                verify_s3_order(record["order"], device=device, config=self._s3_inputs)
                 existing = self.get(job_id)
                 if existing is None:
                     raise OrderConflictError(
@@ -736,11 +837,11 @@ class JobManager:
     def validate_production_order_submission(
         self,
         *,
-        order: dict[str, Any],
+        order: _typing.Dict[str, Any],
         device: str = "cpu",
-        delivery_options: dict[str, Any] | None = None,
-        idempotency_key: str | None = None,
-    ) -> tuple[Any, str]:
+        delivery_options: _typing.Union[_typing.Dict[str, Any], None] = None,
+        idempotency_key: _typing.Union[str, None] = None,
+    ) -> _typing.Tuple[Any, str]:
         """Run submission admission checks without reserving or dispatching a Run.
 
         File-content validation remains the caller's responsibility because it
@@ -750,7 +851,9 @@ class JobManager:
         from dsnnml.domain.initialization import validate_initialization_device
         from dsnnml.service.cnn_parallel_admission import validate_parallel_order
         from dsnnml.service.cnn_temporal_admission import validate_cnn_temporal_order
-
+        from dsnnml.service.s3_production_inputs import verify_s3_order
+        self.validate_input_storage(order)
+        verify_s3_order(order, device=device, config=self._s3_inputs)
         self._check_control_admission(order, device)
         normalized_options = dict(delivery_options or {})
         if "training_control" in order and normalized_options != order.get("delivery_options", {}):
@@ -788,9 +891,20 @@ class JobManager:
         validate_initialization_device(profile, order, device)
         resolved_device = self._compute_devices.resolve(device)
         validate_cnn_temporal_order(profile, order, resolved_device, normalized_options)
+        from dsnnml.service.image_job import validate_image_order
+
+        self._require_image_runtime(profile)
+        validate_image_order(profile, order, resolved_device, normalized_options)
         return profile, resolved_device
 
-    def _validate_production_order(self, production_order: dict[str, Any] | None):
+    def _require_image_runtime(self, profile):
+        if profile.shape.value == "image_classification_v1" and (
+            self._execution_mode != "thread" or type(self._runner) is not DefaultJobRunner
+            or not self._runner._enable_node_processes
+        ):
+            raise ValueError("image classification requires the default manager with isolated node processes")
+
+    def _validate_production_order(self, production_order: _typing.Union[_typing.Dict[str, Any], None]):
         if not production_order:
             raise ValueError("a complete production order is required")
         from dsnnml.domain.cnn_temporal_graph import normalize_cnn_temporal_recipe
@@ -820,11 +934,11 @@ class JobManager:
         self,
         source_job_id: str,
         *,
-        idempotency_key: str | None = None,
+        idempotency_key: _typing.Union[str, None] = None,
         reason: str = "",
-        admission_checks: dict[str, Any] | None = None,
-        parallel_guards: list | None = None,
-    ) -> tuple[dict[str, Any], bool, dict[str, Any] | None]:
+        admission_checks: _typing.Union[_typing.Dict[str, Any], None] = None,
+        parallel_guards: _typing.Union[list, None] = None,
+    ) -> _typing.Tuple[_typing.Dict[str, Any], bool, _typing.Union[_typing.Dict[str, Any], None]]:
         """Read and validate admission state without enqueuing or reserving a run."""
         source = self.get(source_job_id)
         if source is None:
@@ -842,6 +956,44 @@ class JobManager:
         from dsnnml.service.joint_candidate_admission import is_joint_order
 
         authority = self._orders.get_run_with_order(source_job_id)
+        if authority is not None:
+            try:
+                self.validate_input_storage(authority["order"])
+            except (OSError, ValueError) as exc:
+                raise JobNotRetryableError("维护任务卷或不可核验数据来源不能用于恢复；未创建新任务。") from exc
+        from dsnnml.domain.image_classification import is_image_order
+
+        if is_image_order((authority or {}).get("order")):
+            raise ImageRetryUnsupported()
+        if "s3_input_binding" in ((authority or {}).get("order") or {}):
+            from dsnnml.service.s3_production_inputs import verify_s3_order
+
+            try:
+                source_order = authority["order"]
+                if json.loads(self.order_path(source_job_id).read_text(encoding="utf-8")) != source_order:
+                    raise ValueError("S3 source Run snapshot changed")
+                verify_s3_order(source_order, device=source.get("device", "cpu"), config=self._s3_inputs)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise JobNotRetryableError("S3来源、权限或副本复验失败；不创建恢复任务、不重新下载或重训。") from exc
+            from dsnnml.service.s3_reduction_recovery import applies as s3_pod
+            from dsnnml.service.s3_reduction_recovery import applies_dmd, applies_rom
+            from dsnnml.service.s3_reduction_recovery import prepare as prepare_s3_pod
+
+            if applies_rom(source_order):
+                try:
+                    rom_stage_claim = prepare_s3_pod(source_order, self.jobs_dir, source_job_id)
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    raise ROMRecoveryNotReadyError("S3独立ROM阶段、投影或来源验证失败；不重新降阶，明确从头执行请使用fresh。") from exc
+            if applies_dmd(source_order):
+                try:
+                    dmd_stage_claim = prepare_s3_pod(source_order, self.jobs_dir, source_job_id)
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    raise DMDRecoveryNotReadyError("S3独立DMD未完成阶段或来源校验失败；不重新拟合，明确从头拟合请使用fresh。") from exc
+            if s3_pod(source_order):
+                try:
+                    pod_stage_claim = prepare_s3_pod(source_order, self.jobs_dir, source_job_id)
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    raise PODRecoveryNotReadyError("S3独立POD未完成阶段或来源校验失败；不重新拟合，明确从头拟合请使用fresh。") from exc
         if "training_control" in ((authority or {}).get("order") or {}):
             raise JobNotRetryableError("CNN control recovery admission is not enabled")
         if is_joint_order((authority or {}).get("order"), candidate=True):
@@ -876,7 +1028,7 @@ class JobManager:
 
         from dsnnml.service.onnx_process_authority import applies, require_stopped
 
-        order: dict[str, Any] = {}
+        order: _typing.Dict[str, Any] = {}
         order_id = str(source.get("order_id") or "")
         if order_id:
             record = self._orders.get(order_id)
@@ -889,10 +1041,10 @@ class JobManager:
             require_stopped(self._orders, source_job_id, order)
             if admission_checks is not None:
                 admission_checks["onnx_stopped_lineage"] = True
-        from dsnnml.service.restart_stop_fence import require_unfenced
         from dsnnml.service import ordinary_process_authority as ordinary
+        from dsnnml.service.restart_stop_fence import require_unfenced
         guard = require_unfenced(self._orders, source_job_id, order,
-            require_authority=ordinary.supported_runner(self._runner))
+            require_authority=ordinary.supported_runner(self._runner) or "s3_input_binding" in order)
         if guard is not None:
             if parallel_guards is not None:
                 parallel_guards.append(guard)
@@ -918,6 +1070,46 @@ class JobManager:
             },
         )
         from dsnnml.service.cnn_search_admission import inspect_hpo_retry
+
+        if guard is not None and guard.get("ordinary_recovery", {}).get("rbf_stages"):
+            info["s3_rbf_stage_claim"] = guard["ordinary_recovery"]["rbf_stages"][0]
+            if admission_checks is not None:
+                admission_checks["s3_rbf_complete_stage"] = True
+
+        if guard is not None and "temporal_retry_fields" in guard:
+            from copy import deepcopy
+
+            from dsnnml.service.s3_temporal_recovery import FIELD as TEMPORAL_FIELD
+            from dsnnml.service.s3_temporal_recovery import (
+                TRAINING_FIELD as TEMPORAL_TRAINING_FIELD,
+            )
+
+            # Service-owned observations, never caller fields. The original
+            # reservation transaction and queued dispatch revalidate them.
+            fields = guard["temporal_retry_fields"]
+            info[TEMPORAL_FIELD] = deepcopy(fields[TEMPORAL_FIELD])
+            info[TEMPORAL_TRAINING_FIELD] = deepcopy(fields[TEMPORAL_TRAINING_FIELD])
+
+        if "s3_input_binding" in order and applies_rom(order):
+            from dsnnml.service.s3_reduction_recovery import ROM_FIELD
+
+            info[ROM_FIELD] = rom_stage_claim
+            if admission_checks is not None:
+                admission_checks["s3_rom_complete_stage"] = True
+
+        if "s3_input_binding" in order and applies_dmd(order):
+            from dsnnml.service.s3_reduction_recovery import DMD_FIELD
+
+            info[DMD_FIELD] = dmd_stage_claim
+            if admission_checks is not None:
+                admission_checks["s3_dmd_complete_stage"] = True
+
+        if "s3_input_binding" in order and s3_pod(order):
+            from dsnnml.service.s3_reduction_recovery import FIELD as POD_STAGE_CLAIM
+
+            info[POD_STAGE_CLAIM] = pod_stage_claim
+            if admission_checks is not None:
+                admission_checks["s3_pod_complete_stage"] = True
 
         try:
             nodes = order.get("recipe_snapshot", {}).get("nodes", [])
@@ -956,14 +1148,28 @@ class JobManager:
 
         pod = prepare_pod_retry(self._orders, self.jobs_dir, source_job_id, order)
         if pod is not None:
+            if pod["projection_claims"]:
+                from dsnnml.service.s3_projection_recovery import FIELD as PROJECTION_STAGE_CLAIM
+
+                info[PROJECTION_STAGE_CLAIM] = pod["projection_claims"][source_job_id]
+                if admission_checks is not None:
+                    admission_checks["s3_projection_complete_stage"] = True
+            if pod["identification_claims"]:
+                from dsnnml.service.s3_identification_recovery import (
+                    FIELD as IDENTIFICATION_STAGE_CLAIM,
+                )
+
+                info[IDENTIFICATION_STAGE_CLAIM] = pod["identification_claims"][source_job_id]
+                if admission_checks is not None:
+                    admission_checks["s3_identification_complete_stage"] = True
             if parallel_guards is not None:
                 parallel_guards.append(pod)
             if admission_checks is not None:
                 admission_checks["pod_stopped_lineage"] = True
         return info, False, order
 
-    def retry(self, source_job_id: str, *, idempotency_key: str | None = None,
-              reason: str = "") -> tuple[dict[str, Any], bool]:
+    def retry(self, source_job_id: str, *, idempotency_key: _typing.Union[str, None] = None,
+              reason: str = "") -> _typing.Tuple[_typing.Dict[str, Any], bool]:
         """Prepare and enqueue under one lock, preserving idempotent admission."""
         from dsnnml.service.anomaly_preview_process import PreviewOwnershipUnknown
 
@@ -973,6 +1179,13 @@ class JobManager:
                 self._maintainer_session.require_active((source or {}).get("order"))
             except (ValueError, OSError) as exc:
                 raise RecoveryStopUnverifiedError("维护者会话不可用；拒绝恢复。") from exc
+        if {"s3_publication", "s3_publication_preparation_settlement"}.intersection((source or {}).get("run") or {}):
+            if self._s3_outputs is None:
+                raise OrderConflictError("publication retry requires the original approved output configuration")
+            with self._retry_lock:
+                return self._s3_outputs.retry(self, source, idempotency_key=idempotency_key, reason=reason)
+        if "s3_publication_required" in ((source or {}).get("run") or {}):
+            raise OrderConflictError("publication preparation is incomplete; preserve local artifacts, no training fallback")
         if "training_control" in ((source or {}).get("order") or {}):
             try:
                 return self._retry_controlled_cnn(source_job_id, idempotency_key=idempotency_key, reason=reason)
@@ -1019,14 +1232,20 @@ class JobManager:
                 return self._enqueue_run(info, order, reserved=True), False
             return self._enqueue_run(info, order), False
 
-    def validate_retry(self, source_job_id: str, *, idempotency_key: str | None = None,
-                       reason: str = "") -> dict[str, Any]:
+    def validate_retry(self, source_job_id: str, *, idempotency_key: _typing.Union[str, None] = None,
+                       reason: str = "") -> _typing.Dict[str, Any]:
         """Read-only admission; HPO numerical inspection runs in a timed process."""
         from dsnnml.service.retry_validation import retry_admission_report
 
         with self._retry_lock:
             from dsnnml.service.anomaly_retry_report import retry_report
             source = self._orders.get_run_with_order(source_job_id)
+            if {"s3_publication", "s3_publication_required"}.intersection((source or {}).get("run", {})):
+                from dsnnml.service.s3_publication_service import retry_preview
+
+                run = source["run"]
+                return retry_preview(source_job_id, preparation=("s3_publication_preparation_settlement" in run
+                                                                 or "s3_publication" not in run))
             if "training_control" in ((source or {}).get("order") or {}):
                 from dsnnml.service.cnn_control_lifecycle import report
 
@@ -1045,13 +1264,13 @@ class JobManager:
     def joint_parent_authority_guard(self, parent):
         from dsnnml.service.joint_candidate_admission import joint_parent_authority_guard
 
-        return joint_parent_authority_guard(self._orders, self.jobs_dir, parent)
+        return joint_parent_authority_guard(self._orders, self.jobs_dir, parent, read_guard=self.validate_storage_read)
 
     def sac_parent_validation(self, job_id):
         """Read-only numerical preview for SAC; None preserves other paths."""
         from dsnnml.service.sac_candidate_api import parent_report
 
-        return parent_report(self._orders, self.jobs_dir, job_id)
+        return parent_report(self._orders, self.jobs_dir, job_id, read_guard=self.validate_storage_read)
 
     def sac_candidate_validation(self, job_id, request):
         from dsnnml.service.sac_candidate_api import candidate_report
@@ -1061,14 +1280,16 @@ class JobManager:
         )
 
         probe = probe_sac_spawn_runtime if supports_sac_spawn_preview(self) else None
-        return candidate_report(self._orders, self.jobs_dir, job_id, request, runtime_probe=probe)
+        return candidate_report(self._orders, self.jobs_dir, job_id, request, runtime_probe=probe,
+                                read_guard=self.validate_storage_read)
 
     def _inspect_joint_candidate_retry(self, source_job_id):
         """Internal observation only; no registration, queueing or authorization."""
         from dsnnml.service.joint_candidate_admission import inspect_joint_candidate_retry
 
         with self._retry_lock:
-            return inspect_joint_candidate_retry(self._orders, self.jobs_dir, source_job_id)
+            return inspect_joint_candidate_retry(self._orders, self.jobs_dir, source_job_id,
+                                                 read_guard=self.validate_storage_read)
 
     def _retry_anomaly_search(self, source_job_id, *, idempotency_key, reason=""):
         """Dedicated search lifecycle shared by public retry and internal tests."""
@@ -1141,8 +1362,8 @@ class JobManager:
         self,
         job_id: str,
         device: str,
-        delivery_options: dict[str, Any],
-        production_order: dict[str, Any],
+        delivery_options: _typing.Dict[str, Any],
+        production_order: _typing.Dict[str, Any],
         source_job_id: str,
         cancellation_token: CancellationToken,
     ) -> None:
@@ -1218,6 +1439,12 @@ class JobManager:
                 # Internal lifecycle ownership, never a production-order option.
                 # Epoch checkpoints must survive stage/card/final-state writes.
                 "defer_anomaly_checkpoint_cleanup": True,
+                "s3_pod_stage_claim": info.get("s3_pod_stage_claim"),
+                "s3_dmd_stage_claim": info.get("s3_dmd_stage_claim"),
+                "s3_rom_stage_claim": info.get("s3_rom_stage_claim"),
+                "s3_rbf_stage_claim": info.get("s3_rbf_stage_claim"),
+                "s3_projection_stage_claim": info.get("s3_projection_stage_claim"),
+                "s3_identification_stage_claim": info.get("s3_identification_stage_claim"),
                 "order_repository": self._orders,
                 "defer_cnn_checkpoint_cleanup": True,
                 "production_order": production_order,
@@ -1246,6 +1473,15 @@ class JobManager:
         )
         succeeded_persisted = False
         try:
+            # Admission can become stale while queued. Refuse before any
+            # dataset verification or executor launch, inside failure closure.
+            self.validate_input_storage(production_order)
+            from dsnnml.service.s3_production_inputs import verify_s3_order
+            if "s3_input_binding" in production_order:
+                authority = self._orders.get_run_with_order(job_id)
+                if authority is None or authority.get("order") != production_order:
+                    raise ValueError("S3 queued order differs from its authoritative Run binding")
+                verify_s3_order(production_order, device=device, config=self._s3_inputs)
             if info.get("internal_execution_contract") == "joint-candidate-lifecycle-v1":
                 from dsnnml.service.joint_candidate_lifecycle import execute
 
@@ -1268,6 +1504,9 @@ class JobManager:
                     production_order=production_order,
                     summary=summary,
                 )
+                if self._s3_outputs is not None and self._s3_outputs.matches(self, ctx, production_order):
+                    self._s3_outputs.finish_local(self, ctx, summary, acceptance)
+                    return  # Publication owns terminal settlement; keep original checkpoints.
                 with self._lock:
                     # cancel() uses this same lock to accept a stop request.
                     # Decide the terminal state atomically; cancellation may
@@ -1327,6 +1566,10 @@ class JobManager:
                     reason=cancellation_token.reason,
                     safe_point="runner_exception",
                 )
+            elif {"s3_publication", "s3_publication_preparation"}.intersection(self._orders.get_run(job_id) or {}):
+                from dsnnml.service.s3_publication_service import close
+
+                close(self, job_id, outcome="failed")
             else:
                 if info.get("anomaly_search_recovery"):
                     # Failures before entering the node executor must also
@@ -1370,7 +1613,7 @@ class JobManager:
         self,
         job_id: str,
         *,
-        recipe: dict[str, Any] | None,
+        recipe: _typing.Union[_typing.Dict[str, Any], None],
     ) -> None:
         """Clean only this successful recipe's deferred epochs, never source Runs."""
         try:
@@ -1405,6 +1648,7 @@ class JobManager:
             }
             if not owned_nodes:
                 return
+            self.validate_storage_read(self._job_dir(job_id))
             job_root = self._job_dir(job_id).resolve(strict=True)
             if job_root.parent != self.jobs_dir.resolve() or job_root.name != job_id:
                 raise ValueError("checkpoint cleanup Run is outside jobs directory")
@@ -1413,6 +1657,7 @@ class JobManager:
             root = job_root / "checkpoints" / ("field_candidate_in_progress" if field_candidate else "in_progress")
             if {component for component, _ in owned_nodes} == {"ModalTruncationCompensator"}:
                 root = job_root / "modal" / "in_progress"
+            self.validate_storage_read(root)
             if not root.exists():
                 return
             if root.resolve(strict=True) != root or not root.is_dir():
@@ -1420,9 +1665,11 @@ class JobManager:
             manifests = list(root.glob("*-resume.json"))
             for path in manifests:
                 try:
+                    self.validate_storage_read(path)
                     if path.resolve(strict=True) != path or not path.is_file():
                         raise ValueError("checkpoint cleanup manifest is not Run-owned")
                     manifest = json.loads(path.read_text(encoding="utf-8"))
+                    self.validate_storage_read(path)
                     if (
                         not isinstance(manifest, dict)
                         or (
@@ -1464,7 +1711,7 @@ class JobManager:
                     checkpoint_path = root / checkpoint_name
                     if checkpoint_path.resolve() != checkpoint_path:
                         raise ValueError("checkpoint cleanup file is not Run-owned")
-                    store.clear()
+                    store.clear(access_guard=self.validate_storage_read)
                 except Exception as exc:  # noqa: BLE001 - post-commit maintenance only
                     _LOGGER.warning(
                         "Could not clean deferred checkpoint %s for succeeded Run %s: %s",
@@ -1479,8 +1726,9 @@ class JobManager:
                 exc,
             )
 
-    def _invoke_runner(self, context: JobContext) -> dict[str, Any]:
-        from dsnnml.service import onnx_process_authority, pod_launch_authority, ordinary_process_authority as ordinary
+    def _invoke_runner(self, context: JobContext) -> _typing.Dict[str, Any]:
+        from dsnnml.service import onnx_process_authority, pod_launch_authority
+        from dsnnml.service import ordinary_process_authority as ordinary
         from dsnnml.service.pod_retry_admission import require_dispatch
 
         require_dispatch(self._orders, self.jobs_dir, context.job_id)
@@ -1522,10 +1770,10 @@ class JobManager:
         self,
         *,
         context: JobContext,
-        production_order: dict[str, Any],
-        summary: dict[str, Any],
-    ) -> tuple[dict[str, Any], dict[str, Any]]:
-        card: dict[str, Any] = {}
+        production_order: _typing.Dict[str, Any],
+        summary: _typing.Dict[str, Any],
+    ) -> _typing.Tuple[_typing.Dict[str, Any], _typing.Dict[str, Any]]:
+        card: _typing.Dict[str, Any] = {}
         if context.card_path.exists():
             loaded = json.loads(context.card_path.read_text(encoding="utf-8"))
             if not isinstance(loaded, dict):
@@ -1553,7 +1801,7 @@ class JobManager:
         context: JobContext,
         *,
         runner=None,
-    ) -> dict[str, Any]:
+    ) -> _typing.Dict[str, Any]:
         if self._mp_context is None:
             raise IsolatedRunnerError("process context is not configured")
         cancel_event = self._mp_context.Event()
@@ -1577,7 +1825,8 @@ class JobManager:
             and nodes[0].get("component") == "CNNFieldEncoder"
             and isinstance(nodes[0].get("parameters", {}).get("hpo"), dict)
             and nodes[0]["parameters"]["hpo"].get("workers", 1) == 1)
-        from dsnnml.service import onnx_process_authority, ordinary_process_authority as ordinary
+        from dsnnml.service import onnx_process_authority
+        from dsnnml.service import ordinary_process_authority as ordinary
 
         onnx_token = context.extra.get("onnx_launch_token")
         ordinary_token = context.extra.get("ordinary_launch_token")
@@ -1596,10 +1845,10 @@ class JobManager:
             daemon=False,
         )
         started_at = time.monotonic()
-        cancel_started_at: float | None = None
+        cancel_started_at: _typing.Union[float, None] = None
         forced_cancel = False
         hard_timeout = False
-        windows_job_handle: int | None = None
+        windows_job_handle: _typing.Union[int, None] = None
         containment_error = ""
         pod_token = context.extra.get("pod_launch_token")
         pod_gate_release_attempted = False
@@ -1772,9 +2021,9 @@ class JobManager:
         process: Any,
         *,
         reason: str,
-        windows_job_handle: int | None = None,
+        windows_job_handle: _typing.Union[int, None] = None,
         containment_error: str = "",
-    ) -> dict[str, Any]:
+    ) -> _typing.Dict[str, Any]:
         """Terminate an isolated runner tree, with a direct-process fallback."""
         return terminate_process_tree(
             process,
@@ -1786,12 +2035,12 @@ class JobManager:
         )
 
     @staticmethod
-    def _create_windows_job(process: Any) -> tuple[int | None, str]:
+    def _create_windows_job(process: Any) -> _typing.Tuple[_typing.Union[int, None], str]:
         """Assign a Windows child to a kill-on-close Job Object."""
         return create_windows_job(process)
 
     @staticmethod
-    def _terminate_windows_job(job_handle: int) -> tuple[bool, str]:
+    def _terminate_windows_job(job_handle: int) -> _typing.Tuple[bool, str]:
         return terminate_windows_job_object(job_handle)
 
     @staticmethod
@@ -1804,13 +2053,17 @@ class JobManager:
         *,
         reason: str,
         safe_point: str,
-    ) -> dict[str, Any]:
+    ) -> _typing.Dict[str, Any]:
+        if {"s3_publication", "s3_publication_preparation"}.intersection(self._orders.get_run(job_id) or {}):
+            from dsnnml.service.s3_publication_service import close
+
+            return close(self, job_id, outcome="canceled")
         if self._jobs[job_id].get("anomaly_search_recovery"):
             from dsnnml.service.anomaly_search_dispatch import transition_node_start
             transition_node_start(self._orders, job_id, start=False)
         self._close_control_unreserved(job_id, reason="canceled")
         self._close_pod_unlaunched(job_id, reason="canceled")
-        quarantine = self._quarantine_final_artifacts(
+        quarantine = {} if "s3_publication_required" in (self._orders.get_run(job_id) or {}) else self._quarantine_final_artifacts(
             job_id,
             reason=reason,
             safe_point=safe_point,
@@ -1840,7 +2093,7 @@ class JobManager:
         *,
         reason: str,
         safe_point: str,
-    ) -> dict[str, Any]:
+    ) -> _typing.Dict[str, Any]:
         job_dir = self._job_dir(job_id)
         quarantine_root = job_dir / "_incomplete"
         artifact_root = quarantine_root / "final-artifacts"
@@ -1855,7 +2108,7 @@ class JobManager:
             Path("fmu"),
             Path("sac"),
         )
-        entries: list[dict[str, Any]] = []
+        entries: _typing.List[_typing.Dict[str, Any]] = []
         complete = True
         for relative in candidates:
             source = job_dir / relative
@@ -1902,7 +2155,7 @@ class JobManager:
     @staticmethod
     def _write_quarantine_manifest(
         quarantine_root: Path,
-        record: dict[str, Any],
+        record: _typing.Dict[str, Any],
     ) -> None:
         """Atomically persist the audit manifest without owning job state."""
         quarantine_root.mkdir(parents=True, exist_ok=True)
@@ -1942,12 +2195,13 @@ class JobManager:
             stream.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     # ── 查询 ────────────────────────────────────────────────────
-    def get(self, job_id: str) -> Optional[dict[str, Any]]:
+    def get(self, job_id: str) -> Optional[_typing.Dict[str, Any]]:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", job_id):
             return None
         with self._lock:
             if job_id in self._jobs:
-                if self._jobs[job_id].get("internal_execution_contract") in _TPE_CONTRACTS:
+                if (self._jobs[job_id].get("internal_execution_contract") in _TPE_CONTRACTS
+                        or "s3_publication" in self._jobs[job_id] or self._s3_outputs is not None):
                     return self._orders.get_run(job_id)
                 return dict(self._jobs[job_id])
         persisted = self._orders.get_run(job_id)
@@ -1962,30 +2216,31 @@ class JobManager:
         with self._lock:
             return observe_owned_locked(self, job_id)
 
-    def list(self) -> list[dict[str, Any]]:
+    def list(self) -> _typing.List[_typing.Dict[str, Any]]:
         seen = {info["job_id"]: info for info in self._orders.list_runs() if "job_id" in info}
         with self._lock:
             seen.update({k: dict(v) for k, v in self._jobs.items()})
             for job_id, info in self._jobs.items():
-                if info.get("internal_execution_contract") in _TPE_CONTRACTS:
+                if (info.get("internal_execution_contract") in _TPE_CONTRACTS
+                        or "s3_publication" in info or self._s3_outputs is not None):
                     seen[job_id] = self._orders.get_run(job_id) or info
         return sorted(
             seen.values(),
             key=lambda item: _timestamp_sort_key(item.get("submitted_at")),
         )
 
-    def get_events(self, job_id: str) -> Optional[list[dict[str, Any]]]:
+    def get_events(self, job_id: str) -> Optional[_typing.List[_typing.Dict[str, Any]]]:
         p = self.events_path(job_id)
         if not p.exists():
             return None
-        out: list[dict[str, Any]] = []
+        out: _typing.List[_typing.Dict[str, Any]] = []
         for line in p.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if line:
                 out.append(json.loads(line))
         return out
 
-    def get_card(self, job_id: str) -> Optional[dict[str, Any]]:
+    def get_card(self, job_id: str) -> Optional[_typing.Dict[str, Any]]:
         info = self.get(job_id)
         if info and info.get("internal_execution_contract") in _TPE_CONTRACTS:
             from dsnnml.service.tpe_manager import load_owned_completion
@@ -2037,7 +2292,7 @@ class JobManager:
             stream.close()
             raise
 
-    def validate_checkpoint_files(self, job_id: str) -> dict[str, Any]:
+    def validate_checkpoint_files(self, job_id: str) -> _typing.Dict[str, Any]:
         from dsnnml.service.checkpoint_validation import checkpoint_validation_report
 
         info = self.get(job_id)
@@ -2048,14 +2303,14 @@ class JobManager:
             info, record["order"] if record else {}, self._job_dir(job_id),
         )
 
-    def inspect_run_references(self, job_id: str) -> dict[str, Any]:
+    def inspect_run_references(self, job_id: str) -> _typing.Dict[str, Any]:
         from dsnnml.service.run_references import run_reference_report
 
         if self.get(job_id) is None:
             raise KeyError(job_id)
         return run_reference_report(job_id, self._orders.db_path)
 
-    def preview_modal_cleanup(self, job_id: str) -> dict[str, Any]:
+    def preview_modal_cleanup(self, job_id: str) -> _typing.Dict[str, Any]:
         """Explain modal retention blockers; never enumerate deletion targets."""
         from dsnnml.domain.cleanup_preview import cleanup_preview
 
@@ -2079,14 +2334,14 @@ class JobManager:
             "scopes": ["modal/in_progress", "source_run", "dataset_artifact"]})
         return result
 
-    def preview_cnn_temporal_cleanup(self, job_id: str) -> dict[str, Any]:
+    def preview_cnn_temporal_cleanup(self, job_id: str) -> _typing.Dict[str, Any]:
         from dsnnml.service.cnn_temporal_cleanup import preview
 
         if self.get(job_id) is None:
             raise KeyError(job_id)
         return preview(job_id, self._job_dir(job_id), self._orders.db_path)
 
-    def validate_cnn_temporal_artifacts(self, job_id: str) -> dict[str, Any]:
+    def validate_cnn_temporal_artifacts(self, job_id: str) -> _typing.Dict[str, Any]:
         from dsnnml.service.cnn_temporal_artifacts import cnn_temporal_artifact_report
 
         info = self.get(job_id)
@@ -2099,12 +2354,12 @@ class JobManager:
             return source, saved["order"] if saved else None
         return cnn_temporal_artifact_report(info, record["order"] if record else {}, self._job_dir(job_id), source_lookup)
 
-    def validate_cnn_temporal_semantics(self, job_id: str) -> dict[str, Any]:
+    def validate_cnn_temporal_semantics(self, job_id: str) -> _typing.Dict[str, Any]:
         from dsnnml.service.cnn_temporal_semantics_process import inspect_run
 
         return inspect_run(self, job_id)
 
-    def require_order_snapshot(self, job_id: str) -> dict[str, Any]:
+    def require_order_snapshot(self, job_id: str) -> _typing.Dict[str, Any]:
         """Authoritative immutable source; no fallback to local historical JSON."""
         info = self.get(job_id)
         if info is None:
@@ -2114,12 +2369,12 @@ class JobManager:
             raise FileNotFoundError("source production order snapshot is unavailable")
         return record["order"]
 
-    def get_stages(self, job_id: str) -> Optional[list[dict[str, Any]]]:
+    def get_stages(self, job_id: str) -> Optional[_typing.List[_typing.Dict[str, Any]]]:
         if self.get(job_id) is None:
             return None
         return StageManifestStore(self._job_dir(job_id) / "stages").list()
 
-    def get_order(self, order_id: str) -> Optional[dict[str, Any]]:
+    def get_order(self, order_id: str) -> Optional[_typing.Dict[str, Any]]:
         record = self._orders.get(order_id)
         if record is not None:
             job_ids = list(record.get("job_ids", []))
@@ -2142,8 +2397,8 @@ class JobManager:
                     }
         return None
 
-    def list_orders(self) -> list[dict[str, Any]]:
-        orders: list[dict[str, Any]] = []
+    def list_orders(self) -> _typing.List[_typing.Dict[str, Any]]:
+        orders: _typing.List[_typing.Dict[str, Any]] = []
         for record in self._orders.list():
             order_id = record["order"]["order_id"]
             result = self.get_order(order_id)

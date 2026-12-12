@@ -10,8 +10,8 @@ import logging
 import math
 import shutil
 import tempfile
+import typing as _typing
 import zipfile
-from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,7 +30,7 @@ _SPLITS = ("train", "validation", "test")
 _NAMES = tuple(split + suffix for split in _SPLITS for suffix in ("_grids", "_targets"))
 
 
-def _chunks(values: np.ndarray, check: Callable[[], None] | None = None):
+def _chunks(values: np.ndarray, check: _typing.Union[_typing.Callable[[], None], None] = None):
     """Bound working arrays by element count, including unusually large grids."""
     iterator = np.nditer(
         values, flags=["external_loop", "buffered", "zerosize_ok"],
@@ -80,8 +80,8 @@ class CnnDataset:
         return int(self.spatial_shape[-1])
 
     def training_statistics(
-        self, cancellation_check: Callable[[], None] | None = None,
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        self, cancellation_check: _typing.Union[_typing.Callable[[], None], None] = None,
+    ) -> _typing.Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Train-only two-pass population moments, bounded even for one large grid.
 
         Float64 accumulation avoids E[x*x]-E[x]**2 cancellation. Conversion to
@@ -126,9 +126,9 @@ class CnnDatasetError(ValueError):
 
 
 def _read_arrays(
-    path: Path, *, output_dir: Path | None = None, mapped: list[np.memmap] | None = None,
-    check: Callable[[], None] | None = None,
-) -> dict[str, np.ndarray]:
+    path: Path, *, output_dir: _typing.Union[Path, None] = None, mapped: _typing.Union[_typing.List[np.memmap], None] = None,
+    check: _typing.Union[_typing.Callable[[], None], None] = None,
+) -> _typing.Dict[str, np.ndarray]:
     """Check exact archive members and declared allocation sizes before loading."""
     required = {name + ".npy" for name in _NAMES}
     try:
@@ -224,7 +224,7 @@ def _read_arrays(
         raise CnnDatasetError("DATASET_ARTIFACT_UNREADABLE", str(exc), "artifact") from exc
 
 
-def _check_binding(parameters: dict[str, Any] | None, data: CnnDataset) -> None:
+def _check_binding(parameters: _typing.Union[_typing.Dict[str, Any], None], data: CnnDataset) -> None:
     if parameters is None:
         return
     if not isinstance(parameters, dict):
@@ -281,7 +281,7 @@ def _check_binding(parameters: dict[str, Any] | None, data: CnnDataset) -> None:
             )
 
 
-def load_cnn_dataset(path: Path, parameters: dict[str, Any] | None = None) -> CnnDataset:
+def load_cnn_dataset(path: Path, parameters: _typing.Union[_typing.Dict[str, Any], None] = None) -> CnnDataset:
     """Read exactly six NPY v1/v2 arrays; all uncompressed members total <=256 MiB.
 
     Compatibility helper owning its arrays; jobs and preflight use
@@ -292,9 +292,9 @@ def load_cnn_dataset(path: Path, parameters: dict[str, Any] | None = None) -> Cn
 
 
 def _validated_dataset(
-    arrays: dict[str, np.ndarray], parameters: dict[str, Any] | None,
-    *, output_dir: Path | None = None, mapped: list[np.memmap] | None = None,
-    check: Callable[[], None] | None = None,
+    arrays: _typing.Dict[str, np.ndarray], parameters: _typing.Union[_typing.Dict[str, Any], None],
+    *, output_dir: _typing.Union[Path, None] = None, mapped: _typing.Union[_typing.List[np.memmap], None] = None,
+    check: _typing.Union[_typing.Callable[[], None], None] = None,
 ) -> CnnDataset:
     limit = np.finfo(np.float32).max
     for name, values in arrays.items():
@@ -381,9 +381,9 @@ def _require_disk_space(directory: Path, needed: int) -> None:
 
 @contextmanager
 def open_cnn_dataset(
-    path: Path, parameters: dict[str, Any] | None = None, *, workspace: Path | None = None,
-    cancellation_check: Callable[[], None] | None = None,
-) -> Iterator[CnnDataset]:
+    path: Path, parameters: _typing.Union[_typing.Dict[str, Any], None] = None, *, workspace: _typing.Union[Path, None] = None,
+    cancellation_check: _typing.Union[_typing.Callable[[], None], None] = None,
+) -> _typing.Iterator[CnnDataset]:
     """Read six bounded NPY members into read-only float32 C-order memory maps.
 
     Arrays may only be used inside the context. The caller must copy a batch
@@ -392,7 +392,7 @@ def open_cnn_dataset(
     Mapping pages, training batches and model activations are not RSS-bounded.
     Killed processes can leave scratch under the job retention policy.
     """
-    mapped: list[np.memmap] = []
+    mapped: _typing.List[np.memmap] = []
     directory = None
     try:
         try:

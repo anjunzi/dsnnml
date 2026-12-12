@@ -17,10 +17,11 @@ def inspect_payloads(root, order, graph, stage, pins):
     from dsnnml.service.candidate_parent import _read_file
     from dsnnml.service.checkpoint_integrity import checkpoint_identity
     from dsnnml.service.cnn_temporal_delivery import _model_identity
+    from dsnnml.service.cnn_temporal_observation import observation_context
     from dsnnml.service.cnn_temporal_source import _hash
     from dsnnml.service.cnn_temporal_training import _load
     from dsnnml.service.parent_snapshot import MAX_SNAPSHOT_BYTES, decode_snapshot_bytes
-    from dsnnml.training.cnn_temporal_training import _validate_resume, training_context
+    from dsnnml.training.cnn_temporal_training import _validate_resume
 
     def read(name, limit=MAX_SNAPSHOT_BYTES):
         matches = [p for p in pins if p["relative_path"] == name]
@@ -35,7 +36,7 @@ def inspect_payloads(root, order, graph, stage, pins):
     budget = resolved_training_parameters(graph["nodes"][1]["parameters"])
     interval = budget["checkpoint_interval_batches"]
     fresh = order["order_id"] if order.get("initialization_policy") == "fresh" else None
-    context = training_context(stage, budget, fresh_order_id=fresh, checkpoint_interval_batches=interval)
+    context = observation_context(stage, budget, fresh_order_id=fresh, checkpoint_interval_batches=interval)
     fingerprint = _hash(context)
     checkpoint_root = root / "cnn_temporal_training"
     stem, _ = checkpoint_identity("LSTMBlackbox", "cnn_temporal_lstm", fingerprint)

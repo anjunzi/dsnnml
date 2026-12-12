@@ -9,9 +9,12 @@ from dsnnml.service.sensitivity_source import _digest
 
 
 def evaluate_sac_run_coverage(repository, jobs_root, job_id, *, environment_sha256,
-                              member, columns, row_start, row_stop, parameters):
+                              member, columns, row_start, row_stop, parameters, read_guard=None):
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = read_guard or require_independent_path
     original = repository.get_run_with_order(job_id)
-    observed = sac_parent_preview(repository, jobs_root, job_id)
+    observed = sac_parent_preview(repository, jobs_root, job_id, read_guard=guard)
     if observed["environment_sha256"] != environment_sha256:
         raise ValueError("requested environment differs from verified Run source")
     order = original["order"]
@@ -23,8 +26,8 @@ def evaluate_sac_run_coverage(repository, jobs_root, job_id, *, environment_sha2
     # metadata. The file adapter needs only its exact numeric format declaration.
     artifact["metadata"] = {"contract_id": "offline-control-v1"}
     artifact["format"] = "npz"
-    source = evaluate_coverage_source(artifact, columns, row_start, row_stop, parameters, member)
-    refreshed = inspect_sac_parent_files(repository, jobs_root, job_id)
+    source = evaluate_coverage_source(artifact, columns, row_start, row_stop, parameters, member, read_guard=guard)
+    refreshed = inspect_sac_parent_files(repository, jobs_root, job_id, read_guard=guard)
     if (repository.get_run_with_order(job_id) != original
             or any(refreshed[k] != observed[k] for k in refreshed)):
         raise ValueError("Run authority or completed artifacts changed during coverage analysis")

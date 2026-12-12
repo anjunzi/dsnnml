@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dsnnml.training.evaluation_contract import regression_evaluation
-
 import hashlib
 import json
 import os
@@ -12,7 +10,9 @@ from datetime import datetime, timezone
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.temporal_graph import DATA_PARAMETERS, NETWORK_PARAMETERS, SHAPE
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.node_runner import NodeExecutionResult
+from dsnnml.training.evaluation_contract import regression_evaluation
 
 
 def _cancel(context, point):
@@ -21,6 +21,8 @@ def _cancel(context, point):
 
 
 def _data(context):
+    from dsnnml.inference.storage_scope import require_independent_path
+    from dsnnml.service.s3_temporal_pod_recovery import checked_reference_path
     from dsnnml.training.temporal_field_data import load_temporal_field
 
     if context.runtime is None or context.runtime.metadata.get("execution_shape") != SHAPE:
@@ -31,13 +33,20 @@ def _data(context):
         raise ValueError("temporal source requires NPZ format and checksum")
     if source.metadata.get("contract_id", "same-grid-temporal-v1") != "same-grid-temporal-v1":
         raise ValueError("temporal source contract_id must be same-grid-temporal-v1")
-    path = source.local_path()
+    path = checked_reference_path(context, source)
     if path is None or not path.is_file():
         raise ValueError("temporal source must be materialized locally")
     parameters = context.runtime.metadata.get("data_parameters")
     if not isinstance(parameters, dict) or set(parameters) - DATA_PARAMETERS:
         raise ValueError("invalid temporal data parameters")
-    return load_temporal_field(path, **parameters, check=lambda: _cancel(context, "temporal_read_data"))
+    strict = context.runtime.metadata.get("s3_strict_resume") is True
+    if strict:
+        require_independent_path(path)
+    try:
+        return load_temporal_field(path, **parameters, check=lambda: _cancel(context, "temporal_read_data"))
+    finally:
+        if strict:
+            require_independent_path(path)
 
 
 def _directory(context):
@@ -49,10 +58,12 @@ def _directory(context):
 
 
 def _upstream(context, port):
+    from dsnnml.service.s3_temporal_pod_recovery import checked_reference_path
+
     artifact = context.inputs[port]
     if artifact.kind != "stage_output" or artifact.format != "pytorch" or not artifact.checksum:
         raise ValueError("temporal upstream must be a checksum-pinned stage artifact")
-    path = artifact.local_path()
+    path = checked_reference_path(context, artifact)
     if path is None or not path.is_file():
         raise ValueError("temporal upstream is not materialized")
     # Cross-Run restore must first import artifacts into the destination Run.
@@ -144,6 +155,18 @@ def execute_temporal_node(context):
     if set(parameters) - allowed:
         raise ValueError("unsupported temporal node parameters")
     _cancel(context, "temporal_node_start")
+    phase_execution = context.component != "PODDecoder" and ("s3_temporal_pretraining_claim" in context.runtime.metadata
+                       or context.component == "PODReducer" and context.runtime.metadata.get("s3_strict_resume") is True
+                       and bool(context.runtime.metadata.get("resume_source_run_id")))
+    if phase_execution:
+        from dsnnml.service.temporal_pretraining_execution import require_pretraining
+
+        require_pretraining(context, clean_pod=context.component == "PODReducer")
+    delivery_check = None
+    if context.component == "PODDecoder" and context.runtime.metadata.get("s3_strict_resume") is True:
+        from dsnnml.service.temporal_delivery_provenance import prepare_delivery
+
+        delivery_check = prepare_delivery(context)
     data = _data(context)
     directory = _directory(context)
     def check(point):
@@ -156,6 +179,8 @@ def execute_temporal_node(context):
             algorithm_definition_plan(definitions["PODReducer"],
                 {"samples": train.stop - train.start, "features": data.flat_fields.shape[1]})
         projection = prepare_temporal_projection(data, **parameters, check=check)
+        if phase_execution:
+            require_pretraining(context)
         if definitions:
             projection.pod.component_definition = definitions["PODReducer"]
         path = directory / "projection.pt"
@@ -163,6 +188,8 @@ def execute_temporal_node(context):
                                  execution_fingerprint=context.execution_fingerprint)
         ref = _reference(context, path, data, projection.basis_identity, port="coefficients")
         _cancel(context, "temporal_pod_complete")
+        if phase_execution:
+            require_pretraining(context)
         return NodeExecutionResult(metrics=projection.report, artifacts={"checkpoint": str(path)},
                                    output_artifacts={"coefficients": ref}, outputs=_stage_outputs(context, ref))
     ref, path = _upstream(context, "coefficients")
@@ -208,16 +235,23 @@ def execute_temporal_node(context):
         raise ValueError("temporal model source identity mismatch")
     if metadata.get("basis_identity") != fit.basis_identity:
         raise ValueError("temporal upstream basis identity mismatch")
-    return _deliver(context, data, fit, directory, ordinary_progress=metadata.get("ordinary_progress"))
+    # _deliver checks this exact fit and its complete source immediately
+    # before export, then after export, around card writes and before return.
+    return _deliver(context, data, fit, directory, ordinary_progress=metadata.get("ordinary_progress"),
+                    source_check=(lambda: delivery_check(fit)) if delivery_check is not None else None)
 
 
 def _deliver(context, data, fit, directory, *, candidate_details=None, assessment_callback=None, evaluation_batch_size=3,
-             ordinary_progress=None):
+             ordinary_progress=None, source_check=None):
     import numpy as np
     import onnx
     import onnxruntime as ort
     import torch
 
+    from dsnnml.service.temporal_inference_metadata import (
+        stamp_temporal_export,
+        write_temporal_metadata,
+    )
     from dsnnml.training.temporal_field_training import evaluate_temporal_field
 
     model_path = context.runtime.workspace_path(context.runtime.metadata.get("model_relative_path", "onnx/blackbox_step.onnx"))
@@ -225,10 +259,13 @@ def _deliver(context, data, fit, directory, *, candidate_details=None, assessmen
     temporary = model_path.with_name("." + model_path.name + "." + uuid.uuid4().hex + ".tmp")
     width = fit.model.sequence_length * fit.model.field_dim
     _cancel(context, "temporal_before_export")
+    if source_check is not None:
+        source_check()
     try:
-        torch.onnx.export(fit.model, torch.zeros(1, width), str(temporary), opset_version=17,
+        torchscript_export(fit.model, torch.zeros(1, width), str(temporary), opset_version=17, dynamo=False,
                           input_names=["history"], output_names=["next_field"],
                           dynamic_axes={"history": {0: "batch"}, "next_field": {0: "batch"}})
+        stamp_temporal_export(context, model_path=temporary, data=data, fit=fit)
         onnx.checker.check_model(onnx.load(str(temporary)))
         session = ort.InferenceSession(str(temporary), providers=["CPUExecutionProvider"])
 
@@ -244,6 +281,8 @@ def _deliver(context, data, fit, directory, *, candidate_details=None, assessmen
         metrics = evaluate_temporal_field(fit, data, batch_size=evaluation_batch_size, predict=predict,
                                           check=lambda point: _cancel(context, point))
         _cancel(context, "temporal_after_export_validation")
+        if source_check is not None:
+            source_check()
         os.replace(temporary, model_path)
     finally:
         if temporary.exists():
@@ -298,10 +337,20 @@ def _deliver(context, data, fit, directory, *, candidate_details=None, assessmen
         summary["candidate_assessment"] = assessment
         card["evaluation"]["candidate_assessment"] = assessment
     _cancel(context, "temporal_before_card")
+    if source_check is not None:
+        source_check()
     _json(directory / "card.json", card)
+    if source_check is not None:
+        source_check()
     _json(context.runtime.workspace_path("card.json"), card)
-    return NodeExecutionResult(metrics={"mse": summary["mse"], "mae": summary["mae"]},
+    metadata_receipt = write_temporal_metadata(context, model_path=model_path)
+    result = NodeExecutionResult(metrics={"mse": summary["mse"], "mae": summary["mae"]},
                                artifacts={"model": str(model_path), "base_card": str(directory / "card.json")},
                                output_artifacts={"reconstructed_field": _reference(
                                    context, model_path, data, fit.basis_identity, port="reconstructed_field", format="onnx")},
                                outputs={"summary": summary})
+    if metadata_receipt is not None:
+        result.outputs["inference_metadata"] = metadata_receipt
+    if source_check is not None:
+        source_check()
+    return result

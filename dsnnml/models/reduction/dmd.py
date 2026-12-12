@@ -20,6 +20,7 @@ DMD 是**离线分析/降阶预测**工具（非 FMU 实时在线路径），故
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -34,7 +35,7 @@ class DMDConfig:
     field_dim: int                           # 全场自由度 D
     n_modes: int                             # DMD 模态数 r
     dt: float = 1.0                          # 采样时间步（频率/增长率换算用）
-    field_variables: list[str] = field(default_factory=list)
+    field_variables: _typing.List[str] = field(default_factory=list)
 
 
 class DMDFitReport(NamedTuple):
@@ -43,8 +44,8 @@ class DMDFitReport(NamedTuple):
     n_modes: int
     n_snapshots: int
     energy_captured: float                   # 截断 SVD 保留能量占比
-    frequencies: list[float]                 # 各模态频率 Im(ω)/2π
-    growth_rates: list[float]                # 各模态增长率 Re(ω)
+    frequencies: _typing.List[float]                 # 各模态频率 Im(ω)/2π
+    growth_rates: _typing.List[float]                # 各模态增长率 Re(ω)
     reconstruction_mape: float               # 训练区间重构 MAPE（%）
 
 
@@ -75,11 +76,11 @@ class DMDReducer(nn.Module):
         cls,
         snapshots: torch.Tensor,
         *,
-        n_modes: int | None = None,
+        n_modes: _typing.Union[int, None] = None,
         energy_threshold: float = 0.99,
         dt: float = 1.0,
-        field_variables: list[str] | None = None,
-    ) -> tuple[DMDReducer, DMDFitReport]:
+        field_variables: _typing.Union[_typing.List[str], None] = None,
+    ) -> _typing.Tuple[DMDReducer, DMDFitReport]:
         """对时序快照做 DMD。snapshots: (N, D)，N 个时刻（按时间升序）的全场。"""
         if snapshots.dim() != 2:
             raise ValueError("snapshots 必须是 (N, D) 二维")
@@ -141,7 +142,7 @@ class DMDReducer(nn.Module):
         out = scaled @ self.modes.t()                              # (T, D) cplx
         return out.real
 
-    def reconstruct(self, n_steps: int | None = None) -> torch.Tensor:
+    def reconstruct(self, n_steps: _typing.Union[int, None] = None) -> torch.Tensor:
         """重构训练区间（或指定步数）的全场轨迹，等价 predict。"""
         return self.predict(n_steps if n_steps is not None else self.eigenvalues.shape[0])
 

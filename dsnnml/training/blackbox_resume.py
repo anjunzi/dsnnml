@@ -6,6 +6,8 @@ from dataclasses import asdict
 import torch
 from torch.utils.data import RandomSampler, SequentialSampler, TensorDataset
 
+EPOCH_COMPLETION_CONTRACT = "exact-cpu-epoch-completion-v1"
+
 
 def contract(config, loaders):
     if config.device != "cpu":
@@ -76,7 +78,7 @@ def validate_batch_selection(payload, config):
             raise ValueError("best metrics differ from selected history")
 
 
-def validate(payload, model, optimizer, config, loaders, *, batch_interval=0):
+def validate(payload, model, optimizer, config, loaders, *, batch_interval=0, epoch_completion=False):
     """Validate without installing tensors or changing the global RNG."""
     saved = payload.get("exact_cpu_state")
     if (not isinstance(saved, dict) or set(saved) != {"contract", "torch_rng", "loader_rng"}
@@ -94,7 +96,8 @@ def validate(payload, model, optimizer, config, loaders, *, batch_interval=0):
                 raise ValueError("invalid CPU RNG tensor")
             torch.Generator().set_state(state)
     _validate_training_state(payload, model, optimizer, config, loaders,
-                             batch_interval=batch_interval, loader_states=states)
+                             batch_interval=batch_interval, loader_states=states,
+                             epoch_completion=epoch_completion)
 
 
 def validate_epoch_state(payload, model, optimizer, config, loaders):
@@ -109,11 +112,19 @@ def validate_epoch_state(payload, model, optimizer, config, loaders):
 
 
 def _validate_training_state(payload, model, optimizer, config, loaders, *,
-                             batch_interval=0, loader_states=None):
+                             batch_interval=0, loader_states=None, epoch_completion=False):
     """Shared read-only checks; no model/optimizer/RNG state is installed."""
     epoch, history = payload.get("completed_epoch"), payload.get("history")
     if type(batch_interval) is not int or batch_interval < 0:
         raise ValueError("invalid exact recovery batch interval")
+    if type(epoch_completion) is not bool:
+        raise ValueError("invalid epoch completion opt-in")
+    terminal_epoch = "epoch_completion_contract" in payload
+    if terminal_epoch and (not epoch_completion or batch_interval
+                           or payload["epoch_completion_contract"] != EPOCH_COMPLETION_CONTRACT):
+        raise ValueError("epoch completion requires its owned exact CPU contract")
+    if not batch_interval and not terminal_epoch and "stopped_early" in payload:
+        raise ValueError("epoch stopping declaration lacks its completion contract")
     partial = 0
     if batch_interval:
         from dsnnml.training.cnn_batch_progress import validate_progress
@@ -148,12 +159,13 @@ def _validate_training_state(payload, model, optimizer, config, loaders, *,
             raise ValueError("first partial epoch cannot have validation selection")
     elif (type(payload.get("best_epoch")) is not int or not 1 <= payload["best_epoch"] <= epoch
             or type(payload.get("patience_left")) is not int
-            or not (0 if batch_interval else 1) <= payload["patience_left"] <= config.early_stopping_patience
+            or not (0 if batch_interval or terminal_epoch else 1) <= payload["patience_left"] <= config.early_stopping_patience
             or payload.get("best_val_loss") != history[payload["best_epoch"] - 1]["val_loss"]):
         raise ValueError("invalid exact recovery selection state")
-    if batch_interval:
+    if batch_interval or terminal_epoch or epoch_completion:
         stopped = payload.get("stopped_early", False)
-        if type(stopped) is not bool or stopped != (payload["patience_left"] == 0) or (stopped and partial):
+        if (terminal_epoch and "stopped_early" not in payload
+                or type(stopped) is not bool or stopped != (payload["patience_left"] == 0) or (stopped and partial)):
             raise ValueError("invalid batch recovery stopping state")
         validate_batch_selection(payload, config)
     metrics = payload.get("best_metrics")

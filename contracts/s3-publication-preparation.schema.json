@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-publication-preparation.schema.json",
+  "title": "发布意图登记前的准备调用记录（算法内部）",
+  "description": "原Run事务记录实际同步准备调用、已固定产物草稿及原评估结果摘要。不是HTTP输入，不代表已注册发布意图、已上传、训练树停止或恢复许可。没有当时证据的历史任务不能补造。",
+  "type": "object", "additionalProperties": false,
+  "required": ["contract", "scope", "nonce", "owner", "thread_id", "binding", "intent_json", "intent_checksum", "result_checksum", "state", "outcome", "stop_observation"],
+  "properties": {
+    "contract": {"const": "s3-publication-preparation-v1", "description": "独立准备调用记录版本，不复用发布调用版本。"},
+    "scope": {"const": "recorded_preparer_process_only", "description": "仅已登记准备调用及单进程，不证明训练后代树停止。"},
+    "nonce": {"type": "string", "pattern": "^[0-9a-f]{32}$", "description": "本次真实调用的一次性服务端标识。"},
+    "binding": {"$ref": "#/$defs/hex", "description": "绑定数据库、订单、原Run身份、输出要求、草稿/结果摘要与准备进程线程，不能由客户端自签取得可信性。"},
+    "owner": {
+      "type": "object", "additionalProperties": false, "required": ["identity", "sha256"],
+      "description": "现有Windows/Linux本机进程身份采集结果，运行时还须核对原宿主范围和创建身份。",
+      "properties": {
+        "identity": {
+          "type": "object", "additionalProperties": false, "required": ["contract", "scope", "pid", "created"],
+          "properties": {
+            "contract": {"const": "pod-process-identity-v1"},
+            "scope": {"type": "object"},
+            "pid": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+            "created": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615}
+          }
+        },
+        "sha256": {"$ref": "#/$defs/hex"}
+      }
+    },
+    "thread_id": {"type": "integer", "minimum": 1, "description": "同步准备调用线程；不接受其它线程声明返回。"},
+    "intent_json": {"type": "string", "minLength": 1, "maxLength": 65536, "description": "复用意图合同的规范JSON草稿，尚不代表注册成功；运行时按UTF-8字节限额及原文件完整复核。"},
+    "intent_checksum": {"$ref": "#/$defs/checksum", "description": "已固定草稿字节摘要，禁止重新读取改变后的文件来改写。"},
+    "result_checksum": {"$ref": "#/$defs/checksum", "description": "原summary、acceptance及acceptance_status的一致结果摘要；准备不改业务验收。"},
+    "state": {"enum": ["active", "returned", "stopped"], "description": "未确认返回／拥有者已返回／已观察原进程退出；均不是Run成功。"},
+    "outcome": {"enum": [null, "normal", "exception", "process_exit"], "description": "准备调用的终结方式，不代表发布结果。"},
+    "stop_observation": {
+      "description": "仅现场核对原进程退出时填写；无证据或观察未知时拒绝，不从失败状态猜测。",
+      "oneOf": [{"type": "null"}, {
+        "type": "object", "additionalProperties": false, "required": ["scope", "status", "reason"],
+        "properties": {"scope": {"const": "single_process_only"}, "status": {"const": "stopped"},
+          "reason": {"enum": ["original_pid_absent", "pid_reused", "original_process_terminated"]}}
+      }]
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"state": {"const": "active"}}}, "then": {"properties": {"outcome": {"type": "null"}, "stop_observation": {"type": "null"}}}},
+    {"if": {"properties": {"state": {"const": "returned"}}}, "then": {"properties": {"outcome": {"enum": ["normal", "exception"]}, "stop_observation": {"type": "null"}}}},
+    {"if": {"properties": {"state": {"const": "stopped"}}}, "then": {"properties": {"outcome": {"const": "process_exit"}, "stop_observation": {"type": "object"}}}}
+  ],
+  "$defs": {
+    "hex": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+  }
+}

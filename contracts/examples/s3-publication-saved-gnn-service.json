@@ -1,0 +1,12 @@
+{
+  "schema_version": "s3-publication-service-v7",
+  "component": "GNNTopologyModel",
+  "variant_scope": "graph_saved_gnn",
+  "profile": {
+    "name": "saved-gnn-output",
+    "endpoint_url": "https://storage.example.invalid",
+    "bucket": "algorithm-test",
+    "read_prefixes": ["models/saved-gnn-approved/"],
+    "write_prefixes": ["models/saved-gnn-approved/"]
+  }
+}

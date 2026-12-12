@@ -1,0 +1,39 @@
+# Public reference template only; MinIO service/image/data/secrets are not shipped with the algorithm runtime.
+name: dsnnml-minio-acceptance
+services:
+  minio-test:
+    image: ${DSNNML_MINIO_TEST_IMAGE:?Set the inspected local image ID}
+    container_name: dsnnml-minio-acceptance-20261123
+    user: "65532:65532"
+    read_only: true
+    restart: "no"
+    cpus: 1.0
+    mem_limit: 768m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:19443:9000"
+    environment:
+      MINIO_ROOT_USER_FILE: /secrets/root-user
+      MINIO_ROOT_PASSWORD_FILE: /secrets/root-password
+      MINIO_BROWSER: "off"
+      MINIO_UPDATE: "off"
+    volumes:
+      - type: volume
+        source: minio-test-data
+        target: /data
+      - type: bind
+        source: ${DSNNML_MINIO_TEST_CONFIG:?Set the absolute new test-config directory}/certs
+        target: /certs
+        read_only: true
+      - type: bind
+        source: ${DSNNML_MINIO_TEST_CONFIG:?Set the absolute new test-config directory}/secrets
+        target: /secrets
+        read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,uid=65532,gid=65532
+    labels:
+      dsnnml.purpose: isolated-synthetic-minio-acceptance-not-production
+volumes:
+  minio-test-data:
+    name: dsnnml-minio-acceptance-data-20261123

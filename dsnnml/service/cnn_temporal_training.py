@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dsnnml.domain.cnn_temporal_training import resolved_training_parameters
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.service.candidate_parent import _read_file
 from dsnnml.service.checkpoint_integrity import inspect_checkpoint
 from dsnnml.service.cnn_temporal_source import _hash
@@ -34,10 +35,26 @@ def _load(store, root, *, batch_interval=0):
         remaining -= size
         if remaining < 0:
             raise ValueError("CNN temporal checkpoint exceeds read budget")
-    path, manifest, status = inspect_checkpoint(root, store.component, store.node_id, store.execution_fingerprint, consume=consume)
+    observed = set()
+
+    def guard(path):
+        observed.add(path)
+        require_independent_path(path)
+
+    try:
+        path, manifest, status = inspect_checkpoint(root, store.component, store.node_id,
+            store.execution_fingerprint, consume=consume, read_guard=guard)
+    finally:
+        # Integrity status codes must not hide a maintenance refusal.
+        for visited in observed:
+            require_independent_path(visited)
     if path is None:
         raise ValueError("CNN temporal checkpoint cannot be restored: " + status)
-    raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING")
+    try:
+        raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING", read_guard=guard)
+    finally:
+        for visited in observed:
+            require_independent_path(visited)
     if hashlib.sha256(raw).hexdigest() != manifest["sha256"]:
         raise ValueError("CNN temporal checkpoint changed while reading")
     payload = decode_snapshot_bytes(raw)
@@ -95,7 +112,7 @@ def run_cnn_temporal_training(parent, workspace, artifact, parameters, training,
     requested = resume_from_run is not None or (root.exists() and any(root.iterdir()))
     context = training_context(stage, budget, fresh_order_id=fresh_order_id, checkpoint_interval_batches=interval)
     store = RunCheckpointStore(root, component="LSTMBlackbox", node_id="cnn_temporal_lstm",
-                               execution_fingerprint=_hash(context))
+                               execution_fingerprint=_hash(context), write_guard=require_independent_path)
     resume = _load(store, source_root, batch_interval=interval) if requested else None
     if require_completed and (resume is None or resume.get("completed_epoch") != budget["epochs"]
                               or resume.get("completed_batches", 0) != 0):

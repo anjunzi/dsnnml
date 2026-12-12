@@ -1,0 +1,149 @@
+{
+  "component": "GNNTopologyModel",
+  "gnn_definition": {
+    "architecture": {
+      "aggregator": "sage",
+      "attn_leaky_slope": 0.2,
+      "contract": "gnn-annulus-v1",
+      "dropout": 0,
+      "hidden_dim": 8,
+      "n_heads": 1,
+      "n_layers": 1
+    },
+    "base_component": "GNNTopologyModel",
+    "component_id": "custom:gnn-small",
+    "component_version": "1",
+    "definition_sha256": "e5438f3254c9fd998606dcb22b1fa389922e94eb93617cf9bb63a48ce20702e6",
+    "display_name": "小型环面GNN",
+    "schema_version": "1.0"
+  },
+  "gnn_structure": {
+    "aggregator": "sage",
+    "attn_leaky_slope": 0.2,
+    "dropout": 0,
+    "hidden_dim": 8,
+    "n_heads": 1,
+    "n_layers": 1
+  },
+  "graph_checksum": "sha256:31dbbc151bab1aa4814430c3d5bf42241ee913f00e94436067a7377dbe0ef0e5",
+  "inference": {
+    "batch_axis": 0,
+    "input_normalization": "none",
+    "inputs": [
+      {
+        "dtype": "float32",
+        "name": "cond",
+        "shape": [
+          "batch",
+          4
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "dtype": "float32",
+        "name": "field",
+        "shape": [
+          "batch",
+          8
+        ]
+      }
+    ],
+    "pod_decode": "embedded",
+    "spatial_lift": "none",
+    "state": "none"
+  },
+  "model": {
+    "checksum": "sha256:d6b8bf9b1438d51737f26adb7531b7fff39d267751c61907f4fb2466b49ece15",
+    "size_bytes": 8138
+  },
+  "order_checksum": "sha256:16b499679fce06af303fcac465e92ead40b11c7c9f2a7d05b9d06d6a5941595f",
+  "order_id": "po-a3a867dc7d76",
+  "pod": {
+    "basis_transpose": {
+      "checksum": "sha256:220a7aab237b353f9b5f4dc42510f5e8beb5e6d70b2c75c34d2e9cf1e94145cc",
+      "dtype": "float32",
+      "initializer": "onnx::MatMul_83",
+      "shape": [
+        2,
+        8
+      ]
+    },
+    "field_dim": 8,
+    "field_mean": {
+      "checksum": "sha256:feab451bcf1ab9bc675cfdc4829f139d60503d007aef70620014922dc1c3d3e4",
+      "dtype": "float32",
+      "initializer": "model.field_mean",
+      "shape": [
+        8
+      ]
+    },
+    "n_modes": 2
+  },
+  "pod_configuration": {
+    "field_dim": 8,
+    "field_variables": [
+      "distortion_field_reconstructed"
+    ],
+    "n_modes": 2
+  },
+  "pod_definition": {
+    "base_component": "PODReducer",
+    "component_id": "custom:example",
+    "component_version": "1",
+    "configuration": {
+      "contract": "pod-configuration-v1",
+      "energy_threshold": 0.99,
+      "n_modes": 2
+    },
+    "definition_sha256": "d3ccad060b601beb1dd21bd5913a0a58af799322350a42291c1ccc311c0a1338",
+    "display_name": "配置示例",
+    "schema_version": "1.0"
+  },
+  "schema_version": "graph-field-inference-metadata-v3",
+  "source_data": {
+    "network.conditions": {
+      "artifact_id": "minimal-field-chain-v1",
+      "checksum": "sha256:a8098fb4fa828af673d0ab389d26e08dd257e20d959122b467a33aaf3ab3fcb0",
+      "version": "v1"
+    },
+    "pod.snapshots": {
+      "artifact_id": "minimal-field-chain-v1",
+      "checksum": "sha256:a8098fb4fa828af673d0ab389d26e08dd257e20d959122b467a33aaf3ab3fcb0",
+      "version": "v1"
+    }
+  },
+  "source_run_id": "232e9818294f",
+  "topology": {
+    "coordinate_unit": null,
+    "kind": "annulus_index_grid",
+    "layout": "node_major_variable_minor",
+    "n_rings": 2,
+    "n_sectors": 4,
+    "node_count": 8,
+    "node_index": "ring * n_sectors + sector",
+    "physical_coordinates": null,
+    "position_encoding": "embedded_dimensionless_r_norm_sin_theta_cos_theta"
+  },
+  "variables": {
+    "input_units": [
+      null,
+      null,
+      null,
+      null
+    ],
+    "inputs": [
+      "baffle_position_x",
+      "baffle_opening_theta",
+      "DPCP",
+      "DPTOT"
+    ],
+    "names_source": "recipe",
+    "output_units": [
+      null
+    ],
+    "outputs": [
+      "distortion_field_reconstructed"
+    ]
+  }
+}

@@ -9,7 +9,8 @@ from dsnnml.service.transition_source import evaluate_transition_sources
 class TransitionTaskManager(AnalysisTaskManager):
     def __init__(self, source_manager, root):
         super().__init__(source_manager, root, AnalysisReportStore(
-            source_manager.jobs_dir / "transition_reports", contract="service-transition-evaluation-v1"))
+            source_manager.jobs_dir / "transition_reports", contract="service-transition-evaluation-v1",
+            access_guard=getattr(source_manager, "validate_storage_read", None)))
 
     def validate(self, body):
         from dsnnml.service.transition_schemas import TransitionRequest

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import signal
 import threading
+import typing as _typing
 from pathlib import Path
 from typing import Sequence
 
@@ -63,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: _typing.Union[Sequence[str], None] = None) -> int:
     args = build_parser().parse_args(argv)
     stop_event = threading.Event()
 

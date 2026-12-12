@@ -16,6 +16,7 @@ loss_fn 可插拔：默认归一化 MSE；Phase 2.3 可传入 PINN.compute_loss 
 from __future__ import annotations
 
 import logging
+import typing as _typing
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -23,6 +24,7 @@ import torch
 import torch.nn as nn
 
 from dsnnml.domain.cancellation import CancellationToken
+from dsnnml.inference.storage_scope import ManagedStorageError
 from dsnnml.training.metrics import MetricResult, compute_metrics
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
 
@@ -37,27 +39,27 @@ class TrainerConfig:
     lr_scheduler: str = "cosine"          # "cosine" | "none"
     early_stopping_patience: int = 15
     early_stopping_min_delta: float = 1.0e-5
-    grad_clip: float | None = 1.0
+    grad_clip: _typing.Union[float, None] = 1.0
     checkpoint_dir: str = "checkpoints"
     device: str = "cpu"
     log_every: int = 10
-    output_variables: list[str] = field(default_factory=list)
+    output_variables: _typing.List[str] = field(default_factory=list)
 
 
 @dataclass
 class TrainingResult:
-    history: list[dict]
+    history: _typing.List[dict]
     best_epoch: int
     best_val_loss: float
-    best_metrics: MetricResult | None
-    best_checkpoint_path: str | None
+    best_metrics: _typing.Union[MetricResult, None]
+    best_checkpoint_path: _typing.Union[str, None]
     resumed_from_epoch: int = 0
     resume_status: str = "not_requested"
     resume_source_job_id: str = ""
     resumed_from_batch: int = 0
 
 
-def _output_stats(model: nn.Module) -> tuple[torch.Tensor, torch.Tensor]:
+def _output_stats(model: nn.Module) -> _typing.Tuple[torch.Tensor, torch.Tensor]:
     """取模型的 output_mean / output_std buffer（兼容 PINN 包装器）"""
     src = model
     if not hasattr(src, "output_mean") and hasattr(src, "base_model"):
@@ -66,7 +68,7 @@ def _output_stats(model: nn.Module) -> tuple[torch.Tensor, torch.Tensor]:
 
 
 class Trainer:
-    def __init__(self, config: TrainerConfig | None = None):
+    def __init__(self, config: _typing.Union[TrainerConfig, None] = None):
         self.config = config or TrainerConfig()
         self._device = torch.device(self.config.device)
 
@@ -77,16 +79,19 @@ class Trainer:
         val_loader,
         loss_fn=None,
         event_logger=None,
-        cancellation_token: CancellationToken | None = None,
-        resume_store: RunCheckpointStore | None = None,
-        resume_source_root: str | Path | None = None,
+        cancellation_token: _typing.Union[CancellationToken, None] = None,
+        resume_store: _typing.Union[RunCheckpointStore, None] = None,
+        resume_source_root: _typing.Union[_typing.Union[str, Path], None] = None,
         resume_source_job_id: str = "",
-        data_fingerprint: dict | None = None,
+        data_fingerprint: _typing.Union[dict, None] = None,
         require_resume: bool = False,
         exact_cpu_resume: bool = False,
         checkpoint_interval_batches: int = 0,
         defer_checkpoint_cleanup: bool = False,
+        retain_checkpoint_on_return: bool = False,
     ) -> TrainingResult:
+        if type(retain_checkpoint_on_return) is not bool:
+            raise ValueError("retain_checkpoint_on_return must be boolean")
         if require_resume and (resume_store is None or resume_source_root is None or not resume_source_job_id):
             raise ValueError("required resume needs an explicit source and checkpoint store")
         cfg = self.config
@@ -98,6 +103,7 @@ class Trainer:
         if exact_cpu_resume or require_resume:
             from dsnnml.training import blackbox_resume
 
+        epoch_completion = bool(exact_cpu_resume and defer_checkpoint_cleanup and not interval)
         if exact_cpu_resume:
             blackbox_resume.contract(cfg, (train_loader, val_loader))
             if interval:
@@ -129,11 +135,11 @@ class Trainer:
         ckpt_dir.mkdir(parents=True, exist_ok=True)
         best_path = ckpt_dir / "best.pt"
 
-        history: list[dict] = []
+        history: _typing.List[dict] = []
         best_val = float("inf")
         best_epoch = -1
-        best_metrics: MetricResult | None = None
-        best_state: dict[str, torch.Tensor] | None = None
+        best_metrics: _typing.Union[MetricResult, None] = None
+        best_state: _typing.Union[_typing.Dict[str, torch.Tensor], None] = None
         patience_left = cfg.early_stopping_patience
         stopped_early = False
         resumed_from_epoch = 0
@@ -169,7 +175,8 @@ class Trainer:
             }
             try:
                 if exact_cpu_resume:
-                    blackbox_resume.validate(resume_payload, model, optimizer, cfg, (train_loader, val_loader), batch_interval=interval)
+                    blackbox_resume.validate(resume_payload, model, optimizer, cfg, (train_loader, val_loader),
+                                             batch_interval=interval, epoch_completion=epoch_completion)
                 elif require_resume:
                     blackbox_resume.validate_epoch_state(resume_payload, model, optimizer, cfg, (train_loader, val_loader))
                 completed_epoch = int(resume_payload["completed_epoch"])
@@ -209,6 +216,8 @@ class Trainer:
                 resumed_from_epoch = completed_epoch
                 if best_state is not None:
                     torch.save(best_state, best_path)
+                if epoch_completion and "epoch_completion_contract" in resume_payload:
+                    stopped_early = resume_payload["stopped_early"]
                 if interval:
                     batch_progress = resume_payload.get("batch_progress")
                     resumed_from_batch = resume_payload.get("completed_batches", 0)
@@ -265,12 +274,21 @@ class Trainer:
                 payload.update(batch_progress=progress, checkpoint_interval_batches=interval, stopped_early=stopped_early)
                 resume_store.save(payload, completed_epoch=epoch, completed_batches=batches)
             else:
+                if epoch_completion:
+                    payload.update(epoch_completion_contract=blackbox_resume.EPOCH_COMPLETION_CONTRACT,
+                                   stopped_early=stopped_early)
                 resume_store.save(payload, completed_epoch=epoch)
 
         if interval and resume_payload is not None and (stopped_early or resumed_from_epoch == cfg.epochs):
             save_progress(resumed_from_epoch)
+        elif (not interval and require_resume and exact_cpu_resume and defer_checkpoint_cleanup
+              and resume_payload is not None and (stopped_early or resumed_from_epoch == cfg.epochs)):
+            # A delivery-only retry must own a validated recovery point before
+            # export. Otherwise another delivery failure strands the new Run.
+            # Saving here is fail-closed; never borrow a grandparent or refit.
+            save_progress(resumed_from_epoch)
         for epoch in range(resumed_from_epoch + 1, cfg.epochs + 1):
-            if interval and stopped_early:
+            if (interval or epoch_completion) and stopped_early:
                 break
             if cancellation_token is not None:
                 cancellation_token.raise_if_requested("trainer_epoch_start")
@@ -360,13 +378,15 @@ class Trainer:
                         f"(best epoch {best_epoch}, val_loss {best_val:.4e})"
                     )
                     stopped_early = True
-                    if interval:
+                    if interval or (epoch_completion and resume_store is not None):
                         save_progress(epoch)
                     break
 
             if resume_store is not None:
                 try:
                     save_progress(epoch)
+                except ManagedStorageError:
+                    raise
                 except (OSError, RuntimeError, ValueError) as exc:
                     if interval:
                         raise
@@ -396,7 +416,9 @@ class Trainer:
                 stopped_early=stopped_early,
                 resumed_from_epoch=resumed_from_epoch,
             )
-        if resume_store is not None and not defer_checkpoint_cleanup:
+        # Retention alone must not opt into epoch_completion or alter saved
+        # progress semantics. The service may still fail after fit returns.
+        if resume_store is not None and not defer_checkpoint_cleanup and not retain_checkpoint_on_return:
             resume_store.clear()
 
         return TrainingResult(
@@ -419,8 +441,8 @@ class Trainer:
         model: nn.Module,
         loader,
         loss_fn,
-        cancellation_token: CancellationToken | None = None,
-    ) -> tuple[float, MetricResult]:
+        cancellation_token: _typing.Union[CancellationToken, None] = None,
+    ) -> _typing.Tuple[float, MetricResult]:
         model.eval()
         loss_sum, n_batches = 0.0, 0
         preds, targets = [], []

@@ -15,6 +15,7 @@ MAX_FOOTER_BYTES = 8 * 1024 * 1024
 
 def _digest(path, check):
     size, digest = 0, hashlib.sha256()
+    check("lstm_candidate_data_hash_open")
     with path.open("rb") as stream:
         while True:
             check("lstm_candidate_data_hash")
@@ -25,6 +26,7 @@ def _digest(path, check):
             if size > MAX_DATA_BYTES:
                 raise ValueError("LSTM candidate file exceeds size budget")
             digest.update(block)
+    check("lstm_candidate_data_hash_complete")
     return digest.hexdigest()
 
 
@@ -40,7 +42,7 @@ def _check_configuration(config):
 
 
 @contextmanager
-def open_lstm_candidate_data(value, config, *, check=lambda point: None):
+def open_lstm_candidate_data(value, config, *, check=lambda point: None, read_guard=None):
     """Yield (ArtifactRef, three loaders, window fingerprint) without fitting anything.
 
     Caps file/footer, declared Parquet expansion and materialized window sizes.
@@ -49,6 +51,7 @@ def open_lstm_candidate_data(value, config, *, check=lambda point: None):
     """
     import pyarrow.parquet as pq
 
+    from dsnnml.inference.storage_scope import require_independent_path
     from dsnnml.service.lstm_snapshot import window_dataset_fingerprint
     from dsnnml.training.parquet_data import make_parquet_loaders
 
@@ -68,12 +71,20 @@ def open_lstm_candidate_data(value, config, *, check=lambda point: None):
                 or any(not isinstance(name, str) or not name.strip() or name != name.strip() for name in names)
                 or len(names) != len(set(names)) or names != getattr(config, axis)):
             raise ValueError("LSTM candidate variable order mismatch: " + axis)
-    path = ref.local_path(verify_checksum=False)
+    path = ref.local_uri_path()
+    guard = require_independent_path if read_guard is None else read_guard
+    if path is not None:
+        guard(path)
     if (path is None or not path.is_file() or path.suffix.lower() not in {".parquet", ".pq"}
             or path.stat().st_size > MAX_DATA_BYTES):
         raise ValueError("LSTM candidate requires a bounded local Parquet file")
+
+    def checked(point):
+        check(point)
+        guard(path)
+
     expected = ref.checksum[7:].lower()
-    if _digest(path, check) != expected:
+    if _digest(path, checked) != expected:
         raise ValueError("LSTM candidate dataset checksum mismatch")
     # Inspect footer length before handing metadata to the native decoder.
     with path.open("rb") as stream:
@@ -84,8 +95,9 @@ def open_lstm_candidate_data(value, config, *, check=lambda point: None):
         footer_size = int.from_bytes(tail[:4], "little")
         if tail[4:] != b"PAR1" or not 0 < footer_size <= min(MAX_FOOTER_BYTES, path.stat().st_size - 12):
             raise ValueError("invalid or oversized LSTM Parquet footer")
-    check("lstm_candidate_data_metadata")
+    checked("lstm_candidate_data_metadata")
     metadata = pq.read_metadata(path)
+    checked("lstm_candidate_data_metadata_loaded")
     expanded = sum(metadata.row_group(index).total_byte_size for index in range(metadata.num_row_groups))
     if expanded > MAX_DATA_BYTES:
         raise ValueError("LSTM candidate expanded Parquet exceeds size budget")
@@ -98,11 +110,12 @@ def open_lstm_candidate_data(value, config, *, check=lambda point: None):
     window_bytes = windows * config.seq_len * (len(config.input_variables) + len(config.output_variables)) * 4
     if window_bytes > MAX_DATA_BYTES:
         raise ValueError("LSTM candidate window expansion exceeds size budget")
-    check("lstm_candidate_data_read")
+    checked("lstm_candidate_data_read")
     loaders = make_parquet_loaders(replace(config, source_path=str(path)))
-    fingerprint = window_dataset_fingerprint(loaders, lambda: check("lstm_candidate_data_fingerprint"))
-    if _digest(path, check) != expected:
+    checked("lstm_candidate_data_loaded")
+    fingerprint = window_dataset_fingerprint(loaders, lambda: checked("lstm_candidate_data_fingerprint"))
+    if _digest(path, checked) != expected:
         raise ValueError("LSTM candidate dataset changed during loading")
     yield ref, loaders, fingerprint
-    if _digest(path, check) != expected:
+    if _digest(path, checked) != expected:
         raise ValueError("LSTM candidate dataset changed during use")

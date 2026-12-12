@@ -1,6 +1,6 @@
 """Public isolated sampled POD identification and owned artifact retrieval."""
-
-from typing import Any, Dict, List, Literal
+import typing as _typing
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field, field_validator
@@ -27,17 +27,17 @@ class IdentificationBasisMetadata(BaseModel):
     model_config = {"extra": "forbid"}
     contract_id: Literal["pod-identification-basis-v1"] = Field(..., description="固定基底来源合同")
     coordinate_frame: str = Field(..., min_length=1, max_length=128, description="固定物理坐标系标识")
-    states: List[IdentificationCoordinate] = Field(..., min_length=1, max_length=2048, description="有序全阶状态坐标")
-    fit_group_ids: List[str] = Field(..., min_length=1, max_length=128, description="基底拟合使用的实验组，只能来自训练组，不得含验收组")
+    states: _typing.List[IdentificationCoordinate] = Field(..., min_length=1, max_length=2048, description="有序全阶状态坐标")
+    fit_group_ids: _typing.List[str] = Field(..., min_length=1, max_length=128, description="基底拟合使用的实验组，只能来自训练组，不得含验收组")
 
 
 class IdentificationTrajectoryMetadata(BaseModel):
     model_config = {"extra": "forbid"}
     contract_id: Literal["pod-identification-trajectory-v1"] = Field(..., description="离散辨识轨迹合同")
     coordinate_frame: str = Field(..., min_length=1, max_length=128, description="须与基底一致的坐标系")
-    states: List[IdentificationCoordinate] = Field(..., min_length=1, max_length=2048, description="有序状态列，与基底一致")
-    controls: List[IdentificationCoordinate] = Field(..., min_length=1, max_length=128, description="有序区间控制列")
-    outputs: List[IdentificationCoordinate] = Field(..., min_length=1, max_length=512, description="有序区间起点输出列")
+    states: _typing.List[IdentificationCoordinate] = Field(..., min_length=1, max_length=2048, description="有序状态列，与基底一致")
+    controls: _typing.List[IdentificationCoordinate] = Field(..., min_length=1, max_length=128, description="有序区间控制列")
+    outputs: _typing.List[IdentificationCoordinate] = Field(..., min_length=1, max_length=512, description="有序区间起点输出列")
     group_id: str = Field(..., min_length=1, max_length=128, description="来源实验组；同组切片必须使用同一标识，训练与验收组互斥")
     role: Literal["training", "evaluation"] = Field(..., description="轨迹用途：训练或独立验收，须与所在列表一致")
     time_unit: Literal["s"] = Field(..., description="时间单位固定秒")
@@ -59,8 +59,8 @@ class IdentificationTrajectoryRef(IdentificationBasisRef):
 class IdentificationRequest(BaseModel):
     model_config = {"extra": "forbid"}
     basis: IdentificationBasisRef = Field(..., description="已拟合固定基底，本接口不重新拟合基底")
-    training: List[IdentificationTrajectoryRef] = Field(..., min_length=1, max_length=128, description="参与离散仿射辨识的独立轨迹")
-    evaluation: List[IdentificationTrajectoryRef] = Field(..., min_length=1, max_length=128, description="不参与拟合的验收轨迹，来源组不得与训练重叠")
+    training: _typing.List[IdentificationTrajectoryRef] = Field(..., min_length=1, max_length=128, description="参与离散仿射辨识的独立轨迹")
+    evaluation: _typing.List[IdentificationTrajectoryRef] = Field(..., min_length=1, max_length=128, description="不参与拟合的验收轨迹，来源组不得与训练重叠")
     sample_period_seconds: float = Field(..., gt=0, allow_inf_nan=False, description="所有轨迹一致的正数采样周期，单位秒")
 
     @field_validator("sample_period_seconds", mode="before")
@@ -73,12 +73,12 @@ class IdentificationRequest(BaseModel):
 
 class IdentificationArtifactRef(ProjectionArtifactRef):
     format: Literal["zip"] = Field(..., description="pod-identified-discrete-v1离散辨识ZIP，最大16MiB，无pickle")
-    metadata: Dict[str, Any] = Field(..., description="固定contract_id=pod-identified-discrete-v1，与源算子投影包不同")
+    metadata: _typing.Dict[str, Any] = Field(..., description="固定contract_id=pod-identified-discrete-v1，与源算子投影包不同")
 
 
 class IdentificationRegistration(BaseModel):
     artifact: IdentificationArtifactRef = Field(..., description="服务登记的不可变辨识模型引用")
-    report: Dict[str, Any] = Field(..., description="来源、训练诊断及逐条验收误差；不等于业务发布许可")
+    report: _typing.Dict[str, Any] = Field(..., description="来源、训练诊断及逐条验收误差；不等于业务发布许可")
 
 
 router = APIRouter(prefix="/pod-identifications", tags=["POD采样动力学辨识"],
@@ -114,7 +114,7 @@ def create_identification(body: IdentificationRequest, request: Request):
         raise ApiHTTPException(422, "POD_IDENTIFICATION_REGISTRATION_INVALID", "辨识制品无法完整发布。") from exc
 
 
-@router.get("/contracts", response_model=Dict[str, Any], summary="查询辨识专用数据合同与预算",
+@router.get("/contracts", response_model=_typing.Dict[str, Any], summary="查询辨识专用数据合同与预算",
             description="与实际NPZ读取器共用数组规则；不是通用数据校验或生产图准入声明。")
 def get_contracts():
     return identification_contract_catalog()

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import typing as _typing
 import zipfile
 import zlib
 from dataclasses import dataclass, field
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from dsnnml import __version__
+from dsnnml._paths import io_path, plain_path
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.pod_dataset_validation import POD_DATASET_CONTRACTS
 
@@ -42,6 +44,7 @@ CONTRACT_IDS = (
     "offline-control-v1",
     "cnn-grid-sequence-v1",
     "modal-supervision-npz-v1",
+    "cifar100-train-subset-v1",
 ) + POD_DATASET_CONTRACTS
 
 
@@ -53,7 +56,7 @@ class ValidationFinding:
     field: str = ""
     severity: str = "issue"
 
-    def to_dict(self) -> dict[str, str]:
+    def to_dict(self) -> _typing.Dict[str, str]:
         return {
             "code": self.code,
             "message": self.message,
@@ -72,8 +75,8 @@ class DatasetValidationReport:
     validated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     artifact_checksum: str = ""
     valid: bool = True
-    findings: list[ValidationFinding] = field(default_factory=list)
-    observed: dict[str, Any] = field(default_factory=dict)
+    findings: _typing.List[ValidationFinding] = field(default_factory=list)
+    observed: _typing.Dict[str, Any] = field(default_factory=dict)
 
     def issue(
         self,
@@ -96,7 +99,7 @@ class DatasetValidationReport:
     ) -> None:
         self.findings.append(ValidationFinding(code, message, category, field_name, "warning"))
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         issue_count = sum(item.severity == "issue" for item in self.findings)
         warning_count = sum(item.severity == "warning" for item in self.findings)
         return {
@@ -124,13 +127,13 @@ class DatasetValidationReport:
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
+    with io_path(path).open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return f"sha256:{digest.hexdigest()}"
 
 
-def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
+def _string_list(parameters: _typing.Dict[str, Any], name: str) -> _typing.List[str]:
     if name not in parameters:
         return []
     value = parameters[name]
@@ -144,7 +147,7 @@ def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
     return normalized
 
 
-def _optional_positive_int(parameters: dict[str, Any], name: str) -> int | None:
+def _optional_positive_int(parameters: _typing.Dict[str, Any], name: str) -> _typing.Union[int, None]:
     if name not in parameters:
         return None
     value = parameters[name]
@@ -153,7 +156,7 @@ def _optional_positive_int(parameters: dict[str, Any], name: str) -> int | None:
     return value
 
 
-def _temporal_ratios(parameters: dict[str, Any]) -> tuple[float, float, float]:
+def _temporal_ratios(parameters: _typing.Dict[str, Any]) -> _typing.Tuple[float, float, float]:
     ratios = []
     for name, default in (("train_ratio", 0.7), ("val_ratio", 0.15), ("test_ratio", 0.15)):
         value = parameters.get(name, default)
@@ -193,7 +196,7 @@ def _check_float32_range(
 
 def _numeric_finite(
     report: DatasetValidationReport,
-    arrays: dict[str, Any],
+    arrays: _typing.Dict[str, Any],
     *,
     require_float32: bool = False,
 ) -> bool:
@@ -229,14 +232,14 @@ def _numeric_finite(
 
 def _load_npz(
     path: Path,
-    required: set[str],
+    required: _typing.Set[str],
     report: DatasetValidationReport,
     *,
     require_float32: bool = False,
-) -> dict[str, Any]:
+) -> _typing.Dict[str, Any]:
     import numpy as np
 
-    with np.load(path, allow_pickle=False) as payload:
+    with io_path(path).open("rb") as stream, np.load(stream, allow_pickle=False) as payload:
         missing = sorted(required - set(payload.files))
         if missing:
             report.issue(
@@ -256,13 +259,13 @@ def _load_npz(
 
 def _validate_timeseries(
     path: Path,
-    parameters: dict[str, Any],
+    parameters: _typing.Dict[str, Any],
     report: DatasetValidationReport,
 ) -> None:
     import numpy as np
     import pandas as pd
 
-    frame = pd.read_parquet(path)
+    frame = pd.read_parquet(io_path(path))
     mapping = parameters.get("variable_mapping", {})
     if not isinstance(mapping, dict) or not all(
         isinstance(source, str) and isinstance(target, str)
@@ -331,13 +334,13 @@ def _validate_timeseries(
 
 def _validate_snapshots(
     path: Path,
-    parameters: dict[str, Any],
+    parameters: _typing.Dict[str, Any],
     report: DatasetValidationReport,
 ) -> None:
     import numpy as np
     import pandas as pd
 
-    frame = pd.read_parquet(path)
+    frame = pd.read_parquet(io_path(path))
     time_column = parameters.get("time_column")
     if time_column is not None and (
         not isinstance(time_column, str) or time_column not in frame.columns
@@ -405,7 +408,7 @@ def _validate_snapshots(
 
 def _validate_annulus(
     path: Path,
-    parameters: dict[str, Any],
+    parameters: _typing.Dict[str, Any],
     report: DatasetValidationReport,
 ) -> None:
     arrays = _load_npz(path, {"conditions", "fields"}, report, require_float32=True)
@@ -453,12 +456,12 @@ def _validate_annulus(
 
 
 def _validate_temporal_field(
-    path: Path, parameters: dict[str, Any], report: DatasetValidationReport
+    path: Path, parameters: _typing.Dict[str, Any], report: DatasetValidationReport
 ) -> None:
     required = {"conditions", "coarse_fields", "dense_fields", "coarse_coords", "dense_coords"}
     from dsnnml.training.field_candidate_data import validate_field_archive
 
-    validate_field_archive(path)
+    validate_field_archive(io_path(path))
     arrays = _load_npz(path, required, report, require_float32=True)
     if not arrays:
         return
@@ -552,7 +555,7 @@ def _check_temporal_split(
             )
 
 
-def _validate_lti(path: Path, parameters: dict[str, Any], report: DatasetValidationReport) -> None:
+def _validate_lti(path: Path, parameters: _typing.Dict[str, Any], report: DatasetValidationReport) -> None:
     import numpy as np
 
     arrays = _load_npz(path, {"A", "B", "C", "D"}, report)
@@ -604,7 +607,7 @@ def _validate_lti(path: Path, parameters: dict[str, Any], report: DatasetValidat
         )
 
 
-def _validate_rbf(path: Path, _parameters: dict[str, Any], report: DatasetValidationReport) -> None:
+def _validate_rbf(path: Path, _parameters: _typing.Dict[str, Any], report: DatasetValidationReport) -> None:
     required = {
         "source_coords",
         "target_coords",
@@ -666,7 +669,7 @@ def _validate_rbf(path: Path, _parameters: dict[str, Any], report: DatasetValida
 
 
 def _validate_anomaly(
-    path: Path, parameters: dict[str, Any], report: DatasetValidationReport, *, search=False
+    path: Path, parameters: _typing.Dict[str, Any], report: DatasetValidationReport, *, search=False
 ) -> None:
     from dsnnml.training.anomaly_data import (
         AnomalyDatasetError,
@@ -678,7 +681,7 @@ def _validate_anomaly(
         # Preflight uses system temporary storage, not a Job or external DB.
         # Required members are streamed just as in production execution.
         reader = open_anomaly_search_dataset if search else open_anomaly_dataset
-        with reader(path, parameters) as data:
+        with reader(io_path(path), parameters) as data:
             anomalous = int(data.test_labels.sum())
             report.observed.update({
                 "seq_len": data.seq_len,
@@ -743,7 +746,7 @@ def _validate_anomaly_search(path, parameters, report):
 
 
 def _validate_cnn(
-    path: Path, parameters: dict[str, Any], report: DatasetValidationReport
+    path: Path, parameters: _typing.Dict[str, Any], report: DatasetValidationReport
 ) -> None:
     from dsnnml.domain.cnn_geometry import AXIS_FIELDS, spatial_dimension
     from dsnnml.training.cnn_data import (
@@ -799,7 +802,7 @@ def _validate_same_grid_temporal(path, parameters, report):
                      category="training_fit", field_name="parameters")
         return
     try:
-        data = load_temporal_field(path, **parameters)
+        data = load_temporal_field(io_path(path), **parameters)
     except zipfile.BadZipFile as exc:
         report.issue("DATASET_ARTIFACT_UNREADABLE", str(exc), field_name="artifact")
         return
@@ -815,12 +818,12 @@ def _validate_control_environment(path, parameters, report):
     from dsnnml.training.sac_offline import load_control_environment
 
     sac_parameters(parameters)
-    data = load_control_environment(path)
+    data = load_control_environment(io_path(path))
     report.observed.update({"states": data["A"].shape[0], "actions": data["B"].shape[1],
                            "environment": "discrete_linear_simulation", "production_approved": False})
 
 
-_VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport], None]] = {
+_VALIDATORS: _typing.Dict[str, Callable[[Path, _typing.Dict[str, Any], DatasetValidationReport], None]] = {
     "offline-control-v1": _validate_control_environment,
     "timeseries-supervised-v1": _validate_timeseries,
     "field-snapshots-v1": _validate_snapshots,
@@ -837,8 +840,9 @@ _VALIDATORS: dict[str, Callable[[Path, dict[str, Any], DatasetValidationReport],
 
 def validate_dataset_artifact(
     contract_id: str,
-    artifact_value: dict[str, Any],
-    parameters: dict[str, Any] | None = None,
+    artifact_value: _typing.Dict[str, Any],
+    parameters: _typing.Union[_typing.Dict[str, Any], None] = None,
+    *, read_guard=None,
 ) -> DatasetValidationReport:
     """Validate one local immutable file and return all discoverable findings."""
     artifact_id = artifact_value.get("artifact_id", "")
@@ -846,6 +850,24 @@ def validate_dataset_artifact(
         artifact_id = ""
     report = DatasetValidationReport(contract_id=contract_id, artifact_id=artifact_id)
     try:
+        from dsnnml.inference.storage_scope import require_independent_path
+
+        # Only service construction can supply a live enrolled read guard.
+        # Independent SDK callers retain conservative refusal by default.
+        local = ArtifactRef.from_value(artifact_value).local_uri_path()
+        if local is not None:
+            (read_guard or require_independent_path)(local)
+        if contract_id == "cifar100-train-subset-v1":
+            from dsnnml.service.image_dataset import read_image_dataset
+
+            if parameters:
+                raise DatasetValidationParameterError("image subset integrity check does not accept training parameters")
+            _, report.artifact_checksum, size = read_image_dataset(ArtifactRef.from_value(artifact_value))
+            report.observed.update(format="npz", size_bytes=size, images=1000, image_shape=[3, 32, 32],
+                                   layout="RGB_NCHW_uint8", fine_classes=100,
+                                   partition_counts=dict(train=800, validation=100, smoke_holdout=100),
+                                   source_provenance_verified=False, production_training_supported=False)
+            return report
         if contract_id in POD_DATASET_CONTRACTS:
             from dsnnml.service.pod_dataset_validation import validate_pod_dataset
 
@@ -926,7 +948,7 @@ def validate_dataset_artifact(
                 field_name="artifact.uri",
             )
             return report
-        if not path.is_file():
+        if not io_path(path).is_file():
             report.issue(
                 "DATASET_ARTIFACT_NOT_FILE",
                 "dataset artifact must be one local file",
@@ -970,8 +992,8 @@ def validate_dataset_artifact(
             return report
         report.observed.update(
             {
-                "path": str(path.resolve()),
-                "size_bytes": path.stat().st_size,
+                "path": str(plain_path(io_path(path).resolve())),
+                "size_bytes": io_path(path).stat().st_size,
                 "format": expected_format,
             }
         )

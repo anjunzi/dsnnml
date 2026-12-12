@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import typing as _typing
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,7 +23,7 @@ class DatasetVersion:
     fingerprint: str                         # 数据集级 SHA-256
     n_files: int
     total_bytes: int
-    files: dict[str, str]                    # 相对路径 → 文件 SHA-256
+    files: _typing.Dict[str, str]                    # 相对路径 → 文件 SHA-256
     created_at: str = ""
     note: str = ""
 
@@ -35,7 +36,7 @@ def _sha256_file(path: Path, chunk: int = 1 << 20) -> str:
     return h.hexdigest()
 
 
-def fingerprint_dataset(source: str | Path, pattern: str = "*.parquet") -> DatasetVersion:
+def fingerprint_dataset(source: _typing.Union[str, Path], pattern: str = "*.parquet") -> DatasetVersion:
     """对数据源出内容指纹。source 为文件或目录（目录按 pattern 递归收集，排序保证确定性）。"""
     src = Path(source)
     if src.is_file():
@@ -49,7 +50,7 @@ def fingerprint_dataset(source: str | Path, pattern: str = "*.parquet") -> Datas
     else:
         raise ValueError(f"数据源不存在: {src}")
 
-    file_hashes: dict[str, str] = {}
+    file_hashes: _typing.Dict[str, str] = {}
     total = 0
     agg = hashlib.sha256()
     for f in files:
@@ -69,15 +70,15 @@ def fingerprint_dataset(source: str | Path, pattern: str = "*.parquet") -> Datas
 class DatasetRegistry:
     """JSON 版本登记簿：register 追加、get/list 查询、verify 校验数据未变。"""
 
-    def __init__(self, registry_path: str | Path):
+    def __init__(self, registry_path: _typing.Union[str, Path]):
         self.path = Path(registry_path)
 
-    def _load(self) -> list[dict]:
+    def _load(self) -> _typing.List[dict]:
         if not self.path.is_file():
             return []
         return json.loads(self.path.read_text(encoding="utf-8"))
 
-    def register(self, source: str | Path, *, note: str = "",
+    def register(self, source: _typing.Union[str, Path], *, note: str = "",
                  pattern: str = "*.parquet") -> DatasetVersion:
         """指纹化并登记。同指纹已存在则直接返回既有版本（幂等）。"""
         ver = fingerprint_dataset(source, pattern)
@@ -92,16 +93,16 @@ class DatasetRegistry:
                              encoding="utf-8")
         return ver
 
-    def get(self, version_id: str) -> DatasetVersion | None:
+    def get(self, version_id: str) -> _typing.Union[DatasetVersion, None]:
         for e in self._load():
             if e["version_id"] == version_id:
                 return DatasetVersion(**e)
         return None
 
-    def list_versions(self) -> list[DatasetVersion]:
+    def list_versions(self) -> _typing.List[DatasetVersion]:
         return [DatasetVersion(**e) for e in self._load()]
 
-    def verify(self, source: str | Path, version_id: str,
+    def verify(self, source: _typing.Union[str, Path], version_id: str,
                pattern: str = "*.parquet") -> bool:
         """校验数据源当前内容是否仍与登记版本一致（训练前防数据被改）。"""
         ver = self.get(version_id)

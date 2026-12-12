@@ -5,6 +5,7 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.service.candidate_parent import _read_file
 from dsnnml.service.sac_candidate_execution import fit_sac_candidate_order
 from dsnnml.service.sac_candidate_order import CONTRACT, _digest
@@ -78,7 +79,8 @@ def train_sac_candidate_run(repository, jobs_root, job_id, *, check=lambda point
     if root.resolve() != root:
         raise ValueError("invalid SAC candidate checkpoint directory")
     store = RunCheckpointStore(root, component="SACAgent", node_id=node["node_id"],
-        execution_fingerprint=_digest({"contract": CONTRACT, "order": order}), run_id=job_id)
+        execution_fingerprint=_digest({"contract": CONTRACT, "order": order}), run_id=job_id,
+        write_guard=require_independent_path)
     saved, status = _load(store, root)
     used_source = job_id if saved is not None else ""
     if saved is None and status != "manifest_not_found":

@@ -52,16 +52,24 @@ def _candidate(context):
 
 
 def _read_upstream(context, value):
+    from dsnnml.inference.storage_scope import require_independent_path
+
     ref = context.inputs["coefficients"]
+    path = ref.local_uri_path()
+    if path is not None:
+        require_independent_path(path)
     path = ref.local_path(verify_checksum=False)
     if (path is None or ref.kind != "stage_output" or ref.format != "pytorch"
             or ref.metadata.get("candidate_id") != value["candidate_id"]):
         raise ValueError("temporal candidate requires its own upstream stage")
     path.absolute().relative_to(context.runtime.local_workspace())
-    raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING")
+    raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING",
+                     read_guard=require_independent_path)
     if ref.checksum != "sha256:" + hashlib.sha256(raw).hexdigest():
         raise ValueError("temporal candidate stage checksum mismatch")
-    return ref, decode_snapshot_bytes(raw)
+    payload = decode_snapshot_bytes(raw)
+    require_independent_path(path)
+    return ref, payload
 
 
 def _result(context, value, prepared, path, port, *, resumed=0, source_id="", resumed_batch=0):
@@ -95,6 +103,8 @@ def _pod(context, value, prepared, directory):
 
 
 def _network(context, value, prepared, directory):
+    from dsnnml.inference.storage_scope import require_independent_path
+
     ref, projection = _read_upstream(context, value)
     expected = prepared.parent.model.pod.state_dict()
     if (not isinstance(projection, dict) or set(projection) != {"schema", "candidate_id", "lineage", "source_identity",
@@ -110,19 +120,20 @@ def _network(context, value, prepared, directory):
         raise ValueError("temporal candidate POD stage disagrees with frozen parent")
     runtime = context.runtime
     interval = prepared.budget.get("checkpoint_interval_batches", 0)
-    store = RunCheckpointStore(runtime.workspace_path("checkpoints/in_progress"), component=context.component,
-                               node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id)
-    saved, status = store.load(store.root)
+    progress_root = runtime.workspace_path("checkpoints/in_progress")
+    require_independent_path(progress_root)
+    store = RunCheckpointStore(progress_root, component=context.component,
+                               node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id,
+                               write_guard=require_independent_path)
+    saved, status = store.load(store.root, read_guard=require_independent_path)
     used_source = runtime.run_id if saved is not None else ""
     if saved is None and status != "manifest_not_found":
         raise ValueError("temporal candidate local epoch failed integrity: " + status)
     source_id = runtime.metadata.get("resume_source_run_id") or ""
-    if saved is None and source_id:
+    if source_id:
         progress = runtime.sibling_workspace(source_id) / "checkpoints/in_progress"
-        saved, status = store.load(progress)
-        if status == "source_missing" and not progress.exists() and not progress.is_symlink() and progress.resolve() == progress.absolute():
-            status = "manifest_not_found"
-        if saved is None and (interval or status != "manifest_not_found"):
+        saved, status = store.load(progress, read_guard=require_independent_path)
+        if saved is None:
             raise ValueError("temporal candidate source epoch failed integrity: " + status)
         used_source = source_id if saved is not None else ""
     if saved is not None and (not isinstance(saved.get("candidate_state"), dict)
@@ -192,11 +203,13 @@ def _decoder(context, value, prepared, directory):
                "resume_source_job_id": ref.metadata.get("resume_source_job_id", "")}
     assessment = None
     if "assessment" in prepared.incremental:
+        from dsnnml.inference.storage_scope import require_independent_path
         from dsnnml.service.temporal_candidate_assessment import compare_temporal_models
 
         spec = prepared.incremental
         parent_model = _read_file(context.runtime.local_workspace().parent / spec["parent_job_id"] / "onnx/blackbox_step.onnx",
-                                  MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING")
+                                  MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING",
+                                  read_guard=require_independent_path)
         if hashlib.sha256(parent_model).hexdigest() != spec["model_sha256"]:
             raise ValueError("temporal parent ONNX changed before assessment")
 

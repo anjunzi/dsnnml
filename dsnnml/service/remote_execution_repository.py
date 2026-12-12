@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import typing as _typing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -33,7 +34,7 @@ _SCHEMA_VERSION = 1
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 
 
-def _json_dump(payload: dict[str, Any]) -> str:
+def _json_dump(payload: _typing.Dict[str, Any]) -> str:
     return json.dumps(
         payload,
         ensure_ascii=False,
@@ -47,14 +48,14 @@ def _sha256(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _utc_datetime(value: datetime | None = None) -> datetime:
+def _utc_datetime(value: _typing.Union[datetime, None] = None) -> datetime:
     current = value or datetime.now(timezone.utc)
     if not isinstance(current, datetime) or current.tzinfo is None:
         raise ValueError("remote repository time must be timezone-aware")
     return current.astimezone(timezone.utc)
 
 
-def _timestamp(value: datetime | None = None) -> str:
+def _timestamp(value: _typing.Union[datetime, None] = None) -> str:
     return _utc_datetime(value).isoformat().replace("+00:00", "Z")
 
 
@@ -93,7 +94,7 @@ class RemoteWorkerRecord:
 
     worker_id: str
     service_identity: str
-    capabilities: tuple[str, ...]
+    capabilities: _typing.Tuple[str, ...]
     cpu_cores: int
     memory_mb: int
     accelerator_kind: str
@@ -113,7 +114,7 @@ class RemoteAttemptRecord:
     assigned_worker_id: str
     claim_expires_at: str
     lease_expires_at: str
-    pending_cancel: RemoteNodeCancelRequest | None
+    pending_cancel: _typing.Union[RemoteNodeCancelRequest, None]
     terminal: bool
 
 
@@ -125,7 +126,7 @@ class RemoteOutboxEvent:
     event_kind: str
     execution_id: str
     attempt: int
-    payload: dict[str, Any]
+    payload: _typing.Dict[str, Any]
     created_at: str
     acknowledged_at: str
 
@@ -139,7 +140,7 @@ class RemoteLedgerMetricsSnapshot:
     workers_online: int
     worker_slots_capacity: int
     worker_slots_available: int
-    attempts_by_state: dict[str, int]
+    attempts_by_state: _typing.Dict[str, int]
     queued_claimed: int
     active_leases: int
     expired_leases: int
@@ -158,9 +159,9 @@ class RemoteExecutionRepository:
 
     def __init__(
         self,
-        jobs_dir: str | Path,
+        jobs_dir: _typing.Union[str, Path],
         *,
-        replay_observer: Callable[[str], None] | None = None,
+        replay_observer: _typing.Union[Callable[[str], None], None] = None,
     ) -> None:
         self.jobs_dir = Path(jobs_dir)
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -271,7 +272,7 @@ class RemoteExecutionRepository:
         self,
         task: RemoteNodeTask,
         *,
-        enqueued_at: datetime | None = None,
+        enqueued_at: _typing.Union[datetime, None] = None,
     ) -> RemoteAttemptRecord:
         """Persist a task and its initial queued status atomically."""
         task.validate()
@@ -358,8 +359,8 @@ class RemoteExecutionRepository:
         accelerator_kind: str = "",
         accelerator_count: int = 0,
         max_slots: int = 1,
-        available_slots: int | None = None,
-        observed_at: datetime | None = None,
+        available_slots: _typing.Union[int, None] = None,
+        observed_at: _typing.Union[datetime, None] = None,
     ) -> RemoteWorkerRecord:
         """Create or refresh one authenticated Worker capacity record."""
         _require_identifier("worker_id", worker_id)
@@ -460,9 +461,9 @@ class RemoteExecutionRepository:
         *,
         worker_id: str,
         service_identity: str,
-        claimed_at: datetime | None = None,
+        claimed_at: _typing.Union[datetime, None] = None,
         claim_seconds: int = 10,
-    ) -> RemoteAttemptRecord | None:
+    ) -> _typing.Union[RemoteAttemptRecord, None]:
         """Atomically claim the oldest compatible queued attempt."""
         self._require_positive_integer("claim_seconds", claim_seconds)
         now = _utc_datetime(claimed_at)
@@ -546,7 +547,7 @@ class RemoteExecutionRepository:
         *,
         reporting_worker_id: str,
         service_identity: str,
-        received_at: datetime | None = None,
+        received_at: _typing.Union[datetime, None] = None,
     ) -> RemoteAttemptRecord:
         """Accept one authenticated, sequenced Worker status transactionally."""
         status.validate()
@@ -679,7 +680,7 @@ class RemoteExecutionRepository:
         self,
         cancel: RemoteNodeCancelRequest,
         *,
-        received_at: datetime | None = None,
+        received_at: _typing.Union[datetime, None] = None,
     ) -> RemoteNodeCancelRequest:
         """Persist an idempotent attempt-bound cancellation command."""
         cancel.validate()
@@ -744,7 +745,7 @@ class RemoteExecutionRepository:
         *,
         worker_id: str,
         service_identity: str,
-        acknowledged_at: datetime | None = None,
+        acknowledged_at: _typing.Union[datetime, None] = None,
     ) -> RemoteNodeCancelRequest:
         """Record delivery acknowledgement without changing attempt state."""
         _require_identifier("cancel_id", cancel_id)
@@ -791,7 +792,7 @@ class RemoteExecutionRepository:
                 self._observe_replay("cancel")
             return RemoteNodeCancelRequest.from_dict(json.loads(row["cancel_json"]))
 
-    def get_attempt(self, execution_id: str, attempt: int) -> RemoteAttemptRecord | None:
+    def get_attempt(self, execution_id: str, attempt: int) -> _typing.Union[RemoteAttemptRecord, None]:
         with self._connect() as connection:
             row = connection.execute(
                 """
@@ -802,7 +803,7 @@ class RemoteExecutionRepository:
             ).fetchone()
             return self._attempt_record(connection, row) if row is not None else None
 
-    def list_statuses(self, execution_id: str, attempt: int) -> list[RemoteNodeStatus]:
+    def list_statuses(self, execution_id: str, attempt: int) -> _typing.List[RemoteNodeStatus]:
         with self._connect() as connection:
             self._get_attempt_row(connection, execution_id, attempt)
             rows = connection.execute(
@@ -815,7 +816,7 @@ class RemoteExecutionRepository:
             ).fetchall()
             return [RemoteNodeStatus.from_json(row["status_json"]) for row in rows]
 
-    def get_worker(self, worker_id: str) -> RemoteWorkerRecord | None:
+    def get_worker(self, worker_id: str) -> _typing.Union[RemoteWorkerRecord, None]:
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT * FROM remote_workers WHERE worker_id = ?",
@@ -826,7 +827,7 @@ class RemoteExecutionRepository:
     def metrics_snapshot(
         self,
         *,
-        observed_at: datetime | None = None,
+        observed_at: _typing.Union[datetime, None] = None,
         worker_stale_seconds: int = 60,
     ) -> RemoteLedgerMetricsSnapshot:
         """Read queue, Worker, lease, cancellation and outbox gauges atomically."""
@@ -927,8 +928,8 @@ class RemoteExecutionRepository:
     def list_expired_leases(
         self,
         *,
-        observed_at: datetime | None = None,
-    ) -> list[RemoteAttemptRecord]:
+        observed_at: _typing.Union[datetime, None] = None,
+    ) -> _typing.List[RemoteAttemptRecord]:
         """Return running/canceling leases needing isolation; do not requeue."""
         now_text = _timestamp(observed_at)
         with self._connect() as connection:
@@ -952,7 +953,7 @@ class RemoteExecutionRepository:
     def release_expired_claims(
         self,
         *,
-        observed_at: datetime | None = None,
+        observed_at: _typing.Union[datetime, None] = None,
     ) -> int:
         """Release only queued claim handshakes that never entered running."""
         now_text = _timestamp(observed_at)
@@ -985,9 +986,9 @@ class RemoteExecutionRepository:
         self,
         *,
         isolated_worker_ids: Iterable[str],
-        isolation_evidence: Mapping[str, dict[str, str]] | None = None,
-        observed_at: datetime | None = None,
-    ) -> list[RemoteAttemptRecord]:
+        isolation_evidence: _typing.Union[Mapping[str, _typing.Dict[str, str]], None] = None,
+        observed_at: _typing.Union[datetime, None] = None,
+    ) -> _typing.List[RemoteAttemptRecord]:
         """Fence confirmed-isolated Workers and fail only their expired leases."""
         if isinstance(isolated_worker_ids, (str, bytes)):
             raise TypeError("isolated_worker_ids must be an iterable of Worker ids")
@@ -1109,7 +1110,7 @@ class RemoteExecutionRepository:
                 completed.append(self._attempt_record(connection, updated))
             return completed
 
-    def list_pending_outbox(self, *, limit: int = 100) -> list[RemoteOutboxEvent]:
+    def list_pending_outbox(self, *, limit: int = 100) -> _typing.List[RemoteOutboxEvent]:
         self._require_positive_integer("outbox limit", limit)
         with self._connect() as connection:
             rows = connection.execute(
@@ -1127,7 +1128,7 @@ class RemoteExecutionRepository:
         self,
         event_id: int,
         *,
-        acknowledged_at: datetime | None = None,
+        acknowledged_at: _typing.Union[datetime, None] = None,
     ) -> RemoteOutboxEvent:
         self._require_positive_integer("outbox event_id", event_id)
         acknowledged = _timestamp(acknowledged_at)
@@ -1332,7 +1333,7 @@ class RemoteExecutionRepository:
         event_kind: str,
         execution_id: str,
         attempt: int,
-        payload: dict[str, Any],
+        payload: _typing.Dict[str, Any],
         created_at: str,
     ) -> None:
         connection.execute(

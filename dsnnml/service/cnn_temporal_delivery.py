@@ -3,7 +3,6 @@
 The exclusive manifest is the commit point. Generation directories alone are
 not deliveries. This module does not admit production graphs or register jobs.
 """
-
 import hashlib
 import json
 import logging
@@ -20,6 +19,7 @@ import torch
 
 from dsnnml.domain.cnn_geometry import layout
 from dsnnml.domain.cnn_temporal_training import training_structure
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.candidate_parent import _read_file
 from dsnnml.service.cnn_temporal_source import _hash
 from dsnnml.service.cnn_temporal_training import run_cnn_temporal_training
@@ -87,7 +87,7 @@ def inspect_cnn_temporal_delivery(workspace, *, expected_model_identity):
 def run_cnn_temporal_delivery(parent, workspace, artifact, parameters, training, *, expected_source_identity,
                               extraction_batch_size=16, expected_artifact_sha256=None,
                               resume_from_run=None, cancellation_token=None, evaluation_batch_size=16, event_context=None,
-                              fresh_order_id=None):
+                              fresh_order_id=None, inference_order=None):
     """Train/strictly resume, evaluate physical test histories, export and commit.
 
     Existing commits are rejected without updates. Failure before commit removes
@@ -130,7 +130,7 @@ def run_cnn_temporal_delivery(parent, workspace, artifact, parameters, training,
     try:
         with torch.random.fork_rng(devices=[]):
             evidence = _produce(directory, model, stage, fit, identity, evaluation_batch_size, check,
-                                resume_source_job_id=result.resume_source_job_id)
+                                resume_source_job_id=result.resume_source_job_id, inference_order=inference_order)
         check("cnn_temporal_before_delivery_commit")
         manifest = {"contract": CONTRACT, "run_id": workspace.name, "generation": directory.name,
                     "model_identity": identity, "files": evidence}
@@ -149,16 +149,20 @@ def run_cnn_temporal_delivery(parent, workspace, artifact, parameters, training,
                     _LOGGER.warning("CNN temporal uncommitted staging cleanup failed", exc_info=True)
 
 
-def _produce(directory, model, stage, fit, identity, batch_size, check, *, resume_source_job_id=None):
+def _produce(directory, model, stage, fit, identity, batch_size, check, *, resume_source_job_id=None, inference_order=None):
     import onnxruntime as ort
 
     data = stage.data
     count = len(data.target_indices["test"])
     check("cnn_temporal_before_export")
     model_path = directory / "model.onnx"
-    torch.onnx.export(model, torch.zeros(1, model.input_width), str(model_path),
+    torchscript_export(model, torch.zeros(1, model.input_width), str(model_path),
         input_names=["grid_history"], output_names=["next_targets"],
-        dynamic_axes={"grid_history": {0: "batch"}, "next_targets": {0: "batch"}}, opset_version=17)
+        dynamic_axes={"grid_history": {0: "batch"}, "next_targets": {0: "batch"}}, opset_version=17, dynamo=False)
+    if inference_order is not None:
+        from dsnnml.service.cnn_temporal_inference_metadata import stamp_cnn_temporal_export
+
+        stamp_cnn_temporal_export(model_path, order=inference_order, stage=stage, fit=fit, model_identity=identity)
     # Bound the produced model before asking ORT to parse it.
     model_bytes = _read(model_path, FILES["model.onnx"])
     check("cnn_temporal_after_export")

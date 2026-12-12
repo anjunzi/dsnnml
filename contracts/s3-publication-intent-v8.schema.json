@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-publication-intent-v8.schema.json",
+  "title": "S3 不可变发布意图（派生POD＋保存GNN固定图 v8）",
+  "description": "独立VAR-04派生POD输出合同，component固定GNNTopologyModel且variant_scope固定graph_derived_pod；仅派生POD→保存GNN→原PODDecoder。保留原工作节点graph-field-inference-metadata-v3及回执、完整POD/GNN定义、实际阶数/基底/拓扑/变量；不扩大旧v1～v7权限，配置与Schema不授运行/恢复资格。祖先、原累计预算、停止证明及最终重验不变；不含检查点上传。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source_run_id",
+    "order_id",
+    "order_checksum",
+    "source_root",
+    "config_sha256",
+    "profile_sha256",
+    "component",
+    "format",
+    "manifest_budget_bytes",
+    "objects",
+    "total_source_bytes",
+    "variant_scope"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "s3-publication-intent-v8",
+      "description": "内部记录版本；运行时拒绝未知字段、重复键和非规范 JSON 字节。"
+    },
+    "source_run_id": {
+      "$ref": "#/$defs/id",
+      "description": "原模型产物所属 Run，不随仅发布重试的新执行 Run 改写。"
+    },
+    "order_id": {
+      "$ref": "#/$defs/id",
+      "description": "拥有者核对的原生产订单标识。"
+    },
+    "order_checksum": {
+      "$ref": "#/$defs/checksum",
+      "description": "数据库权威订单JSON的UTF-8规范序列化SHA-256（sort_keys=True、separators紧凑、ensure_ascii=False、allow_nan=False），带sha256:前缀；原Run登记事务重新核对，不能从候选意图反向推定或用本地order.json字节摘要替代。"
+    },
+    "source_root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "内部同宿主绝对源目录，不对前端开放；运行时拒绝相对路径、父目录段、UNC及链接。不能跨宿主改根目录后重新签名当成原意图。"
+    },
+    "config_sha256": {
+      "$ref": "#/$defs/hex",
+      "description": "独立维护者批准的输出配置原字节 SHA-256。"
+    },
+    "profile_sha256": {
+      "$ref": "#/$defs/hex",
+      "description": "完整已解析输出 profile 的规范内容摘要，防止保留批准摘要却替换桶、前缀、预算等字段。"
+    },
+    "format": {
+      "const": "onnx",
+      "description": "只固定 ONNX 交付文件；此合同不加载模型、不验证模型内容或精度。"
+    },
+    "manifest_budget_bytes": {
+      "const": 32768,
+      "description": "为后续包含固定对象版本的发布清单预留 32KiB；必须同时满足单对象和总交付上限，真正清单还需实际大小校验。"
+    },
+    "total_source_bytes": {
+      "type": "integer",
+      "minimum": 3,
+      "maximum": 268402688,
+      "description": "三份原文件实际字节总和，含元数据；加清单预留不得超原预算。"
+    },
+    "objects": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "model_card",
+        "inference_metadata"
+      ],
+      "description": "恰好model/model_card/inference_metadata三份原文件，不上传检查点和原始训练数据。",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/file",
+          "properties": {
+            "path": {
+              "pattern": "\\.onnx$"
+            }
+          }
+        },
+        "model_card": {
+          "$ref": "#/$defs/file",
+          "properties": {
+            "path": {
+              "pattern": "\\.json$"
+            }
+          }
+        },
+        "inference_metadata": {
+          "$ref": "#/$defs/file",
+          "properties": {
+            "path": {
+              "pattern": "\\.json$"
+            }
+          },
+          "description": "原任务生成并冻结的推理元数据，不在仅发布恢复中补生成。字节冻结不代替内容语义验收。"
+        }
+      }
+    },
+    "variant_scope": {
+      "const": "graph_derived_pod",
+      "description": "维护者独立选择的派生POD＋保存GNN固定图范围；不含候选训练/HPO/GPU，不能改标旧v2或v7配置扩权；当前模型发布准入仍关闭。"
+    },
+    "component": {
+      "const": "GNNTopologyModel",
+      "description": "固定POD→保存GNN→原PODDecoder发布目标，沿用原显式场目标标识；不是独立GNN输入、任意DAG或FieldSurrogate内部替换。"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "checksum": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "size_bytes",
+        "checksum"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,254}(/[A-Za-z0-9][A-Za-z0-9._-]{0,254})*$",
+          "description": "相对源目录的斜杠路径，禁止盘符、反斜杠、空段和点段；运行时另验普通文件和所有祖先无链接。"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456,
+          "description": "完整读取确认的字节大小；还受输出配置单对象限额约束。"
+        },
+        "checksum": {
+          "$ref": "#/$defs/checksum",
+          "description": "完整文件 SHA-256，不以 mtime、ETag、大小或缓存代替最终重验。"
+        }
+      }
+    }
+  }
+}

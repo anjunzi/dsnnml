@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import typing as _typing
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,6 +39,12 @@ def _canonical(value: Any) -> bytes:
 
 
 def _requires_full_training_state(context: NodeExecutionContext) -> bool:
+    if (context.component == "LSTMBlackbox" and context.runtime is not None
+            and context.runtime.metadata.get("execution_shape") == "same_grid_temporal_v1"
+            and context.runtime.metadata.get("s3_strict_resume") is True):
+        # A completed inference-stage file is not owned epoch/batch evidence.
+        # Re-enter the existing trainer validator even at the final budget.
+        return True
     if (context.component == "CNNFieldEncoder"
             and isinstance(context.parameters.get("hpo"), dict)
             and context.parameters["hpo"].get("workers", 1) == 1):
@@ -59,9 +66,9 @@ def stage_fingerprint(
     profile: GraphExecutionProfile,
     component: str,
     *,
-    node_id: str | None = None,
-    inputs: dict[str, ArtifactRef],
-    execution_parameters: dict[str, Any],
+    node_id: _typing.Union[str, None] = None,
+    inputs: _typing.Dict[str, ArtifactRef],
+    execution_parameters: _typing.Dict[str, Any],
     config_digest: str = "",
 ) -> str:
     node = next(
@@ -100,23 +107,23 @@ class StageManifestStore:
 
     def __init__(
         self,
-        root: str | Path,
-        restore_sources: list[tuple[str, str | Path]] | None = None,
-        checkpoint_index: CheckpointIndex | None = None,
+        root: _typing.Union[str, Path],
+        restore_sources: _typing.Union[_typing.List[_typing.Tuple[str, _typing.Union[str, Path]]], None] = None,
+        checkpoint_index: _typing.Union[CheckpointIndex, None] = None,
     ):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
-        self._cache_miss_reasons: dict[Path, str] = {}
+        self._cache_miss_reasons: _typing.Dict[Path, str] = {}
         self._restore_sources = self._validated_restore_sources(restore_sources or [])
         self._checkpoint_index = checkpoint_index
 
     def _validated_restore_sources(
         self,
-        restore_sources: list[tuple[str, str | Path]],
-    ) -> list[tuple[str, Path]]:
+        restore_sources: _typing.List[_typing.Tuple[str, _typing.Union[str, Path]]],
+    ) -> _typing.List[_typing.Tuple[str, Path]]:
         """Accept only sibling job ``stages`` directories under one jobs root."""
         jobs_root = self.root.parent.parent.resolve()
-        accepted: list[tuple[str, Path]] = []
+        accepted: _typing.List[_typing.Tuple[str, Path]] = []
         for source_job_id, raw_root in restore_sources:
             if not re.fullmatch(
                 r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}",
@@ -143,15 +150,15 @@ class StageManifestStore:
         return self.root / f"{name}.json"
 
     @staticmethod
-    def _inputs(context: NodeExecutionContext) -> dict[str, Any]:
+    def _inputs(context: NodeExecutionContext) -> _typing.Dict[str, Any]:
         return {port: artifact.to_dict() for port, artifact in sorted(context.inputs.items())}
 
     @staticmethod
-    def _execution_envelope(context: NodeExecutionContext) -> dict[str, Any] | None:
+    def _execution_envelope(context: NodeExecutionContext) -> _typing.Union[_typing.Dict[str, Any], None]:
         return context.envelope.to_dict() if context.envelope is not None else None
 
     @staticmethod
-    def _execution_runtime(context: NodeExecutionContext) -> dict[str, Any] | None:
+    def _execution_runtime(context: NodeExecutionContext) -> _typing.Union[_typing.Dict[str, Any], None]:
         """Persist an operational view without leaking the workspace URI."""
         if context.runtime is None:
             return None
@@ -164,13 +171,15 @@ class StageManifestStore:
             "executor": executor,
         }
 
-    def _write(self, path: Path, manifest: dict[str, Any]) -> None:
-        temp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    def _write(self, path: Path, manifest: _typing.Dict[str, Any]) -> None:
+        # The atomic temporary name can exceed Windows' legacy path limit even
+        # when the stages directory fits. Convert only I/O, never manifest identity.
+        temp = io_path(path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp"))
         temp.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        os.replace(temp, path)
+        os.replace(temp, io_path(path))
 
     @staticmethod
     def _sha256(path: Path) -> str:
@@ -180,7 +189,7 @@ class StageManifestStore:
                 digest.update(chunk)
         return digest.hexdigest()
 
-    def _local_artifact_path(self, raw_path: Any) -> Path | None:
+    def _local_artifact_path(self, raw_path: Any) -> _typing.Union[Path, None]:
         if not isinstance(raw_path, (str, os.PathLike)):
             return None
         path = Path(raw_path)
@@ -195,9 +204,9 @@ class StageManifestStore:
 
     def _artifact_integrity(
         self,
-        artifacts: dict[str, Any],
-    ) -> dict[str, dict[str, Any]] | None:
-        integrity: dict[str, dict[str, Any]] = {}
+        artifacts: _typing.Dict[str, Any],
+    ) -> _typing.Union[_typing.Dict[str, _typing.Dict[str, Any]], None]:
+        integrity: _typing.Dict[str, _typing.Dict[str, Any]] = {}
         for name, raw_path in sorted(artifacts.items()):
             path = self._local_artifact_path(raw_path)
             if path is None:
@@ -210,7 +219,7 @@ class StageManifestStore:
         return integrity
 
     @staticmethod
-    def _json_snapshot(value: dict[str, Any]) -> dict[str, Any] | None:
+    def _json_snapshot(value: _typing.Dict[str, Any]) -> _typing.Union[_typing.Dict[str, Any], None]:
         try:
             encoded = json.dumps(
                 value,
@@ -225,14 +234,14 @@ class StageManifestStore:
 
     @staticmethod
     def _output_artifacts_snapshot(
-        value: dict[str, ArtifactRef],
-    ) -> dict[str, dict[str, Any]]:
+        value: _typing.Dict[str, ArtifactRef],
+    ) -> _typing.Dict[str, _typing.Dict[str, Any]]:
         return {port: artifact.to_dict() for port, artifact in sorted(value.items())}
 
     @staticmethod
     def _output_artifacts_from_manifest(
         raw: Any,
-    ) -> dict[str, ArtifactRef]:
+    ) -> _typing.Dict[str, ArtifactRef]:
         if raw is None:
             return {}
         if not isinstance(raw, dict):
@@ -241,8 +250,8 @@ class StageManifestStore:
 
     def _validate_integrity(
         self,
-        manifest: dict[str, Any],
-    ) -> tuple[bool, str]:
+        manifest: _typing.Dict[str, Any],
+    ) -> _typing.Tuple[bool, str]:
         artifacts = manifest.get("artifacts")
         integrity = manifest.get("artifact_integrity")
         if not isinstance(artifacts, dict) or not artifacts:
@@ -265,7 +274,7 @@ class StageManifestStore:
         self,
         context: NodeExecutionContext,
         path: Path,
-    ) -> tuple[NodeExecutionResult | None, str]:
+    ) -> _typing.Tuple[_typing.Union[NodeExecutionResult, None], str]:
         manifest = self._read(path)
         reason = "manifest_not_found"
         if manifest is not None:
@@ -301,7 +310,7 @@ class StageManifestStore:
         return None, reason
 
     @staticmethod
-    def _rewrite_paths(value: Any, replacements: dict[str, str]) -> Any:
+    def _rewrite_paths(value: Any, replacements: _typing.Dict[str, str]) -> Any:
         if isinstance(value, str):
             return replacements.get(value, value)
         if isinstance(value, list):
@@ -330,6 +339,8 @@ class StageManifestStore:
         from dsnnml.domain.temporal_graph import SHAPE
 
         if context.runtime is not None and context.runtime.metadata.get("execution_shape") == SHAPE:
+            from dsnnml.service.s3_temporal_pod_recovery import checked_reference_path
+
             port = {"PODReducer": "coefficients", "LSTMBlackbox": "predicted_coefficients"}.get(context.component)
             ref = result.output_artifacts.get(port) if port else None
             if not isinstance(descriptor, dict) or ref is None:
@@ -342,7 +353,7 @@ class StageManifestStore:
                 and descriptor.get("execution_fingerprint") == context.execution_fingerprint
                 and ref.kind == "stage_output" and ref.format == "pytorch"
                 and bool(ref.checksum) and descriptor.get("checksum") == ref.checksum
-                and descriptor.get("checkpoint") == result.artifacts.get("checkpoint") == str(ref.local_path())
+                and descriptor.get("checkpoint") == result.artifacts.get("checkpoint") == str(checked_reference_path(context, ref))
                 and all(descriptor.get(key) == ref.metadata.get(key) for key in (
                     "execution_shape", "node_id", "execution_fingerprint", "source_identity", "basis_identity"
                 ))
@@ -374,6 +385,8 @@ class StageManifestStore:
         *,
         origin_type: str = "source_job",
         validation_reason: str = "lineage_source_verified_and_imported",
+        precommit_check: _typing.Union[_typing.Callable[[], None], None] = None,
+        temporal_pod_observation: _typing.Union[_typing.Dict[str, Any], None] = None,
     ) -> NodeExecutionResult:
         source_manifest = result.restored_manifest
         if source_manifest is None:
@@ -382,8 +395,8 @@ class StageManifestStore:
         source_integrity = source_manifest.get("artifact_integrity") or {}
         destination_dir = self.root.parent / "restored" / self._path(context).stem
         destination_dir.mkdir(parents=True, exist_ok=True)
-        imported_artifacts: dict[str, str] = {}
-        replacements: dict[str, str] = {}
+        imported_artifacts: _typing.Dict[str, str] = {}
+        replacements: _typing.Dict[str, str] = {}
         for artifact_name, raw_path in sorted(artifacts.items()):
             if context.cancellation_token is not None:
                 context.cancellation_token.raise_if_requested("lineage_before_copy")
@@ -405,7 +418,11 @@ class StageManifestStore:
                     raise ValueError(f"lineage artifact changed during import: {artifact_name}")
                 os.replace(temp, destination)
             finally:
-                if temp.exists():
+                # Strict temporal imports retain failed copies as evidence,
+                # never as restorable models. Their admitted observation is
+                # supplied only by the strict temporal POD importer. Other
+                # stage families keep their existing temporary-file cleanup.
+                if temporal_pod_observation is None and temp.exists():
                     temp.unlink()
             imported_artifacts[artifact_name] = str(destination)
             replacements[str(raw_path)] = str(destination)
@@ -424,8 +441,14 @@ class StageManifestStore:
 
             rebind_imported_card(Path(imported_artifacts["base_card"]), replacements,
                                  context.runtime.run_id, self.root.parent, self._rewrite_paths)
-        if context.component == "PODProjection":
+        if context.component in {"PODProjection", "PODIdentification"}:
             from dsnnml.service.pod_projection_reuse import rebind_card
+
+            rebind_card(imported_artifacts, replacements, context.runtime.run_id, self._rewrite_paths)
+        strict_rbf = (context.component == "RBFLifter" and context.runtime is not None
+                      and "s3_rbf_stage_claim" in context.runtime.metadata)
+        if strict_rbf:
+            from dsnnml.service.s3_rbf_recovery import rebind_card
 
             rebind_card(imported_artifacts, replacements, context.runtime.run_id, self._rewrite_paths)
         if context.cancellation_token is not None:
@@ -433,6 +456,26 @@ class StageManifestStore:
         imported_integrity = self._artifact_integrity(imported_artifacts)
         if imported_integrity is None:
             raise ValueError("imported lineage artifacts failed validation")
+        if strict_rbf:
+            from dsnnml.service.s3_rbf_recovery import verify_imported
+
+            verify_imported(context, NodeExecutionResult(metrics=dict(result.metrics), artifacts=imported_artifacts,
+                output_artifacts=imported_output_artifacts, outputs=imported_outputs))
+        if temporal_pod_observation is not None:
+            from dsnnml.service.s3_temporal_pod_recovery import verify_imported
+
+            projection = verify_imported(context, NodeExecutionResult(metrics=dict(result.metrics), artifacts=imported_artifacts,
+                output_artifacts=imported_output_artifacts, outputs=imported_outputs))
+            if _canonical(projection) != _canonical(temporal_pod_observation["projection"]):
+                raise ValueError("temporal POD imported projection identity differs")
+        if precommit_check is not None:
+            precommit_check()
+        if (strict_rbf or temporal_pod_observation is not None) and self._artifact_integrity(imported_artifacts) != imported_integrity:
+            raise ValueError("RBF imported artifacts changed during final validation" if strict_rbf
+                             else "temporal POD imported artifacts changed during final validation")
+        if (strict_rbf or temporal_pod_observation is not None) and context.cancellation_token is not None:
+            context.cancellation_token.raise_if_requested("s3_rbf_lineage_before_commit" if strict_rbf
+                                                         else "s3_temporal_pod_before_commit")
         now = _utc_now()
         manifest = {
             "schema_version": "1.3",
@@ -469,6 +512,13 @@ class StageManifestStore:
                 "imported_at": now,
             },
         }
+        if strict_rbf:
+            # Keep only the validated direct-stage/model identity, not private
+            # runtime metadata or workspace paths, for subsequent generations.
+            manifest["cache_origin"]["rbf_completed_stage"] = self._json_snapshot(
+                context.runtime.metadata["s3_rbf_stage_claim"])
+        if temporal_pod_observation is not None:
+            manifest["cache_origin"]["temporal_pod_stage"] = self._json_snapshot(temporal_pod_observation)
         target_path = self._path(context)
         self._write(target_path, manifest)
         if self._checkpoint_index is not None:
@@ -485,8 +535,32 @@ class StageManifestStore:
     def restore(
         self,
         context: NodeExecutionContext,
-    ) -> NodeExecutionResult | None:
+    ) -> _typing.Union[NodeExecutionResult, None]:
         path = self._path(context)
+        from dsnnml.service.s3_temporal_pod_recovery import applies as strict_temporal_pod
+
+        if strict_temporal_pod(context):
+            from dsnnml.service.s3_temporal_pod_recovery import restore_stage
+
+            return restore_stage(self, context)
+        if context.runtime is not None and any(key in context.runtime.metadata for key in (
+                "s3_rbf_source_run_id", "s3_rbf_stage_claim")):
+            from dsnnml.service.s3_rbf_recovery import restore_stage
+
+            return restore_stage(self, context)
+        if context.runtime is not None and any(key in context.runtime.metadata for key in (
+                "s3_identification_source_run_id", "s3_identification_stage_claim")):
+            from dsnnml.service.s3_identification_recovery import restore_stage
+
+            return restore_stage(self, context)
+        if context.runtime is not None and "s3_projection_source_run_id" in context.runtime.metadata:
+            from dsnnml.service.s3_projection_recovery import restore_stage
+
+            return restore_stage(self, context)
+        if context.runtime is not None and any(key in context.runtime.metadata for key in ("s3_pod_source_run_id", "s3_dmd_source_run_id", "s3_rom_source_run_id")):
+            from dsnnml.service.s3_reduction_recovery import restore_stage
+
+            return restore_stage(self, context)
         if context.component == "PODIdentification":
             # Every retry revalidates all pinned inputs and rebuilds. Completed
             # stage reuse needs its own provenance rebind/validation contract.
@@ -503,6 +577,7 @@ class StageManifestStore:
             self._cache_miss_reasons[path] = (
                 "cnn_search_requires_supervised_recovery" if context.component == "CNNFieldEncoder"
                 else "sac_requires_owned_episode_execution" if context.component == "SACAgent"
+                else "s3_temporal_requires_owned_training_execution" if context.component == "LSTMBlackbox"
                 else "joint_candidate_requires_owned_epoch_execution")
             return None
         result, reason = self._restore_from_path(context, path)
@@ -512,7 +587,7 @@ class StageManifestStore:
             return result
 
         lineage_reason = reason
-        checked_source_ids: set[str] = set()
+        checked_source_ids: _typing.Set[str] = set()
         for source_job_id, source_root in self._restore_sources:
             checked_source_ids.add(source_job_id)
             source_store = StageManifestStore(source_root)
@@ -724,7 +799,8 @@ class StageManifestStore:
         self._write(path, manifest)
 
     @staticmethod
-    def _read(path: Path) -> dict[str, Any] | None:
+    def _read(path: Path) -> _typing.Union[_typing.Dict[str, Any], None]:
+        path = io_path(path)
         if not path.exists():
             return None
         try:
@@ -732,7 +808,7 @@ class StageManifestStore:
         except (OSError, json.JSONDecodeError):
             return None
 
-    def list(self) -> list[dict[str, Any]]:
+    def list(self) -> _typing.List[_typing.Dict[str, Any]]:
         manifests = [
             manifest
             for path in self.root.glob("*.json")
@@ -745,7 +821,7 @@ class StageManifestStore:
 
     def load_checkpoint(
         self,
-        manifest: dict[str, Any],
+        manifest: _typing.Dict[str, Any],
         artifact_name: str = "checkpoint",
         *,
         map_location: str = "cpu",

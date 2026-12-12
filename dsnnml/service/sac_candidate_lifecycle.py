@@ -31,7 +31,8 @@ def submit(manager, parent_id, request, *, idempotency_key):
         runtime.append(value)
         return value
 
-    report = candidate_report(manager._orders, manager.jobs_dir, parent_id, request, runtime_probe=probe)
+    report = candidate_report(manager._orders, manager.jobs_dir, parent_id, request, runtime_probe=probe,
+                              read_guard=manager.validate_storage_read)
     if not report["eligible"] or report["issues"] or len(runtime) != 1:
         raise CandidateParentError("SAC_CANDIDATE_PREFLIGHT_FAILED", "SAC候选预检未通过，没有登记或派发任务。", 409)
     if manager._orders.get_run_with_order(parent_id) != parent:
@@ -54,6 +55,7 @@ def submit(manager, parent_id, request, *, idempotency_key):
 
 def execute(manager, ctx):
     """Owner finalization around the already guarded, read-only spawned node."""
+    from dsnnml.service import ordinary_process_authority as ordinary
     from dsnnml.service.run_delivery import finalize_run_delivery
 
     _supported(manager)
@@ -64,10 +66,25 @@ def execute(manager, ctx):
             or run.get("delivery_options") != ctx.delivery_options):
         raise ValueError("SAC execution differs from admitted authority")
     ctx.cancellation_token.raise_if_requested("sac_candidate_dispatch")
-    result = dispatch_sac_candidate_node(manager._orders, manager.jobs_dir, ctx.job_id,
-                                         cancellation_token=ctx.cancellation_token)
-    if manager._orders.get_run_with_order(ctx.job_id) != current:
-        raise ValueError("SAC candidate authority changed before delivery finalization")
+    if run.get("source_job_id"):
+        ordinary.require_dispatch(manager._orders, ctx.job_id)
+    token = ordinary.begin(manager._orders, ctx.job_id, order, manager._execution_mode)
+    enrolled = deepcopy(manager._orders.get_run_with_order(ctx.job_id))
+    expected = deepcopy(current)
+    expected["run"].update({ordinary.FIELD: enrolled["run"][ordinary.FIELD], ordinary.REQUIRED: True})
+    try:
+        if enrolled != expected:
+            raise ValueError("SAC authority changed during launch enrollment")
+        result = dispatch_sac_candidate_node(manager._orders, manager.jobs_dir, ctx.job_id,
+                                             cancellation_token=ctx.cancellation_token,
+                                             read_guard=manager.validate_storage_read,
+                                             ordinary_token=token)
+        ordinary.observe_invocation(manager._orders, enrolled, token)
+    finally:
+        ordinary.returned(token)
+    ordinary.observe_invocation(manager._orders, enrolled, token, returned=True)
+    if run.get("source_job_id"):
+        ordinary.require_dispatch(manager._orders, ctx.job_id)
     # Compile the ordinary structural shape, then restore the exact candidate
     # graph in delivery metadata; never route it through ordinary training.
     raw = deepcopy(order["recipe_snapshot"])
@@ -78,10 +95,11 @@ def execute(manager, ctx):
     return finalize_run_delivery(ctx, profile, dict(result.outputs["summary"]), "runtime_policy")
 
 
-def prepare_retry(manager, source_id, *, idempotency_key, reason=""):
+def prepare_retry(manager, source_id, *, idempotency_key, reason="", recovery_guards=None):
     """Read-only admission checks shared by retry preview and reservation."""
     from dsnnml.domain.sac_candidate_request import candidate_request_parameters
     from dsnnml.service.checkpoint_integrity import inspect_checkpoint
+    from dsnnml.service.restart_stop_fence import require_unfenced
     from dsnnml.service.sac_candidate_order import _digest
 
     _supported(manager)
@@ -93,6 +111,11 @@ def prepare_retry(manager, source_id, *, idempotency_key, reason=""):
     if (not source or source["run"].get("status") != "failed"
             or source["run"].get("internal_execution_contract") != CONTRACT):
         raise ValueError("SAC retry requires a directly failed lifecycle-owned candidate")
+    # This dedicated lifecycle bypasses JobManager's ordinary retry path.
+    # Complete files cannot override a persisted negative restart observation.
+    require_unfenced(manager._orders, source_id, source["order"], require_authority=True)
+    checkpoint_root = manager._job_dir(source_id) / "checkpoints/in_progress"
+    manager.validate_storage_read(checkpoint_root)
     order = source["order"]
     node = order["recipe_snapshot"]["nodes"][0]
     spec = node["parameters"]["incremental"]
@@ -106,7 +129,8 @@ def prepare_retry(manager, source_id, *, idempotency_key, reason=""):
         runtimes.append(value)
         return value
 
-    report = candidate_report(manager._orders, manager.jobs_dir, spec["parent_job_id"], request, runtime_probe=probe)
+    report = candidate_report(manager._orders, manager.jobs_dir, spec["parent_job_id"], request, runtime_probe=probe,
+                              read_guard=manager.validate_storage_read)
     if not report["eligible"] or len(runtimes) != 1:
         raise ValueError("SAC retry parent/data/runtime preview failed")
     expected = prepare_sac_candidate_order(parent, request, report, runtimes[0], idempotency_key="retry-reconstruction")["order"]
@@ -121,8 +145,9 @@ def prepare_retry(manager, source_id, *, idempotency_key, reason=""):
         if remaining < 0:
             raise ValueError("SAC retry checkpoint byte budget exceeded")
 
-    path, manifest, status = inspect_checkpoint(manager._job_dir(source_id) / "checkpoints/in_progress",
-        "SACAgent", node["node_id"], _digest({"contract": CONTRACT, "order": order}), consume=consume)
+    path, manifest, status = inspect_checkpoint(checkpoint_root,
+        "SACAgent", node["node_id"], _digest({"contract": CONTRACT, "order": order}), consume=consume,
+        read_guard=manager.validate_storage_read)
     if path is None or not isinstance(manifest, dict):
         raise ValueError("SAC retry requires direct complete episode: " + status)
     episode, steps = manifest.get("completed_epoch"), manifest.get("completed_batches")
@@ -142,13 +167,24 @@ def prepare_retry(manager, source_id, *, idempotency_key, reason=""):
     if (manager._orders.get_run_with_order(source_id) != source
             or manager._orders.get_run_with_order(spec["parent_job_id"]) != parent):
         raise ValueError("SAC retry authority changed during preview")
+    guard = require_unfenced(manager._orders, source_id, order, require_authority=True)
+    if guard["records"][0] != source:
+        raise ValueError("SAC direct source changed during stop qualification")
+    if recovery_guards is not None:
+        recovery_guards.append(guard)
     return source, parent, proposed
 
 
 def retry(manager, source_id, *, idempotency_key, reason=""):
     """Reserve a same-order direct retry only after complete-episode file checks."""
-    source, parent, proposed = prepare_retry(manager, source_id, idempotency_key=idempotency_key, reason=reason)
-    existing, replayed = manager._orders.reserve_retry(source=source, initial_run=proposed, authority_observations=(parent,))
+    guards = []
+    source, parent, proposed = prepare_retry(manager, source_id, idempotency_key=idempotency_key,
+                                             reason=reason, recovery_guards=guards)
+    guard = guards[0]
+    guard["recheck"]()
+    existing, replayed = manager._orders.reserve_retry(source=source, initial_run=proposed,
+        authority_observations=tuple(guard["records"][1:]), additional_authority_observations=(parent,),
+        ordinary_recovery=guard["ordinary_recovery"])
     if existing.get("internal_execution_contract") != CONTRACT:
         raise ValueError("SAC retry identity has a different execution contract")
     return (existing if replayed else manager._enqueue_run(existing, source["order"], reserved=True)), replayed

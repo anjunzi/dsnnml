@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from typing import NamedTuple
 
 import numpy as np
@@ -23,7 +24,7 @@ from .state_space import StateSpaceModel, h2_relative_error
 class BTFitReport(NamedTuple):
     full_order: int
     reduced_order: int
-    hankel_singular_values: list[float]
+    hankel_singular_values: _typing.List[float]
     hinf_error_bound: float                  # 2·Σ 尾部 σ
     h2_relative_error: float
 
@@ -34,7 +35,19 @@ class BalancedTruncationReducer:
     @classmethod
     def reduce(
         cls, ssm: StateSpaceModel, order: int
-    ) -> tuple[StateSpaceModel, BTFitReport]:
+    ) -> _typing.Tuple[StateSpaceModel, BTFitReport]:
+        reduced, report, _ = cls.reduce_with_projection(ssm, order)
+        return reduced, report
+
+    @classmethod
+    def reduce_with_projection(
+        cls, ssm: StateSpaceModel, order: int
+    ) -> _typing.Tuple[StateSpaceModel, BTFitReport, _typing.Tuple[np.ndarray, np.ndarray]]:
+        """Return the same reduction and actual (left, right) balancing transforms.
+
+        The transforms come from this factorization, not a second fit. reduce()
+        continues returning its original pair and the model buffers are unchanged.
+        """
         if not ssm.is_stable():
             raise ValueError("平衡截断要求 A 稳定（Gramian 存在）")
         n = ssm.A.shape[0]
@@ -73,4 +86,4 @@ class BalancedTruncationReducer:
             hinf_error_bound=bound,
             h2_relative_error=h2_relative_error(ssm, reduced),
         )
-        return reduced, report
+        return reduced, report, (Tl, Tr)

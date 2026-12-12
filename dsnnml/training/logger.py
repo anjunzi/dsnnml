@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import time
+import typing as _typing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TextIO
@@ -49,10 +50,10 @@ class TrainingLogger:
 
     def __init__(
         self,
-        path: str | Path,
+        path: _typing.Union[str, Path],
         job_id: str = "",
         subject_id: str = "",
-        context: dict[str, Any] | None = None,
+        context: _typing.Union[_typing.Dict[str, Any], None] = None,
         mode: str = "w",
     ):
         self.path = Path(path)
@@ -61,11 +62,11 @@ class TrainingLogger:
         self.context = dict(context or {})
         io_path(self.path.parent).mkdir(parents=True, exist_ok=True)
         self._fh: TextIO = io_path(self.path).open(mode, encoding="utf-8")
-        self._start_perf: float | None = None
+        self._start_perf: _typing.Union[float, None] = None
 
     # ── 底层写入 ─────────────────────────────────────────────────
 
-    def _emit(self, event: str, payload: dict[str, Any]) -> None:
+    def _emit(self, event: str, payload: _typing.Dict[str, Any]) -> None:
         record = {
             "event": event,
             "ts": _utc_now(),
@@ -85,7 +86,7 @@ class TrainingLogger:
         lr: float,
         device: str,
         num_params: int,
-        output_variables: list[str],
+        output_variables: _typing.List[str],
         **extra: Any,
     ) -> None:
         self._start_perf = time.perf_counter()
@@ -98,7 +99,7 @@ class TrainingLogger:
             **extra,
         })
 
-    def epoch(self, record: dict[str, Any]) -> None:
+    def epoch(self, record: _typing.Dict[str, Any]) -> None:
         """
         写一条 epoch 事件。record 至少含 epoch；其余字段（train_loss/val_loss/
         val_r2/val_rmse/lr）透传，与 Trainer.history 的记录结构一致。

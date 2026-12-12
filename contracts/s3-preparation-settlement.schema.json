@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-preparation-settlement.schema.json",
+  "title": "准备失败及取消的独立终态记录（算法内部）",
+  "description": "仅由原Run结算事务写入。保留当时准备、交接、原结果及可选正式意图的摘要；不是发布调用凭据，也不授予恢复许可。停止未确认时不得推断旧执行已停；之后真实返回/退出不改写原负向结算。",
+  "type": "object", "additionalProperties": false,
+  "required": ["contract", "outcome", "preparation_checksum", "handoff_checksum", "publication_checksum", "result_checksum", "stop_confirmed", "source_verified", "recovery_authorized", "finished_at"],
+  "properties": {
+    "contract": {"const": "s3-preparation-settlement-v1", "description": "独立准备终态版本，不复用发布结算合同。"},
+    "outcome": {"enum": ["failed", "canceled"], "description": "准备失败或取消；不能表示发布成功。"},
+    "preparation_checksum": {"$ref": "#/$defs/digest", "description": "结算当时完整准备日志的摘要；后续真实拥有者返回或退出保留新事实，不能改写本摘要。"},
+    "handoff_checksum": {"$ref": "#/$defs/digest", "description": "绑定原preparing/ready门禁，不允许已消费started门禁走本结算。"},
+    "publication_checksum": {"anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}], "description": "已登记正式意图时绑定原状态；尚未登记时为null，不能补造正式意图。"},
+    "result_checksum": {"$ref": "#/$defs/digest", "description": "固定原评估和验收结果，失败收尾不重算指标或重写模型卡。"},
+    "stop_confirmed": {"type": "boolean", "description": "结算当次是否真实确认准备调用返回/同宿主进程退出；不是训练树或发布者停止证明。"},
+    "source_verified": {"const": false, "description": "终态记录不声称恢复所需的当前来源字节已重验。"},
+    "recovery_authorized": {"const": false, "description": "必须另经准入重验；结算及停止事实本身不授权恢复。"},
+    "finished_at": {"type": "string", "minLength": 1, "description": "拥有者终态事务时间，与Run.finished_at一致。"}
+  },
+  "$defs": {"digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}}
+}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -22,10 +23,10 @@ from dsnnml.models.pinn_framework import (
 
 @dataclass
 class ConstraintBundle:
-    equations: list[str] = field(default_factory=list)
-    training_constraints: list[PhysicalConstraint] = field(default_factory=list)
-    diagnostic_constraints: list[PhysicalConstraint] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
+    equations: _typing.List[str] = field(default_factory=list)
+    training_constraints: _typing.List[PhysicalConstraint] = field(default_factory=list)
+    diagnostic_constraints: _typing.List[PhysicalConstraint] = field(default_factory=list)
+    warnings: _typing.List[str] = field(default_factory=list)
     weight: float = 0.0
 
     @property
@@ -35,8 +36,8 @@ class ConstraintBundle:
     def penalty(
         self,
         y_pred: torch.Tensor,
-        x: torch.Tensor | None,
-        model: torch.nn.Module | None,
+        x: _typing.Union[torch.Tensor, None],
+        model: _typing.Union[torch.nn.Module, None],
     ) -> torch.Tensor:
         if not self.training_constraints:
             return y_pred.new_zeros(())
@@ -49,9 +50,9 @@ class ConstraintBundle:
     def diagnostics(
         self,
         y_pred: torch.Tensor,
-        x: torch.Tensor | None,
-        model: torch.nn.Module | None,
-    ) -> dict[str, float]:
+        x: _typing.Union[torch.Tensor, None],
+        model: _typing.Union[torch.nn.Module, None],
+    ) -> _typing.Dict[str, float]:
         return {
             constraint.name: float(constraint.residual(y_pred, x, model).item())
             for constraint in self.diagnostic_constraints
@@ -69,8 +70,8 @@ def _disabled(pinn: Any) -> bool:
 def build_blackbox_constraints(
     pinn: Any,
     *,
-    input_variables: list[str],
-    output_variables: list[str],
+    input_variables: _typing.List[str],
+    output_variables: _typing.List[str],
 ) -> ConstraintBundle:
     if _disabled(pinn):
         return ConstraintBundle()
@@ -101,8 +102,8 @@ def build_blackbox_constraints(
 def build_candidate_blackbox_constraints(
     pinn: Any,
     *,
-    input_variables: list[str],
-    output_variables: list[str],
+    input_variables: _typing.List[str],
+    output_variables: _typing.List[str],
 ) -> ConstraintBundle:
     """Strict physics contract for prospective blackbox candidates.
 
@@ -126,7 +127,7 @@ def build_candidate_blackbox_constraints(
     return bundle
 
 
-def blackbox_constraint_details(bundle: ConstraintBundle) -> list[dict[str, Any]]:
+def blackbox_constraint_details(bundle: ConstraintBundle) -> _typing.List[_typing.Dict[str, Any]]:
     """Describe resolved formulas, not the user's potentially ambiguous names."""
     descriptions = {
         "temperature_bound": ("temperature_margin", "检查T4相对T3的最小温升余量，默认50K；不是完整能量平衡。"),
@@ -155,7 +156,7 @@ def build_field_constraints(
     *,
     n_rings: int,
     n_sectors: int,
-    device: str | torch.device,
+    device: _typing.Union[str, torch.device],
 ) -> ConstraintBundle:
     if _disabled(pinn):
         return ConstraintBundle()
@@ -172,7 +173,7 @@ def build_field_constraints(
     adjacency = build_annulus_graph(n_rings, n_sectors).adjacency.to(device)
 
     for equation in equations:
-        constraint: PhysicalConstraint | None = None
+        constraint: _typing.Union[PhysicalConstraint, None] = None
         if equation == "mass_conservation":
             constraint = DistortionMassConservationConstraint(weights)
         elif equation in {"momentum_conservation", "momentum_smoothness"}:

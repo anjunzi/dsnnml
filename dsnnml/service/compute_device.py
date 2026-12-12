@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import typing as _typing
 from typing import Any
 
 _CUDA_PATTERN = re.compile(r"^cuda(?::([0-9]+))?$")
@@ -37,7 +38,7 @@ class ComputeDeviceError(ValueError):
         message: str,
         *,
         requested: str,
-        details: dict[str, Any] | None = None,
+        details: _typing.Union[_typing.Dict[str, Any], None] = None,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -50,6 +51,8 @@ def ensure_candidate_device(recipe, requested):
     from dsnnml.domain.algorithm_definition import CONTRACTS
 
     nodes = (recipe or {}).get("nodes", [])
+    if any(node.get("component") == "ResNet18ImageClassifier" for node in nodes) and requested.strip().lower() != "cpu":
+        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED", "图像分类仅支持显式CPU。", requested=requested)
     if any(node.get("component") == "ModalTruncationCompensator" for node in nodes) and requested.strip().lower() != "cpu":
         raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED",
                                  "模态截断补偿仅支持显式CPU，不探测GPU或自动降级。", requested=requested)
@@ -133,7 +136,7 @@ class ComputeDeviceRuntime:
             self._torch_module = torch
         return self._torch_module
 
-    def catalog(self) -> dict[str, Any]:
+    def catalog(self) -> _typing.Dict[str, Any]:
         torch = self._torch()
         cuda_version = getattr(getattr(torch, "version", None), "cuda", None)
         compiled = bool(cuda_version)

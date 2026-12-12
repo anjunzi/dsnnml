@@ -13,6 +13,7 @@ FMU 接口模拟器（Python 级别）
 """
 
 from __future__ import annotations
+import typing as _typing
 
 import logging
 import time
@@ -57,22 +58,22 @@ class FMUEmulator:
     def __init__(self, config: FMUEmulatorConfig):
         self.config = config
         self._state = FMUState.UNINSTANTIATED
-        self._session: ort.InferenceSession | None = None
+        self._session: _typing.Union[ort.InferenceSession, None] = None
         self._step_count = 0
-        self._step_times_us: list[float] = []
+        self._step_times_us: _typing.List[float] = []
 
         # 变量槽（按 variable_spec 初始化）
-        self._inputs: dict[str, float] = {}
-        self._outputs: dict[str, float] = {}
+        self._inputs: _typing.Dict[str, float] = {}
+        self._outputs: _typing.Dict[str, float] = {}
         for v in config.variable_spec.inputs:
             self._inputs[v.name] = 0.0
         for v in config.variable_spec.outputs:
             self._outputs[v.name] = 0.0
 
         # LSTM 状态（由 instantiate 后从 ONNX 元数据推断）
-        self._h: list[np.ndarray] = []
-        self._c: list[np.ndarray] = []
-        self._hidden_dims: list[int] = []
+        self._h: _typing.List[np.ndarray] = []
+        self._c: _typing.List[np.ndarray] = []
+        self._hidden_dims: _typing.List[int] = []
         self._num_layers: int = 0
         self._input_dim: int = 0
         self._output_dim: int = 0
@@ -158,16 +159,16 @@ class FMUEmulator:
             f"'{name}' 不在输出变量列表: {list(self._outputs.keys())}"
         return self._outputs[name]
 
-    def set_inputs_batch(self, values: dict[str, float]) -> None:
+    def set_inputs_batch(self, values: _typing.Dict[str, float]) -> None:
         for name, val in values.items():
             self.set_float64(name, val)
 
-    def get_outputs_batch(self) -> dict[str, float]:
+    def get_outputs_batch(self) -> _typing.Dict[str, float]:
         return dict(self._outputs)
 
     # ── 延迟统计 ─────────────────────────────────────────────────
 
-    def get_timing_stats(self) -> dict[str, float]:
+    def get_timing_stats(self) -> _typing.Dict[str, float]:
         if not self._step_times_us:
             return {}
         arr = np.array(self._step_times_us)
@@ -195,7 +196,7 @@ class FMUEmulator:
         inputs_meta = self._session.get_inputs()  # type: ignore[union-attr]
         input_names = [m.name for m in inputs_meta]
 
-        dims: list[int] = []
+        dims: _typing.List[int] = []
         i = 0
         while f"h_{i}" in input_names:
             shape = next(m.shape for m in inputs_meta if m.name == f"h_{i}")
@@ -222,14 +223,14 @@ class FMUEmulator:
             [[self._inputs[v.name] for v in spec.inputs]], dtype=np.float32
         )  # (1, input_dim)
 
-    def _build_ort_inputs(self, x_t: np.ndarray) -> dict[str, np.ndarray]:
-        inputs: dict[str, np.ndarray] = {"x_t": x_t}
+    def _build_ort_inputs(self, x_t: np.ndarray) -> _typing.Dict[str, np.ndarray]:
+        inputs: _typing.Dict[str, np.ndarray] = {"x_t": x_t}
         for i in range(self._num_layers):
             inputs[f"h_{i}"] = self._h[i]
             inputs[f"c_{i}"] = self._c[i]
         return inputs
 
-    def _update_lstm_state(self, state_outputs: list[np.ndarray]) -> None:
+    def _update_lstm_state(self, state_outputs: _typing.List[np.ndarray]) -> None:
         for i in range(self._num_layers):
             self._h[i] = state_outputs[2 * i]
             self._c[i] = state_outputs[2 * i + 1]
@@ -268,13 +269,13 @@ class StatelessSurrogateEmulator:
         self.device = device
         self.enable_timing = enable_timing
         self._state = FMUState.UNINSTANTIATED
-        self._session: ort.InferenceSession | None = None
+        self._session: _typing.Union[ort.InferenceSession, None] = None
         self._step_count = 0
-        self._step_times_us: list[float] = []
+        self._step_times_us: _typing.List[float] = []
         self.cond_dim = 0
         self.field_dim = 0
-        self._cond: np.ndarray | None = None
-        self._field: np.ndarray | None = None
+        self._cond: _typing.Union[np.ndarray, None] = None
+        self._field: _typing.Union[np.ndarray, None] = None
 
     # ── FMI 3.0 生命周期 API ────────────────────────────────────
 
@@ -350,7 +351,7 @@ class StatelessSurrogateEmulator:
     def terminate(self) -> None:
         self._state = FMUState.TERMINATED
 
-    def get_timing_stats(self) -> dict[str, float]:
+    def get_timing_stats(self) -> _typing.Dict[str, float]:
         if not self._step_times_us:
             return {}
         arr = np.array(self._step_times_us)

@@ -1,5 +1,6 @@
 """Direct-source CPU joint progress persistence, separate from inference artifacts."""
 
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.training.logger import TrainingLogger
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
 
@@ -11,7 +12,8 @@ def train_joint(context, data, check):
     parameters = dict(context.parameters)
     interval = parameters.pop("checkpoint_interval_batches", 0)
     store = RunCheckpointStore(runtime.workspace_path("checkpoints/in_progress"), component=context.component,
-        node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id)
+        node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id,
+        write_guard=require_independent_path, read_guard=require_independent_path)
     saved, status = store.load(store.root)
     used_source = runtime.run_id if saved is not None else ""
     if saved is None and status != "manifest_not_found":

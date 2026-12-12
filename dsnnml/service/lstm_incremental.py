@@ -46,12 +46,14 @@ def load_lstm_parent(workspace, spec, model, preprocessing, dataset_fingerprint)
     neither restores progress nor modifies the parent files or payload tensors.
     """
     from dsnnml.domain.incremental import validate_incremental
+    from dsnnml.inference.storage_scope import require_independent_path
 
     validate_incremental(spec, component="LSTMBlackbox")
     root = workspace.absolute()
     parent = root.parent / spec["parent_job_id"]
     if root.resolve() != root or parent.resolve() != parent or parent == root or parent.parent != root.parent:
         raise ValueError("incremental parent must be a different service-owned Run")
+    recipe_paths = ()
     if preprocessing.get("pinn_enabled"):
         import json
 
@@ -59,13 +61,17 @@ def load_lstm_parent(workspace, spec, model, preprocessing, dataset_fingerprint)
         from dsnnml.domain.model_graph import ModelGraph
         from dsnnml.service.candidate_parent import _read_file
 
+        recipe_paths = (parent / "order.json", root / "order.json")
         graphs = [ModelGraph.from_dict(json.loads(_read_file(
-            folder / "order.json", 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING",
-        ))["recipe_snapshot"]) for folder in (parent, root)]
+            path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING",
+            read_guard=require_independent_path,
+        ))["recipe_snapshot"]) for path in recipe_paths]
         validate_frozen_lstm_recipe(*graphs)
     payload = read_pinned_snapshot(parent, spec, "LSTMBlackbox")
     state = validate_lstm_parent(payload, model_configuration(model), preprocessing,
                                  model.state_dict(), dataset_fingerprint)
+    for path in recipe_paths:
+        require_independent_path(path)
     model.load_state_dict(state)
     return {**spec, "status": "candidate_pending_approval", "auto_publish": False,
             "parent_dataset_fingerprint": dict(payload["dataset_fingerprint"]),

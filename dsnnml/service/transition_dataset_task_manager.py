@@ -9,7 +9,8 @@ from dsnnml.service.transition_data import evaluate_transition_parquet
 class TransitionDatasetTaskManager(AnalysisTaskManager):
     def __init__(self, source_manager, root):
         super().__init__(source_manager, root, AnalysisReportStore(
-            source_manager.jobs_dir / "transition_dataset_reports", contract="service-parquet-transition-v1"))
+            source_manager.jobs_dir / "transition_dataset_reports", contract="service-parquet-transition-v1",
+            access_guard=getattr(source_manager, "validate_storage_read", None)))
 
     def validate(self, body):
         from dsnnml.service.transition_dataset_api import TransitionDatasetRequest

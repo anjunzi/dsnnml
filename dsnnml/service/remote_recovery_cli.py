@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import typing as _typing
 from datetime import datetime
 from pathlib import Path
 from typing import Sequence
@@ -45,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: _typing.Union[Sequence[str], None] = None) -> int:
     args = build_parser().parse_args(argv)
     database = args.jobs_dir / "remote_control_plane.sqlite3"
     if not database.is_file():
@@ -65,7 +66,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _parse_optional_timestamp(value: str | None) -> datetime | None:
+def _parse_optional_timestamp(value: _typing.Union[str, None]) -> _typing.Union[datetime, None]:
     if value is None:
         return None
     try:

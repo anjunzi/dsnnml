@@ -1,9 +1,9 @@
 """Internal capability for a live maintainer-enrolled service; never HTTP input."""
 import os
-from pathlib import Path
 import sys
 import time
 import uuid
+from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
 
@@ -16,7 +16,8 @@ FIELD = "maintainer_launch"
 
 def proof_binding(record):
     """Exclude restart status/timestamps, never immutable order/launch evidence."""
-    from dsnnml.service.ordinary_process_authority import FIELD as AUTHORITY, CLAIM, _binding
+    from dsnnml.service.ordinary_process_authority import CLAIM, _binding
+    from dsnnml.service.ordinary_process_authority import FIELD as AUTHORITY
     run = record["run"]
     return digest(dict(run_binding=_binding(run, record["order"]), authority=run.get(AUTHORITY),
                        retry_claim=run.get(CLAIM), launch=run.get(FIELD)))

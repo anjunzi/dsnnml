@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import ssl
+import typing as _typing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,8 +42,8 @@ class RemoteControlTLSReport:
     server_certificate_sha256: str
     server_not_before: str
     server_not_after: str
-    server_dns_names: tuple[str, ...]
-    server_ip_addresses: tuple[str, ...]
+    server_dns_names: _typing.Tuple[str, ...]
+    server_ip_addresses: _typing.Tuple[str, ...]
     client_ca_certificates: int
     client_ca_earliest_expiry: str
     crl_enabled: bool
@@ -50,7 +51,7 @@ class RemoteControlTLSReport:
     minimum_tls_version: str = "TLSv1.2"
     client_certificate_required: bool = True
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         return {
             "server_certificate_sha256": self.server_certificate_sha256,
             "server_not_before": self.server_not_before,
@@ -127,10 +128,10 @@ def build_remote_control_ssl_context(
     certificate: Path,
     private_key: Path,
     client_ca_bundle: Path,
-    private_key_password: str | None = None,
-    crl_file: Path | None = None,
+    private_key_password: _typing.Union[str, None] = None,
+    crl_file: _typing.Union[Path, None] = None,
     minimum_remaining_days: int = 7,
-) -> tuple[ssl.SSLContext, RemoteControlTLSReport]:
+) -> _typing.Tuple[ssl.SSLContext, RemoteControlTLSReport]:
     """Validate deployment material and build a fail-closed mTLS context."""
 
     if not isinstance(minimum_remaining_days, int) or minimum_remaining_days < 0:
@@ -199,7 +200,7 @@ def build_remote_control_ssl_context(
 
 def load_remote_worker_authorizer(
     path: Path,
-) -> tuple[StaticRemoteWorkerAuthorizer, dict[str, Any]]:
+) -> _typing.Tuple[StaticRemoteWorkerAuthorizer, _typing.Dict[str, Any]]:
     """Load a strict, immutable SPIFFE identity grant snapshot."""
 
     path = _required_file(path, "remote Worker grants")
@@ -300,7 +301,7 @@ def build_remote_control_server(
     certificate: Path,
     private_key: Path,
     client_ca_bundle: Path,
-    private_key_password: str | None = None,
+    private_key_password: _typing.Union[str, None] = None,
     limit_concurrency: int = 256,
     backlog: int = 512,
     log_level: str = "info",
@@ -346,7 +347,7 @@ def _required_file(path: Path, name: str) -> Path:
     return path
 
 
-def _load_certificates(path: Path) -> tuple[x509.Certificate, ...]:
+def _load_certificates(path: Path) -> _typing.Tuple[x509.Certificate, ...]:
     blocks = _PEM_CERTIFICATE.findall(path.read_bytes())
     if not blocks:
         raise ValueError(f"certificate file contains no PEM certificates: {path}")
@@ -387,7 +388,7 @@ def _validate_server_certificate(
 
 
 def _validate_ca_certificates(
-    certificates: tuple[x509.Certificate, ...],
+    certificates: _typing.Tuple[x509.Certificate, ...],
     *,
     now: datetime,
     minimum_remaining_days: int,
@@ -431,7 +432,7 @@ def _validate_certificate_window(
 def _validate_crls(
     path: Path,
     *,
-    ca_certificates: tuple[x509.Certificate, ...],
+    ca_certificates: _typing.Tuple[x509.Certificate, ...],
     now: datetime,
 ) -> str:
     blocks = _PEM_CRL.findall(path.read_bytes())
@@ -455,7 +456,7 @@ def _validate_crls(
 
 def _server_names(
     certificate: x509.Certificate,
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
+) -> _typing.Tuple[_typing.Tuple[str, ...], _typing.Tuple[str, ...]]:
     try:
         san = certificate.extensions.get_extension_for_class(
             x509.SubjectAlternativeName
@@ -490,7 +491,7 @@ def _crl_last_update(crl: x509.CertificateRevocationList) -> datetime:
 
 def _crl_next_update(
     crl: x509.CertificateRevocationList,
-) -> datetime | None:
+) -> _typing.Union[datetime, None]:
     value = getattr(crl, "next_update_utc", None)
     if value is not None:
         return value
@@ -506,8 +507,8 @@ def _string_tuple(
     row: Mapping[str, Any],
     name: str,
     *,
-    default: tuple[str, ...] | None = None,
-) -> tuple[str, ...]:
+    default: _typing.Union[_typing.Tuple[str, ...], None] = None,
+) -> _typing.Tuple[str, ...]:
     value = row.get(name, default)
     if not isinstance(value, list) and not isinstance(value, tuple):
         raise ValueError(f"remote Worker grant {name} must be an array")
@@ -520,7 +521,7 @@ def _positive_int(
     row: Mapping[str, Any],
     name: str,
     *,
-    default: int | None = None,
+    default: _typing.Union[int, None] = None,
 ) -> int:
     value = row.get(name, default)
     if not isinstance(value, int) or isinstance(value, bool) or value < 1:

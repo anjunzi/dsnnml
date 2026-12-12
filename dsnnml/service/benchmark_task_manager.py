@@ -9,7 +9,8 @@ from dsnnml.service.benchmark_execution import read_benchmark_source
 class BenchmarkTaskManager(AnalysisTaskManager):
     def __init__(self, source_manager, root):
         super().__init__(source_manager, root, AnalysisReportStore(
-            source_manager.jobs_dir / "benchmark_source_reports", contract="service-parquet-benchmark-v1"))
+            source_manager.jobs_dir / "benchmark_source_reports", contract="service-parquet-benchmark-v1",
+            access_guard=getattr(source_manager, "validate_storage_read", None)))
 
     def validate(self, body):
         from dsnnml.service.benchmark_source_api import BenchmarkSourceRequest

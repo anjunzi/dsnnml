@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dsnnml.local/contracts/python-wheelhouse-profiles-manifest.schema.json",
-  "title": "DSNNML CPython 3.8 Linux CPU optional-profile wheelhouse manifest v1.1",
-  "description": "内部交付合同；特性必须由调用方独立指定。Schema不替代锁/文件摘要、依赖闭包及受审来源校验。基础47包继续使用v1.0。",
+  "title": "DSNNML CPython 3.8 controlled compatibility wheelhouse manifest v3.1",
+  "description": "受控兼容合同，不是联网生产安全基线。基础47包使用v3.0；拒绝旧1.x及Python3.12的2.x清单。保留完整依赖、摘要及受审来源校验。FMU仍未放行。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "generated_at", "complete", "target", "inputs", "file_count", "aggregate_sha256", "files"],
   "properties": {
-    "schema_version": {"const": "1.1"},
+    "schema_version": {"const": "3.1"},
     "generated_at": {"type": "string", "format": "date-time"},
     "complete": {"const": true},
     "target": {

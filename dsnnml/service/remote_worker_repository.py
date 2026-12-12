@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import typing as _typing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,7 +40,7 @@ class RemoteWorkerAttemptReceipt:
     task: RemoteNodeTask
     task_fingerprint: str
     last_sequence: int
-    latest_status: RemoteNodeStatus | None
+    latest_status: _typing.Union[RemoteNodeStatus, None]
     terminal: bool
     reconciled: bool
 
@@ -59,7 +60,7 @@ class RemoteWorkerRepositoryConflictError(ValueError):
 class RemoteWorkerReceiptRepository:
     """SQLite receipt log owned by exactly one configured Worker id."""
 
-    def __init__(self, state_dir: str | Path, *, worker_id: str) -> None:
+    def __init__(self, state_dir: _typing.Union[str, Path], *, worker_id: str) -> None:
         if not isinstance(worker_id, str) or not worker_id.strip():
             raise ValueError("remote Worker receipt repository worker_id is required")
         self.state_dir = Path(state_dir).resolve()
@@ -317,7 +318,7 @@ class RemoteWorkerReceiptRepository:
                 (status.execution_id, status.attempt, status.sequence),
             )
 
-    def pending_statuses(self) -> tuple[RemoteWorkerPendingStatus, ...]:
+    def pending_statuses(self) -> _typing.Tuple[RemoteWorkerPendingStatus, ...]:
         with self._connect() as connection:
             rows = connection.execute(
                 """
@@ -376,7 +377,7 @@ class RemoteWorkerReceiptRepository:
                 ),
             )
 
-    def pending_cancellations(self) -> tuple[RemoteNodeCancelRequest, ...]:
+    def pending_cancellations(self) -> _typing.Tuple[RemoteNodeCancelRequest, ...]:
         with self._connect() as connection:
             rows = connection.execute(
                 """
@@ -404,7 +405,7 @@ class RemoteWorkerReceiptRepository:
                     "remote cancellation acknowledgement is not locally recorded"
                 )
 
-    def active_attempts(self) -> tuple[RemoteWorkerAttemptReceipt, ...]:
+    def active_attempts(self) -> _typing.Tuple[RemoteWorkerAttemptReceipt, ...]:
         with self._connect() as connection:
             rows = connection.execute(
                 """
@@ -415,7 +416,7 @@ class RemoteWorkerReceiptRepository:
             ).fetchall()
             return tuple(self._receipt(row) for row in rows)
 
-    def unreconciled_attempts(self) -> tuple[RemoteWorkerAttemptReceipt, ...]:
+    def unreconciled_attempts(self) -> _typing.Tuple[RemoteWorkerAttemptReceipt, ...]:
         """Return every receipt not yet proven terminal by the dispatcher."""
         with self._connect() as connection:
             rows = connection.execute(
@@ -444,7 +445,7 @@ class RemoteWorkerReceiptRepository:
         self,
         execution_id: str,
         attempt: int,
-    ) -> RemoteWorkerAttemptReceipt | None:
+    ) -> _typing.Union[RemoteWorkerAttemptReceipt, None]:
         with self._connect() as connection:
             row = connection.execute(
                 """

@@ -935,6 +935,21 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
     if type(_unstarted) is not bool:
         raise ValueError("preparation history mode must be boolean")
 
+    def closed_status(record, authorities):
+        if (not _multi and record["run"].get("status") == "failed"
+                and os.path.lexists(root / "tpe-postexport-failure-completion")):
+            from dsnnml.service.linux_tpe_postexport import inspect_postexport_closure
+
+            # The database close may precede its status replica. Bind only its
+            # actual committed snapshot and pinned old status, never synthesize
+            # a running view. All import, ancestor and cost checks still follow.
+            inspect_postexport_closure(root, record, authorities, _pending_replica=True)
+            raw = _read(root / "tpe-postexport-failure-completion/run.json")
+            if raw != _bytes(record["run"]):
+                raise ValueError("postexport preparation snapshot changed")
+            return raw
+        return _closed_stage_status(root, record, status=record["run"]["status"])
+
     def observe():
         if cancellation_token is not None:
             cancellation_token.raise_if_requested("tpe_retry_preparation_history")
@@ -942,7 +957,7 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
         records = capture_delivery_authorities(repository, before, cancellation_token=cancellation_token,
                                                 _contract=MULTI_CONTRACT if _multi else CONTRACT)
         run = before["run"]
-        closed = (_closed_stage_status(root, before, status=run["status"])
+        closed = (closed_status(before, records)
                   if run.get("status") in {"failed", "canceled"} else None)
         completed = (completion_binding(repository, root.parent, root.name, cancellation_token=cancellation_token)
                      if run.get("status") == "succeeded" else None)
@@ -1130,7 +1145,7 @@ def inspect_retry_preparation_history(repository, request, order, *, cancellatio
         if ledger["preparation"] != _import_entry(prepared, imported):
             raise ValueError("historical import differs from its protected cost")
         check_delivery_authorities(repository, records, cancellation_token=cancellation_token)
-        if closed is not None and _closed_stage_status(root, before, status=run["status"]) != closed:
+        if closed is not None and closed_status(before, records) != closed:
             raise ValueError("closed preparation lifecycle replica changed")
         if completed is not None and completion_binding(repository, root.parent, root.name,
                 cancellation_token=cancellation_token) != completed:

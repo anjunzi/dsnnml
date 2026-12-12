@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+import typing as _typing
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -30,8 +31,8 @@ class ConsistencyReport:
     rtol: float
     atol: float
     num_steps_tested: int
-    failed_outputs: list[str]
-    details: dict[str, float] = field(default_factory=dict)
+    failed_outputs: _typing.List[str]
+    details: _typing.Dict[str, float] = field(default_factory=dict)
 
     def summary(self) -> str:
         status = "✓ PASSED" if self.passed else "✗ FAILED"
@@ -84,15 +85,15 @@ class ONNXConsistencyValidator:
         # 初始化状态（全零）
         ort_h = [np.zeros((1, 1, d), dtype=np.float32) for d in hidden_dims]
         ort_c = [np.zeros((1, 1, d), dtype=np.float32) for d in hidden_dims]
-        torch_hc: list[torch.Tensor] = []
+        torch_hc: _typing.List[torch.Tensor] = []
         for d in hidden_dims:
             torch_hc.append(torch.zeros(1, 1, d, device=torch_device))
             torch_hc.append(torch.zeros(1, 1, d, device=torch_device))
 
-        all_abs_diffs: list[float] = []
+        all_abs_diffs: _typing.List[float] = []
         max_rel_diff = 0.0
-        per_output_max: dict[str, float] = {}
-        failed_outputs: list[str] = []
+        per_output_max: _typing.Dict[str, float] = {}
+        failed_outputs: _typing.List[str] = []
         output_names = wrapper.output_names()
 
         for _ in range(num_steps):
@@ -103,7 +104,7 @@ class ONNXConsistencyValidator:
                 torch_outputs = wrapper(x_t, *torch_hc)
 
             # ONNX Runtime 推理
-            ort_inputs: dict[str, np.ndarray] = {"x_t": x_t.cpu().numpy()}
+            ort_inputs: _typing.Dict[str, np.ndarray] = {"x_t": x_t.cpu().numpy()}
             for i in range(len(hidden_dims)):
                 ort_inputs[f"h_{i}"] = ort_h[i]
                 ort_inputs[f"c_{i}"] = ort_c[i]

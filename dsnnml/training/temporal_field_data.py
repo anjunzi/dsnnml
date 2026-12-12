@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import typing as _typing
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,9 +18,9 @@ from dsnnml.training.temporal_windows import TemporalWindowPlan, plan_temporal_s
 class TemporalFieldDataset:
     times: np.ndarray
     snapshots: np.ndarray
-    field_variables: tuple[str, ...]
-    point_ids: tuple[str, ...]
-    plans: dict[str, TemporalWindowPlan]
+    field_variables: _typing.Tuple[str, ...]
+    point_ids: _typing.Tuple[str, ...]
+    plans: _typing.Dict[str, TemporalWindowPlan]
 
     @property
     def flat_fields(self):

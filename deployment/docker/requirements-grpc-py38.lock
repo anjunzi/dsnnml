@@ -1,3 +1,4 @@
+# Controlled Python 3.8 compatibility candidate; not a maintained production baseline.
 # Candidate CPython 3.8/Linux CPU gRPC profile; additive to the service lock.
 # Versions match the recorded local acceptance environment, not an approval of
 # downloaded wheel bytes, package sources or a production image. Review before use.

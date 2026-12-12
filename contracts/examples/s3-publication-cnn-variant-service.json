@@ -1,0 +1,19 @@
+{
+  "schema_version": "s3-publication-service-v5",
+  "execution_shape": "cnn_temporal_v1",
+  "profile": {
+    "name": "cnn-variant-output",
+    "endpoint_url": "https://storage.example.invalid",
+    "bucket": "algorithm-test",
+    "read_prefixes": [
+      "models/custom-cnn/"
+    ],
+    "write_prefixes": [
+      "models/custom-cnn/"
+    ],
+    "max_object_bytes": 268435456,
+    "max_publication_bytes": 268435456,
+    "transfer_timeout_seconds": 60
+  },
+  "variant_scope": "custom_cnn_preset_lstm"
+}

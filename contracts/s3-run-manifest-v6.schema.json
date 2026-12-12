@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-run-manifest-v6.schema.json",
+  "title": "原Run固定交付清单（预置或自定义CNN来源＋保存LSTM v6）",
+  "description": "独立VAR-03输出合同，variant_scope固定为cnn_saved_lstm；不扩大旧v1～v5权限，不授运行或恢复资格。须保留原工作节点v3推理说明及回执、原配置、祖先、累计预算、停止证明和最终重验；不含检查点上传。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "qualification",
+    "storage_profile",
+    "source_run_id",
+    "order_id",
+    "order_checksum",
+    "intent_checksum",
+    "objects",
+    "execution_shape",
+    "variant_scope"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "s3-run-manifest-v6",
+      "description": "Run绑定的固定清单版本，区别于独立存储适配器的通用文件集清单。"
+    },
+    "qualification": {
+      "const": "storage_receipt_only",
+      "description": "只表示存储记录，不赋予训练恢复、业务上线或审批资格。"
+    },
+    "storage_profile": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "description": "维护者批准的输出profile名称，不包含连接配置或凭据。"
+    },
+    "source_run_id": {
+      "$ref": "#/$defs/id",
+      "description": "原模型所属Run，不随仅发布恢复的执行Run改变。"
+    },
+    "order_id": {
+      "$ref": "#/$defs/id",
+      "description": "原生产订单标识，不是外部业务审批记录。"
+    },
+    "order_checksum": {
+      "$ref": "#/$defs/checksum",
+      "description": "原数据库权威订单规范JSON的SHA-256，不能用本地order.json字节替代。"
+    },
+    "intent_checksum": {
+      "$ref": "#/$defs/checksum",
+      "description": "原Run持久登记的私有意图摘要；不公开意图全文，不把摘要视为签名。"
+    },
+    "objects": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "model_card",
+        "inference_metadata"
+      ],
+      "description": "三份产物的固定版本；不含清单自身回执，不把模型/元数据缺失视为交付完成。",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/receipt",
+          "description": "原ONNX模型固定版本。"
+        },
+        "model_card": {
+          "$ref": "#/$defs/receipt",
+          "description": "原模型卡固定版本，不在发布重试时更新。"
+        },
+        "inference_metadata": {
+          "$ref": "#/$defs/receipt",
+          "description": "推理元数据的固定版本、大小和摘要，与模型和原卡绑定。"
+        }
+      }
+    },
+    "execution_shape": {
+      "const": "cnn_temporal_v1",
+      "description": "冻结CNN→LSTM网格历史单步预测的执行形态；不是组件ID，不允许候选、联合训练或其它组合。"
+    },
+    "variant_scope": {
+      "const": "cnn_saved_lstm",
+      "description": "明确预置Conv2d或自定义Conv1d/2d/3d来源＋保存LSTM定义；不是任意DAG、同网格自定义或FieldSurrogate内部替换，服务准入须另行验收。"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "checksum": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uri",
+        "size_bytes",
+        "checksum"
+      ],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^s3://[^/?#]+/[^?#]+\\?versionId=[^&#]+$",
+          "description": "已完整读回并提交的固定版本URI；运行时还核对规范编码、批准桶/前缀和意图派生的唯一对象键。"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456,
+          "description": "与原意图一致的实际字节数，同时受维护者预算限制。"
+        },
+        "checksum": {
+          "$ref": "#/$defs/checksum",
+          "description": "与原意图和固定版本完整读回一致的SHA-256。"
+        }
+      }
+    }
+  }
+}

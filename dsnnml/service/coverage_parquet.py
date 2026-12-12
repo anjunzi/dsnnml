@@ -5,8 +5,9 @@ from dsnnml.service.bounded_parquet import read_parquet_selection
 from dsnnml.service.sensitivity_source import _digest
 
 
-def evaluate_parquet_coverage(artifact, columns, row_start, row_stop, parameters):
-    with read_parquet_selection(artifact, columns, row_start, row_stop) as (values, evidence):
+def evaluate_parquet_coverage(artifact, columns, row_start, row_stop, parameters, *, read_guard=None):
+    with read_parquet_selection(artifact, columns, row_start, row_stop,
+                                read_guard=read_guard) as (values, evidence):
         result = coverage_report(values.tolist(), **parameters)
         result["limitations_zh"][0] = "按Parquet物理行序及原列名选择并转float32；不排序、不映射、不造窗，不证明实际训练切分。"
         report = {"contract": "service-coverage-source-v1", "coverage": result, "source": evidence,

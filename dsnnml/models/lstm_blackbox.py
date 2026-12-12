@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -27,13 +28,13 @@ class LSTMBlackboxConfig:
     # ── 接口规格 ──────────────────────────────────────────────
     input_dim: int                        # e.g. 7: N1,N2,Wf,P3,T3,P_inlet,T_inlet
     output_dim: int                       # e.g. 3: F,SFC,T4
-    input_variables: list[str] = field(default_factory=list)
-    output_variables: list[str] = field(default_factory=list)
+    input_variables: _typing.List[str] = field(default_factory=list)
+    output_variables: _typing.List[str] = field(default_factory=list)
 
     # ── 架构参数 ──────────────────────────────────────────────
     # 漏斗 encoder（首层宽以编码多时间尺度时序，末层窄不浪费）；方案表6-18 的 64→128→256（倒漏斗）
     # 判为错误。128→128→64 作小数据保守回退，最终首层宽度由 HPO 在真实数据上定。
-    hidden_dims: list[int] = field(default_factory=lambda: [256, 128, 64])
+    hidden_dims: _typing.List[int] = field(default_factory=lambda: [256, 128, 64])
     attention_heads: int = 4              # Phase 2 使用，Phase 1 暂不生效
     seq_len: int = 200                    # 训练窗口长度 / 推理 KV 缓存上限
     dropout: float = 0.1
@@ -41,10 +42,10 @@ class LSTMBlackboxConfig:
     # ── 归一化统计量 ──────────────────────────────────────────
     # 训练前调用 compute_normalization_stats() 计算，写回 config 后重新实例化
     # None 表示不归一化（相当于均值 0、标准差 1）
-    input_mean: list[float] | None = None
-    input_std: list[float] | None = None
-    output_mean: list[float] | None = None
-    output_std: list[float] | None = None
+    input_mean: _typing.Union[_typing.List[float], None] = None
+    input_std: _typing.Union[_typing.List[float], None] = None
+    output_mean: _typing.Union[_typing.List[float], None] = None
+    output_std: _typing.Union[_typing.List[float], None] = None
 
 
 class InferenceState(NamedTuple):
@@ -56,8 +57,8 @@ class InferenceState(NamedTuple):
     kv_cache：历史隐状态缓存，shape (1, cache_len, last_hidden_dim)
               Phase 1 未使用，保留字段供 Phase 2 扩展
     """
-    h: list[torch.Tensor]
-    c: list[torch.Tensor]
+    h: _typing.List[torch.Tensor]
+    c: _typing.List[torch.Tensor]
     kv_cache: torch.Tensor
 
 
@@ -135,8 +136,8 @@ class LSTMBlackbox(nn.Module):
         # ── 归一化统计量（buffer，随模型保存，不参与梯度）──────
         def _register_stats(
             name_mean: str, name_std: str,
-            mean_vals: list[float] | None,
-            std_vals: list[float] | None,
+            mean_vals: _typing.Union[_typing.List[float], None],
+            std_vals: _typing.Union[_typing.List[float], None],
             dim: int,
         ) -> None:
             if mean_vals is not None:
@@ -180,7 +181,7 @@ class LSTMBlackbox(nn.Module):
         self.output_proj = nn.Linear(config.hidden_dims[-1], config.output_dim)
 
         # ── Phase 2 占位（默认不激活）───────────────────────────
-        self.attention: CausalSelfAttention | None = None
+        self.attention: _typing.Union[CausalSelfAttention, None] = None
 
     def enable_attention(self) -> None:
         """Phase 2 调用：启用因果自注意力模块"""
@@ -237,7 +238,7 @@ class LSTMBlackbox(nn.Module):
         self,
         x_t: torch.Tensor,
         state: InferenceState,
-    ) -> tuple[torch.Tensor, InferenceState]:
+    ) -> _typing.Tuple[torch.Tensor, InferenceState]:
         """
         FMU 每个时间步调用。
 
@@ -281,7 +282,7 @@ class LSTMBlackbox(nn.Module):
 
     def compute_normalization_stats(
         self, dataloader: torch.utils.data.DataLoader
-    ) -> dict[str, list[float]]:
+    ) -> _typing.Dict[str, _typing.List[float]]:
         """
         从训练数据计算归一化统计量。
         训练前调用，结果写回 config.input_mean 等字段后重新实例化模型。

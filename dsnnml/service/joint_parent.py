@@ -30,7 +30,7 @@ class JointParent:
     identity: str
 
 
-def read_joint_parent(workspace, candidate_recipe, *, check=lambda: None):
+def read_joint_parent(workspace, candidate_recipe, *, check=lambda: None, read_guard=None):
     """Use only a different sibling Run of a service-supplied workspace.
 
     Both artifacts must belong to the same completed Joint stage. Saved status,
@@ -41,6 +41,15 @@ def read_joint_parent(workspace, candidate_recipe, *, check=lambda: None):
     still check authoritative job state, new data, device and execution budget;
     public numerical previews must retain bounded subprocess isolation.
     """
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = read_guard or require_independent_path
+    observed_paths = set()
+
+    def path_guard(path):
+        guard(path)
+        observed_paths.add(path)
+
     _, spec = _profile(candidate_recipe, candidate=True)
     root = Path(workspace).absolute()
     parent = root.parent / spec["parent_job_id"]
@@ -50,7 +59,7 @@ def read_joint_parent(workspace, candidate_recipe, *, check=lambda: None):
 
     def read(path, limit=8 * 1024 * 1024):
         check()
-        return _read_file(path, limit, missing_code="PARENT_ARTIFACT_MISSING")
+        return _read_file(path, limit, missing_code="PARENT_ARTIFACT_MISSING", read_guard=path_guard)
 
     status_raw, order_raw = read(parent / "status.json"), read(parent / "order.json")
     status, order = json.loads(status_raw), json.loads(order_raw)
@@ -64,9 +73,9 @@ def read_joint_parent(workspace, candidate_recipe, *, check=lambda: None):
 
     def locations():
         check()
-        native = _stage_snapshot_location(parent, "JointTemporalField", "checkpoint", spec)
+        native = _stage_snapshot_location(parent, "JointTemporalField", "checkpoint", spec, read_guard=path_guard)
         model = _stage_snapshot_location(parent, "JointTemporalField", "model",
-            {"checkpoint_sha256": spec["model_sha256"]})
+            {"checkpoint_sha256": spec["model_sha256"]}, read_guard=path_guard)
         manifest = native[2]
         if (manifest != model[2] or manifest["node_id"] != node.node_id
                 or manifest["stage_id"] != profile.stage_id("JointTemporalField")
@@ -114,6 +123,8 @@ def read_joint_parent(workspace, candidate_recipe, *, check=lambda: None):
     artifact(native, spec["checkpoint_sha256"])
     artifact(model, spec["model_sha256"])
     check()
+    for path in observed_paths:
+        guard(path)
     return JointParent(fit, evidence, budget, spec, profile.graph.to_dict(), identity)
 
 

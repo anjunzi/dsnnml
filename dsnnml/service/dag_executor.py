@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass
 from typing import Callable, Mapping
 
@@ -23,8 +24,8 @@ class DagExecutionPlanError(ValueError):
 class DagExecutionOutcome:
     """Ordered node results plus the graph's declared output result."""
 
-    execution_order: tuple[str, ...]
-    results: dict[str, NodeExecutionResult]
+    execution_order: _typing.Tuple[str, ...]
+    results: _typing.Dict[str, NodeExecutionResult]
     output_node: str
 
     @property
@@ -113,11 +114,11 @@ class StagedDagExecutor:
             NodeExecutionResult,
         ],
         *,
-        check_cancellation: Callable[[str], None] | None = None,
+        check_cancellation: _typing.Union[Callable[[str], None], None] = None,
     ) -> DagExecutionOutcome:
         """Dispatch every planned node and prove edge artifacts are present."""
-        results: dict[str, NodeExecutionResult] = {}
-        execution_order: list[str] = []
+        results: _typing.Dict[str, NodeExecutionResult] = {}
+        execution_order: _typing.List[str] = []
         incoming = {
             node_id: {
                 edge.source_node

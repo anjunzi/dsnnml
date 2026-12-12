@@ -13,17 +13,22 @@ MAX_REPORT_BYTES = 2 * 1024 * 1024
 
 
 class AnalysisReportStore:
-    def __init__(self, root, *, contract):
+    def __init__(self, root, *, contract, access_guard=None):
+        from dsnnml.inference.storage_scope import require_independent_path
+
         self.root = Path(root).absolute()
         self.contract = contract
+        self._access_guard = access_guard or require_independent_path
 
     def _root(self, create=False):
+        self._access_guard(self.root)
         if self.root.resolve() != self.root:
             raise ValueError("report directory must not redirect")
         if create:
             self.root.mkdir(parents=True, exist_ok=True)
         if self.root.resolve() != self.root:
             raise ValueError("report directory changed")
+        self._access_guard(self.root)
 
     def _verify(self, report):
         if not isinstance(report, dict) or report.get("contract") != self.contract:
@@ -42,6 +47,7 @@ class AnalysisReportStore:
             raise ValueError("analysis report size budget exceeded")
         self._root(create=True)
         target = self.root / (digest + ".json")
+        self._access_guard(target)
         if target.exists() or target.is_symlink():
             if self.get(digest) != report:
                 raise ValueError("existing report conflicts with content identity")
@@ -56,7 +62,9 @@ class AnalysisReportStore:
             self._root()
             if target.is_symlink():
                 raise ValueError("report destination must not redirect")
+            self._access_guard(target)
             os.replace(str(temporary), str(target))
+            self._access_guard(target)
         finally:
             if temporary.exists():
                 temporary.unlink()
@@ -67,9 +75,11 @@ class AnalysisReportStore:
             raise ValueError("invalid analysis report id")
         self._root()
         path = self.root / (report_id + ".json")
+        self._access_guard(path)
         if not path.exists() and not path.is_symlink():
             raise FileNotFoundError("analysis report not found")
         report = json.loads(_read_file(path, MAX_REPORT_BYTES, missing_code="ANALYSIS_REPORT_MISSING"))
+        self._access_guard(path)
         if self._verify(report) != report_id:
             raise ValueError("report filename and content identity differ")
         return report

@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import logging
+import typing as _typing
 
 import torch
 
@@ -53,11 +54,11 @@ _KNOWN_EQUATIONS = {
 }
 
 
-def _var_names(io_spec) -> list[str]:
+def _var_names(io_spec) -> _typing.List[str]:
     return [v.name for v in io_spec.variables]
 
 
-def build_model(cfg: TrainingConfig, stats: dict | None = None) -> LSTMBlackbox:
+def build_model(cfg: TrainingConfig, stats: _typing.Union[dict, None] = None) -> LSTMBlackbox:
     """
     从 TrainingConfig.model.primary 实例化 LSTMBlackbox。
 
@@ -103,14 +104,14 @@ def build_model(cfg: TrainingConfig, stats: dict | None = None) -> LSTMBlackbox:
     return LSTMBlackbox(lstm_cfg)
 
 
-def build_constraints(cfg: TrainingConfig) -> tuple[list[PhysicalConstraint], list[str]]:
+def build_constraints(cfg: TrainingConfig) -> _typing.Tuple[_typing.List[PhysicalConstraint], _typing.List[str]]:
     """
     从 model.pinn.equations 构造约束列表。
 
     返回 (constraints, warnings)。变量名 → 列索引通过 input_spec / output_spec
     反查，缺失变量或未知方程记入 warnings 并跳过（不抛异常，保证可降级训练）。
     """
-    warnings: list[str] = []
+    warnings: _typing.List[str] = []
     pinn = cfg.model.pinn
     if pinn is None or not pinn.enabled or not pinn.equations:
         return [], warnings
@@ -118,13 +119,13 @@ def build_constraints(cfg: TrainingConfig) -> tuple[list[PhysicalConstraint], li
     in_vars = _var_names(cfg.model.primary.input_spec)
     out_vars = _var_names(cfg.model.primary.output_spec)
 
-    def in_idx(name: str) -> int | None:
+    def in_idx(name: str) -> _typing.Union[int, None]:
         return in_vars.index(name) if name in in_vars else None
 
-    def out_idx(name: str) -> int | None:
+    def out_idx(name: str) -> _typing.Union[int, None]:
         return out_vars.index(name) if name in out_vars else None
 
-    constraints: list[PhysicalConstraint] = []
+    constraints: _typing.List[PhysicalConstraint] = []
     for eq in pinn.equations:
         if eq not in _KNOWN_EQUATIONS:
             warnings.append(f"方程 '{eq}' 在零维黑匣暂无对应约束实现，已跳过")
@@ -179,7 +180,7 @@ def build_constraints(cfg: TrainingConfig) -> tuple[list[PhysicalConstraint], li
     return constraints, warnings
 
 
-def build_auxiliary_model(cfg: TrainingConfig) -> GNNTopologyModel | None:
+def build_auxiliary_model(cfg: TrainingConfig) -> _typing.Union[GNNTopologyModel, None]:
     """
     从 TrainingConfig.model.auxiliary 实例化 GNNTopologyModel（Phase 3 畸变拓扑代理）。
 
@@ -219,18 +220,18 @@ def build_auxiliary_model(cfg: TrainingConfig) -> GNNTopologyModel | None:
 
 def build_pod_reducer(
     snapshots: torch.Tensor,
-    cfg: TrainingConfig | None = None,
+    cfg: _typing.Union[TrainingConfig, None] = None,
     *,
-    n_modes: int | None = None,
+    n_modes: _typing.Union[int, None] = None,
     energy_threshold: float = 0.99,
-) -> tuple[PODReducer, PODFitReport]:
+) -> _typing.Tuple[PODReducer, PODFitReport]:
     """
     从畸变场快照拟合 PODReducer。
 
     snapshots: (N_snap, D) 全场样本。cfg 可选——若带 auxiliary，则把其 output_spec
     变量名作为场变量元数据写入 PODReducerConfig（便于模型卡片记录）。
     """
-    field_vars: list[str] | None = None
+    field_vars: _typing.Union[_typing.List[str], None] = None
     if cfg is not None and cfg.model.auxiliary is not None:
         field_vars = _var_names(cfg.model.auxiliary.output_spec)
     return PODReducer.fit(
@@ -245,9 +246,9 @@ def build_distortion_surrogate(
     cfg: TrainingConfig,
     snapshots: torch.Tensor,
     *,
-    n_modes: int | None = None,
+    n_modes: _typing.Union[int, None] = None,
     energy_threshold: float = 0.99,
-) -> tuple[GNNTopologyModel, PODReducer, PODFitReport]:
+) -> _typing.Tuple[GNNTopologyModel, PODReducer, PODFitReport]:
     """
     一站式装配畸变拓扑代理：拟合 POD → 按真实模态数/场维构建 GNN → 挂载 POD。
 

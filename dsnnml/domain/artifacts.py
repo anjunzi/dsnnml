@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import typing as _typing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,10 +27,10 @@ class ArtifactRef:
     format: str = ""
     checksum: str = ""
     version: str = ""
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: _typing.Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_value(cls, raw: dict[str, Any]) -> ArtifactRef:
+    def from_value(cls, raw: _typing.Dict[str, Any]) -> ArtifactRef:
         if not isinstance(raw, dict):
             raise ValueError("artifact reference must be an object with artifact_id")
         unknown = set(raw) - {
@@ -55,12 +56,12 @@ class ArtifactRef:
     def from_local_file(
         cls,
         artifact_id: str,
-        path: str | Path,
+        path: _typing.Union[str, Path],
         *,
         kind: str = "stage_output",
         format: str = "",
         version: str = "1.0",
-        metadata: dict[str, Any] | None = None,
+        metadata: _typing.Union[_typing.Dict[str, Any], None] = None,
     ) -> ArtifactRef:
         """Create a checksum-pinned reference for a produced local file."""
         resolved = plain_path(io_path(Path(path).resolve()).resolve())
@@ -93,7 +94,7 @@ class ArtifactRef:
         if self.checksum and _SHA256.fullmatch(self.checksum) is None:
             raise ValueError("checksum must be a SHA-256 hex digest")
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         self.validate()
         return {
             key: value
@@ -109,7 +110,7 @@ class ArtifactRef:
             if value not in ("", {})
         }
 
-    def fingerprint_dict(self) -> dict[str, Any]:
+    def fingerprint_dict(self) -> _typing.Dict[str, Any]:
         """Stable identity used by execution fingerprints.
 
         A produced stage artifact may be copied into another task directory
@@ -121,8 +122,8 @@ class ArtifactRef:
             value.pop("uri", None)
         return value
 
-    def local_path(self, *, verify_checksum: bool = True) -> Path | None:
-        """Resolve a local/file URI; never download a remote artifact."""
+    def local_uri_path(self) -> _typing.Union[Path, None]:
+        """Decode a local/file URI without touching the file or verifying bytes."""
         if not self.uri:
             return None
         if re.match(r"^[A-Za-z]:[\\/]", self.uri):
@@ -136,7 +137,13 @@ class ArtifactRef:
                 raw_path = f"//{parsed.netloc}{raw_path}"
             if re.match(r"^/[A-Za-z]:/", raw_path):
                 raw_path = raw_path[1:]
-        path = Path(raw_path)
+        return Path(raw_path)
+
+    def local_path(self, *, verify_checksum: bool = True) -> _typing.Union[Path, None]:
+        """Resolve a local/file URI; never download a remote artifact."""
+        path = self.local_uri_path()
+        if path is None:
+            return None
         if not io_path(path).exists():
             raise FileNotFoundError(f"artifact does not exist: {path}")
         if self.checksum and verify_checksum:
@@ -158,17 +165,17 @@ class ArtifactRef:
 class ArtifactBindingSet:
     """External inputs keyed exclusively by declared ``node_id.port``."""
 
-    bindings: dict[str, ArtifactRef]
+    bindings: _typing.Dict[str, ArtifactRef]
 
     @classmethod
     def from_raw(
         cls,
         graph: ModelGraph,
-        raw: dict[str, dict[str, Any]],
+        raw: _typing.Dict[str, _typing.Dict[str, Any]],
     ) -> ArtifactBindingSet:
         node_by_id = {node.node_id: node for node in graph.nodes}
         incoming = {(edge.target_node, edge.target_port) for edge in graph.edges}
-        normalized: dict[str, ArtifactRef] = {}
+        normalized: _typing.Dict[str, ArtifactRef] = {}
         for name, value in raw.items():
             if not isinstance(name, str) or _BINDING_NAME.fullmatch(name) is None:
                 raise ValueError(f"invalid data binding name: {name}")
@@ -195,10 +202,10 @@ class ArtifactBindingSet:
             raise ValueError("missing data bindings for graph inputs: " + ", ".join(missing))
         return cls(normalized)
 
-    def to_dict(self) -> dict[str, dict[str, Any]]:
+    def to_dict(self) -> _typing.Dict[str, _typing.Dict[str, Any]]:
         return {name: artifact.to_dict() for name, artifact in sorted(self.bindings.items())}
 
-    def for_node(self, node_id: str) -> dict[str, ArtifactRef]:
+    def for_node(self, node_id: str) -> _typing.Dict[str, ArtifactRef]:
         prefix = f"{node_id}."
         return {
             name[len(prefix) :]: artifact
@@ -217,7 +224,7 @@ class GraphArtifactFlow:
 
     graph: ModelGraph
     external: ArtifactBindingSet
-    _published: dict[tuple[str, str], ArtifactRef] = field(
+    _published: _typing.Dict[_typing.Tuple[str, str], ArtifactRef] = field(
         default_factory=dict,
         init=False,
         repr=False,
@@ -226,7 +233,7 @@ class GraphArtifactFlow:
     def __post_init__(self) -> None:
         self.graph.validate()
 
-    def inputs_for_node(self, node_id: str) -> dict[str, ArtifactRef]:
+    def inputs_for_node(self, node_id: str) -> _typing.Dict[str, ArtifactRef]:
         node_by_id = {node.node_id: node for node in self.graph.nodes}
         if node_id not in node_by_id:
             raise ValueError(f"artifact flow node does not exist: {node_id}")
@@ -257,7 +264,7 @@ class GraphArtifactFlow:
     def publish(
         self,
         node_id: str,
-        outputs: dict[str, ArtifactRef | dict[str, Any]],
+        outputs: _typing.Dict[str, _typing.Union[ArtifactRef, _typing.Dict[str, Any]]],
     ) -> None:
         node = next(
             (item for item in self.graph.nodes if item.node_id == node_id),
@@ -276,7 +283,7 @@ class GraphArtifactFlow:
                 raise ValueError(f"artifact output port was already published: {node_id}.{port}")
             self._published[key] = artifact
 
-    def to_dict(self) -> dict[str, dict[str, Any]]:
+    def to_dict(self) -> _typing.Dict[str, _typing.Dict[str, Any]]:
         return {
             f"{node_id}.{port}": artifact.to_dict()
             for (node_id, port), artifact in sorted(self._published.items())

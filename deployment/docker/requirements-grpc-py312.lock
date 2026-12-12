@@ -1,0 +1,6 @@
+# RETIRED 2026-11-25: historical identity only. Active controlled profile: requirements-grpc-py38.lock.
+# Candidate CPython 3.12/Linux CPU gRPC profile; additive to the service lock.
+# Versions match the recorded local acceptance environment, not an approval of
+# downloaded wheel bytes, package sources or a production image. Review before use.
+grpcio==1.70.0
+grpcio-tools==1.70.0

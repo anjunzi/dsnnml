@@ -1,7 +1,7 @@
 """Data-derived regression eligibility, separate from finite diagnostic numbers."""
-from copy import deepcopy
 import json
 import math
+from copy import deepcopy
 
 CONTRACT = "regression-metric-validity-v1"
 

@@ -6,23 +6,32 @@ from dsnnml.service.parent_snapshot import _temporal_snapshot_location, read_pin
 from dsnnml.service.temporal_snapshot import validate_temporal_snapshot
 
 
-def read_temporal_parent(parent, spec, graph, *, check=lambda: None):
+def read_temporal_parent(parent, spec, graph, *, check=lambda: None, read_guard=None):
     """Bind an owned successful Run's stage to its frozen recipe and CPU model.
 
     The caller supplies the authenticated parent recipe and service-owned Run
     directory, not client-provided paths. New data semantics and candidate
     eligibility remain separate checks; this function never starts training.
     """
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = read_guard or require_independent_path
+    observed = set()
+
+    def path_guard(path):
+        guard(path)
+        observed.add(path)
+
     _, node, _ = temporal_candidate_nodes(graph)
     check()
-    location = _temporal_snapshot_location(parent, spec)
+    location = _temporal_snapshot_location(parent, spec, read_guard=path_guard)
     manifest = location[2]
     if manifest["node_id"] != node.node_id:
         raise ValueError("temporal parent stage does not match frozen recipe node")
     payload = read_pinned_snapshot(parent, {k: v for k, v in spec.items() if k != "assessment"},
-                                  "LSTMBlackbox", execution_shape=SHAPE)
+                                  "LSTMBlackbox", execution_shape=SHAPE, read_guard=path_guard)
     check()
-    if _temporal_snapshot_location(parent, spec) != location:
+    if _temporal_snapshot_location(parent, spec, read_guard=path_guard) != location:
         raise ValueError("temporal parent stage changed during read")
     fit = validate_temporal_snapshot(payload, node_id=node.node_id,
                                      execution_fingerprint=manifest["execution_fingerprint"], check=check)
@@ -60,4 +69,6 @@ def read_temporal_parent(parent, spec, graph, *, check=lambda: None):
             or (pod.parameters.get("n_modes") is not None and fit.model.pod.config.n_modes != pod.parameters["n_modes"])
             or len(fit.history) != params.get("epochs", 4)):
         raise ValueError("temporal parent split, rank or completed budget disagrees with recipe")
+    for path in observed:
+        guard(path)
     return fit, payload["training_evidence"]

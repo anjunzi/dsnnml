@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import json
 import re
+import typing as _typing
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 from urllib.parse import unquote, urlparse
 
 from dsnnml._paths import io_path, plain_path
@@ -34,10 +35,10 @@ class NodeExecutionEnvelope:
     component: str
     node_id: str
     stage_id: str
-    input_ports: tuple[str, ...] = ()
-    output_ports: tuple[str, ...] = ()
-    inputs: dict[str, ArtifactRef] = field(default_factory=dict)
-    parameters: dict[str, Any] = field(default_factory=dict)
+    input_ports: _typing.Tuple[str, ...] = ()
+    output_ports: _typing.Tuple[str, ...] = ()
+    inputs: _typing.Dict[str, ArtifactRef] = field(default_factory=dict)
+    parameters: _typing.Dict[str, Any] = field(default_factory=dict)
     execution_fingerprint: str = ""
     schema_version: str = "1.0"
 
@@ -47,7 +48,7 @@ class NodeExecutionEnvelope:
         profile: GraphExecutionProfile,
         component: str,
         *,
-        inputs: dict[str, ArtifactRef] | None = None,
+        inputs: _typing.Union[_typing.Dict[str, ArtifactRef], None] = None,
         execution_fingerprint: str = "",
     ) -> NodeExecutionEnvelope:
         node_id = profile.node_id(component)
@@ -68,7 +69,7 @@ class NodeExecutionEnvelope:
         plan: ExecutionPlan,
         node_id: str,
         *,
-        inputs: dict[str, ArtifactRef] | None = None,
+        inputs: _typing.Union[_typing.Dict[str, ArtifactRef], None] = None,
         execution_fingerprint: str = "",
     ) -> NodeExecutionEnvelope:
         """Build an envelope for any planned node, before production routing."""
@@ -99,7 +100,7 @@ class NodeExecutionEnvelope:
         return envelope
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> NodeExecutionEnvelope:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> NodeExecutionEnvelope:
         if not isinstance(raw, dict):
             raise TypeError("node execution envelope must be an object")
         raw_inputs = raw.get("inputs") or {}
@@ -177,7 +178,7 @@ class NodeExecutionEnvelope:
         except (TypeError, ValueError) as exc:
             raise ValueError("node execution envelope must be JSON serializable") from exc
 
-    def to_dict(self, *, validate: bool = True) -> dict[str, Any]:
+    def to_dict(self, *, validate: bool = True) -> _typing.Dict[str, Any]:
         if validate:
             self.validate()
         return {
@@ -201,19 +202,20 @@ class NodeRuntimeResources:
     run_id: str
     workspace_uri: str
     device: str = "cpu"
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: _typing.Dict[str, Any] = field(default_factory=dict)
     schema_version: str = "1.0"
 
     @classmethod
     def from_local_workspace(
         cls,
         run_id: str,
-        workspace: str | Path,
+        workspace: _typing.Union[str, Path],
         *,
         device: str = "cpu",
-        metadata: dict[str, Any] | None = None,
+        metadata: _typing.Union[_typing.Dict[str, Any], None] = None,
     ) -> NodeRuntimeResources:
-        path = Path(workspace).resolve()
+        # Windows extended paths are an I/O detail, not a transport identity.
+        path = plain_path(Path(workspace).resolve())
         if not io_path(path).is_dir():
             raise ValueError(f"node worker workspace does not exist: {path}")
         resources = cls(
@@ -226,7 +228,7 @@ class NodeRuntimeResources:
         return resources
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> NodeRuntimeResources:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> NodeRuntimeResources:
         if not isinstance(raw, dict):
             raise TypeError("node runtime resources must be an object")
         metadata = raw.get("metadata") or {}
@@ -266,7 +268,7 @@ class NodeRuntimeResources:
         except (TypeError, ValueError) as exc:
             raise ValueError("node runtime resources must be JSON serializable") from exc
 
-    def to_dict(self, *, validate: bool = True) -> dict[str, Any]:
+    def to_dict(self, *, validate: bool = True) -> _typing.Dict[str, Any]:
         if validate:
             self.validate()
         return {
@@ -337,7 +339,7 @@ class NodeExecutionRequest:
     schema_version: str = "1.0"
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> NodeExecutionRequest:
+    def from_dict(cls, raw: _typing.Dict[str, Any]) -> NodeExecutionRequest:
         if not isinstance(raw, dict):
             raise TypeError("node execution request must be an object")
         request = cls(
@@ -365,7 +367,7 @@ class NodeExecutionRequest:
         self.envelope.validate()
         self.runtime.validate()
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         self.validate()
         return {
             "schema_version": self.schema_version,
@@ -389,18 +391,18 @@ class NodeExecutionContext:
     component: str
     node_id: str
     stage_id: str
-    inputs: dict[str, ArtifactRef] = field(default_factory=dict)
+    inputs: _typing.Dict[str, ArtifactRef] = field(default_factory=dict)
     execution_fingerprint: str = ""
-    payload: dict[str, Any] = field(default_factory=dict)
-    envelope: NodeExecutionEnvelope | None = field(default=None, repr=False)
-    runtime: NodeRuntimeResources | None = None
+    payload: _typing.Dict[str, Any] = field(default_factory=dict)
+    envelope: _typing.Union[NodeExecutionEnvelope, None] = field(default=None, repr=False)
+    runtime: _typing.Union[NodeRuntimeResources, None] = None
     cancellation_token: Any = field(default=None, repr=False)
     request_id: str = ""
     # Trusted local callback only; never part of envelope/runtime JSON.
     remaining_budget: Any = field(default=None, repr=False)
 
     @property
-    def parameters(self) -> dict[str, Any]:
+    def parameters(self) -> _typing.Dict[str, Any]:
         """Return graph-owned parameters, with a legacy local fallback."""
         if self.envelope is not None:
             return dict(self.envelope.parameters)
@@ -409,18 +411,18 @@ class NodeExecutionContext:
 
 @dataclass
 class NodeExecutionResult:
-    metrics: dict[str, Any] = field(default_factory=dict)
-    artifacts: dict[str, Any] = field(default_factory=dict)
-    output_artifacts: dict[str, ArtifactRef] = field(default_factory=dict)
-    outputs: dict[str, Any] = field(default_factory=dict)
+    metrics: _typing.Dict[str, Any] = field(default_factory=dict)
+    artifacts: _typing.Dict[str, Any] = field(default_factory=dict)
+    output_artifacts: _typing.Dict[str, ArtifactRef] = field(default_factory=dict)
+    outputs: _typing.Dict[str, Any] = field(default_factory=dict)
     cache_hit: bool = field(default=False, init=False)
-    restored_manifest: dict[str, Any] | None = field(
+    restored_manifest: _typing.Union[_typing.Dict[str, Any], None] = field(
         default=None,
         init=False,
         repr=False,
     )
 
-    def stage_result(self) -> dict[str, Any]:
+    def stage_result(self) -> _typing.Dict[str, Any]:
         result = {
             "stage_id": self.stage_id,
             "node_id": self.node_id,
@@ -445,7 +447,7 @@ class NodeExecutionResult:
     node_id: str = field(default="", init=False)
     stage_id: str = field(default="", init=False)
 
-    def to_transport_dict(self) -> dict[str, Any]:
+    def to_transport_dict(self) -> _typing.Dict[str, Any]:
         """Return a strict JSON result for a process or remote boundary."""
         value = {
             "component": self.component,
@@ -470,7 +472,7 @@ class NodeExecutionResult:
         return value
 
     @classmethod
-    def from_transport_dict(cls, raw: dict[str, Any]) -> NodeExecutionResult:
+    def from_transport_dict(cls, raw: _typing.Dict[str, Any]) -> NodeExecutionResult:
         if not isinstance(raw, dict):
             raise TypeError("node execution result must be an object")
         result = cls(
@@ -498,7 +500,7 @@ class NodeExecutionObserver(Protocol):
     def restore(
         self,
         context: NodeExecutionContext,
-    ) -> NodeExecutionResult | None: ...
+    ) -> _typing.Union[NodeExecutionResult, None]: ...
 
     def reused(
         self,
@@ -524,7 +526,7 @@ class NodeExecutionObserver(Protocol):
 @dataclass
 class FunctionNodeRunner:
     component: str
-    handler: Callable[[NodeExecutionContext], NodeExecutionResult]
+    handler: _typing.Callable[[NodeExecutionContext], NodeExecutionResult]
 
     def run(self, context: NodeExecutionContext) -> NodeExecutionResult:
         return self.handler(context)
@@ -547,14 +549,14 @@ class NodeExecutionError(RuntimeError):
 
 class NodeRunnerRegistry:
     def __init__(self) -> None:
-        self._runners: dict[str, NodeRunner] = {}
+        self._runners: _typing.Dict[str, NodeRunner] = {}
 
     def register(self, runner: NodeRunner) -> None:
         if runner.component in self._runners:
             raise ValueError(f"node runner already registered: {runner.component}")
         self._runners[runner.component] = runner
 
-    def components(self) -> tuple[str, ...]:
+    def components(self) -> _typing.Tuple[str, ...]:
         return tuple(sorted(self._runners))
 
     def execute(
@@ -562,10 +564,10 @@ class NodeRunnerRegistry:
         profile: GraphExecutionProfile,
         component: str,
         *,
-        inputs: dict[str, ArtifactRef] | None = None,
+        inputs: _typing.Union[_typing.Dict[str, ArtifactRef], None] = None,
         execution_fingerprint: str = "",
-        observer: NodeExecutionObserver | None = None,
-        payload: dict[str, Any] | None = None,
+        observer: _typing.Union[NodeExecutionObserver, None] = None,
+        payload: _typing.Union[_typing.Dict[str, Any], None] = None,
     ) -> NodeExecutionResult:
         envelope = NodeExecutionEnvelope.from_profile(
             profile,
@@ -583,9 +585,9 @@ class NodeRunnerRegistry:
         self,
         envelope: NodeExecutionEnvelope,
         *,
-        observer: NodeExecutionObserver | None = None,
-        payload: dict[str, Any] | None = None,
-        runtime: NodeRuntimeResources | None = None,
+        observer: _typing.Union[NodeExecutionObserver, None] = None,
+        payload: _typing.Union[_typing.Dict[str, Any], None] = None,
+        runtime: _typing.Union[NodeRuntimeResources, None] = None,
         cancellation_token: Any = None,
         request_id: str = "",
         remaining_budget: Any = None,
@@ -653,8 +655,8 @@ class NodeRunnerRegistry:
         self,
         request: NodeExecutionRequest,
         *,
-        observer: NodeExecutionObserver | None = None,
-        payload: dict[str, Any] | None = None,
+        observer: _typing.Union[NodeExecutionObserver, None] = None,
+        payload: _typing.Union[_typing.Dict[str, Any], None] = None,
         cancellation_token: Any = None,
         remaining_budget: Any = None,
     ) -> NodeExecutionResult:

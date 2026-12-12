@@ -30,7 +30,7 @@ def _canonical(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False, separators=(",", ":"))
 
 
-def inspect_sac_parent_files(repository, jobs_root, job_id):
+def inspect_sac_parent_files(repository, jobs_root, job_id, *, read_guard=None):
     """Observe owned ordinary/fresh/candidate CPU parent files, without a new Run.
 
     Returns only hashes/identity, never a reusable authorization token. Successful
@@ -42,6 +42,14 @@ def inspect_sac_parent_files(repository, jobs_root, job_id):
             raise ValueError("invalid parent Run ID")
         root = Path(jobs_root).absolute() / job_id
 
+        def read(path, limit, *, missing_code):
+            if read_guard is not None:
+                read_guard(path)
+            value = _read_file(path, limit, missing_code=missing_code)
+            if read_guard is not None:
+                read_guard(path)
+            return value
+
         def observe():
             record = repository.get_run_with_order(job_id)
             run, order = record["run"], record["order"]
@@ -52,7 +60,7 @@ def inspect_sac_parent_files(repository, jobs_root, job_id):
                     or run.get("delivery_options") != order.get("delivery_options", {})):
                 raise ValueError("parent must be an owned successful CPU Run")
             for filename, expected in (("order.json", order), ("status.json", run)):
-                saved = json.loads(_read_file(root / filename, 8 * 1024 * 1024,
+                saved = json.loads(read(root / filename, 8 * 1024 * 1024,
                                              missing_code="SAC_PARENT_AUTHORITY_INVALID"))
                 keys = ("job_id", "order_id", "status", "device", "delivery_options", "internal_execution_contract")
                 if (filename == "order.json" and _canonical(saved) != _canonical(expected)
@@ -93,7 +101,7 @@ def inspect_sac_parent_files(repository, jobs_root, job_id):
                     raise ValueError("candidate parent semantics differ from admission")
             remaining, stage, hashes = 64 * 1024 * 1024, None, {}
             for key in ("model", "checkpoint", "selected_weights", "base_card"):
-                path, size, manifest = _stage_snapshot_location(root, "SACAgent", key)
+                path, size, manifest = _stage_snapshot_location(root, "SACAgent", key, read_guard=read_guard)
                 if stage is not None and manifest != stage:
                     raise ValueError("stage changed while reading artifacts")
                 stage = manifest
@@ -101,7 +109,7 @@ def inspect_sac_parent_files(repository, jobs_root, job_id):
                         or stage.get("stage_id") != profile.stage_id("SACAgent")
                         or stage["execution_runtime"].get("device") != "cpu"):
                     raise ValueError("stage differs from authoritative execution")
-                data = _read_file(path, min(remaining, 32 * 1024 * 1024), missing_code="SAC_PARENT_ARTIFACT_INVALID")
+                data = read(path, min(remaining, 32 * 1024 * 1024), missing_code="SAC_PARENT_ARTIFACT_INVALID")
                 remaining -= len(data)
                 hashes[key] = hashlib.sha256(data).hexdigest()
                 if len(data) != size or hashes[key] != stage["artifact_integrity"][key]["sha256"]:

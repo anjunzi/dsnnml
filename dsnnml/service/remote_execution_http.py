@@ -17,6 +17,7 @@ import asyncio
 import json
 import re
 import time
+import typing as _typing
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -68,14 +69,14 @@ class VerifiedMTLSPeer:
 class RemoteWorkerGrant:
     """Deployment-owned limits for one certificate service identity."""
 
-    worker_id_prefixes: tuple[str, ...]
-    capabilities: frozenset[str]
+    worker_id_prefixes: _typing.Tuple[str, ...]
+    capabilities: _typing.FrozenSet[str]
     max_cpu_cores: int
     max_memory_mb: int
-    accelerator_kinds: frozenset[str] = frozenset({""})
+    accelerator_kinds: _typing.FrozenSet[str] = frozenset({""})
     max_accelerator_count: int = 0
     max_slots: int = 1
-    certificate_sha256_allowlist: frozenset[str] = frozenset()
+    certificate_sha256_allowlist: _typing.FrozenSet[str] = frozenset()
 
     def validate(self) -> None:
         if not self.worker_id_prefixes or any(
@@ -122,7 +123,7 @@ class RemoteWorkerAuthorizer(Protocol):
         peer: VerifiedMTLSPeer,
         *,
         worker_id: str,
-        capabilities: tuple[str, ...],
+        capabilities: _typing.Tuple[str, ...],
         cpu_cores: int,
         memory_mb: int,
         accelerator_kind: str,
@@ -140,7 +141,7 @@ class DenyAllRemoteWorkerAuthorizer:
         peer: VerifiedMTLSPeer,
         *,
         worker_id: str,
-        capabilities: tuple[str, ...],
+        capabilities: _typing.Tuple[str, ...],
         cpu_cores: int,
         memory_mb: int,
         accelerator_kind: str,
@@ -171,7 +172,7 @@ class StaticRemoteWorkerAuthorizer:
         peer: VerifiedMTLSPeer,
         *,
         worker_id: str,
-        capabilities: tuple[str, ...],
+        capabilities: _typing.Tuple[str, ...],
         cpu_cores: int,
         memory_mb: int,
         accelerator_kind: str,
@@ -238,7 +239,7 @@ class InternalRemoteHTTPError(Exception):
         self.retryable = retryable
 
 
-def _worker_payload(worker: RemoteWorkerRecord) -> dict[str, Any]:
+def _worker_payload(worker: RemoteWorkerRecord) -> _typing.Dict[str, Any]:
     return {
         "worker_id": worker.worker_id,
         "service_identity": worker.service_identity,
@@ -253,7 +254,7 @@ def _worker_payload(worker: RemoteWorkerRecord) -> dict[str, Any]:
     }
 
 
-def _attempt_payload(record: RemoteAttemptRecord) -> dict[str, Any]:
+def _attempt_payload(record: RemoteAttemptRecord) -> _typing.Dict[str, Any]:
     return {
         "task": record.task.to_dict(),
         "task_fingerprint": record.task_fingerprint,
@@ -269,11 +270,11 @@ def _attempt_payload(record: RemoteAttemptRecord) -> dict[str, Any]:
 
 
 def _require_int(
-    body: dict[str, Any],
+    body: _typing.Dict[str, Any],
     name: str,
     *,
     minimum: int,
-    maximum: int | None = None,
+    maximum: _typing.Union[int, None] = None,
 ) -> int:
     value = body.get(name)
     if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
@@ -291,7 +292,7 @@ def _require_int(
     return value
 
 
-def _require_string(body: dict[str, Any], name: str, *, maximum: int = 255) -> str:
+def _require_string(body: _typing.Dict[str, Any], name: str, *, maximum: int = 255) -> str:
     value = body.get(name)
     if not isinstance(value, str) or not value.strip() or len(value) > maximum:
         raise InternalRemoteHTTPError(
@@ -302,7 +303,7 @@ def _require_string(body: dict[str, Any], name: str, *, maximum: int = 255) -> s
     return value
 
 
-def _require_capabilities(body: dict[str, Any]) -> tuple[str, ...]:
+def _require_capabilities(body: _typing.Dict[str, Any]) -> _typing.Tuple[str, ...]:
     raw = body.get("capabilities")
     if not isinstance(raw, list) or any(
         not isinstance(item, str) or _WORKER_ID.fullmatch(item) is None
@@ -322,7 +323,7 @@ def _require_capabilities(body: dict[str, Any]) -> tuple[str, ...]:
     return tuple(sorted(raw))
 
 
-async def _json_object(request: Request) -> dict[str, Any]:
+async def _json_object(request: Request) -> _typing.Dict[str, Any]:
     content_length = request.headers.get("content-length")
     if content_length:
         try:
@@ -428,11 +429,11 @@ async def _timed_repository_call(
 def create_internal_remote_app(
     repository: RemoteExecutionRepository,
     *,
-    authorizer: RemoteWorkerAuthorizer | None = None,
+    authorizer: _typing.Union[RemoteWorkerAuthorizer, None] = None,
     heartbeat_seconds: int = 20,
     claim_poll_interval_seconds: float = 0.1,
-    metrics: RemoteControlMetrics | None = None,
-    observer_identities: frozenset[str] = frozenset(),
+    metrics: _typing.Union[RemoteControlMetrics, None] = None,
+    observer_identities: _typing.FrozenSet[str] = frozenset(),
 ) -> FastAPI:
     """Create an isolated, private remote-control application.
 
@@ -511,7 +512,7 @@ def create_internal_remote_app(
     async def authorized_worker(
         request: Request,
         worker_id: str,
-    ) -> tuple[VerifiedMTLSPeer, RemoteWorkerRecord]:
+    ) -> _typing.Tuple[VerifiedMTLSPeer, RemoteWorkerRecord]:
         peer = _peer(request)
         worker = await _repository_call(repository.get_worker, worker_id)
         if worker is None:

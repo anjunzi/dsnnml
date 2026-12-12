@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+import typing as _typing
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -54,7 +55,7 @@ class RemoteWorkerControlClient(Protocol):
 
     def register_worker(self, **kwargs) -> RemoteRegistrationAcknowledgement: ...
 
-    def poll_claim(self, **kwargs) -> RemoteClaim | None: ...
+    def poll_claim(self, **kwargs) -> _typing.Union[RemoteClaim, None]: ...
 
     def report_status(
         self,
@@ -77,7 +78,7 @@ class ProductionRemoteWorkerConfig:
     """Static declaration and conservative single-slot runtime controls."""
 
     runtime_version: str
-    capabilities: tuple[str, ...]
+    capabilities: _typing.Tuple[str, ...]
     cpu_cores: int
     memory_mb: int
     accelerator_kind: str = ""
@@ -155,9 +156,8 @@ class ProductionRemoteWorker:
         registry_factory: Callable[[str], NodeRunnerRegistry],
         config: ProductionRemoteWorkerConfig,
         *,
-        process_executor_factory: Callable[[RemoteNodeTask], NodeProcessExecutor]
-        | None = None,
-        clock: Callable[[], datetime] | None = None,
+        process_executor_factory: _typing.Union[Callable[[RemoteNodeTask], NodeProcessExecutor], None] = None,
+        clock: _typing.Union[Callable[[], datetime], None] = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         config.validate()
@@ -183,7 +183,7 @@ class ProductionRemoteWorker:
 
     def run_once(
         self,
-        stop_event: threading.Event | None = None,
+        stop_event: _typing.Union[threading.Event, None] = None,
     ) -> RemoteWorkerCycleResult:
         """Recover local receipts, then claim and execute at most one attempt."""
         if stop_event is not None and not isinstance(stop_event, threading.Event):
@@ -251,7 +251,7 @@ class ProductionRemoteWorker:
 
     def _drain_pending_statuses(
         self,
-        cancellation_token: CancellationToken | None = None,
+        cancellation_token: _typing.Union[CancellationToken, None] = None,
     ) -> None:
         for pending in self._receipts.pending_statuses():
             acknowledgement = self._client.report_status(pending.status)
@@ -279,7 +279,7 @@ class ProductionRemoteWorker:
             )
         self._receipts.acknowledge_cancel(cancel_id)
 
-    def _recover_one(self) -> tuple[RemoteWorkerAttemptReceipt | None, bool]:
+    def _recover_one(self) -> _typing.Tuple[_typing.Union[RemoteWorkerAttemptReceipt, None], bool]:
         recovered = False
         for receipt in self._receipts.unreconciled_attempts():
             authoritative = self._client.get_attempt(
@@ -347,7 +347,7 @@ class ProductionRemoteWorker:
         self,
         receipt: RemoteWorkerAttemptReceipt,
         *,
-        stop_event: threading.Event | None = None,
+        stop_event: _typing.Union[threading.Event, None] = None,
     ) -> None:
         task = receipt.task
         token = CancellationToken()
@@ -552,7 +552,7 @@ class ProductionRemoteWorker:
         state: RemoteNodeState,
         *,
         progress: float,
-        error: RemoteNodeError | None = None,
+        error: _typing.Union[RemoteNodeError, None] = None,
     ) -> RemoteNodeStatus:
         status = self._new_status(
             task,
@@ -569,8 +569,8 @@ class ProductionRemoteWorker:
         state: RemoteNodeState,
         *,
         progress: float,
-        result: RemoteNodeResult | None = None,
-        error: RemoteNodeError | None = None,
+        result: _typing.Union[RemoteNodeResult, None] = None,
+        error: _typing.Union[RemoteNodeError, None] = None,
         cancel_safe_point: str = "",
     ) -> RemoteNodeStatus:
         receipt = self._receipts.get_attempt(task.execution_id, task.attempt)

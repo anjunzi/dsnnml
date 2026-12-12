@@ -12,10 +12,10 @@ import numpy as np
 
 from dsnnml.models.reduction.pod_identification import _times
 from dsnnml.models.reduction.pod_projection_artifact import _coordinates, _text
+from dsnnml.service.pod_dataset_validation import POD_DATASET_CONTRACTS
 from dsnnml.service.pod_identification_contracts import reader_spec
 from dsnnml.service.pod_projection_contracts import npz_spec
 from dsnnml.service.pod_projection_execution import _numeric_npz, _read, _reference
-from dsnnml.service.pod_dataset_validation import POD_DATASET_CONTRACTS
 
 
 def inspect_pod_dataset(contract_id, artifact, *, sample_period_seconds=None):

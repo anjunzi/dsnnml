@@ -39,6 +39,7 @@ def compare_lstm_models(parent_model, candidate_model, spec, configuration, data
     """
     import numpy as np
 
+    from dsnnml.inference.storage_scope import require_independent_path
     from dsnnml.training.streaming_regression import RegressionAccumulator
 
     if not isinstance(spec, dict) or set(spec) != {"retention_data", "adaptation_data"}:
@@ -58,9 +59,11 @@ def compare_lstm_models(parent_model, candidate_model, spec, configuration, data
               "scope": "fixed_test_windows_empirical_comparison", "state_reset": "each_window",
               "observation_unit": "window_step", "overlapping_observations": data_config.stride < data_config.seq_len,
               "datasets": {}}
+    observed_paths = set()
     for role, value in spec.items():
         accumulators = [RegressionAccumulator(data_config.output_variables) for _ in sessions]
         with open_lstm_candidate_data(value, data_config, check=check) as (ref, loaders, fingerprint):
+            observed_paths.add(ref.local_uri_path())
             inputs, targets = loaders[2].dataset.tensors
             for window, actual in zip(inputs, targets):
                 # A window is an independent training/evaluation example, not continuation of its neighbor.
@@ -88,4 +91,6 @@ def compare_lstm_models(parent_model, candidate_model, spec, configuration, data
         # Publish a role only after the reader's final hash check.
         report["datasets"][role] = result
     check("lstm_assessment_complete")
+    for path in observed_paths:
+        require_independent_path(path)
     return report

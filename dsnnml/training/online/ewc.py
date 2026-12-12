@@ -11,6 +11,7 @@ Ref: Kirkpatrick et al., "Overcoming catastrophic forgetting in neural networks"
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from itertools import islice
 from math import isfinite
@@ -23,8 +24,8 @@ import torch.nn as nn
 @dataclass
 class EWCState:
     """旧任务锚点：参数快照 θ* 与对角 Fisher F（按参数名索引）。"""
-    anchor: dict[str, torch.Tensor] = field(default_factory=dict)
-    fisher: dict[str, torch.Tensor] = field(default_factory=dict)
+    anchor: _typing.Dict[str, torch.Tensor] = field(default_factory=dict)
+    fisher: _typing.Dict[str, torch.Tensor] = field(default_factory=dict)
     batches_seen: int = 0
 
 
@@ -102,7 +103,7 @@ class EWC:
         self.state = copied
 
     @torch.no_grad()
-    def _snapshot_params(self) -> dict[str, torch.Tensor]:
+    def _snapshot_params(self) -> _typing.Dict[str, torch.Tensor]:
         return {n: p.detach().clone() for n, p in self.model.named_parameters() if p.requires_grad}
 
     def consolidate(
@@ -110,7 +111,7 @@ class EWC:
         batches,
         loss_fn,
         *,
-        max_batches: int | None = None,
+        max_batches: _typing.Union[int, None] = None,
     ) -> EWCState:
         """在旧任务数据上估对角 Fisher 并存锚点。
 

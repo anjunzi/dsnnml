@@ -13,6 +13,8 @@ ONNX 模型签名（以 hidden_dims=[128,128,64] 为例）：
 
 from __future__ import annotations
 
+import typing as _typing
+
 import torch
 import torch.nn as nn
 
@@ -40,7 +42,7 @@ class ONNXStepWrapper(nn.Module):
         self.output_proj = base_model.output_proj
 
         # 结构信息（用于生成 ONNX 输入输出名称）
-        self.hidden_dims: list[int] = base_model.config.hidden_dims
+        self.hidden_dims: _typing.List[int] = base_model.config.hidden_dims
         self.num_layers: int = len(self.hidden_dims)
         self.input_dim: int = base_model.config.input_dim
         self.output_dim: int = base_model.config.output_dim
@@ -49,7 +51,7 @@ class ONNXStepWrapper(nn.Module):
         self,
         x_t: torch.Tensor,
         *hc_states: torch.Tensor,
-    ) -> tuple[torch.Tensor, ...]:
+    ) -> _typing.Tuple[torch.Tensor, ...]:
         """
         x_t:       (1, input_dim)
         hc_states: h_0, c_0, h_1, c_1, ..., h_N, c_N
@@ -61,7 +63,7 @@ class ONNXStepWrapper(nn.Module):
         x = (x_t - self.input_mean) / self.input_std   # type: ignore[attr-defined]
         h = x.unsqueeze(1)  # (1, 1, input_dim)
 
-        new_states: list[torch.Tensor] = []
+        new_states: _typing.List[torch.Tensor] = []
         for i, lstm in enumerate(self.lstm_layers):
             h_i = hc_states[2 * i]
             c_i = hc_states[2 * i + 1]
@@ -76,13 +78,13 @@ class ONNXStepWrapper(nn.Module):
 
     # ── 辅助方法：供 ONNXExporter 使用 ──────────────────────────
 
-    def input_names(self) -> list[str]:
+    def input_names(self) -> _typing.List[str]:
         names = ["x_t"]
         for i in range(self.num_layers):
             names += [f"h_{i}", f"c_{i}"]
         return names
 
-    def output_names(self) -> list[str]:
+    def output_names(self) -> _typing.List[str]:
         names = ["y_t"]
         for i in range(self.num_layers):
             names += [f"h_{i}_new", f"c_{i}_new"]
@@ -90,10 +92,10 @@ class ONNXStepWrapper(nn.Module):
 
     def dummy_inputs(
         self, device: torch.device = torch.device("cpu")
-    ) -> tuple[torch.Tensor, ...]:
+    ) -> _typing.Tuple[torch.Tensor, ...]:
         """生成 ONNX export 用的虚拟输入（正确形状，随机值）"""
         x_t = torch.randn(1, self.input_dim, device=device)
-        hc: list[torch.Tensor] = []
+        hc: _typing.List[torch.Tensor] = []
         for dim in self.hidden_dims:
             hc.append(torch.zeros(1, 1, dim, device=device))
             hc.append(torch.zeros(1, 1, dim, device=device))

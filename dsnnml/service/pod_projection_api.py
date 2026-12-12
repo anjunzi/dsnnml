@@ -1,6 +1,6 @@
 """Projection construction, registration, download and read-only evaluation."""
-
-from typing import Any, Dict, Literal
+import typing as _typing
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field, field_validator
@@ -25,13 +25,13 @@ class ProjectionArtifactRef(BaseModel):
     format: Literal["zip"] = Field(..., description="pod-source-projection-v1未压缩ZIP制品，最大64MiB")
     version: str = Field(..., min_length=1, max_length=128, description="来源制品不可变版本，不替代内容摘要")
     checksum: str = Field(..., pattern=r"^sha256:[0-9a-f]{64}$", description="可信来源提供的完整文件SHA256，含sha256:前缀")
-    metadata: Dict[str, Any] = Field(..., description="须精确声明contract_id=pod-source-projection-v1，不接受额外元数据")
+    metadata: _typing.Dict[str, Any] = Field(..., description="须精确声明contract_id=pod-source-projection-v1，不接受额外元数据")
 
 
 class ProjectionTrajectoryRef(ProjectionArtifactRef):
     kind: Literal["dataset"] = Field(..., description="轨迹类型，固定dataset")
     format: Literal["npz"] = Field(..., description="五数组未压缩NPZ，最大32MiB；实数、固定时间网格")
-    metadata: Dict[str, Any] = Field(..., description="pod-projection-trajectory-v1合同、projection_sha256、coordinate_frame、有序states/controls/outputs名称单位、秒/零阶保持/起点输出声明；须与制品完全一致")
+    metadata: _typing.Dict[str, Any] = Field(..., description="pod-projection-trajectory-v1合同、projection_sha256、coordinate_frame、有序states/controls/outputs名称单位、秒/零阶保持/起点输出声明；须与制品完全一致")
 
 
 class ProjectionEvaluationRequest(BaseModel):
@@ -42,10 +42,10 @@ class ProjectionEvaluationRequest(BaseModel):
 
 class ProjectionEvaluationResponse(BaseModel):
     contract: Literal["pod-projection-evaluation-v1"] = Field(..., description="评估报告合同版本")
-    metrics: Dict[str, Any] = Field(..., description="逐坐标RMSE、最大绝对误差和初态投影残差；仅所给轨迹范围")
-    projection: Dict[str, str] = Field(..., description="实际评估投影包的标识、版本与摘要")
-    trajectory: Dict[str, str] = Field(..., description="实际评估轨迹的标识、版本与摘要")
-    coordinates: Dict[str, Any] = Field(..., description="状态、控制、输出的有序坐标和物理单位")
+    metrics: _typing.Dict[str, Any] = Field(..., description="逐坐标RMSE、最大绝对误差和初态投影残差；仅所给轨迹范围")
+    projection: _typing.Dict[str, str] = Field(..., description="实际评估投影包的标识、版本与摘要")
+    trajectory: _typing.Dict[str, str] = Field(..., description="实际评估轨迹的标识、版本与摘要")
+    coordinates: _typing.Dict[str, Any] = Field(..., description="状态、控制、输出的有序坐标和物理单位")
     source_version: str = Field(..., description="投影包内原算子声明版本")
     basis_version: str = Field(..., description="投影包内POD基底声明版本")
     sample_period_seconds: float = Field(..., description="固定推进周期，单位秒")
@@ -54,7 +54,7 @@ class ProjectionEvaluationResponse(BaseModel):
 
 class ProjectionBuildInput(ProjectionTrajectoryRef):
     format: Literal["npz"] = Field(..., description="未压缩原矩阵NPZ；源算子A/B/C/D或固定基底basis/mean")
-    metadata: Dict[str, Any] = Field(..., description="源pod-continuous-source-v1或基底pod-fixed-basis-v1合同及有序坐标、单位、坐标系")
+    metadata: _typing.Dict[str, Any] = Field(..., description="源pod-continuous-source-v1或基底pod-fixed-basis-v1合同及有序坐标、单位、坐标系")
 
 
 class ProjectionBuildRequest(BaseModel):
@@ -86,7 +86,7 @@ class ProjectionInspectionRequest(ProjectionBuildRequest):
 
 class ProjectionRegistration(BaseModel):
     artifact: ProjectionArtifactRef = Field(..., description="服务登记的不可变投影制品引用，可用于轨迹评估")
-    provenance: Dict[str, Any] = Field(..., description="两份原来源的标识/版本/摘要、产物摘要及构建周期；不是业务授权凭据")
+    provenance: _typing.Dict[str, Any] = Field(..., description="两份原来源的标识/版本/摘要、产物摘要及构建周期；不是业务授权凭据")
 
 
 router = APIRouter(prefix="/pod-projections", tags=["POD源算子投影"],
@@ -134,7 +134,7 @@ def create_projection(body: ProjectionBuildRequest, request: Request):
         raise ApiHTTPException(422, "POD_REGISTRATION_INVALID", "投影制品无法完整发布。") from exc
 
 
-@router.get("/contracts", summary="查询POD投影专用数据合同", response_model=Dict[str, Any],
+@router.get("/contracts", summary="查询POD投影专用数据合同", response_model=_typing.Dict[str, Any],
             description="与投影数值读取器共用数组及大小规则；不是训练图组件输入合同，也不授予生产订单资格。")
 def get_contracts():
     return projection_contract_catalog()

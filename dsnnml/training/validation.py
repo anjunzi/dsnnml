@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass
 from typing import Callable
 
@@ -93,7 +94,7 @@ class KFoldResult:
 
 @dataclass
 class VirtualTestReport:
-    results: list[KFoldResult]
+    results: _typing.List[KFoldResult]
     err_threshold: float
     pass_ratio: float
     all_passed: bool
@@ -110,7 +111,7 @@ def virtual_test_point_validation(
     fit_predict: Callable[[torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor],
     X: torch.Tensor, y: torch.Tensor,
     *,
-    ratios: tuple[float, ...] = (0.8, 0.6, 0.4),
+    ratios: _typing.Tuple[float, ...] = (0.8, 0.6, 0.4),
     n_folds: int = 10,
     err_threshold: float = 0.03,
     pass_ratio: float = 0.20,
@@ -122,7 +123,7 @@ def virtual_test_point_validation(
     """
     n = X.shape[0]
     gen = torch.Generator().manual_seed(seed)
-    results: list[KFoldResult] = []
+    results: _typing.List[KFoldResult] = []
     for ratio in ratios:
         n_tr = max(1, int(round(n * ratio)))
         fold_fracs = []

@@ -1,0 +1,21 @@
+{
+  "schema_version": "s3-object-reference-draft-v1",
+  "artifact_id": "minimal-lstm-blackbox-v1",
+  "kind": "dataset",
+  "format": "parquet",
+  "version": "v1",
+  "checksum": "sha256:7744acb8bc4256a4f5b6367bfcea405f0dffa445160278580900e741d2c97dbd",
+  "size_bytes": 7875,
+  "storage": {
+    "provider": "s3",
+    "storage_profile": "example-reviewed-store",
+    "bucket": "dsnnml-datasets",
+    "key": "minimal-lstm-blackbox/v1/lstm_training_minimal.parquet",
+    "version_id": "EXAMPLE-NOT-UPLOADED"
+  },
+  "metadata": {
+    "contract_id": "timeseries-supervised-v1",
+    "synthetic": true,
+    "example_only": true
+  }
+}

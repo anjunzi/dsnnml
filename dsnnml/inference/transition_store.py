@@ -12,6 +12,8 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
+from .storage_scope import ManagedStorageError, require_independent_path
+
 MAX_RECORD_BYTES = 16 * 1024 * 1024
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
 MAX_RECORDS = 256
@@ -23,6 +25,15 @@ class TransitionStoreError(ValueError):
 
 class TransitionStoreConflict(TransitionStoreError):
     pass
+
+
+def _independent(path):
+    try:
+        require_independent_path(path)
+    except ManagedStorageError as exc:
+        # Preserve the storage failure contract: live controllers must become
+        # unavailable, not leak an uncaught ValueError and remain reusable.
+        raise TransitionStoreError(str(exc)) from exc
 
 
 def _identity(value):
@@ -79,6 +90,7 @@ class TransitionCheckpointStore:
 
     def __init__(self, root):
         self.root = Path(root).absolute()
+        _independent(self.root)
         if self.root.resolve() != self.root:
             raise TransitionStoreError("双轨存储目录不得重定向")
         self.root.mkdir(parents=True, exist_ok=True)
@@ -96,6 +108,7 @@ class TransitionCheckpointStore:
 
     @contextmanager
     def _connect(self, creating=False):
+        _independent(self.root)
         if (self.root.resolve(strict=True) != self.root or self.path.resolve() != self.path
                 or self.path.is_symlink() or not creating and not self.path.is_file()):
             raise TransitionStoreError("双轨存储位置不可安全使用")

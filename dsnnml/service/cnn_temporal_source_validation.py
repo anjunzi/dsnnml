@@ -80,7 +80,7 @@ def _validate(request):
         return _failure("CNN_TEMPORAL_GRAPH_INVALID" if graph_mode else "CNN_TEMPORAL_SOURCE_INVALID")
 
 
-def cnn_temporal_source_report(parent, body):
+def cnn_temporal_source_report(parent, body, *, read_guard=None):
     """Only parent directories resolved by JobManager may reach this seam."""
     if not _SLOT.acquire(blocking=False):
         return _failure("CNN_TEMPORAL_SOURCE_BUSY")
@@ -88,6 +88,14 @@ def cnn_temporal_source_report(parent, body):
         request = json.dumps({"parent": str(Path(parent).absolute()), "body": body}, allow_nan=False).encode()
         if len(request) > MAX_REQUEST_BYTES:
             return _failure("CNN_TEMPORAL_SOURCE_TOO_LARGE")
+        from dsnnml.domain.artifacts import ArtifactRef
+        from dsnnml.inference.storage_scope import require_independent_path
+
+        guard = read_guard or require_independent_path
+        guard(parent)
+        local = ArtifactRef.from_value(body["artifact"]).local_uri_path()
+        if local is not None:
+            guard(local)
         with tempfile.TemporaryDirectory(prefix="dsnnml-cnn-source-") as directory:
             output = Path(directory) / "report.json"
             module = "dsnnml.service.cnn_temporal_source_validation"

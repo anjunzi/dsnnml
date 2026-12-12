@@ -130,7 +130,7 @@ function Start-Service {
 
 function Test-Service {
     Assert-DockerDesktop
-    Write-Host "Running FieldSurrogate and LSTMBlackbox production-order smoke tests..."
+    Write-Host "Running explicit POD/GNN/PODDecoder field-chain and LSTMBlackbox production-order smoke tests..."
     Invoke-Native "docker" @(
         "run", "--rm", "--network", "dsnnml_windows_test",
         $Image, "python", "scripts/verify_deployed_service.py",

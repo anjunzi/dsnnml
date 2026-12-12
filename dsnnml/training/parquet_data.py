@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import logging
+import typing as _typing
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,15 +41,15 @@ class ParquetDataConfig:
     seq_len: int = 64
     stride: int = 1                        # 滑窗步长（=seq_len 则窗口不重叠）
     batch_size: int = 64
-    variable_mapping: dict[str, str] = field(default_factory=dict)
-    input_variables: list[str] = field(default_factory=lambda: list(INPUT_VARIABLES))
-    output_variables: list[str] = field(default_factory=lambda: list(OUTPUT_VARIABLES))
+    variable_mapping: _typing.Dict[str, str] = field(default_factory=dict)
+    input_variables: _typing.List[str] = field(default_factory=lambda: list(INPUT_VARIABLES))
+    output_variables: _typing.List[str] = field(default_factory=lambda: list(OUTPUT_VARIABLES))
     train_ratio: float = 0.7
     val_ratio: float = 0.15
     test_ratio: float = 0.15
 
 
-def _list_parquet_files(source: str | Path) -> list[Path]:
+def _list_parquet_files(source: _typing.Union[str, Path]) -> _typing.List[Path]:
     p = Path(source)
     if p.is_dir():
         files = sorted(p.glob("*.parquet"))
@@ -75,10 +76,10 @@ def _window(arr: torch.Tensor, seq_len: int, stride: int) -> torch.Tensor:
 
 def _read_one(
     path: Path,
-    variable_mapping: dict[str, str],
-    in_vars: list[str],
-    out_vars: list[str],
-) -> tuple[torch.Tensor, torch.Tensor]:
+    variable_mapping: _typing.Dict[str, str],
+    in_vars: _typing.List[str],
+    out_vars: _typing.List[str],
+) -> _typing.Tuple[torch.Tensor, torch.Tensor]:
     """读一个 parquet → (X_rows, Y_rows)，按时间顺序的逐行物理量。"""
     import pandas as pd
 
@@ -103,17 +104,13 @@ def _read_one(
 
 def make_parquet_dataset(
     cfg: ParquetDataConfig,
-) -> tuple[
-    tuple[torch.Tensor, torch.Tensor],
-    tuple[torch.Tensor, torch.Tensor],
-    tuple[torch.Tensor, torch.Tensor],
-]:
+) -> _typing.Tuple[_typing.Tuple[torch.Tensor, torch.Tensor], _typing.Tuple[torch.Tensor, torch.Tensor], _typing.Tuple[torch.Tensor, torch.Tensor]]:
     """
     读取并窗口化为三段 (X, Y)。返回 ((Xtr,Ytr),(Xva,Yva),(Xte,Yte))，
     每个 X: (num_windows, seq_len, n_in)、Y: (..., n_out)。
     """
     files = _list_parquet_files(cfg.source_path)
-    pools: dict[str, list[torch.Tensor]] = {
+    pools: _typing.Dict[str, _typing.List[torch.Tensor]] = {
         "Xtr": [], "Ytr": [], "Xva": [], "Yva": [], "Xte": [], "Yte": []
     }
 
@@ -159,7 +156,7 @@ def make_parquet_dataset(
 
 def make_parquet_loaders(
     cfg: ParquetDataConfig,
-) -> tuple[DataLoader, DataLoader, DataLoader]:
+) -> _typing.Tuple[DataLoader, DataLoader, DataLoader]:
     """返回 (train, val, test) DataLoader，与 make_mock_loaders 同契约。"""
     (xtr, ytr), (xva, yva), (xte, yte) = make_parquet_dataset(cfg)
     logger.info(

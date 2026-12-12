@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "同网格 POD/LSTM/PODDecoder 原始推理说明 v1",
+  "description": "新原执行器生成；完整历史窗口到下一时刻物理场，无外露状态，不是递归预测或训练检查点。Schema 不能替代原执行回执、原订单、ONNX 签名及原拟合事实重验。",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "execution_shape", "source_run_id", "order_id", "order_checksum", "model", "source_data", "geometry", "variables", "temporal", "projection", "inference"],
+  "properties": {
+    "schema_version": {"const": "temporal-field-inference-metadata-v1"},
+    "execution_shape": {"const": "same_grid_temporal_v1"},
+    "source_run_id": {"$ref": "#/$defs/label", "description": "原执行 Run，不因仅交付恢复而替换。"},
+    "order_id": {"$ref": "#/$defs/label"},
+    "order_checksum": {"$ref": "#/$defs/digest"},
+    "model": {
+      "type": "object", "additionalProperties": false, "required": ["size_bytes", "checksum"],
+      "properties": {"size_bytes": {"type": "integer", "minimum": 1, "maximum": 268435456}, "checksum": {"$ref": "#/$defs/digest"}}
+    },
+    "source_data": {
+      "type": "object", "minProperties": 1, "maxProperties": 1,
+      "description": "原 POD snapshots 端口的固定身份，不含数据 URI、宿主路径或凭据。",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["artifact_id", "version", "checksum"],
+        "properties": {"artifact_id": {"$ref": "#/$defs/label"}, "version": {"$ref": "#/$defs/label"}, "checksum": {"$ref": "#/$defs/digest"}}
+      }
+    },
+    "geometry": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "point_ids", "physical_coordinates", "coordinate_unit", "coordinate_system"],
+      "properties": {
+        "kind": {"const": "fixed_ordered_points"}, "point_ids": {"$ref": "#/$defs/names"},
+        "physical_coordinates": {"type": "null", "description": "测点顺序不是物理坐标；本合同不提供 XYZ。"},
+        "coordinate_unit": {"type": "null"}, "coordinate_system": {"type": "null"}
+      }
+    },
+    "variables": {
+      "type": "object", "additionalProperties": false, "required": ["names", "units", "names_source"],
+      "properties": {
+        "names": {"$ref": "#/$defs/names"}, "names_source": {"const": "recipe"},
+        "units": {"type": "array", "minItems": 1, "items": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/label"}]}}
+      }
+    },
+    "temporal": {
+      "type": "object", "additionalProperties": false,
+      "required": ["sequence_length", "sampling_interval", "time_unit", "prediction_horizon_steps", "training_window_stride", "mode"],
+      "properties": {
+        "sequence_length": {"type": "integer", "minimum": 1},
+        "sampling_interval": {"type": "number", "exclusiveMinimum": 0, "description": "原拟合数据的均匀采样间隔，不默认单位为秒。"},
+        "time_unit": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/label"}], "description": "仅使用数据方显式声明，缺失即 null。"},
+        "prediction_horizon_steps": {"const": 1}, "training_window_stride": {"type": "integer", "minimum": 1},
+        "mode": {"const": "observed_history_one_step"}
+      }
+    },
+    "projection": {
+      "type": "object", "additionalProperties": false, "required": ["basis_identity", "source_identity", "n_modes"],
+      "properties": {"basis_identity": {"$ref": "#/$defs/hex"}, "source_identity": {"$ref": "#/$defs/hex"}, "n_modes": {"type": "integer", "minimum": 1}}
+    },
+    "inference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["inputs", "outputs", "state", "batch_axis", "flatten_order", "output_order", "pod_encode_decode", "coefficient_normalization", "spatial_lift"],
+      "properties": {
+        "inputs": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"allOf": [{"$ref": "#/$defs/tensor"}, {"properties": {"name": {"const": "history"}}}]}},
+        "outputs": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"allOf": [{"$ref": "#/$defs/tensor"}, {"properties": {"name": {"const": "next_field"}}}]}},
+        "state": {"const": "none"}, "batch_axis": {"const": 0},
+        "flatten_order": {"const": "time_point_variable_C"}, "output_order": {"const": "point_variable_C"},
+        "pod_encode_decode": {"const": "embedded"}, "coefficient_normalization": {"const": "embedded"}, "spatial_lift": {"const": "none"}
+      }
+    }
+  },
+  "$defs": {
+    "label": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^(?!.*[\\u0000-\\u001f]).*\\S.*$"},
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "hex": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
+    "tensor": {
+      "type": "object", "additionalProperties": false, "required": ["name", "dtype", "shape"],
+      "properties": {
+        "name": {"$ref": "#/$defs/label"}, "dtype": {"const": "float32"},
+        "shape": {"type": "array", "minItems": 2, "maxItems": 2, "prefixItems": [{"const": "batch"}, {"type": "integer", "minimum": 1}], "items": false}
+      }
+    }
+  }
+}

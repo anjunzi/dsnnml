@@ -7,12 +7,15 @@ import hashlib
 import json
 import math
 import os
+import typing as _typing
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from dsnnml.domain.cancellation import CancellationRequested
+from dsnnml.export.torchscript import torchscript_export
+from dsnnml.inference.storage_scope import ManagedStorageError, require_independent_path
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
 from dsnnml.training.evaluation_contract import regression_evaluation
@@ -23,7 +26,7 @@ def _cancel(context: NodeExecutionContext, safe_point: str) -> None:
         context.cancellation_token.raise_if_requested(safe_point)
 
 
-def _write_json(path: Path, value: dict[str, Any]) -> None:
+def _write_json(path: Path, value: _typing.Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     temp.write_text(
@@ -33,7 +36,7 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
     os.replace(temp, path)
 
 
-def _positive_int(parameters: dict[str, Any], name: str, default: int) -> int:
+def _positive_int(parameters: _typing.Dict[str, Any], name: str, default: int) -> int:
     value = parameters.get(name, default)
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"{name} must be a positive integer")
@@ -84,8 +87,9 @@ def _windows(values, seq_len: int, stride: int):
     )
 
 
-def _metrics(prediction, target) -> dict[str, float]:
+def _metrics(prediction, target) -> _typing.Dict[str, float]:
     import torch
+
     from dsnnml.training.metrics import relative_absolute_error, scalar_r2
 
     prediction, target = prediction.double(), target.double()
@@ -314,7 +318,7 @@ def execute_field_surrogate(
     best_val = float("inf")
     best_epoch = 0
     best_state = copy.deepcopy(model.state_dict())
-    history: list[dict[str, float | int]] = []
+    history: _typing.List[_typing.Dict[str, _typing.Union[float, int]]] = []
     resumed_from_epoch = 0
     resume_status = "not_requested"
     resume_source_job_id = str(metadata.get("resume_source_run_id") or "")
@@ -328,6 +332,7 @@ def execute_field_surrogate(
         execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id,
         checkpoint_index=CheckpointIndex(workspace.parent),
+        read_guard=require_independent_path,
     )
     # An explicit recovery is bound to that Run, not a global same-fingerprint
     # candidate. A new training request must not silently inherit any Run.
@@ -493,8 +498,9 @@ def execute_field_surrogate(
                         ),
                     },
                     completed_epoch=epoch,
+                    access_guard=require_independent_path,
                 )
-            except CancellationRequested:
+            except (CancellationRequested, ManagedStorageError):
                 raise
             except (OSError, RuntimeError, ValueError):
                 pass
@@ -535,7 +541,7 @@ def execute_field_surrogate(
         stride=stride, node_id=context.node_id, execution_fingerprint=context.execution_fingerprint,
         check=lambda: _cancel(context, "field_surrogate_snapshot"))
 
-    onnx_path: str | None = None
+    onnx_path: _typing.Union[str, None] = None
     _cancel(context, "field_surrogate_before_export")
     raw_model_path = metadata.get("model_path") or "onnx/field_surrogate_step.onnx"
     if not isinstance(raw_model_path, str):
@@ -545,7 +551,7 @@ def execute_field_surrogate(
     wrapper = FieldSurrogateStepWrapper(model.cpu()).eval()
     temporary_model = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
     try:
-        torch.onnx.export(
+        torchscript_export(
             wrapper,
             wrapper.dummy_inputs(),
             str(temporary_model),
@@ -624,7 +630,12 @@ def execute_field_surrogate(
         },
     }
     _write_json(workspace / "card.json", card)
-    resume_store.clear()
+    from dsnnml.service.field_inference_metadata import write_fixed_metadata
+
+    inference_metadata = write_fixed_metadata(
+        context, model_path=destination, dense_coords=dense_coords,
+        n_inputs=int(conditions.shape[1]), n_vars=n_vars, hidden_dims=list(hidden_dims))
+    resume_store.clear(access_guard=require_independent_path)
     summary = {
         **dense_metrics,
         "component": context.component,
@@ -655,6 +666,7 @@ def execute_field_surrogate(
         artifacts={
             "checkpoint": str(checkpoint_path),
             **({"onnx_step_model": onnx_path} if onnx_path else {}),
+            **({"inference_metadata": str(workspace / inference_metadata["path"])} if inference_metadata else {}),
         },
-        outputs={"summary": summary},
+        outputs={"summary": summary, **({"inference_metadata": inference_metadata} if inference_metadata else {})},
     )

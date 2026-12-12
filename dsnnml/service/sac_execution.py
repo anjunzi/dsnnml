@@ -1,8 +1,8 @@
 """Offline simulated SAC as an isolated API training node."""
-
 import json
 
 from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.node_runner import NodeExecutionResult
 
 
@@ -77,7 +77,7 @@ def publish_sac_result(context, environment, policy, report, selected_weights, c
     with _staging_directory(root) as staging:
         check("sac_before_export")
         model = staging / "model.onnx"
-        torch.onnx.export(policy, torch.zeros(1, environment["A"].shape[0]), str(model), opset_version=17,
+        torchscript_export(policy, torch.zeros(1, environment["A"].shape[0]), str(model), opset_version=17, dynamo=False,
             input_names=["state"], output_names=["action"], dynamic_axes={"state": {0: "batch"}, "action": {0: "batch"}})
         onnx.checker.check_model(onnx.load(str(model)))
         session = ort.InferenceSession(str(model), providers=["CPUExecutionProvider"])

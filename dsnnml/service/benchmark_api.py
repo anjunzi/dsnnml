@@ -1,6 +1,6 @@
 """Declared prediction metrics, never evidence of model execution."""
-
-from typing import List, Literal, Union
+import typing as _typing
+from typing import Literal, Union
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -25,9 +25,9 @@ class BenchmarkMetric(BaseModel):
 class BenchmarkInputCase(BaseModel):
     model_config = {"extra": "forbid", "strict": True, "allow_inf_nan": False}
     name: str = Field(..., min_length=1, max_length=128, description="本请求内唯一用例名称。")
-    predictions: List[Number] = Field(..., min_length=1, max_length=2048, description="声明预测值；单输出有限标量，不代表服务执行模型。")
-    targets: List[Number] = Field(..., min_length=1, max_length=2048, description="等长真值；二分类标签必须0/1；相对误差要求非零真值，不限制非零值量纲；R²要求至少两个非恒定真值。")
-    metrics: List[BenchmarkMetric] = Field(..., min_length=1, max_length=6, description="不重复的指标及阈值。")
+    predictions: _typing.List[Number] = Field(..., min_length=1, max_length=2048, description="声明预测值；单输出有限标量，不代表服务执行模型。")
+    targets: _typing.List[Number] = Field(..., min_length=1, max_length=2048, description="等长真值；二分类标签必须0/1；相对误差要求非零真值，不限制非零值量纲；R²要求至少两个非恒定真值。")
+    metrics: _typing.List[BenchmarkMetric] = Field(..., min_length=1, max_length=6, description="不重复的指标及阈值。")
     pass_rule: Literal["all", "any", "atleast"] = Field("all", description="全部通过、任一通过、至少min_pass项通过。")
     min_pass: StrictInt = Field(1, ge=1, le=6, description="atleast时不超过指标数；其它规则必须为1。")
     output_name: str = Field(..., min_length=1, max_length=128, description="明确所评估的单输出变量名称。")
@@ -36,7 +36,7 @@ class BenchmarkInputCase(BaseModel):
 
 class BenchmarkRequest(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
-    cases: List[BenchmarkInputCase] = Field(..., min_length=1, max_length=16, description="1至16用例，总样本不超过8192；逐用例评估，不跨输出聚合。")
+    cases: _typing.List[BenchmarkInputCase] = Field(..., min_length=1, max_length=16, description="1至16用例，总样本不超过8192；逐用例评估，不跨输出聚合。")
 
 
 class BenchmarkMetricResult(BaseModel):
@@ -49,12 +49,12 @@ class BenchmarkMetricResult(BaseModel):
 
 class BenchmarkCaseResult(BaseModel):
     name: str = Field(..., description="用例名称。")
-    metric_results: List[BenchmarkMetricResult] = Field(..., description="按请求顺序返回的指标结果。")
+    metric_results: _typing.List[BenchmarkMetricResult] = Field(..., description="按请求顺序返回的指标结果。")
     passed: bool = Field(..., description="按本用例规则判定是否通过。")
 
 
 class BenchmarkResults(BaseModel):
-    cases: List[BenchmarkCaseResult] = Field(..., description="逐用例结果。")
+    cases: _typing.List[BenchmarkCaseResult] = Field(..., description="逐用例结果。")
     all_passed: bool = Field(..., description="全部用例是否通过；不是生产批准。")
 
 
@@ -70,12 +70,12 @@ class BenchmarkCaseIdentity(BaseModel):
 class BenchmarkResponse(BaseModel):
     contract: Literal["declared-prediction-benchmark-v1"] = Field(..., description="声明预测评估报告版本。")
     report: BenchmarkResults = Field(..., description="指标与阈值结果。")
-    cases: List[BenchmarkCaseIdentity] = Field(..., description="用例语义与计数。")
+    cases: _typing.List[BenchmarkCaseIdentity] = Field(..., description="用例语义与计数。")
     submitted_samples: int = Field(..., description="所有用例标量对总数。")
     model_execution_verified: bool = Field(..., description="固定false，未认证模型实际执行。")
     dataset_binding_verified: bool = Field(..., description="固定false，未绑定可信数据源。")
     training_performed: bool = Field(..., description="固定false，不运行训练。")
-    limitations: List[str] = Field(..., description="中文指标口径和使用限制。")
+    limitations: _typing.List[str] = Field(..., description="中文指标口径和使用限制。")
     request_sha256: str = Field(..., description="含默认值的完整声明请求规范JSON摘要；非来源认证。")
     report_sha256: str = Field(..., description="除本字段外完整报告规范JSON摘要。")
 
@@ -103,7 +103,9 @@ def evaluate(body: BenchmarkRequest):
 
 
 def _store(request):
-    return AnalysisReportStore(request.app.state.manager.jobs_dir / "benchmark_reports", contract="declared-prediction-benchmark-v1")
+    manager = request.app.state.manager
+    return AnalysisReportStore(manager.jobs_dir / "benchmark_reports", contract="declared-prediction-benchmark-v1",
+                               access_guard=getattr(manager, "validate_storage_read", None))
 
 
 @router.post("/reports", status_code=201, response_model=BenchmarkReportRef, summary="评估并保存声明预测报告",

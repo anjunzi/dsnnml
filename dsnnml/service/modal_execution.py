@@ -9,6 +9,7 @@ import torch
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.modal_parameters import validate_modal_parameters
 from dsnnml.export.modal_exporter import export_modal_onnx
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.service.modal_dataset import load_modal_dataset, train_modal_dataset
 from dsnnml.service.modal_snapshot import save_modal_snapshot
 from dsnnml.service.node_runner import NodeExecutionResult
@@ -56,7 +57,8 @@ def execute_modal_compensator(context):
     pod, snapshots, rows, evidence = load_modal_dataset(artifact, n_low=n_low)
     config.output_variables = ["mode_" + str(i) for i in range(n_low, pod.basis.shape[1])]
     store = RunCheckpointStore(root / "in_progress", component=context.component, node_id=context.node_id,
-                               execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id)
+                               execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id,
+                               write_guard=require_independent_path, read_guard=require_independent_path)
     source_id = runtime.metadata.get("resume_source_run_id") or ""
     source_root = runtime.sibling_workspace(source_id) / "modal/in_progress" if source_id else None
     if store.manifest_path.exists():

@@ -7,11 +7,25 @@ import json
 from dsnnml.service.schemas import ProductionOrderSubmit
 
 
-def build_retraining_request(source, order, body):
+def build_retraining_request(source, order, body, *, s3_inputs=None):
+    from dsnnml.domain.image_classification import is_image_order
+
+    if is_image_order(order):
+        raise ValueError("image classification accepts only independently submitted new fresh orders")
+    if "s3_input_binding" in order:
+        from dsnnml.service.s3_production_inputs import verify_s3_order
+
+        verify_s3_order(order, device=source.get("device", "cpu"), config=s3_inputs)
+        if body.model_fields_set & {"data_bindings", "recipe_snapshot", "device", "training_control"}:
+            raise ValueError("S3 retraining currently preserves the approved recipe, data and CPU device")
     inherited = {key: copy.deepcopy(order[key]) for key in (
         "recipe_snapshot", "data_bindings", "acceptance_criteria", "delivery_options", "requested_delivery_format",
         "training_control",
     ) if key in order}
+    if "s3_input_binding" in order:
+        from dsnnml.service.s3_production_inputs import source_data_bindings
+
+        inherited["data_bindings"] = source_data_bindings(order)
     supplied = body.model_dump(mode="json", exclude_unset=True)
     removed = []
     if "recipe_snapshot" not in supplied:

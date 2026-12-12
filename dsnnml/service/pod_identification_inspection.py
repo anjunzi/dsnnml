@@ -3,8 +3,8 @@
 Numerical results come from the owned bounded worker, not a hostile-executor
 proof. The parent checks contracts/identities/current bytes without rerunning SVD.
 """
-
-from typing import Any, Dict, List, Literal
+import typing as _typing
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -14,7 +14,7 @@ class IdentificationInspectionSource(BaseModel):
     artifact_id: str = Field(..., min_length=1, description="原始固定文件标识，不是本接口新建的制品")
     version: str = Field(..., min_length=1, description="本次核验的不可变来源版本")
     checksum: str = Field(..., pattern=r"^sha256:[0-9a-f]{64}$", description="本次实际读取并由父进程复核的固定字节摘要")
-    metadata: Dict[str, Any] = Field(..., description="原请求的精确物理坐标、单位、角色及来源组声明；不认证物理真实性")
+    metadata: _typing.Dict[str, Any] = Field(..., description="原请求的精确物理坐标、单位、角色及来源组声明；不认证物理真实性")
 
 
 class IdentificationDesignInspection(BaseModel):
@@ -44,8 +44,8 @@ class IdentificationInspectionReport(BaseModel):
     contract: Literal["pod-identification-numerical-inspection-v1"] = Field(..., description="固定来源的整单输入及训练数值前提检查合同")
     design: IdentificationDesignInspection = Field(..., description="仅训练轨迹的正交、满秩及条件数结果")
     basis: IdentificationInspectionSource = Field(..., description="本次固定基底身份及声明")
-    training: List[IdentificationInspectionSource] = Field(..., min_length=1, max_length=128, description="按请求顺序核验的训练来源")
-    evaluation: List[IdentificationInspectionSource] = Field(..., min_length=1, max_length=128, description="只做整单输入检查的独立验收来源，未评估预测误差")
+    training: _typing.List[IdentificationInspectionSource] = Field(..., min_length=1, max_length=128, description="按请求顺序核验的训练来源")
+    evaluation: _typing.List[IdentificationInspectionSource] = Field(..., min_length=1, max_length=128, description="只做整单输入检查的独立验收来源，未评估预测误差")
     estimated_work: int = Field(..., ge=1, le=50000000, description="原整单读取器的累计运算估算，不是耗时或内存SLA")
     cross_file_consistency_verified: Literal[True] = Field(..., description="坐标、角色、分组互斥、去重、对齐与原累计预算已通过")
     training_performed: Literal[False] = Field(..., description="本接口没有辨识权重或训练模型")

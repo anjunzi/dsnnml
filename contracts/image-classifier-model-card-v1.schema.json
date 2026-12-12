@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/image-classifier-model-card-v1.schema.json",
+  "title": "DSNNML CIFAR-100 图片分类模型卡",
+  "type": "object",
+  "required": ["schema_version", "job_id", "component", "architecture", "dataset", "training", "evaluation", "inference", "model", "training_resume_supported", "production_approved"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "image-classifier-model-card-v1"},
+    "job_id": {"type": "string", "minLength": 1},
+    "component": {"const": "ResNet18ImageClassifier"},
+    "architecture": {"const": "resnet18-cifar32-v1"},
+    "dataset": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract_id", "artifact_id", "version", "checksum", "size_bytes", "source_provenance_verified"],
+      "properties": {
+        "contract_id": {"const": "cifar100-train-subset-v1"},
+        "artifact_id": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "checksum": {"$ref": "#/$defs/sha256"},
+        "size_bytes": {"type": "integer", "minimum": 1, "maximum": 4194304},
+        "source_provenance_verified": {"const": false}
+      }
+    },
+    "training": {
+      "type": "object", "additionalProperties": false,
+      "required": ["epochs", "batch_size", "lr", "seed", "initialization_policy", "device", "optimizer", "selection", "best_epoch", "validation_loss", "train_rows", "validation_rows"],
+      "properties": {
+        "epochs": {"type": "integer", "minimum": 1, "maximum": 6},
+        "batch_size": {"type": "integer", "minimum": 4, "maximum": 64},
+        "lr": {"type": "number", "minimum": 0.00001, "maximum": 0.1},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "initialization_policy": {"const": "fresh"},
+        "device": {"const": "cpu"},
+        "optimizer": {"const": "sgd-momentum-0.9"},
+        "selection": {"const": "validation_cross_entropy"},
+        "best_epoch": {"type": "integer", "minimum": 1, "maximum": 6},
+        "validation_loss": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "number", "minimum": 0}},
+        "train_rows": {"const": 800},
+        "validation_rows": {"const": 100}
+      }
+    },
+    "evaluation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scope", "official_test_evaluated", "metrics", "by_class"],
+      "properties": {
+        "scope": {"const": "local_smoke_holdout"},
+        "official_test_evaluated": {"const": false},
+        "metrics": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "top1", "top5"],
+          "properties": {"rows": {"const": 100}, "top1": {"$ref": "#/$defs/rate"}, "top5": {"$ref": "#/$defs/rate"}}
+        },
+        "by_class": {
+          "type": "array", "minItems": 100, "maxItems": 100,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["class_id", "support", "top1_correct", "top5_correct"],
+            "properties": {
+              "class_id": {"$ref": "#/$defs/class_id"}, "support": {"const": 1},
+              "top1_correct": {"enum": [0, 1]}, "top5_correct": {"enum": [0, 1]}
+            }
+          }
+        }
+      }
+    },
+    "inference": {
+      "type": "object", "additionalProperties": false, "required": ["input", "output", "preprocessing", "verified_batches"],
+      "properties": {
+        "input": {"const": {"name": "images", "dtype": "uint8", "shape": ["batch", 3, 32, 32], "layout": "NCHW_RGB"}},
+        "output": {
+          "type": "object", "additionalProperties": false, "required": ["name", "dtype", "shape", "class_id_order"],
+          "properties": {
+            "name": {"const": "logits"}, "dtype": {"const": "float32"}, "shape": {"const": ["batch", 100]},
+            "class_id_order": {"type": "array", "minItems": 100, "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/class_id"}}
+          }
+        },
+        "preprocessing": {"const": "divide_by_255_embedded"}, "verified_batches": {"const": [1, 2, 4]}
+      }
+    },
+    "model": {
+      "type": "object", "additionalProperties": false, "required": ["file", "checksum", "size_bytes"],
+      "properties": {"file": {"const": "model.onnx"}, "checksum": {"$ref": "#/$defs/sha256"}, "size_bytes": {"type": "integer", "minimum": 1}}
+    },
+    "training_resume_supported": {"const": false},
+    "production_approved": {"const": false},
+    "model_contract": {"type": "object", "description": "仅生产Run最终卡携带的通用交付信息。"},
+    "acceptance": {"type": "object", "description": "仅生产Run最终卡携带的验收状态；首版不配置自定义阈值。"}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "class_id": {"type": "integer", "minimum": 0, "maximum": 99},
+    "rate": {"type": "number", "minimum": 0, "maximum": 1}
+  }
+}

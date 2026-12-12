@@ -19,7 +19,8 @@ def evaluate_benchmark_parquet(manager, job_id, model_sha256, artifact, *, input
     if check_cancelled is not None:
         check_cancelled()
     with read_parquet_selection(artifact, input_columns + [target_column], row_start, row_stop,
-                               max_columns=33, max_rows=2048) as (values, evidence):
+                               max_columns=33, max_rows=2048,
+                               read_guard=getattr(manager, "validate_storage_read", None)) as (values, evidence):
         body = copy.deepcopy(case)
         body.update(inputs=values[:, :-1].tolist(), targets=values[:, -1].tolist())
         numerical = evaluate_benchmark_source(manager, job_id, model_sha256, [body], check_cancelled=check_cancelled)

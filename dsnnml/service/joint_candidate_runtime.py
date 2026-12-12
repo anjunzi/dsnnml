@@ -73,6 +73,8 @@ def prepare_joint_candidate_runtime(ctx):
     Saved status/order checks supplement, not replace, future JobManager
     authority. Malformed or missing explicit sources never become fresh runs.
     """
+    from dsnnml.inference.storage_scope import require_independent_path
+
     def check():
         if ctx.cancellation_token is not None:
             ctx.cancellation_token.raise_if_requested("joint_candidate_order_prepare")
@@ -98,6 +100,7 @@ def prepare_joint_candidate_runtime(ctx):
     if not isinstance(sources, (list, tuple)) or len(sources) > 1 or not isinstance(stages, (list, tuple)):
         raise ValueError("joint candidate permits only one explicit direct retry source")
     source_id = ""
+    observed = []
     if sources:
         item = sources[0]
         if not isinstance(item, (list, tuple)) or len(item) != 2:
@@ -107,11 +110,15 @@ def prepare_joint_candidate_runtime(ctx):
                 or source_id in {ctx.job_id, spec["parent_job_id"]}):
             raise ValueError("joint candidate retry must be a different Run, not its model parent")
         directory = root.parent / source_id
+        require_independent_path(directory)
         if Path(path).absolute() != directory or directory.resolve() != directory or not directory.is_dir():
             raise ValueError("joint candidate retry source must be an existing owned sibling")
         check()
-        status = json.loads(_read_file(directory / "status.json", 8 * 1024 * 1024, missing_code="CANDIDATE_SOURCE_MISSING"))
-        saved = json.loads(_read_file(directory / "order.json", 8 * 1024 * 1024, missing_code="CANDIDATE_SOURCE_MISSING"))
+        observed = [directory / "status.json", directory / "order.json"]
+        status = json.loads(_read_file(observed[0], 8 * 1024 * 1024, missing_code="CANDIDATE_SOURCE_MISSING",
+                                      read_guard=require_independent_path))
+        saved = json.loads(_read_file(observed[1], 8 * 1024 * 1024, missing_code="CANDIDATE_SOURCE_MISSING",
+                                     read_guard=require_independent_path))
         if (not isinstance(status, dict) or status.get("job_id") != source_id or status.get("status") != "failed"
                 or status.get("order_id", order["order_id"]) != order["order_id"]
                 or _canonical(saved) != _canonical(order)):
@@ -124,6 +131,8 @@ def prepare_joint_candidate_runtime(ctx):
     check()
     # A new independent graph ensures no caller-owned object is mutated.
     profile = replace(profile, graph=ModelGraph.from_dict(profile.graph.to_dict()))
+    for path in observed:
+        require_independent_path(path)
     return JointCandidateRuntime(profile,
         ArtifactBindingSet.from_raw(profile.graph, {profile.graph.nodes[0].node_id + ".training_data": source.to_dict()}),
         digest, {"execution_shape": "joint_temporal_v1", "requested_delivery_format": "onnx",

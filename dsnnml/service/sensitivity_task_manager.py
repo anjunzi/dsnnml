@@ -9,7 +9,8 @@ from dsnnml.service.sensitivity_source import read_sensitivity_source
 class SensitivityTaskManager(AnalysisTaskManager):
     def __init__(self, source_manager, root):
         super().__init__(source_manager, root,
-                         SensitivityReportStore(source_manager.jobs_dir / "sensitivity_reports"))
+                         SensitivityReportStore(source_manager.jobs_dir / "sensitivity_reports",
+                            access_guard=getattr(source_manager, "validate_storage_read", None)))
 
     def validate(self, body):
         from dsnnml.analysis.sensitivity_report import plan_sensitivity

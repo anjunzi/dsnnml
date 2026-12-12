@@ -20,6 +20,14 @@ def compare_temporal_models(parent_model, candidate_model, spec, parameters, *, 
     import numpy as np
     import onnxruntime as ort
 
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    observed = set()
+
+    def guard(path):
+        require_independent_path(path)
+        observed.add(path)
+
     if not isinstance(spec, dict) or set(spec) != {"retention_data", "adaptation_data"}:
         raise ValueError("temporal assessment requires retention_data and adaptation_data")
     if (not isinstance(parameters, dict) or parameters.get("point_ids") != list(parent_fit.point_ids)
@@ -53,7 +61,7 @@ def compare_temporal_models(parent_model, candidate_model, spec, parameters, *, 
               "production_approved": False, "auto_publish": False, "datasets": {}}
     batch = min(64, MAX_BATCH_ELEMENTS // width)
     for role in ("retention_data", "adaptation_data"):
-        with open_temporal_candidate_data(spec[role], parameters, check=check) as (ref, data, fingerprint):
+        with open_temporal_candidate_data(spec[role], parameters, check=check, read_guard=guard) as (ref, data, fingerprint):
             results = []
             for session in sessions:
                 def predict(x):
@@ -79,4 +87,6 @@ def compare_temporal_models(parent_model, candidate_model, spec, parameters, *, 
                                         "overlapping_histories": data.plans["test"].stride < data.plans["test"].sequence_length,
                                         "parent_metrics": results[0], "candidate_metrics": results[1], "comparison": comparison}
     check("temporal_assessment_complete")
+    for path in observed:
+        require_independent_path(path)
     return report

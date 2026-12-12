@@ -2,9 +2,9 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import socket
 import uuid
+from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 

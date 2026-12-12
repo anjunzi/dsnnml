@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import typing as _typing
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,7 @@ def build_graph_field_adapter_registry() -> NodeExecutionAdapterRegistry:
 
 def _base_spec(
     context: NodeAdapterContext,
-    runtime_metadata: dict[str, Any],
+    runtime_metadata: _typing.Dict[str, Any],
 ) -> NodeExecutionSpec:
     if "pod_component_definition" in context.state:
         runtime_metadata = {**runtime_metadata,
@@ -110,6 +111,7 @@ def _prepare_decoder(context: NodeAdapterContext) -> NodeExecutionSpec:
         {
             "execution_shape": "graph_native_explicit_field",
             "source_artifact": source.to_dict(),
+            "production_order": copy.deepcopy(job_context.extra.get("production_order")),
             "condition_variables": list(state["cond_vars"]),
             "field_variables": list(state["field_vars"]),
             "n_rings": int(state["n_rings"]),
@@ -131,7 +133,7 @@ def _prepare_decoder(context: NodeAdapterContext) -> NodeExecutionSpec:
     )
 
 
-def _pinn_metadata(constraint_bundle) -> dict[str, Any]:
+def _pinn_metadata(constraint_bundle) -> _typing.Dict[str, Any]:
     return {
         "enabled": bool(constraint_bundle.enabled),
         "equations": list(constraint_bundle.equations),

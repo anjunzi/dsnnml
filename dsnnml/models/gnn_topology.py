@@ -30,6 +30,7 @@ GNNTopologyModel —— Phase 3 进气畸变场的拓扑代理模型（与 POD �
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -49,9 +50,9 @@ class GNNTopologyConfig:
     cond_dim: int = 4                      # 全局条件维：baffle_x/θ + DPCP/DPTOT
     pod_modes: int = 12                    # 输出 POD 系数个数 r
     n_vars: int = 1                        # 每节点界面变量数（IF-01 口径甲：4=Pt/Tt/W/α）
-    field_dim: int | None = None           # 重建全场维 D（默认 = N×n_vars；挂载 POD 时校验）
-    input_variables: list[str] = field(default_factory=list)
-    output_variables: list[str] = field(default_factory=list)
+    field_dim: _typing.Union[int, None] = None           # 重建全场维 D（默认 = N×n_vars；挂载 POD 时校验）
+    input_variables: _typing.List[str] = field(default_factory=list)
+    output_variables: _typing.List[str] = field(default_factory=list)
 
     # ── 架构参数 ──────────────────────────────────────────────
     hidden_dim: int = 64
@@ -99,7 +100,7 @@ def build_annulus_graph(n_rings: int, n_sectors: int) -> _Graph:
     return _Graph(adjacency=adj / deg, node_pos=pos)
 
 
-def build_neighbor_index(n_rings: int, n_sectors: int) -> tuple[torch.Tensor, torch.Tensor]:
+def build_neighbor_index(n_rings: int, n_sectors: int) -> _typing.Tuple[torch.Tensor, torch.Tensor]:
     """构造稀疏邻域索引 (nbr_idx, nbr_mask)，供 GAT 只在真实邻居上做注意力。
 
     环面拓扑每个节点的邻居 = 自身 + 周向±1（环绕）+ 径向±1（边界圈缺一侧），度 ≤5。

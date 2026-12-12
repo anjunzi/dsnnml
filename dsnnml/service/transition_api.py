@@ -33,7 +33,9 @@ def evaluate(body: TransitionRequest, request: Request):
 
 
 def _store(request):
-    return AnalysisReportStore(request.app.state.manager.jobs_dir / "transition_reports", contract="service-transition-evaluation-v1")
+    manager = request.app.state.manager
+    return AnalysisReportStore(manager.jobs_dir / "transition_reports", contract="service-transition-evaluation-v1",
+                               access_guard=getattr(manager, "validate_storage_read", None))
 
 
 @router.post("/reports", status_code=201, response_model=BenchmarkReportRef, summary="执行并保存平滑评估报告")

@@ -1,7 +1,7 @@
 """Public LSTM coverage task lifecycle; reports use the existing download route."""
-
 import sqlite3
-from typing import Literal, Optional
+import typing as _typing
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
@@ -19,10 +19,10 @@ class LSTMCoverageTaskSubmit(LSTMRunCoverageRequest):
 class LSTMCoverageTaskResponse(BaseModel):
     task_id: str = Field(..., description="覆盖分析任务标识，不是训练Run。")
     status: Literal["pending", "running", "canceling", "canceled", "succeeded", "failed"] = Field(..., description="分析状态；重开不自动重跑遗留任务。")
-    report_id: Optional[str] = Field(None, description="仅成功任务关联的不可变覆盖报告摘要。")
-    error_code: Optional[str] = Field(None, description="失败代码，不包含本地路径或原始异常。")
+    report_id: _typing.Union[str, None] = Field(None, description="仅成功任务关联的不可变覆盖报告摘要。")
+    error_code: _typing.Union[str, None] = Field(None, description="失败代码，不包含本地路径或原始异常。")
     idempotent_replay: bool = Field(False, description="本次提交是否返回已存在任务；查询和取消为false。")
-    download_url: Optional[str] = Field(None, description="成功报告下载地址。")
+    download_url: _typing.Union[str, None] = Field(None, description="成功报告下载地址。")
 
 
 def _tasks(request):

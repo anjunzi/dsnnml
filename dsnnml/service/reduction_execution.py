@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from dsnnml.training.evaluation_contract import regression_evaluation
-
 import hashlib
 import json
 import math
 import os
+import typing as _typing
 import uuid
 import zipfile
 from datetime import datetime, timezone
@@ -15,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
+from dsnnml.training.evaluation_contract import regression_evaluation
 
 
 def _sha256(path: Path) -> str:
@@ -25,7 +25,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _write_json(path: Path, value: dict[str, Any]) -> None:
+def _write_json(path: Path, value: _typing.Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     temp.write_text(
@@ -37,8 +37,8 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
 
 def _load_snapshots(
     context: NodeExecutionContext,
-    parameters: dict[str, Any],
-) -> tuple[Any, list[str], Path]:
+    parameters: _typing.Dict[str, Any],
+) -> _typing.Tuple[Any, _typing.List[str], Path]:
     import pandas as pd
     import torch
 

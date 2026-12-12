@@ -1,3 +1,4 @@
+# Controlled Python 3.8 compatibility candidate; not a maintained production baseline.
 # DSNNML API/CPU Worker runtime lock for CPython 3.8 on Linux amd64.
 # Regenerate only from a reviewed, fully tested CPU image; production builds
 # must download these exact wheels from the organization-internal PyPI mirror.

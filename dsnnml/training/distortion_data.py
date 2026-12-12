@@ -16,10 +16,12 @@
 
 from __future__ import annotations
 
+import typing as _typing
+
 import torch
 
 
-def node_angles(n_rings: int, n_sectors: int) -> tuple[torch.Tensor, torch.Tensor]:
+def node_angles(n_rings: int, n_sectors: int) -> _typing.Tuple[torch.Tensor, torch.Tensor]:
     """返回与 build_annulus_graph 同序的 (径向归一化半径 r_node, 周向角 th_node)。"""
     rings, sectors = [], []
     for i in range(n_rings):

@@ -10,8 +10,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import math
+import typing as _typing
+from dataclasses import dataclass, field
 
 import torch
 
@@ -27,7 +28,7 @@ class MetricResult:
     max_error: float
     mae: float = 0.0                        # 平均绝对误差（物理量纲）
     # 逐变量
-    per_variable: dict[str, dict[str, float]] = field(default_factory=dict)
+    per_variable: _typing.Dict[str, _typing.Dict[str, float]] = field(default_factory=dict)
     # Evaluation-only sidecar; deliberately excluded from checkpoint_values().
     metric_validity: dict = field(default_factory=dict, compare=False)
 
@@ -93,7 +94,7 @@ def scalar_r2(preds: torch.Tensor, targets: torch.Tensor) -> float:
 def compute_metrics(
     preds: torch.Tensor,
     targets: torch.Tensor,
-    var_names: list[str] | None = None,
+    var_names: _typing.Union[_typing.List[str], None] = None,
     eps: float = 1e-8,
 ) -> MetricResult:
     """
@@ -114,7 +115,7 @@ def compute_metrics(
             or len(set(var_names)) != d):
         raise ValueError("var_names must contain one distinct nonblank name per output")
 
-    per_var: dict[str, dict[str, float]] = {}
+    per_var: _typing.Dict[str, _typing.Dict[str, float]] = {}
     evidence = {}
     r2s, rmses, maes, mapes, maxerrs = [], [], [], [], []
 

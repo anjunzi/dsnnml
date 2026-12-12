@@ -8,6 +8,8 @@ import copy
 
 from dsnnml.domain.cnn_geometry import ALL_AXES
 from dsnnml.domain.graph_shapes import infer_graph_shapes
+from dsnnml.domain.image_classification import COMPONENT as IMAGE_COMPONENT
+from dsnnml.domain.image_classification import DATA_CONTRACT as IMAGE_DATA_CONTRACT
 from dsnnml.domain.model_shapes import infer_model_shapes
 from dsnnml.domain.reduction_geometry import snapshot_training_rows
 from dsnnml.domain.transformer_architecture import STRUCTURAL_FIELDS as TRANSFORMER_FIELDS
@@ -135,6 +137,10 @@ def production_shape_report(graph, dataset_reports, source_observations=None, sp
                 observed = observe(binding, "grid-supervised-v1")
                 if observed is not None:
                     dims["spatial_shape"] = member(observed, "train_grids", binding)[2:]
+            elif component == IMAGE_COMPONENT:
+                observed = observe(binding, IMAGE_DATA_CONTRACT)
+                if require(observed, "image_shape", binding) != [3, 32, 32]:
+                    raise ValueError("图像预检的 RGB 尺寸与固定分类结构不匹配。")
             elif component == "TransformerAnomalyDetector":
                 fields = {"sensor_variables", "seq_len", "component_definition", *TRANSFORMER_FIELDS}
                 observed = observe(binding, "window-anomaly-search-v1" if "hpo" in parameters else "window-anomaly-v1")

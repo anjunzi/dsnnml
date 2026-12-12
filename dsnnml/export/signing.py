@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import typing as _typing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,7 +25,7 @@ def sha256_digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def sha256_file(path: str | Path, chunk: int = 1 << 20) -> str:
+def sha256_file(path: _typing.Union[str, Path], chunk: int = 1 << 20) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(chunk), b""):
@@ -78,7 +79,7 @@ class ModelSigner:
         return SignatureBundle(digest=sha256_digest(data),
                                signature_b64=base64.b64encode(sig).decode())
 
-    def sign_file(self, path: str | Path) -> SignatureBundle:
+    def sign_file(self, path: _typing.Union[str, Path]) -> SignatureBundle:
         return self.sign(Path(path).read_bytes())
 
     # ── 验签 ─────────────────────────────────────────────────────
@@ -98,7 +99,7 @@ class ModelSigner:
         except InvalidSignature:
             return False
 
-    def verify_file(self, path: str | Path, bundle: SignatureBundle) -> bool:
+    def verify_file(self, path: _typing.Union[str, Path], bundle: SignatureBundle) -> bool:
         return self.verify(Path(path).read_bytes(), bundle)
 
     # ── 密钥序列化（PEM）─────────────────────────────────────────

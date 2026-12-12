@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import typing as _typing
+
 import numpy as np
 import torch
 
@@ -27,7 +29,7 @@ class ReplayBuffer:
         self.ptr = (self.ptr + 1) % self.capacity
         self.size = min(self.size + 1, self.capacity)
 
-    def sample(self, batch_size: int, rng: np.random.Generator | None = None):
+    def sample(self, batch_size: int, rng: _typing.Union[np.random.Generator, None] = None):
         rng = rng or np.random.default_rng()
         idx = rng.integers(0, self.size, size=batch_size)
         return self._as_tensors(idx)
@@ -56,7 +58,7 @@ class PrioritizedReplayBuffer(ReplayBuffer):
         super().add(s, a, r, s2, done)
 
     def sample(self, batch_size: int, *, beta: float = 0.4,
-               rng: np.random.Generator | None = None):
+               rng: _typing.Union[np.random.Generator, None] = None):
         rng = rng or np.random.default_rng()
         prio = self.priorities[: self.size] ** self.alpha
         probs = prio / prio.sum()

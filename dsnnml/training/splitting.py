@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from typing import NamedTuple
 
 import torch
@@ -33,7 +34,7 @@ def bin_labels(values: torch.Tensor, n_bins: int = 5) -> torch.Tensor:
 
 def stratified_split(
     labels: torch.Tensor,
-    ratios: tuple[float, float, float] = (0.7, 0.15, 0.15),
+    ratios: _typing.Tuple[float, float, float] = (0.7, 0.15, 0.15),
     seed: int = 0,
 ) -> SplitIndices:
     """按层标签分层抽样切分为 train/val/test 索引。

@@ -13,13 +13,14 @@ TrainingResult，不重新跑评估。schema_version 便于后端做兼容演进
 from __future__ import annotations
 
 import json
+import typing as _typing
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from dsnnml.training.metrics import MetricResult
 from dsnnml.training.evaluation_contract import regression_evaluation
+from dsnnml.training.metrics import MetricResult
 
 SCHEMA_VERSION = "1.0"
 
@@ -40,16 +41,16 @@ class ModelCard:
     architecture: str
     framework: str
     num_params: int
-    input_variables: list[str]
-    output_variables: list[str]
-    normalization: dict[str, Any]
-    training: dict[str, Any]
-    evaluation: dict[str, Any]
-    physics: dict[str, Any] = field(default_factory=dict)
-    artifacts: dict[str, Any] = field(default_factory=dict)
-    extra: dict[str, Any] = field(default_factory=dict)
+    input_variables: _typing.List[str]
+    output_variables: _typing.List[str]
+    normalization: _typing.Dict[str, Any]
+    training: _typing.Dict[str, Any]
+    evaluation: _typing.Dict[str, Any]
+    physics: _typing.Dict[str, Any] = field(default_factory=dict)
+    artifacts: _typing.Dict[str, Any] = field(default_factory=dict)
+    extra: _typing.Dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         d = {
             "schema_version": self.schema_version,
             "generated_at": self.generated_at,
@@ -72,7 +73,7 @@ class ModelCard:
         return d
 
 
-def _metrics_to_dict(m: MetricResult) -> dict[str, Any]:
+def _metrics_to_dict(m: MetricResult) -> _typing.Dict[str, Any]:
     return regression_evaluation({
         "summary": {
             "r2": m.r2,
@@ -86,13 +87,13 @@ def _metrics_to_dict(m: MetricResult) -> dict[str, Any]:
     })
 
 
-def _normalization_from_model(model) -> dict[str, Any]:
+def _normalization_from_model(model) -> _typing.Dict[str, Any]:
     """从模型 buffer 提取归一化统计量（兼容 PINN 包装器）。"""
     src = model
     if not hasattr(src, "output_mean") and hasattr(src, "base_model"):
         src = src.base_model
 
-    def _list(buf) -> list[float] | None:
+    def _list(buf) -> _typing.Union[_typing.List[float], None]:
         if buf is None:
             return None
         return [float(v) for v in buf.detach().flatten().tolist()]
@@ -137,16 +138,16 @@ class ModelReportGenerator:
         subject_name: str = "",
         architecture: str = "",
         framework: str = "pytorch",
-        input_variables: list[str] | None = None,
-        output_variables: list[str] | None = None,
-        hyperparams: dict[str, Any] | None = None,
-        physics: dict[str, Any] | None = None,
-        artifacts: dict[str, Any] | None = None,
-        extra: dict[str, Any] | None = None,
+        input_variables: _typing.Union[_typing.List[str], None] = None,
+        output_variables: _typing.Union[_typing.List[str], None] = None,
+        hyperparams: _typing.Union[_typing.Dict[str, Any], None] = None,
+        physics: _typing.Union[_typing.Dict[str, Any], None] = None,
+        artifacts: _typing.Union[_typing.Dict[str, Any], None] = None,
+        extra: _typing.Union[_typing.Dict[str, Any], None] = None,
     ) -> ModelCard:
         num_params = sum(p.numel() for p in model.parameters())
 
-        training_block: dict[str, Any] = dict(hyperparams or {})
+        training_block: _typing.Dict[str, Any] = dict(hyperparams or {})
         if training_result is not None:
             training_block.update({
                 "best_epoch": training_result.best_epoch,
@@ -177,7 +178,7 @@ class ModelReportGenerator:
             extra=dict(extra or {}),
         )
 
-    def save(self, card: ModelCard, path: str | Path) -> Path:
+    def save(self, card: ModelCard, path: _typing.Union[str, Path]) -> Path:
         out = Path(path)
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("w", encoding="utf-8") as f:

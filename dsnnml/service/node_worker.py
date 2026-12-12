@@ -10,6 +10,7 @@ import multiprocessing
 import os
 import tempfile
 import time
+import typing as _typing
 from pathlib import Path
 from typing import Any
 
@@ -147,7 +148,7 @@ class NodeProcessExecutor:
     def __init__(
         self,
         *,
-        timeout_seconds: float | None = None,
+        timeout_seconds: _typing.Union[float, None] = None,
         cancel_grace_seconds: float = 30.0,
         start_method: str = "spawn",
         require_parent_death_containment: bool = False,
@@ -166,7 +167,7 @@ class NodeProcessExecutor:
     @staticmethod
     def _context(
         request: NodeExecutionRequest,
-        cancellation_token: CancellationToken | None,
+        cancellation_token: _typing.Union[CancellationToken, None],
     ) -> NodeExecutionContext:
         envelope = request.envelope
         return NodeExecutionContext(
@@ -197,8 +198,8 @@ class NodeProcessExecutor:
         registry: NodeRunnerRegistry,
         request: NodeExecutionRequest,
         *,
-        observer: NodeExecutionObserver | None = None,
-        cancellation_token: CancellationToken | None = None,
+        observer: _typing.Union[NodeExecutionObserver, None] = None,
+        cancellation_token: _typing.Union[CancellationToken, None] = None,
         before_process_start=None,
         remaining_budget=None,
         on_process_stopped=None,
@@ -225,9 +226,9 @@ class NodeProcessExecutor:
         response_directory = None
         start_event = None
         observer_started = False
-        windows_job_handle: int | None = None
+        windows_job_handle: _typing.Union[int, None] = None
         containment_error = ""
-        termination: dict[str, Any] | None = None
+        termination: _typing.Union[_typing.Dict[str, Any], None] = None
         supervision_started = None
         supervise_hpo = False
         supervise_anomaly_hpo = False
@@ -357,7 +358,7 @@ class NodeProcessExecutor:
                 # The outer exception handler terminates it while still gated.
                 raise
             started_at = time.monotonic()
-            cancel_started_at: float | None = None
+            cancel_started_at: _typing.Union[float, None] = None
             while process.is_alive():
                 _check_remaining_budget(remaining_budget)
                 now = time.monotonic()

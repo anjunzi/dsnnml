@@ -1,0 +1,223 @@
+{
+  "cnn_source": {
+    "checkpoint_sha256": "dceba8c54d72ff6205c07c1daa91447588f9b58b6c646244ede7c5f06c3bf462",
+    "model_sha256": "68d978ad81f90f46ac6a972d8e782f1e5aad95479b457a30df3357175be7ea68",
+    "order_sha256": "746a41cf39b4d32e5bbf68d5882e4e13311ed26fe38df5850c467753893d600b",
+    "source_dataset_sha256": "02b1bbd8c836824c7f9e1f4ece66c347e47818d0e6fa790c90fc4a6b538090da",
+    "source_identity": "b5b99c82c424f0a8ff37825c622cde754a189d378374c1056b7428a1ebf7e03d",
+    "source_job_id": "cc7758404cd0",
+    "stage_sha256": "f96072dfdf67f495819eab4f4b8f4376ec7ea3bb28266c76b922cf24bd52d578"
+  },
+  "cnn_source_evidence": {
+    "checkpoint_sha256": "dceba8c54d72ff6205c07c1daa91447588f9b58b6c646244ede7c5f06c3bf462",
+    "contract": "cnn-temporal-source-v1",
+    "execution_fingerprint": "6233a3d22d3dd9fde45f24d3039b58d5756a1232448f2d437c8efc0b03d26624",
+    "feature_contract": {
+      "component_identity": {
+        "component_id": "custom:thermal-cnn",
+        "component_version": "1",
+        "definition_sha256": "c0bfd1ea5df504380772c463f79a4bf2be362d5fe01d92b105b7989fae3a73be"
+      },
+      "composition_training_supported": false,
+      "contract": "cnn-pooled-features-v1",
+      "description_zh": "回归头之前的全局池化特征；不是预测值、POD系数、空间节点或时序窗口。这里只校验结构，不加载权重或授予组合生产资格。",
+      "extraction_point": "pool(conv(normalized_grids)).flatten(1)",
+      "flat_input_shape": [
+        null,
+        24
+      ],
+      "global_pool": "avg",
+      "input_layout": "NCHW_C_order",
+      "input_shape": [
+        null,
+        2,
+        3,
+        4
+      ],
+      "input_variables": [
+        "temperature",
+        "pressure"
+      ],
+      "normalization": "pinned_source_input_mean_and_scale",
+      "output_denormalization": false,
+      "output_semantics": "latent_features_without_physical_units",
+      "output_shape": [
+        null,
+        6
+      ],
+      "production_port_available": false,
+      "regression_head_included": false,
+      "regression_output_variables": [
+        "mean_temperature",
+        "mean_pressure"
+      ],
+      "validation_scope": "structure_only",
+      "weights_verified": false
+    },
+    "input_mean": [
+      10.02398681640625,
+      199.73240661621094
+    ],
+    "input_scale": [
+      1.9355127811431885,
+      18.20644760131836
+    ],
+    "model_sha256": "68d978ad81f90f46ac6a972d8e782f1e5aad95479b457a30df3357175be7ea68",
+    "node_id": "cnn",
+    "order_sha256": "746a41cf39b4d32e5bbf68d5882e4e13311ed26fe38df5850c467753893d600b",
+    "source_dataset_sha256": "02b1bbd8c836824c7f9e1f4ece66c347e47818d0e6fa790c90fc4a6b538090da",
+    "source_job_id": "cc7758404cd0",
+    "stage_sha256": "f96072dfdf67f495819eab4f4b8f4376ec7ea3bb28266c76b922cf24bd52d578",
+    "structure": {
+      "component_definition": {
+        "architecture": {
+          "blocks": [
+            {
+              "activation": "relu",
+              "batch_norm": true,
+              "kernel_size": 3,
+              "out_channels": 4
+            },
+            {
+              "activation": "tanh",
+              "batch_norm": false,
+              "kernel_size": 1,
+              "out_channels": 6
+            }
+          ],
+          "contract": "cnn-sequential-v1",
+          "global_pool": "avg",
+          "head": {
+            "activation": "relu",
+            "dropout": 0.2,
+            "hidden_dims": [
+              5
+            ]
+          }
+        },
+        "base_component": "CNNFieldEncoder",
+        "component_id": "custom:thermal-cnn",
+        "component_version": "1",
+        "definition_sha256": "c0bfd1ea5df504380772c463f79a4bf2be362d5fe01d92b105b7989fae3a73be",
+        "display_name": "温度场自定义 CNN",
+        "schema_version": "1.0"
+      },
+      "grid_height": 3,
+      "grid_width": 4,
+      "input_variables": [
+        "temperature",
+        "pressure"
+      ],
+      "output_variables": [
+        "mean_temperature",
+        "mean_pressure"
+      ]
+    }
+  },
+  "dataset_identity": "beef149db9e62a63d67b5cde4ad9b39e7d98f7d7e392dc56294dec254ac69b80",
+  "execution_shape": "cnn_temporal_v1",
+  "geometry": {
+    "coordinate_system": null,
+    "coordinate_unit": null,
+    "kind": "fixed_regular_grid",
+    "physical_coordinates": null,
+    "spatial_shape": [
+      3,
+      4
+    ]
+  },
+  "inference": {
+    "batch_axis": 0,
+    "encoder": "frozen_embedded",
+    "flatten_order": "time_then_NCHW_C_order",
+    "inputs": [
+      {
+        "dtype": "float32",
+        "name": "grid_history",
+        "shape": [
+          "batch",
+          48
+        ]
+      }
+    ],
+    "native_reconstruction_requires_source": true,
+    "normalization": "embedded",
+    "output_order": "target_variable_order",
+    "outputs": [
+      {
+        "dtype": "float32",
+        "name": "next_targets",
+        "shape": [
+          "batch",
+          1
+        ]
+      }
+    ],
+    "state": "none",
+    "training_resume_supported": false
+  },
+  "lstm_definition": {
+    "architecture": {
+      "contract": "lstm-stacked-v1",
+      "dropout": 0.2,
+      "hidden_dims": [
+        4,
+        3
+      ]
+    },
+    "base_component": "LSTMBlackbox",
+    "component_id": "custom:lstm-small",
+    "component_version": "1",
+    "definition_sha256": "94341fdadcefeadc77f1a72f566407291a256ddf316450b4e9f886348c73af47",
+    "display_name": "小型时序组件",
+    "schema_version": "1.0"
+  },
+  "lstm_structure": {
+    "dropout": 0.2,
+    "hidden_dims": [
+      4,
+      3
+    ]
+  },
+  "model": {
+    "checksum": "sha256:be4dc0fc9eda69793b353f2ac3b4ad3821fb49c2a34897e02be5667a06bf1dcc",
+    "size_bytes": 12978
+  },
+  "model_identity": "092b481483d205f7943ca7cce0e3bdc9405a18aef350b6887c9cbb592d107c4d",
+  "order_checksum": "sha256:a2c11f60135286562487f2790668c382997c267bab7aa1b4f82e09bdb4915495",
+  "order_id": "po-297cf8929e3f",
+  "schema_version": "cnn-temporal-inference-metadata-v3",
+  "source_data": {
+    "cnn.training_data": {
+      "artifact_id": "cnn-temporal-minimal-v1",
+      "checksum": "sha256:e4dc82aad6012565b37a631680b5c3f156fc1b39b60881af3f70e84653b0d2a4",
+      "version": "synthetic-1"
+    }
+  },
+  "source_run_id": "acdfee7303bb",
+  "temporal": {
+    "mode": "observed_history_one_step",
+    "prediction_horizon_steps": 1,
+    "sampling_interval": 0.5,
+    "sequence_length": 2,
+    "time_unit": "s",
+    "training_window_stride": 1
+  },
+  "variables": {
+    "input_units": [
+      null,
+      null
+    ],
+    "inputs": [
+      "temperature",
+      "pressure"
+    ],
+    "names_source": "recipe",
+    "target_units": [
+      null
+    ],
+    "targets": [
+      "next_temperature"
+    ]
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "显式 POD/GNN/PODDecoder 原始推理说明 v1",
+  "description": "独立 inference_metadata 角色。原执行器生成，不替代模型卡、检查点或物理网格。Schema 仅检查结构；发布仍须原执行凭据、原订单身份及实际 ONNX 语义重验。",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "component", "source_run_id", "order_id", "order_checksum", "model", "source_data", "topology", "variables", "inference"],
+  "properties": {
+    "schema_version": {"const": "graph-field-inference-metadata-v1"},
+    "component": {"const": "GNNTopologyModel"},
+    "source_run_id": {"$ref": "#/$defs/label", "description": "原执行 Run，不在仅交付恢复时替换为新 Run。"},
+    "order_id": {"$ref": "#/$defs/label"},
+    "order_checksum": {"$ref": "#/$defs/digest", "description": "原订单规范 JSON 内容摘要，不是签名。"},
+    "model": {
+      "type": "object", "additionalProperties": false, "required": ["size_bytes", "checksum"],
+      "properties": {"size_bytes": {"type": "integer", "minimum": 1, "maximum": 268435456}, "checksum": {"$ref": "#/$defs/digest"}}
+    },
+    "source_data": {
+      "description": "原 POD 快照及 GNN 工况端口，必须绑定同一数据身份；不含本地路径或凭据。",
+      "type": "object", "minProperties": 2, "maxProperties": 2,
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["artifact_id", "version", "checksum"],
+        "properties": {"artifact_id": {"$ref": "#/$defs/label"}, "version": {"$ref": "#/$defs/label"}, "checksum": {"$ref": "#/$defs/digest"}}
+      }
+    },
+    "topology": {
+      "description": "环/扇区索引网格；位置编码无量纲，不等同 XYZ 或物理测点坐标。",
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "n_rings", "n_sectors", "node_count", "node_index", "layout", "physical_coordinates", "coordinate_unit", "position_encoding"],
+      "properties": {
+        "kind": {"const": "annulus_index_grid"},
+        "n_rings": {"type": "integer", "minimum": 1}, "n_sectors": {"type": "integer", "minimum": 1},
+        "node_count": {"type": "integer", "minimum": 1},
+        "node_index": {"const": "ring * n_sectors + sector"},
+        "layout": {"const": "node_major_variable_minor"},
+        "physical_coordinates": {"type": "null", "description": "本合同不交付真实物理坐标。"},
+        "coordinate_unit": {"type": "null"},
+        "position_encoding": {"const": "embedded_dimensionless_r_norm_sin_theta_cos_theta"}
+      }
+    },
+    "variables": {
+      "type": "object", "additionalProperties": false,
+      "required": ["inputs", "outputs", "names_source", "input_units", "output_units"],
+      "properties": {
+        "inputs": {"$ref": "#/$defs/names"}, "outputs": {"$ref": "#/$defs/names"},
+        "names_source": {"const": "recipe"},
+        "input_units": {"$ref": "#/$defs/units"}, "output_units": {"$ref": "#/$defs/units"}
+      }
+    },
+    "inference": {
+      "description": "无状态 cond→field；归一化未内嵌，POD 解码已内嵌，不做空间提升。",
+      "type": "object", "additionalProperties": false,
+      "required": ["inputs", "outputs", "state", "batch_axis", "input_normalization", "pod_decode", "spatial_lift"],
+      "properties": {
+        "inputs": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"allOf": [{"$ref": "#/$defs/tensor"}, {"properties": {"name": {"const": "cond"}}}]}},
+        "outputs": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"allOf": [{"$ref": "#/$defs/tensor"}, {"properties": {"name": {"const": "field"}}}]}},
+        "state": {"const": "none"}, "batch_axis": {"const": 0},
+        "input_normalization": {"const": "none"}, "pod_decode": {"const": "embedded"}, "spatial_lift": {"const": "none"}
+      }
+    }
+  },
+  "$defs": {
+    "label": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^(?!.*[\\u0000-\\u001f]).*\\S.*$"},
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
+    "units": {"description": "与变量同序；数据方未提供时为 null，不推测单位。", "type": "array", "minItems": 1, "items": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/label"}]}},
+    "tensor": {
+      "type": "object", "additionalProperties": false, "required": ["name", "dtype", "shape"],
+      "properties": {
+        "name": {"type": "string"}, "dtype": {"const": "float32"},
+        "shape": {"type": "array", "minItems": 2, "maxItems": 2, "prefixItems": [{"const": "batch"}, {"type": "integer", "minimum": 1}], "items": false}
+      }
+    }
+  }
+}

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Protocol
+import typing as _typing
+from typing import Any, Protocol
 
 from dsnnml.domain.cancellation import CancellationToken
 from dsnnml.service.node_executor_policy import NodeExecutorKind
@@ -24,9 +25,9 @@ class NodeExecutionBackend(Protocol):
         self,
         request: NodeExecutionRequest,
         *,
-        observer: NodeExecutionObserver | None = None,
-        payload: dict[str, Any] | None = None,
-        cancellation_token: CancellationToken | None = None,
+        observer: _typing.Union[NodeExecutionObserver, None] = None,
+        payload: _typing.Union[_typing.Dict[str, Any], None] = None,
+        cancellation_token: _typing.Union[CancellationToken, None] = None,
     ) -> NodeExecutionResult: ...
 
 
@@ -42,9 +43,9 @@ class InlineNodeExecutionBackend:
         self,
         request: NodeExecutionRequest,
         *,
-        observer: NodeExecutionObserver | None = None,
-        payload: dict[str, Any] | None = None,
-        cancellation_token: CancellationToken | None = None,
+        observer: _typing.Union[NodeExecutionObserver, None] = None,
+        payload: _typing.Union[_typing.Dict[str, Any], None] = None,
+        cancellation_token: _typing.Union[CancellationToken, None] = None,
     ) -> NodeExecutionResult:
         return self._registry.execute_request(
             request,
@@ -61,9 +62,9 @@ class NodeProcessExecutionBackend:
 
     def __init__(
         self,
-        registry_factory: Callable[[str], NodeRunnerRegistry],
+        registry_factory: _typing.Callable[[str], NodeRunnerRegistry],
         *,
-        executor_factory: Callable[[], NodeProcessExecutor] = NodeProcessExecutor,
+        executor_factory: _typing.Callable[[], NodeProcessExecutor] = NodeProcessExecutor,
     ) -> None:
         self._registry_factory = registry_factory
         self._executor_factory = executor_factory
@@ -72,15 +73,31 @@ class NodeProcessExecutionBackend:
         self,
         request: NodeExecutionRequest,
         *,
-        observer: NodeExecutionObserver | None = None,
-        payload: dict[str, Any] | None = None,
-        cancellation_token: CancellationToken | None = None,
+        observer: _typing.Union[NodeExecutionObserver, None] = None,
+        payload: _typing.Union[_typing.Dict[str, Any], None] = None,
+        cancellation_token: _typing.Union[CancellationToken, None] = None,
     ) -> NodeExecutionResult:
         request.validate()
         if payload is not None:
             raise ValueError("node_process backend cannot receive local payload")
         registry = self._registry_factory(request.envelope.component)
-        return self._executor_factory().execute(
+        executor = self._executor_factory()
+        from dsnnml.domain.temporal_graph import SHAPE
+
+        if (request.envelope.component == "PODDecoder"
+                and request.runtime.metadata.get("execution_shape") == SHAPE
+                and request.runtime.metadata.get("s3_strict_resume") is True):
+            import math
+
+            if not isinstance(executor, NodeProcessExecutor):
+                raise ValueError("strict temporal delivery requires its supervised process executor")
+            limit = executor.timeout_seconds
+            if limit is not None and (type(limit) not in (int, float) or not math.isfinite(limit) or limit <= 0):
+                raise ValueError("strict temporal delivery deadline is invalid")
+            # Training nodes retain their existing policy. A stricter owner
+            # deadline is preserved; the delivery worker never gains time.
+            executor.timeout_seconds = 30.0 if limit is None else min(limit, 30.0)
+        return executor.execute(
             registry,
             request,
             observer=observer,
@@ -92,7 +109,7 @@ class NodeExecutionBackendRegistry:
     """Resolve a policy result to exactly one service-owned dispatch backend."""
 
     def __init__(self) -> None:
-        self._backends: dict[NodeExecutorKind, NodeExecutionBackend] = {}
+        self._backends: _typing.Dict[NodeExecutorKind, NodeExecutionBackend] = {}
 
     def register(self, backend: NodeExecutionBackend) -> None:
         try:
@@ -103,7 +120,7 @@ class NodeExecutionBackendRegistry:
             raise ValueError(f"node execution backend already registered: {kind.value}")
         self._backends[kind] = backend
 
-    def kinds(self) -> tuple[NodeExecutorKind, ...]:
+    def kinds(self) -> _typing.Tuple[NodeExecutorKind, ...]:
         return tuple(self._backends)
 
     def execute(
@@ -111,9 +128,9 @@ class NodeExecutionBackendRegistry:
         kind: NodeExecutorKind,
         request: NodeExecutionRequest,
         *,
-        observer: NodeExecutionObserver | None = None,
-        payload: dict[str, Any] | None = None,
-        cancellation_token: CancellationToken | None = None,
+        observer: _typing.Union[NodeExecutionObserver, None] = None,
+        payload: _typing.Union[_typing.Dict[str, Any], None] = None,
+        cancellation_token: _typing.Union[CancellationToken, None] = None,
     ) -> NodeExecutionResult:
         try:
             normalized = NodeExecutorKind(kind)
@@ -132,7 +149,7 @@ class NodeExecutionBackendRegistry:
 
 def build_local_node_execution_backends(
     inline_registry: NodeRunnerRegistry,
-    process_registry_factory: Callable[[str], NodeRunnerRegistry],
+    process_registry_factory: _typing.Callable[[str], NodeRunnerRegistry],
 ) -> NodeExecutionBackendRegistry:
     """Build the two implemented backends without implying remote support."""
     registry = NodeExecutionBackendRegistry()

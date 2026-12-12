@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-publication-service-v3.schema.json",
+  "title": "S3 独立输出维护者配置（同网格时序组合v3）",
+  "description": "同网格POD→LSTM→PODDecoder专用交付版本；以execution_shape标识组合而不是新增组件。独立model/model_card/inference_metadata/manifest四角色，旧v1/v2原字节及含义不变。配置/存储合同不授算法运行或恢复资格，运行时须核对原始推理说明、可信回执、祖先、停止证明及原字节预算。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profile",
+    "execution_shape"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "s3-publication-service-v3",
+      "description": "独立输出配置版本；不得替代只读输入配置。"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "endpoint_url",
+        "bucket",
+        "read_prefixes",
+        "write_prefixes"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "description": "输出配置标识，不能与输入配置同名。"
+        },
+        "endpoint_url": {
+          "type": "string",
+          "pattern": "^https://",
+          "description": "维护者批准的 HTTPS origin；运行时拒绝用户信息、业务路径、查询、片段及 1..65535 之外的显式端口。不得由前端指定。"
+        },
+        "bucket": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 63,
+          "pattern": "^[a-z0-9][a-z0-9.-]*[a-z0-9]$",
+          "description": "输出桶；需由运维配置版本管理和最小权限，此加载器不创建桶。"
+        },
+        "read_prefixes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/prefix"
+          },
+          "description": "仅用于写后完整回读，必须与 write_prefixes 完全相同，不得借此扩大数据集权限。"
+        },
+        "write_prefixes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/prefix"
+          },
+          "description": "唯一显式输出前缀；与同 origin/桶的输入范围不允许相等、包含或被包含。别名/DNS 和远端权限仍需维护者审计。"
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "default": "us-east-1",
+          "description": "签名区域，须与存储服务配置一致。"
+        },
+        "ca_bundle": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "受审 CA 绝对普通文件路径，文件及祖先不能为链接；null 使用系统信任，不能关闭 TLS 验证。"
+        },
+        "max_object_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456,
+          "default": 67108864,
+          "description": "单对象大小上限，单位字节；不能超过总交付预算。"
+        },
+        "max_publication_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456,
+          "default": 268435456,
+          "description": "发布对象集合的总字节预算，最大 256MiB；后续执行器必须实际累计核对，不是训练预算。"
+        },
+        "transfer_timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "default": 60,
+          "description": "单次传输时限，单位秒；不是 Run 总时限或恢复预算。"
+        }
+      }
+    },
+    "execution_shape": {
+      "const": "same_grid_temporal_v1",
+      "description": "预置POD→LSTM→PODDecoder同网格观测历史单步预测的执行形态；不是组件ID，不允许候选、联合训练或其它组合。"
+    }
+  },
+  "$defs": {
+    "prefix": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}/$",
+      "not": {
+        "pattern": "(^|/)(\\.\\.?|)/"
+      },
+      "description": "以斜杠结尾的 ASCII 子前缀；禁止空段、点段、父目录段及百分号编码。"
+    }
+  }
+}

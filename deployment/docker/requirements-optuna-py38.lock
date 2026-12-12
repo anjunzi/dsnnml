@@ -1,3 +1,4 @@
+# Controlled Python 3.8 compatibility candidate; not a maintained production baseline.
 # Candidate CPython 3.8/Linux CPU Optuna profile; additive to the service lock.
 # Observed local versions, not approved wheel sources or production qualification.
 # Deliberately excludes unrelated development tools in the broad train extra.

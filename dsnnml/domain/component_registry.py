@@ -7,16 +7,20 @@ UI from advertising every importable class as a production-ready component.
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from dsnnml.domain.image_classification import COMPONENT as IMAGE_COMPONENT
+from dsnnml.domain.image_classification import PARAMETERS as IMAGE_PARAMETERS
+from dsnnml.domain.image_classification import SHAPE as IMAGE_SHAPE
 from dsnnml.domain.modal_parameters import DEFAULTS as MODAL_DEFAULTS
 
 CapabilityStatus = Literal["production", "library", "planned"]
 COMPONENT_CATALOG_SCHEMA_VERSION = "2.0"
 
 
-_TYPE_SCHEMAS: dict[str, dict[str, Any]] = {
+_TYPE_SCHEMAS: _typing.Dict[str, _typing.Dict[str, Any]] = {
     "bool": {"type": "boolean"},
     "float": {"type": "number"},
     "int": {"type": "integer"},
@@ -26,7 +30,7 @@ _TYPE_SCHEMAS: dict[str, dict[str, Any]] = {
 }
 
 
-def _json_schema_for(type_name: str) -> dict[str, Any]:
+def _json_schema_for(type_name: str) -> _typing.Dict[str, Any]:
     """Translate an internal type label into a standard JSON Schema fragment."""
 
     from dsnnml.domain.algorithm_definition import CONTRACTS, algorithm_definition_schema
@@ -84,10 +88,10 @@ class PortCapability:
     name: str
     data_kind: str
     required: bool = True
-    artifact_formats: tuple[str, ...] = ()
+    artifact_formats: _typing.Tuple[str, ...] = ()
     description: str = ""
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         return {
             "name": self.name,
             "data_kind": self.data_kind,
@@ -103,13 +107,13 @@ class NodeContractCapability:
 
     contract_id: str
     description: str = ""
-    execution_shapes: tuple[str, ...] = ()
-    recipe_ids: tuple[str, ...] = ()
-    input_ports: tuple[PortCapability, ...] = ()
-    output_ports: tuple[PortCapability, ...] = ()
-    parameter_names: tuple[str, ...] = ()
+    execution_shapes: _typing.Tuple[str, ...] = ()
+    recipe_ids: _typing.Tuple[str, ...] = ()
+    input_ports: _typing.Tuple[PortCapability, ...] = ()
+    output_ports: _typing.Tuple[PortCapability, ...] = ()
+    parameter_names: _typing.Tuple[str, ...] = ()
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         return {
             "contract_id": self.contract_id,
             "description": self.description,
@@ -129,18 +133,18 @@ class ComponentCapability:
     status: CapabilityStatus
     trainable: bool = False
     training_only: bool = False
-    export_formats: tuple[str, ...] = ()
-    planned_formats: tuple[str, ...] = ()
-    readiness_checks: tuple[str, ...] = ()
-    parameter_types: dict[str, str] = field(default_factory=dict)
-    default_parameters: dict[str, Any] = field(default_factory=dict)
-    required_parameters: tuple[str, ...] = ()
-    parameter_descriptions: dict[str, str] = field(default_factory=dict)
+    export_formats: _typing.Tuple[str, ...] = ()
+    planned_formats: _typing.Tuple[str, ...] = ()
+    readiness_checks: _typing.Tuple[str, ...] = ()
+    parameter_types: _typing.Dict[str, str] = field(default_factory=dict)
+    default_parameters: _typing.Dict[str, Any] = field(default_factory=dict)
+    required_parameters: _typing.Tuple[str, ...] = ()
+    parameter_descriptions: _typing.Dict[str, str] = field(default_factory=dict)
     node_contracts_complete: bool = True
-    node_contracts: tuple[NodeContractCapability, ...] = ()
+    node_contracts: _typing.Tuple[NodeContractCapability, ...] = ()
     description: str = ""
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         properties = {}
         from dsnnml.domain.parameter_localization import localized_parameter_schema
 
@@ -153,6 +157,9 @@ class ComponentCapability:
                 schema["default"] = self.default_parameters[name]
             properties[name] = localized_parameter_schema(name, schema, description or "")
         constraints = {}
+        if self.component == IMAGE_COMPONENT:
+            for name, (lo, hi, _) in IMAGE_PARAMETERS.items():
+                properties[name].update(minimum=lo, maximum=hi)
         if self.component == "ModalTruncationCompensator":
             for name in ("n_low", "hidden", "epochs", "batch_size", "early_stopping_patience"):
                 properties[name]["minimum"] = 1
@@ -209,6 +216,23 @@ def _port(
 
 
 _CATALOG = (
+    ComponentCapability(
+        component=IMAGE_COMPONENT, display_name="ResNet-18 图片分类（CIFAR-100 基准）",
+        kind="neural_network", status="production", trainable=True, export_formats=("onnx",),
+        parameter_types={"epochs": "int", "batch_size": "int", "lr": "float", "seed": "int"},
+        default_parameters={name: spec[2] for name, spec in IMAGE_PARAMETERS.items()},
+        parameter_descriptions={"epochs": "最大训练轮数，只用验证集选择最佳轮次。",
+                                "batch_size": "CPU 训练批大小，与 ONNX 推理批大小无关。",
+                                "lr": "训练使用的学习率。", "seed": "训练初始化和训练分区打乱种子。"},
+        node_contracts=(NodeContractCapability(
+            contract_id="standalone_cifar100_classification", execution_shapes=(IMAGE_SHAPE,),
+            description="独立分类，固定 RGB 32×32、100 类；仅 Linux CPU、本地子集和 fresh ONNX。",
+            input_ports=(_port("training_data", "dataset", "npz", description="固定版本 CIFAR-100 千张子集。"),),
+            output_ports=(_port("predictions", "model", "onnx", description="100 类有序 logits 的 ONNX 模型。"),),
+            parameter_names=tuple(IMAGE_PARAMETERS),
+        ),),
+        description="固定 ResNet-18，独立于网格 CNN；不支持 GPU、续训、对象存储或架构编辑。",
+    ),
     ComponentCapability(
         component="ModalTruncationCompensator", display_name="POD 模态截断补偿",
         kind="neural_network", status="production", trainable=True, export_formats=("onnx",),
@@ -1110,7 +1134,7 @@ _CATALOG = (
 )
 
 
-def component_catalog(*, status: CapabilityStatus | None = None) -> list[ComponentCapability]:
+def component_catalog(*, status: _typing.Union[CapabilityStatus, None] = None) -> _typing.List[ComponentCapability]:
     if status is None:
         return list(_CATALOG)
     return [item for item in _CATALOG if item.status == status]

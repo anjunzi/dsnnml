@@ -1,0 +1,129 @@
+{
+  "component": "GNNTopologyModel",
+  "gnn_definition": {
+    "architecture": {
+      "aggregator": "gat",
+      "attn_leaky_slope": 0.2,
+      "contract": "gnn-annulus-v1",
+      "dropout": 0,
+      "hidden_dim": 8,
+      "n_heads": 2,
+      "n_layers": 1
+    },
+    "base_component": "GNNTopologyModel",
+    "component_id": "custom:gnn-small",
+    "component_version": "1",
+    "definition_sha256": "fc037b0b4007a9529cbe16076851705b969b04ac7b70836257f44c1d1064d0cd",
+    "display_name": "小型环面GNN",
+    "schema_version": "1.0"
+  },
+  "gnn_structure": {
+    "aggregator": "gat",
+    "attn_leaky_slope": 0.2,
+    "dropout": 0,
+    "hidden_dim": 8,
+    "n_heads": 2,
+    "n_layers": 1
+  },
+  "graph_checksum": "sha256:f999b3008402a81b3892b00b14a59275de4fafb06bd66ccab3fe13995e244cc6",
+  "inference": {
+    "batch_axis": 0,
+    "input_normalization": "none",
+    "inputs": [
+      {
+        "dtype": "float32",
+        "name": "cond",
+        "shape": [
+          "batch",
+          4
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "dtype": "float32",
+        "name": "field",
+        "shape": [
+          "batch",
+          8
+        ]
+      }
+    ],
+    "pod_decode": "embedded",
+    "spatial_lift": "none",
+    "state": "none"
+  },
+  "model": {
+    "checksum": "sha256:3976a9c33478e0d13210297ad58555ebc7bae261eddaddd6cf6b18192ee19bd6",
+    "size_bytes": 11525
+  },
+  "order_checksum": "sha256:c99d26f2dd3f002969ebb1dabd16e87b02faf89c7bebef9401547caf1f8ae85d",
+  "order_id": "po-1ecff6e7d45b",
+  "pod": {
+    "basis_transpose": {
+      "checksum": "sha256:a774081cee38c93272bf4108d9c62bcc5f1cdc4f3ce8115f2eb41b89574d6f01",
+      "dtype": "float32",
+      "initializer": "onnx::MatMul_133",
+      "shape": [
+        3,
+        8
+      ]
+    },
+    "field_dim": 8,
+    "field_mean": {
+      "checksum": "sha256:feab451bcf1ab9bc675cfdc4829f139d60503d007aef70620014922dc1c3d3e4",
+      "dtype": "float32",
+      "initializer": "model.field_mean",
+      "shape": [
+        8
+      ]
+    },
+    "n_modes": 3
+  },
+  "schema_version": "graph-field-inference-metadata-v2",
+  "source_data": {
+    "network.conditions": {
+      "artifact_id": "minimal-field-chain-v1",
+      "checksum": "sha256:a8098fb4fa828af673d0ab389d26e08dd257e20d959122b467a33aaf3ab3fcb0",
+      "version": "v1"
+    },
+    "pod.snapshots": {
+      "artifact_id": "minimal-field-chain-v1",
+      "checksum": "sha256:a8098fb4fa828af673d0ab389d26e08dd257e20d959122b467a33aaf3ab3fcb0",
+      "version": "v1"
+    }
+  },
+  "source_run_id": "ce8617554c61",
+  "topology": {
+    "coordinate_unit": null,
+    "kind": "annulus_index_grid",
+    "layout": "node_major_variable_minor",
+    "n_rings": 2,
+    "n_sectors": 4,
+    "node_count": 8,
+    "node_index": "ring * n_sectors + sector",
+    "physical_coordinates": null,
+    "position_encoding": "embedded_dimensionless_r_norm_sin_theta_cos_theta"
+  },
+  "variables": {
+    "input_units": [
+      null,
+      null,
+      null,
+      null
+    ],
+    "inputs": [
+      "baffle_position_x",
+      "baffle_opening_theta",
+      "DPCP",
+      "DPTOT"
+    ],
+    "names_source": "recipe",
+    "output_units": [
+      null
+    ],
+    "outputs": [
+      "distortion_field_reconstructed"
+    ]
+  }
+}

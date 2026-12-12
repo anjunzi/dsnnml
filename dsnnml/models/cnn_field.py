@@ -12,6 +12,7 @@ encode() 保留为算法库接口；特征与 GNN 的生产组合尚未接线，
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 
 import torch
@@ -21,7 +22,7 @@ import torch.nn as nn
 @dataclass
 class CNNFieldConfig:
     in_channels: int                         # 输入通道数（如多物理量场）
-    channels: list[int] = field(default_factory=lambda: [64, 128, 256])
+    channels: _typing.List[int] = field(default_factory=lambda: [64, 128, 256])
     n_outputs: int = 1                       # 回归头输出维（0=仅出特征向量）
     kernel_size: int = 3
 
@@ -36,7 +37,7 @@ class CNNFieldEncoder(nn.Module):
         super().__init__()
         self.config = config
         k, pad = config.kernel_size, config.kernel_size // 2
-        blocks: list[nn.Module] = []
+        blocks: _typing.List[nn.Module] = []
         c_in = config.in_channels
         for c_out in config.channels:
             blocks += [

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-publication-execution.schema.json",
+  "title": "独立发布调用的启动与停止记录（算法内部）",
+  "description": "服务端原Run事务维护，非HTTP请求或客户端证明。只覆盖已登记同步发布调用及原发布进程，不推断子进程树停止，不复用训练returned，不支持旧任务补造记录、克隆宿主或任意数据库迁移。调用范围还须由后续发布协调实现限定；此记录本身不授予发布、恢复或成功资格。",
+  "type": "object", "additionalProperties": false,
+  "required": ["contract", "scope", "nonce", "binding", "owner", "thread_id", "state", "outcome", "stop_observation"],
+  "properties": {
+    "contract": {"const": "s3-publication-execution-v1", "description": "与训练监督独立的发布调用记录版本。"},
+    "scope": {"const": "recorded_publisher_process_only", "description": "只证明已登记调用/单进程；不能替代整项任务或任意后代链停止证明。"},
+    "nonce": {"type": "string", "pattern": "^[0-9a-f]{32}$", "description": "服务端为本次调用生成的一次性标识；不接受请求方提供或重复启动。"},
+    "binding": {"$ref": "#/$defs/hex", "description": "绑定数据库规范路径、权威订单、Run执行身份、原意图摘要、进程与线程身份；不是客户端自签即可可信。"},
+    "owner": {
+      "type": "object", "additionalProperties": false, "required": ["identity", "sha256"],
+      "description": "复用现有本机进程身份采集，Windows/Linux运行时完整重验同宿主范围、创建身份及摘要；不从客户端PID发现或补证。",
+      "properties": {
+        "identity": {
+          "type": "object", "additionalProperties": false, "required": ["contract", "scope", "pid", "created"],
+          "properties": {
+            "contract": {"const": "pod-process-identity-v1"},
+            "scope": {"type": "object", "description": "现有进程身份模块产生的平台/命名空间或宿主摘要，具体内容由该模块验证，不当作远端宿主认证。"},
+            "pid": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+            "created": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615}
+          }
+        },
+        "sha256": {"$ref": "#/$defs/hex"}
+      }
+    },
+    "thread_id": {"type": "integer", "minimum": 1, "description": "本次同步调用的拥有者线程；复制凭据到其它线程不允许写回执或关闭调用。不是线程退出探测。"},
+    "state": {"enum": ["active", "returned", "stopped"], "description": "active=未确认返回/退出；returned=拥有者认证的调用返回；stopped=现场核对原进程已退出并持久登记。都不是Run成功。"},
+    "outcome": {"enum": [null, "normal", "exception", "process_exit"], "description": "仅调用终结方式；normal也不代表远端完整发布或业务批准。"},
+    "stop_observation": {
+      "description": "只有原进程退出闭合时保存OS观察；存储或观察失败不猜测停止，不得由训练返回或超时替代。",
+      "oneOf": [
+        {"type": "null"},
+        {"type": "object", "additionalProperties": false, "required": ["scope", "status", "reason"],
+         "properties": {"scope": {"const": "single_process_only"}, "status": {"const": "stopped"},
+                        "reason": {"enum": ["original_pid_absent", "pid_reused", "original_process_terminated"]}}}
+      ]
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"state": {"const": "active"}}}, "then": {"properties": {"outcome": {"type": "null"}, "stop_observation": {"type": "null"}}}},
+    {"if": {"properties": {"state": {"const": "returned"}}}, "then": {"properties": {"outcome": {"enum": ["normal", "exception"]}, "stop_observation": {"type": "null"}}}},
+    {"if": {"properties": {"state": {"const": "stopped"}}}, "then": {"properties": {"outcome": {"const": "process_exit"}, "stop_observation": {"type": "object"}}}}
+  ],
+  "$defs": {"hex": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+}

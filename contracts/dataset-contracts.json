@@ -2,6 +2,18 @@
   "schema_version": "1.0",
   "contracts": [
     {
+      "contract_id": "cifar100-train-subset-v1",
+      "display_name": "CIFAR-100 千张分类基准只读预检",
+      "format": "npz",
+      "consumers": ["ResNet18ImageClassifier"],
+      "bindings": ["<image-node-id>.training_data"],
+      "required_members": ["images", "labels", "source_indices", "split"],
+      "shape_rules": ["images=(1000,3,32,32) uint8 RGB NCHW；labels/source_indices/split各长1000"],
+      "ordering_rules": ["按行对齐；细类ID 0..99；官方训练行号声明0..49999且不重复；分区0/1/2每类8/1/1张"],
+      "minimums": {"images": 1000},
+      "notes": ["仅检查固定版本、本地文件与SHA-256，压缩文件不超过4 MiB；不校验来源真实性，整单准入由生产预检独立决定"]
+    },
+    {
       "contract_id": "pod-continuous-source-v1",
       "display_name": "POD连续源算子单文件检查",
       "consumers": [

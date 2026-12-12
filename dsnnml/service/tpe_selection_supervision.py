@@ -695,6 +695,13 @@ def inspect_selection_delivery_closure(root, record, authorities, *, _pending_re
     from dsnnml.service.tpe_failure_completion import _digest, _final
 
     run, order = record["run"], record["order"]
+    if os.path.lexists(root / "tpe-postexport-failure-completion"):
+        from dsnnml.service.linux_tpe_postexport import inspect_postexport_closure
+
+        # Structural historical binding can read the exact DB-committed
+        # snapshot while its pinned old status replica awaits repair. This
+        # never replaces downstream full cost/artifact validation or repairs it.
+        return inspect_postexport_closure(root, record, authorities, _pending_replica=True)
     if "tpe_finalization" in run or os.path.lexists(root / "tpe-finalization-failure-completion"):
         from dsnnml.service.tpe_completion import inspect_selected_finalization_binding
 

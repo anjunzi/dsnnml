@@ -73,6 +73,18 @@ def open_prepared_field_candidate(workspace, recipe, artifact, *, check=lambda p
     here; its files must pass the shared role reader before any training starts.
     Public admission and job persistence remain separate.
     """
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    observed_paths = set()
+
+    def guard(path):
+        require_independent_path(path)
+        observed_paths.add(path)
+
+    def recheck():
+        for path in observed_paths:
+            require_independent_path(path)
+
     _frozen(recipe)
     parameters = recipe["nodes"][0]["parameters"]
     spec = copy.deepcopy(parameters.get("incremental"))
@@ -84,27 +96,32 @@ def open_prepared_field_candidate(workspace, recipe, artifact, *, check=lambda p
         raise ValueError("field parent must be another owned Run")
     check("field_candidate_parent_order")
     order_path = parent_path / "order.json"
-    order_bytes = _read_file(order_path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
+    order_bytes = _read_file(order_path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING",
+                             read_guard=guard)
     order = json.loads(order_bytes)
     if not isinstance(order, dict) or _frozen(order["recipe_snapshot"]) != _frozen(recipe):
         raise ValueError("field candidate must freeze complete parent recipe except budget/seed")
     graph, fingerprint, candidate_id = field_order_identity(order)
     pins = {key: spec[key] for key in ("parent_job_id", "checkpoint_sha256", "model_sha256")}
     details = read_field_parent_details(parent_path, pins, graph, execution_fingerprint=fingerprint,
-        candidate_id=candidate_id, check=lambda: check("field_candidate_parent"))
+        candidate_id=candidate_id, check=lambda: check("field_candidate_parent"), read_guard=guard)
     model, evidence = details.model, details.evidence
-    location = _stage_snapshot_location(parent_path, "FieldSurrogate", "checkpoint", pins)
+    location = _stage_snapshot_location(parent_path, "FieldSurrogate", "checkpoint", pins, read_guard=guard)
     with open_field_candidate_data(artifact, sequence_length=model.config.seq_len, stride=evidence["stride"],
-            condition_variables=model.config.cond_variables, field_variables=model.config.field_variables, check=check) as (_, arrays, identity):
+            condition_variables=model.config.cond_variables, field_variables=model.config.field_variables,
+            check=check, read_guard=guard) as (_, arrays, identity):
         observed = validate_field_candidate_arrays(model, evidence, arrays, budget["batch_size"], check=check)
         if observed != identity:
             raise ValueError("field candidate data identity changed")
+        recheck()
         yield PreparedFieldCandidate(model, evidence, details.fit_report, arrays, identity, budget, spec,
                                      field_parent_identity(model, evidence), details.root_fit)
     check("field_candidate_parent_exit")
-    if (_read_file(order_path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING") != order_bytes
-            or _stage_snapshot_location(parent_path, "FieldSurrogate", "checkpoint", pins) != location):
+    if (_read_file(order_path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING",
+                   read_guard=guard) != order_bytes
+            or _stage_snapshot_location(parent_path, "FieldSurrogate", "checkpoint", pins, read_guard=guard) != location):
         raise ValueError("field parent order/stage changed during use")
     # Recheck the actual files and status, not just unchanged JSON declarations.
     read_field_parent_details(parent_path, pins, graph, execution_fingerprint=fingerprint,
-        candidate_id=candidate_id, check=lambda: check("field_candidate_parent_exit"))
+        candidate_id=candidate_id, check=lambda: check("field_candidate_parent_exit"), read_guard=guard)
+    recheck()

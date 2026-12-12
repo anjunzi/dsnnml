@@ -15,7 +15,7 @@ _SLOT = threading.BoundedSemaphore(1)
 TIMEOUT_SECONDS = 45
 
 
-def sac_parent_preview(repository, jobs_root, job_id, *, candidate_request=None):
+def sac_parent_preview(repository, jobs_root, job_id, *, candidate_request=None, read_guard=None):
     """Authority-bracketed numerical observation, never a reusable permit.
 
     Process isolation/time/byte budgets are not an OS sandbox or hard RSS cap.
@@ -25,12 +25,28 @@ def sac_parent_preview(repository, jobs_root, job_id, *, candidate_request=None)
         raise CandidateParentError("SAC_PARENT_PREVIEW_BUSY", "已有SAC父模型预检运行，请稍后重试。", 409)
     try:
         record = repository.get_run_with_order(job_id)
-        observation = inspect_sac_parent_files(repository, jobs_root, job_id)
+        observation = inspect_sac_parent_files(repository, jobs_root, job_id, read_guard=read_guard)
+        guarded_environments = []
+        if read_guard is not None:
+            from dsnnml.domain.artifacts import ArtifactRef
+
+            # Check source environment before a separate numerical process can
+            # open it. The callback is trusted service context, never HTTP data.
+            for binding in record["order"]["data_bindings"].values():
+                local = ArtifactRef.from_value(binding).local_uri_path()
+                if local is not None:
+                    read_guard(local)
+                    guarded_environments.append(local)
         if candidate_request is not None:
             from dsnnml.domain.sac_candidate_request import resolve_sac_candidate_request
             from dsnnml.service.sac_candidate_parent_contract import parent_training_parameters
 
             resolve_sac_candidate_request(candidate_request, parent_training_parameters(record["order"]))
+            if read_guard is not None:
+                local = ArtifactRef.from_value(candidate_request["environment"]).local_uri_path()
+                if local is not None:
+                    read_guard(local)
+                    guarded_environments.append(local)
         request = json.dumps({"root": str(Path(jobs_root).absolute() / job_id),
                               "order": record["order"], "observation": observation,
                               "candidate_request": candidate_request}, allow_nan=False).encode("utf-8")
@@ -49,10 +65,12 @@ def sac_parent_preview(repository, jobs_root, job_id, *, candidate_request=None)
             if len(raw) > 64 * 1024:
                 raise ValueError("oversized SAC preview result")
             result = json.loads(raw)
+        for local in guarded_environments:
+            read_guard(local)
         if (result.get("parent_job_id") != job_id or result.get("numerical_status") != "verified"
                 or result.get("submission_status") != "not_available"
                 or result.get("control_semantics_sha256") != observation["control_semantics_sha256"]
-                or inspect_sac_parent_files(repository, jobs_root, job_id) != observation
+                or inspect_sac_parent_files(repository, jobs_root, job_id, read_guard=read_guard) != observation
                 or repository.get_run_with_order(job_id) != record):
             raise ValueError("SAC parent changed during numerical preview")
         if candidate_request is not None:

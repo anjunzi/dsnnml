@@ -1,6 +1,6 @@
 """Chinese public contracts for bounded dual-model transition evaluation."""
-
-from typing import List, Literal
+import typing as _typing
+from typing import Literal
 
 from pydantic import BaseModel, Field, StrictInt
 
@@ -14,10 +14,10 @@ from dsnnml.service.benchmark_evidence_schemas import (
 class TransitionVariables(BaseModel):
     model_config = {"extra": "forbid", "strict": True, "allow_inf_nan": False}
     model_sha256: str = Field(..., pattern=r"^[0-9a-f]{64}$", description="固定ONNX完整字节SHA256。")
-    input_names: List[str] = Field(..., min_length=1, max_length=32, description="按输入列顺序声明的唯一变量名，双方须一致。")
-    input_units: List[str] = Field(..., min_length=1, max_length=32, description="按输入列顺序声明单位；不自动换算。")
-    output_names: List[str] = Field(..., min_length=1, max_length=4096, description="按输出列顺序声明唯一变量名；双方须一致。")
-    output_units: List[str] = Field(..., min_length=1, max_length=4096, description="对应输出单位；声明一致不代表已认证物理语义。")
+    input_names: _typing.List[str] = Field(..., min_length=1, max_length=32, description="按输入列顺序声明的唯一变量名，双方须一致。")
+    input_units: _typing.List[str] = Field(..., min_length=1, max_length=32, description="按输入列顺序声明单位；不自动换算。")
+    output_names: _typing.List[str] = Field(..., min_length=1, max_length=4096, description="按输出列顺序声明唯一变量名；双方须一致。")
+    output_units: _typing.List[str] = Field(..., min_length=1, max_length=4096, description="对应输出单位；声明一致不代表已认证物理语义。")
 
 
 class TransitionSource(TransitionVariables):
@@ -39,8 +39,8 @@ class TransitionRequest(BaseModel):
     model_config = {"extra": "forbid", "strict": True, "allow_inf_nan": False}
     high: TransitionSource = Field(..., description="窗口前权重1的一侧，不凭名称认证高保真。")
     low: TransitionSource = Field(..., description="窗口后权重1的一侧；必须输出相同物理量和布局。")
-    inputs: List[List[Number]] = Field(..., min_length=1, max_length=2048, description="每行同送两模型的显式输入；float32有限，最多32列。")
-    times: List[Number] = Field(..., min_length=1, max_length=2048, description="与输入等长的有限非递减时间；不推进在线会话。")
+    inputs: _typing.List[_typing.List[Number]] = Field(..., min_length=1, max_length=2048, description="每行同送两模型的显式输入；float32有限，最多32列。")
+    times: _typing.List[Number] = Field(..., min_length=1, max_length=2048, description="与输入等长的有限非递减时间；不推进在线会话。")
     window: TransitionWindow = Field(..., description="平滑窗口与阶次；最多8192个输出标量。")
 
 
@@ -49,11 +49,11 @@ class TransitionNumericalReport(BaseModel):
     high: TransitionModel = Field(..., description="高侧模型摘要与声明语义。")
     low: TransitionModel = Field(..., description="低侧模型摘要与声明语义。")
     window: TransitionWindow = Field(..., description="实际采用的过渡窗口。")
-    times: List[Number] = Field(..., description="实际评估时间序列。")
-    high_weights: List[Number] = Field(..., description="各时刻高侧权重；低侧权重为1减此值。")
-    high_outputs: List[List[Number]] = Field(..., description="高侧实际模型输出。")
-    low_outputs: List[List[Number]] = Field(..., description="低侧实际模型输出。")
-    outputs: List[List[Number]] = Field(..., description="父进程已复核的逐元素混合输出。")
+    times: _typing.List[Number] = Field(..., description="实际评估时间序列。")
+    high_weights: _typing.List[Number] = Field(..., description="各时刻高侧权重；低侧权重为1减此值。")
+    high_outputs: _typing.List[_typing.List[Number]] = Field(..., description="高侧实际模型输出。")
+    low_outputs: _typing.List[_typing.List[Number]] = Field(..., description="低侧实际模型输出。")
+    outputs: _typing.List[_typing.List[Number]] = Field(..., description="父进程已复核的逐元素混合输出。")
     input_request_sha256: str = Field(..., description="数值层完整请求规范JSON摘要。")
     model_execution_verified: bool = Field(..., description="成功为true，两侧均实际推理。")
     physical_semantics_verified: bool = Field(..., description="固定false，不认证物理语义。")

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/field-inference-metadata-v1.schema.json",
+  "title": "固定FieldSurrogate原始推理元数据",
+  "description": "原执行生成，最多32MiB。此Schema只校验结构；服务还须核对可信回执、原订单、坐标数量/顺序、有限值、变量与真实ONNX签名及模型摘要。不是发布、恢复或生产资格。显式GNN不使用本内容版本。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "component", "source_run_id", "order_id", "order_checksum", "model", "source_data", "geometry", "variables", "inference"],
+  "properties": {
+    "schema_version": {"const": "field-inference-metadata-v1", "description": "内容版本，独立于存储清单v2。"},
+    "component": {"const": "FieldSurrogate"},
+    "source_run_id": {"$ref": "#/$defs/id", "description": "生成文件的原始Run，不因仅发布重试改变。"},
+    "order_id": {"$ref": "#/$defs/id"},
+    "order_checksum": {"$ref": "#/$defs/checksum", "description": "原订单规范化JSON的摘要，来源身份由服务端另行认证。"},
+    "model": {
+      "type": "object", "additionalProperties": false,
+      "required": ["size_bytes", "checksum"],
+      "properties": {"size_bytes": {"type": "integer", "minimum": 1, "maximum": 268435456}, "checksum": {"$ref": "#/$defs/checksum"}}
+    },
+    "source_data": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact_id", "version", "checksum", "contract_id"],
+      "description": "原输入的不可变身份；不包含本地路径、连接凭据或可变下载地址。",
+      "properties": {
+        "artifact_id": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "checksum": {"$ref": "#/$defs/checksum"},
+        "contract_id": {"type": ["string", "null"]}
+      }
+    },
+    "geometry": {
+      "type": "object", "additionalProperties": false,
+      "required": ["layout", "node_count", "coordinate_dim", "coordinates", "coordinate_system", "coordinate_unit", "coordinates_checksum"],
+      "properties": {
+        "layout": {"const": "point_major_variable_minor", "description": "场向量按点优先、变量次序展开；不得自行重排网格。"},
+        "node_count": {"type": "integer", "minimum": 1},
+        "coordinate_dim": {"enum": [2, 3]},
+        "coordinates": {"type": "array", "minItems": 1, "items": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "number"}}, "description": "原dense_coords的原顺序；所有数值必须有限，运行时交叉核对行列数。"},
+        "coordinate_system": {"$ref": "#/$defs/nullableLabel", "description": "数据维护方声明；未知时null，不推断坐标系。"},
+        "coordinate_unit": {"$ref": "#/$defs/nullableLabel", "description": "数据维护方声明；未知时null，不自动单位换算。"},
+        "coordinates_checksum": {"$ref": "#/$defs/checksum", "description": "坐标规范化JSON摘要；不能代替原执行独立回执。"}
+      }
+    },
+    "variables": {
+      "type": "object", "additionalProperties": false,
+      "required": ["inputs", "outputs", "physical_inputs", "physical_outputs", "names_source", "physical_semantics_source", "input_units", "output_units"],
+      "properties": {
+        "inputs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^condition_[0-9]+$"}},
+        "outputs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^field_[0-9]+$"}},
+        "physical_inputs": {"$ref": "#/$defs/physicalNames", "description": "原metadata.condition_variables；未提供则null。"},
+        "physical_outputs": {"$ref": "#/$defs/physicalNames", "description": "原metadata.field_variables；未提供则null。"},
+        "names_source": {"const": "executor_placeholders"},
+        "physical_semantics_source": {"const": "dataset_owner_if_provided"},
+        "input_units": {"$ref": "#/$defs/units"},
+        "output_units": {"$ref": "#/$defs/units"}
+      }
+    },
+    "inference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["batch_size", "inputs", "outputs", "initial_state", "state_batch_axis", "field_batch_axis", "state_feedback", "normalization", "pod_basis", "spatial_lift"],
+      "properties": {
+        "batch_size": {"const": 1, "description": "本固定执行器仅声明batch=1，不表示其它LSTM模型的动态batch能力。"},
+        "inputs": {"type": "array", "minItems": 3, "maxItems": 65, "items": {"$ref": "#/$defs/tensor"}},
+        "outputs": {"type": "array", "minItems": 3, "maxItems": 65, "items": {"$ref": "#/$defs/tensor"}},
+        "initial_state": {"const": "zeros", "description": "默认零状态；调用方也可传入合法的非零h/c。"},
+        "state_batch_axis": {"const": 1},
+        "field_batch_axis": {"const": 0},
+        "state_feedback": {"const": "same_name_without_new_suffix", "description": "将h_i_new/c_i_new反馈为下一步h_i/c_i。"},
+        "normalization": {"const": "embedded"},
+        "pod_basis": {"const": "embedded"},
+        "spatial_lift": {"const": "embedded"}
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},
+    "checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "label": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^(?!.*[\\u0000-\\u001f]).*\\S.*$"},
+    "nullableLabel": {"anyOf": [{"$ref": "#/$defs/label"}, {"type": "null"}]},
+    "physicalNames": {"anyOf": [{"type": "null"}, {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/label"}}]},
+    "units": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/nullableLabel"}},
+    "tensor": {
+      "type": "object", "additionalProperties": false, "required": ["name", "dtype", "shape"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^(x_t|field_t|[hc]_[0-9]+(_new)?)$"},
+        "dtype": {"const": "float32"},
+        "shape": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "integer", "minimum": 1}}
+      }
+    }
+  }
+}

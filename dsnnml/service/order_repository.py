@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import typing as _typing
 from contextlib import closing
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -24,7 +25,7 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _fingerprint(payload: dict[str, Any]) -> str:
+def _fingerprint(payload: _typing.Dict[str, Any]) -> str:
     canonical = json.dumps(
         payload,
         ensure_ascii=False,
@@ -34,7 +35,7 @@ def _fingerprint(payload: dict[str, Any]) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
-def _json_dump(payload: dict[str, Any]) -> str:
+def _json_dump(payload: _typing.Dict[str, Any]) -> str:
     return json.dumps(
         payload,
         ensure_ascii=False,
@@ -69,7 +70,7 @@ class ReadOnlyRunRepository:
 class ProductionOrderRepository:
     """Persist orders and training runs in a local SQLite control plane."""
 
-    def __init__(self, jobs_dir: str | Path):
+    def __init__(self, jobs_dir: _typing.Union[str, Path]):
         self.jobs_dir = Path(jobs_dir)
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.jobs_dir / "control_plane.sqlite3"
@@ -83,7 +84,7 @@ class ProductionOrderRepository:
         return connection
 
     def _initialize_schema(self) -> None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(
                 """
@@ -115,12 +116,14 @@ class ProductionOrderRepository:
 
     @staticmethod
     def request_fingerprint(
-        order: dict[str, Any],
+        order: _typing.Dict[str, Any],
         *,
         device: str,
-        delivery_options: dict[str, Any],
+        delivery_options: _typing.Dict[str, Any],
     ) -> str:
-        immutable_order = dict(order)
+        from dsnnml.service.s3_production_inputs import source_order_identity
+
+        immutable_order = source_order_identity(order) if "s3_input_binding" in order else dict(order)
         immutable_order.pop("order_id", None)
         return _fingerprint(
             {
@@ -139,13 +142,13 @@ class ProductionOrderRepository:
     def reserve(
         self,
         *,
-        order: dict[str, Any],
+        order: _typing.Dict[str, Any],
         job_id: str,
         request_fingerprint: str,
-        idempotency_key: str | None,
-        initial_run: dict[str, Any] | None = None,
-        authority_observations: tuple[dict[str, Any], ...] | None = None,
-    ) -> tuple[dict[str, Any], bool]:
+        idempotency_key: _typing.Union[str, None],
+        initial_run: _typing.Union[_typing.Dict[str, Any], None] = None,
+        authority_observations: _typing.Union[_typing.Tuple[_typing.Dict[str, Any], ...], None] = None,
+    ) -> _typing.Tuple[_typing.Dict[str, Any], bool]:
         """Reserve an order and optionally its pending run in one transaction.
 
         Internal observations are compared under the write transaction, including
@@ -165,7 +168,7 @@ class ProductionOrderRepository:
         ):
             raise ValueError("initial_run must be pending and match job_id/order_id")
         key = idempotency_key or ""
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             self._assert_authority(connection, authority_observations or ())
             if key:
@@ -256,21 +259,27 @@ class ProductionOrderRepository:
             if current is None or _json_dump(current) != _json_dump(expected):
                 raise AuthorityChangedError("authoritative Run/order changed before reservation")
 
-    def reserve_retry(self, *, source: dict[str, Any], initial_run: dict[str, Any],
-                      authority_observations: tuple[dict[str, Any], ...] = (),
+    def reserve_retry(self, *, source: _typing.Dict[str, Any], initial_run: _typing.Dict[str, Any],
+                      authority_observations: _typing.Tuple[_typing.Dict[str, Any], ...] = (),
                       anomaly_recovery=None, control_recovery=None, pod_recovery=None,
-                      ordinary_recovery=None, linux_search_recovery=None) -> tuple[dict[str, Any], bool]:
+                      ordinary_recovery=None, linux_search_recovery=None,
+                      additional_authority_observations=()) -> _typing.Tuple[_typing.Dict[str, Any], bool]:
         """Atomically register a direct retry, without dispatch or file access.
 
         The caller must validate the model/data/checkpoint and supply freshly
         observed authority. Pending registration is not permission to execute.
         No source Run, order, or previous retry is overwritten on replay.
+        Additional observations (for example a candidate's model parent) are
+        checked in the same transaction but are not recovery-chain ancestors.
         """
         source, initial_run, authority_observations = deepcopy((source, initial_run, authority_observations))
+        additional_authority_observations = deepcopy(tuple(additional_authority_observations))
         if (not isinstance(source, dict) or not isinstance(source.get("run"), dict)
                 or not isinstance(source.get("order"), dict) or not isinstance(initial_run, dict)):
             raise ValueError("retry requires an authoritative source and pending Run")
         previous, order = source["run"], source["order"]
+        if {"s3_publication", "s3_publication_required"}.intersection(previous):
+            raise OrderConflictError("publication recovery requires its owning registration, never ordinary training retry")
         source_id, job_id = previous.get("job_id"), initial_run.get("job_id")
         order_id = order.get("order_id")
         if (any(not isinstance(value, str) or not self._valid_id(value) for value in (source_id, job_id, order_id))
@@ -303,6 +312,43 @@ class ProductionOrderRepository:
         if pod_recovery is not None:
             initial_run["pod_retry_claim"] = registration_claim([source, *authority_observations], initial_run, pod_recovery)
         from dsnnml.service import ordinary_process_authority as ordinary
+        from dsnnml.service.s3_rbf_recovery import FIELD as RBF_FIELD
+        from dsnnml.service.s3_rbf_recovery import applies as s3_rbf
+
+        if (s3_rbf(order) or RBF_FIELD in initial_run) and ordinary_recovery is None:
+            raise ValueError("RBF retry requires stopped-source and complete-stage observations")
+        from dsnnml.service.s3_temporal_recovery import FIELD as TEMPORAL_FIELD
+        from dsnnml.service.s3_temporal_recovery import TRAINING_FIELD
+        from dsnnml.service.s3_temporal_recovery import applies as s3_temporal
+        from dsnnml.service.temporal_pretraining_observation import FIELD as PRETRAINING_FIELD
+        from dsnnml.service.temporal_pretraining_observation import registration_observation
+
+        if PRETRAINING_FIELD in initial_run:
+            raise ValueError("temporal pretraining claim must be built from internal observations")
+        if ordinary_recovery is not None and "temporal_import_failure" in ordinary_recovery:
+            from dsnnml.service.temporal_import_observation import (
+                registration_observation as register_import,
+            )
+
+            if (TEMPORAL_FIELD in initial_run or TRAINING_FIELD in initial_run
+                    or any(key in ordinary_recovery for key in ("temporal_pretraining", "temporal_pod_ready"))):
+                raise ValueError("temporal import observation cannot mix phase or checkpoint claims")
+            initial_run[PRETRAINING_FIELD] = register_import([source, *authority_observations],
+                ordinary_recovery["temporal_import_failure"])
+        if ordinary_recovery is not None and "temporal_pretraining" in ordinary_recovery:
+            if TEMPORAL_FIELD in initial_run or TRAINING_FIELD in initial_run:
+                raise ValueError("pretraining observation cannot carry POD/checkpoint claims")
+            initial_run[PRETRAINING_FIELD] = registration_observation([source, *authority_observations], ordinary_recovery)
+        if ordinary_recovery is not None and "temporal_pod_ready" in ordinary_recovery:
+            from dsnnml.service.temporal_ready_observation import (
+                registration_observation as register_ready,
+            )
+
+            if TEMPORAL_FIELD in initial_run or TRAINING_FIELD in initial_run or PRETRAINING_FIELD in initial_run:
+                raise ValueError("completed POD phase cannot mix other phase or checkpoint claims")
+            initial_run[PRETRAINING_FIELD] = register_ready([source, *authority_observations], ordinary_recovery["temporal_pod_ready"])
+        if (s3_temporal(order) or TEMPORAL_FIELD in initial_run or TRAINING_FIELD in initial_run) and ordinary_recovery is None:
+            raise ValueError("temporal retry requires stopped-source, POD and checkpoint observations")
         if ordinary_recovery is not None:
             if not ordinary.applies(order) or previous.get(ordinary.REQUIRED) is not True:
                 raise ValueError("ordinary recovery requires enrolled source")
@@ -337,15 +383,16 @@ class ProductionOrderRepository:
         if linux_search_recovery is not None:
             from dsnnml.service.linux_search_lineage import claim
             initial_run['linux_search_retry_claim'] = claim(source_id, job_id, linux_search_recovery['lineage_sha256'])
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
-            self._assert_authority(connection, (source,) + tuple(authority_observations))
+            self._assert_authority(connection, (source,) + tuple(authority_observations)
+                                   + additional_authority_observations)
             existing = self._run_with_order(connection, job_id)
             if existing is not None:
                 identity = ("order_id", "source_job_id", "device", "delivery_options", "root_job_id", "attempt",
                             "retry_reason", "retry_idempotency_key", "retry_request_fingerprint",
                             "restart", "restart_request_fingerprint", "anomaly_search_recovery", "cnn_control_recovery",
-                            "pod_retry_claim", "ordinary_retry_claim", "linux_search_retry_claim")
+                            "pod_retry_claim", "ordinary_retry_claim", "linux_search_retry_claim", "s3_pod_stage_claim", "s3_dmd_stage_claim", "s3_rom_stage_claim", "s3_projection_stage_claim", "s3_identification_stage_claim", "s3_rbf_stage_claim", "s3_temporal_pod_claim", "s3_temporal_checkpoint_claim", "s3_temporal_pretraining_claim")
                 if tpe_retry:
                     identity += ("internal_execution_contract",)
                 if (not key or _json_dump(existing["order"]) != _json_dump(order)
@@ -381,7 +428,7 @@ class ProductionOrderRepository:
         row: sqlite3.Row,
         *,
         require_initial_run: bool = False,
-    ) -> dict[str, Any]:
+    ) -> _typing.Dict[str, Any]:
         if require_initial_run:
             initial = self._run_with_order(connection, row["reserved_job_id"])
             if initial is None or _json_dump(initial["order"]) != _json_dump(json.loads(row["order_json"])):
@@ -409,18 +456,18 @@ class ProductionOrderRepository:
             "updated_at": row["updated_at"],
         }
 
-    def get(self, order_id: str) -> dict[str, Any] | None:
+    def get(self, order_id: str) -> _typing.Union[_typing.Dict[str, Any], None]:
         if not self._valid_id(order_id):
             return None
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = connection.execute(
                 "SELECT * FROM production_orders WHERE order_id = ?",
                 (order_id,),
             ).fetchone()
             return self._order_record(connection, row) if row is not None else None
 
-    def list(self) -> list[dict[str, Any]]:
-        with self._connect() as connection:
+    def list(self) -> _typing.List[_typing.Dict[str, Any]]:
+        with closing(self._connect()) as connection, connection:
             rows = connection.execute(
                 "SELECT * FROM production_orders ORDER BY created_at DESC, order_id"
             ).fetchall()
@@ -429,11 +476,14 @@ class ProductionOrderRepository:
     def _upsert_run(
         self,
         connection: sqlite3.Connection,
-        info: dict[str, Any],
+        info: _typing.Dict[str, Any],
     ) -> None:
         job_id = str(info["job_id"])
         if not self._valid_id(job_id):
             raise ValueError("invalid job_id")
+        from dsnnml.service.s3_publication_repository import protect_status_write
+
+        info = protect_status_write(connection, info)
         now = _utc_now()
         connection.execute(
             """
@@ -455,8 +505,8 @@ class ProductionOrderRepository:
             ),
         )
 
-    def upsert_run(self, info: dict[str, Any]) -> None:
-        with self._connect() as connection:
+    def upsert_run(self, info: _typing.Dict[str, Any]) -> None:
+        with closing(self._connect()) as connection, connection:
             # Status writers must not erase an independently transacted root
             # preview budget with a stale in-memory Run snapshot.
             connection.execute("BEGIN IMMEDIATE")
@@ -470,6 +520,7 @@ class ProductionOrderRepository:
             # status writers can neither introduce nor erase/replace it.
             info = {key: value for key, value in info.items()
                     if key not in ("maintainer_launch", "linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "restart_stop_unverified", "onnx_launch_authority", "pod_launch_authority", "pod_retry_claim", "pod_dispatch_gate", "cnn_control_budget", "cnn_control_recovery", "cnn_control_dispatch_gate",
+                                   "s3_pod_stage_claim", "s3_dmd_stage_claim", "s3_rom_stage_claim", "s3_projection_stage_claim", "s3_identification_stage_claim", "s3_rbf_stage_claim", "s3_temporal_pod_claim", "s3_temporal_checkpoint_claim", "s3_temporal_pretraining_claim",
                                    "tpe_recovery_reservation", "tpe_supervised_settlement", "tpe_delivery_reservation", "tpe_selection_settlement",
                                    "tpe_seed_recovery_reservation", "tpe_seed_supervised_settlement",
                                    "tpe_seed_delivery_reservation",
@@ -492,6 +543,7 @@ class ProductionOrderRepository:
                                    "tpe_recovery_export_settlement", "tpe_preparation_settlement", "tpe_preparation_success",
                                    "tpe_completion", "tpe_finalization", "tpe_retry_preparation_success", "tpe_retry_preparation_settlement")}
             for field in ("maintainer_launch", "linux_search_retry_claim", "ordinary_launch_authority", "ordinary_launch_required", "ordinary_retry_claim", "restart_stop_unverified", "onnx_launch_authority", "pod_launch_authority", "pod_retry_claim", "pod_dispatch_gate", "transformer_search_preview_budget", "transformer_search_recovery_reservation",
+                          "s3_pod_stage_claim", "s3_dmd_stage_claim", "s3_rom_stage_claim", "s3_projection_stage_claim", "s3_identification_stage_claim", "s3_rbf_stage_claim", "s3_temporal_pod_claim", "s3_temporal_checkpoint_claim", "s3_temporal_pretraining_claim",
                           "cnn_control_budget", "cnn_control_recovery", "cnn_control_dispatch_gate",
                           "tpe_recovery_reservation",
                           "tpe_supervised_settlement",
@@ -546,17 +598,73 @@ class ProductionOrderRepository:
                 raise OrderConflictError("TPE success requires its owning completion transaction")
             self._upsert_run(connection, info)
 
-    def get_run(self, job_id: str) -> dict[str, Any] | None:
+    def register_publication_intent(self, *, expected, intent, config):
+        """Persist a validated local intent once; not publication/restore permission."""
+        from dsnnml.service.s3_publication_repository import register_intent
+
+        return register_intent(self, expected=expected, intent=intent, config=config)
+
+    def publication_preparation(self, *, expected, intent, config):
+        """Record the synchronous pre-intent owner and fixed draft; no upload."""
+        from dsnnml.service.s3_publication_preparation import preparation
+
+        return preparation(self, expected=expected, intent=intent, config=config)
+
+    def confirm_publication_preparation_stopped(self, job_id):
+        """Observe recorded preparer return/exit; not a recovery permission."""
+        from dsnnml.service.s3_publication_preparation import confirm_stopped
+
+        return confirm_stopped(self, job_id)
+
+    def publication_execution(self, *, expected, config, store=None):
+        """Own one synchronous publication invocation; separate from training return."""
+        from dsnnml.service.s3_publication_execution import execution
+
+        return execution(self, expected=expected, config=config, store=store)
+
+    def settle_publication(self, *, expected, config, outcome, store=None, cancel_check=None):
+        """Commit an owned publication result; no training or recovery grant."""
+        from dsnnml.service.s3_publication_settlement import settle
+
+        return settle(self, expected=expected, config=config, outcome=outcome, store=store, cancel_check=cancel_check)
+
+    def reserve_publication_retry(self, *, source, job_id, config, store, idempotency_key="", reason="publication"):
+        """Register only publication of original accepted files, never training."""
+        from dsnnml.service.s3_publication_retry import reserve
+
+        return reserve(self, source=source, job_id=job_id, config=config, store=store,
+                       idempotency_key=idempotency_key, reason=reason)
+
+    def confirm_publication_stopped(self, job_id):
+        """Confirm recorded publication return/process exit, never grant recovery."""
+        from dsnnml.service.s3_publication_execution import confirm_stopped
+
+        return confirm_stopped(self, job_id)
+
+    def publication_manifest(self, *, expected, config):
+        """Build bounded remote-safe bytes from original committed object versions."""
+        from dsnnml.service.s3_publication_receipts import prepare_manifest
+
+        return prepare_manifest(self, expected=expected, config=config)
+
+    def record_publication_object(self, *, expected, config, store, role, uri, cancel_check=None, execution=None):
+        """Record a verified fixed object version; not publication success or recovery."""
+        from dsnnml.service.s3_publication_receipts import record_object
+
+        return record_object(self, expected=expected, config=config, store=store,
+                             role=role, uri=uri, cancel_check=cancel_check, execution=execution)
+
+    def get_run(self, job_id: str) -> _typing.Union[_typing.Dict[str, Any], None]:
         if not self._valid_id(job_id):
             return None
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = connection.execute(
                 "SELECT status_json FROM training_runs WHERE job_id = ?",
                 (job_id,),
             ).fetchone()
             return json.loads(row["status_json"]) if row is not None else None
 
-    def get_run_with_order(self, job_id: str) -> dict[str, Any] | None:
+    def get_run_with_order(self, job_id: str) -> _typing.Union[_typing.Dict[str, Any], None]:
         """Read Run and immutable order in one SQLite statement, without writes.
 
         This is an observation, not a reservation or a filesystem transaction.
@@ -564,7 +672,7 @@ class ProductionOrderRepository:
         """
         if not self._valid_id(job_id):
             return None
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             return self._run_with_order(connection, job_id)
 
     @staticmethod
@@ -584,8 +692,8 @@ class ProductionOrderRepository:
             raise ValueError("authoritative Run/order identity is inconsistent")
         return {"run": run, "order": order}
 
-    def list_runs(self) -> list[dict[str, Any]]:
-        with self._connect() as connection:
+    def list_runs(self) -> _typing.List[_typing.Dict[str, Any]]:
+        with closing(self._connect()) as connection, connection:
             rows = connection.execute(
                 """
                 SELECT status_json FROM training_runs

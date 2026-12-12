@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import math
+import typing as _typing
 from pathlib import Path
 from typing import Any
 
 from dsnnml.domain.artifacts import ArtifactBindingSet
 from dsnnml.domain.blackbox_rules import blackbox_graph_rule_spec
 from dsnnml.domain.execution import GraphExecutionProfile
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.training.config import (
     DataPipelineConfig,
@@ -31,7 +33,7 @@ from dsnnml.training.config import (
 )
 
 
-def _positive_int(parameters: dict[str, Any], name: str, default: int) -> int:
+def _positive_int(parameters: _typing.Dict[str, Any], name: str, default: int) -> int:
     value = parameters.get(name, default)
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"{name} must be a positive integer")
@@ -39,12 +41,12 @@ def _positive_int(parameters: dict[str, Any], name: str, default: int) -> int:
 
 
 def _finite_float(
-    parameters: dict[str, Any],
+    parameters: _typing.Dict[str, Any],
     name: str,
     default: float,
     *,
-    minimum: float | None = None,
-    maximum: float | None = None,
+    minimum: _typing.Union[float, None] = None,
+    maximum: _typing.Union[float, None] = None,
 ) -> float:
     value = parameters.get(name, default)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -59,7 +61,7 @@ def _finite_float(
     return result
 
 
-def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
+def _string_list(parameters: _typing.Dict[str, Any], name: str) -> _typing.List[str]:
     value = parameters.get(name)
     if (
         not isinstance(value, list)
@@ -74,11 +76,11 @@ def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
 
 
 def _variable_specs(
-    names: list[str],
+    names: _typing.List[str],
     raw_units: Any,
-) -> list[VariableSpec]:
+) -> _typing.List[VariableSpec]:
     if raw_units is None:
-        units: dict[str, str] = {}
+        units: _typing.Dict[str, str] = {}
     elif isinstance(raw_units, dict) and all(
         isinstance(name, str) and isinstance(unit, str) for name, unit in raw_units.items()
     ):
@@ -91,7 +93,7 @@ def _variable_specs(
 def _pinn_config(
     profile: GraphExecutionProfile,
     target_node_id: str,
-) -> PINNTrainConfig | None:
+) -> _typing.Union[PINNTrainConfig, None]:
     spec = blackbox_graph_rule_spec(profile.graph, target_node_id)
     return PINNTrainConfig(**spec) if spec is not None else None
 
@@ -458,6 +460,7 @@ def execute_graph_native_blackbox(context):
 
     trainer_config = build_trainer_config(cfg, device=runtime.device)
     resume_source_run_id = str(metadata.get("resume_source_run_id") or "")
+    require_independent_path(runtime.workspace_path("checkpoints/in_progress"))
     resume_store = RunCheckpointStore(
         runtime.workspace_path("checkpoints/in_progress"),
         component=context.component,
@@ -468,6 +471,8 @@ def execute_graph_native_blackbox(context):
         # unrelated order. Keep optional lookup only for ordinary new orders.
         checkpoint_index=(CheckpointIndex(runtime.local_workspace().parent)
                           if incremental is None and not interval and not resume_source_run_id else None),
+        write_guard=require_independent_path,
+        read_guard=require_independent_path,
     )
     resume_source = None
     if resume_source_run_id:
@@ -500,6 +505,7 @@ def execute_graph_native_blackbox(context):
             exact_cpu_resume=bool(interval or (incremental is not None and cfg.model.pinn is not None)),
             checkpoint_interval_batches=interval,
             defer_checkpoint_cleanup=bool(interval),
+            retain_checkpoint_on_return=incremental is not None,
         )
 
     token = context.cancellation_token
@@ -570,13 +576,17 @@ def execute_graph_native_blackbox(context):
         from dsnnml.service.lstm_snapshot import model_configuration
 
         parent_path = runtime.sibling_workspace(incremental["parent_job_id"]) / "onnx/blackbox_step.onnx"
-        parent_bytes = _read_file(parent_path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
+        parent_bytes = _read_file(parent_path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING",
+                                  read_guard=require_independent_path)
         if hashlib.sha256(parent_bytes).hexdigest() != incremental["model_sha256"]:
             raise ValueError("LSTM assessment parent model checksum mismatch")
         assessment = compare_lstm_models(
-            parent_bytes, _read_file(Path(onnx_path), 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING"),
+            parent_bytes, _read_file(Path(onnx_path), 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING",
+                                     read_guard=require_independent_path),
             incremental["assessment"], model_configuration(model), parquet_config, check=lambda point: snapshot_check(),
         )
+        for path in (parent_path, Path(onnx_path)):
+            require_independent_path(path)
         lineage["retention_regression_evaluated"] = True
     native_snapshot = save_lstm_snapshot(
         runtime.workspace_path("lstm/lstm_blackbox.pt"), model, preprocessing, dataset_fingerprint,

@@ -34,7 +34,9 @@ def _child_report(request):
             if os.name == "nt":
                 from dsnnml.service.anomaly_preview_process import run_owned_preview
             else:
-                from dsnnml.service.linux_preview_process import run_linux_preview as run_owned_preview
+                from dsnnml.service.linux_preview_process import (
+                    run_linux_preview as run_owned_preview,
+                )
 
             # No Torch import or Run read until owned supervision is ready.
             # Configure only the new child; SDK/service host environment stays
@@ -96,8 +98,8 @@ def inspect_run(manager, job_id):
         info, order = record["run"], record["order"]
         if info.get("status") != "succeeded":
             return result(job_id, code="RUN_NOT_SUCCEEDED")
-        from dsnnml.domain.cnn_temporal_retention import requires_cnn_temporal_retention
         from dsnnml.domain.cnn_temporal_graph import normalize_cnn_temporal_recipe
+        from dsnnml.domain.cnn_temporal_retention import requires_cnn_temporal_retention
 
         if not requires_cnn_temporal_retention(order.get("recipe_snapshot")):
             return result(job_id, code="UNSUPPORTED_RECIPE")

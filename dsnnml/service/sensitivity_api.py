@@ -1,6 +1,6 @@
 """Read-only sensitivity parameter planning, without model or file access."""
-
-from typing import Any, Dict, List, Literal, Optional, Union
+import typing as _typing
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -14,14 +14,14 @@ from dsnnml.service.schemas import ApiErrorResponse
 class SensitivityPlanRequest(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
     method: Literal["sobol", "morris"] = Field(..., description="分析方法；Sobol方差分解或Morris随机基点基本效应筛选。")
-    bounds: List[List[Union[StrictInt, StrictFloat]]] = Field(..., min_length=1, max_length=32,
+    bounds: _typing.List[_typing.List[_typing.Union[StrictInt, StrictFloat]]] = Field(..., min_length=1, max_length=32,
         description="按模型输入列顺序排列的1至32组[下限,上限]，有限且下限小于上限；独立均匀采样。")
-    input_names: List[str] = Field(..., min_length=1, max_length=32,
+    input_names: _typing.List[str] = Field(..., min_length=1, max_length=32,
         description="与范围等长的非空唯一输入名称；单项最长128字符，不认证模型轴或物理单位。")
     sample_count: int = Field(..., ge=2, le=4096,
         description="Sobol基础样本数或Morris随机基点数；累计预测行数另受65536上限约束，不代表置信度保证。")
     seed: int = Field(0, ge=0, le=2**32 - 1, description="局部采样随机种子，不修改模型或训练随机种子。")
-    delta_frac: Optional[Union[StrictInt, StrictFloat]] = Field(None,
+    delta_frac: _typing.Union[_typing.Union[StrictInt, StrictFloat], None] = Field(None,
         description="仅Morris可用的扰动占输入量程比例，(0,1]，省略用0.1；Sobol禁止显式提交。")
 
 
@@ -30,14 +30,14 @@ class SensitivityPlanResponse(BaseModel):
     persisted: Literal[False] = Field(False, description="不保存模型、分析任务或Run。")
     model_checked: Literal[False] = Field(False, description="未读取或执行模型，未验证摘要、输入轴或输出选择。")
     execution_supported: Literal[False] = Field(False, description="此规划接口不授予模型执行资格；独立evaluate或tasks接口另验来源、模型及执行预算。")
-    plan: Dict[str, Any] = Field(..., description="规范化采样参数、输入分布及预计模型评估行数。")
-    pending_checks: List[str] = Field(..., description="提交实际分析前仍需完成的模型、输出语义及资源隔离检查。")
+    plan: _typing.Dict[str, Any] = Field(..., description="规范化采样参数、输入分布及预计模型评估行数。")
+    pending_checks: _typing.List[str] = Field(..., description="提交实际分析前仍需完成的模型、输出语义及资源隔离检查。")
 
 
 class SensitivitySelection(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
     output_index: int = Field(..., ge=0, le=4095, description="ONNX唯一输出张量中所选标量的列下标，从0开始。")
-    input_units: List[str] = Field(..., min_length=1, max_length=32, description="按输入列顺序声明单位，无量纲请写1；不自动换算。")
+    input_units: _typing.List[str] = Field(..., min_length=1, max_length=32, description="按输入列顺序声明单位，无量纲请写1；不自动换算。")
     output_name: str = Field(..., min_length=1, max_length=128, description="调用方声明的所选标量输出名称。")
     output_unit: str = Field(..., min_length=1, max_length=128, description="调用方声明的输出单位，不代表算法认证。")
 
@@ -63,10 +63,10 @@ class SensitivityTaskSubmit(SensitivityEvaluationRequest):
 class SensitivityTaskResponse(BaseModel):
     task_id: str = Field(..., description="算法分析任务标识，不是训练Run ID。")
     status: Literal["pending", "running", "canceling", "canceled", "succeeded", "failed"] = Field(..., description="分析状态；服务中断不会自动重跑。")
-    report_id: Optional[str] = Field(None, description="仅成功任务关联的不可变报告标识。")
-    error_code: Optional[str] = Field(None, description="失败代码；中断重新分析需要新幂等键。")
+    report_id: _typing.Union[str, None] = Field(None, description="仅成功任务关联的不可变报告标识。")
+    error_code: _typing.Union[str, None] = Field(None, description="失败代码；中断重新分析需要新幂等键。")
     idempotent_replay: bool = Field(False, description="本次提交是否重放已有任务；查询和取消固定false。")
-    download_url: Optional[str] = Field(None, description="成功报告的JSON附件相对地址。")
+    download_url: _typing.Union[str, None] = Field(None, description="成功报告的JSON附件相对地址。")
 
 
 def _tasks(request):
@@ -152,7 +152,7 @@ def plan(body: SensitivityPlanRequest):
     ])
 
 
-@router.post("/sources/{job_id}/evaluate", response_model=Dict[str, Any], summary="对成功Run交付的向量ONNX进行只读敏感性评估",
+@router.post("/sources/{job_id}/evaluate", response_model=_typing.Dict[str, Any], summary="对成功Run交付的向量ONNX进行只读敏感性评估",
     description="读取服务选定的ONNX并固定摘要，CPU子进程最多30秒，完成后重验来源；无状态二维输入、单行推理和显式输出列。同步返回报告、不持久化、不创建Run；非内存沙箱或精度认证。",
     responses={code: {"model": ApiErrorResponse} for code in (404, 409, 503, 504)})
 def evaluate(job_id: str, body: SensitivityEvaluationRequest, request: Request):
@@ -176,7 +176,9 @@ def evaluate(job_id: str, body: SensitivityEvaluationRequest, request: Request):
 def _report_store(request):
     from dsnnml.service.sensitivity_report_store import SensitivityReportStore
 
-    return SensitivityReportStore(request.app.state.manager.jobs_dir / "sensitivity_reports")
+    manager = request.app.state.manager
+    return SensitivityReportStore(manager.jobs_dir / "sensitivity_reports",
+                                  access_guard=getattr(manager, "validate_storage_read", None))
 
 
 @router.post("/sources/{job_id}/reports", status_code=201, response_model=SensitivityReportRef,
@@ -193,7 +195,7 @@ def save_report(job_id: str, body: SensitivityEvaluationRequest, request: Reques
             "download_url": "/sensitivity/reports/" + report_id}
 
 
-@router.get("/reports/{report_id}", response_model=Dict[str, Any], summary="读取并校验已保存的敏感性报告",
+@router.get("/reports/{report_id}", response_model=_typing.Dict[str, Any], summary="读取并校验已保存的敏感性报告",
     description="校验内容摘要后返回JSON附件；不重新推理或要求原模型仍存在。",
     responses={code: {"model": ApiErrorResponse} for code in (404, 409)})
 def get_report(report_id: str, request: Request):

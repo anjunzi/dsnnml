@@ -7,10 +7,12 @@ import platform
 import re
 import stat
 import subprocess
+import typing as _typing
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from dsnnml.service.docker_isolation import load_docker_isolation_config
 
@@ -31,7 +33,7 @@ class DeploymentPreflightConfig:
     integration_network: str
     runtime_uid: int
     runtime_gid: int
-    data_directories: tuple[Path, ...]
+    data_directories: _typing.Tuple[Path, ...]
     command_timeout_seconds: float
 
     def validate(self) -> None:
@@ -71,8 +73,8 @@ class DirectoryObservation:
     path: str
     exists: bool
     is_directory: bool
-    uid: int | None
-    gid: int | None
+    uid: _typing.Union[int, None]
+    gid: _typing.Union[int, None]
     writable: bool
     filesystem_type: str
 
@@ -91,7 +93,7 @@ class DeploymentHostSnapshot:
     os_version_id: str
     python_version: str
     kernel_release: str
-    directories: tuple[DirectoryObservation, ...]
+    directories: _typing.Tuple[DirectoryObservation, ...]
     docker_server: CommandObservation
     compose_version: CommandObservation
     compose_config: CommandObservation
@@ -104,24 +106,24 @@ class PreflightCheck:
     passed: bool
     detail: str
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         return {"check_id": self.check_id, "passed": self.passed, "detail": self.detail}
 
 
 @dataclass(frozen=True)
 class DeploymentPreflightReport:
     observed_at: str
-    checks: tuple[PreflightCheck, ...]
-    host: Mapping[str, str]
+    checks: _typing.Tuple[PreflightCheck, ...]
+    host: _typing.Mapping[str, str]
     scope: str
 
     @property
     def passed(self) -> bool:
         return all(check.passed for check in self.checks)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         return {
-            "schema_version": "1.1",
+            "schema_version": "3.0",
             "observed_at": self.observed_at,
             "passed": self.passed,
             "remote_executor_registered": False,
@@ -225,7 +227,7 @@ class DeploymentHostProbe:
     def _json_command(
         self,
         config: DeploymentPreflightConfig,
-        command: Sequence[str],
+        command: _typing.Sequence[str],
         failure_reason: str,
     ) -> CommandObservation:
         result = self._run(command, config.command_timeout_seconds)
@@ -237,13 +239,13 @@ class DeploymentHostProbe:
             return CommandObservation(False, None, f"{failure_reason}: invalid JSON")
 
     def _text_command(
-        self, config: DeploymentPreflightConfig, command: Sequence[str]
+        self, config: DeploymentPreflightConfig, command: _typing.Sequence[str]
     ) -> str:
         result = self._run(command, config.command_timeout_seconds)
         return result.stdout if result.returncode == 0 else ""
 
     @staticmethod
-    def _run(command: Sequence[str], timeout_seconds: float):
+    def _run(command: _typing.Sequence[str], timeout_seconds: float):
         try:
             completed = subprocess.run(
                 command,
@@ -278,7 +280,7 @@ class DeploymentPreflight:
         snapshot: DeploymentHostSnapshot,
         *,
         mode: str = "production",
-        observed_at: datetime | None = None,
+        observed_at: _typing.Union[datetime, None] = None,
     ) -> DeploymentPreflightReport:
         config.validate()
         if mode not in {"production", "wsl-prevalidation"}:
@@ -346,7 +348,7 @@ class DeploymentPreflight:
     @staticmethod
     def _directories(
         config: DeploymentPreflightConfig,
-        observations: tuple[DirectoryObservation, ...],
+        observations: _typing.Tuple[DirectoryObservation, ...],
     ) -> PreflightCheck:
         by_path = {row.path: row for row in observations}
         failures = []
@@ -368,8 +370,8 @@ class DeploymentPreflight:
 
     @staticmethod
     def _compose_checks(
-        config: DeploymentPreflightConfig, payload: Mapping[str, Any]
-    ) -> list[PreflightCheck]:
+        config: DeploymentPreflightConfig, payload: _typing.Mapping[str, Any]
+    ) -> _typing.List[PreflightCheck]:
         services = payload.get("services")
         networks = payload.get("networks")
         if not isinstance(services, Mapping) or not isinstance(networks, Mapping):
@@ -443,7 +445,7 @@ def load_deployment_preflight_config(path: Path) -> DeploymentPreflightConfig:
     return config
 
 
-def _read_os_release(path: Path) -> dict[str, str]:
+def _read_os_release(path: Path) -> _typing.Dict[str, str]:
     if not path.is_file():
         return {}
     result = {}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
@@ -19,7 +20,7 @@ class VariableSpec:
 
 @dataclass
 class IOSpec:
-    variables: list[VariableSpec]
+    variables: _typing.List[VariableSpec]
 
 
 @dataclass
@@ -29,7 +30,7 @@ class ReaderConfig:
     channels: int
     format: str = "parquet"
     missing_value_strategy: str = "interpolate"
-    variable_mapping: dict[str, str] = field(default_factory=dict)
+    variable_mapping: _typing.Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -54,7 +55,7 @@ class SteadyStateConfig:
     window_sec: float
     stability_threshold: float
     min_duration_sec: float
-    reference_variables: list[str]
+    reference_variables: _typing.List[str]
 
 
 @dataclass
@@ -68,7 +69,7 @@ class WindowerConfig:
 @dataclass
 class FeatureEngineerConfig:
     tool: str
-    operations: list[dict]
+    operations: _typing.List[dict]
 
 
 @dataclass
@@ -86,7 +87,7 @@ class DatasetSplitterConfig:
 class DistortionExtractorConfig:
     tool: str
     probe_layout: str
-    output_variables: list[str]
+    output_variables: _typing.List[str]
     distortion_index_method: str = "ARP1420"
 
 
@@ -97,10 +98,10 @@ class DataPipelineConfig:
     windower: WindowerConfig
     dataset_splitter: DatasetSplitterConfig
     # 独立训练（configs/templates/）的数据未必有物理边界文件，故可选
-    physical_validator: PhysicalValidatorConfig | None = None
-    steady_state: SteadyStateConfig | None = None
-    feature_engineer: FeatureEngineerConfig | None = None
-    distortion_extractor: DistortionExtractorConfig | None = None
+    physical_validator: _typing.Union[PhysicalValidatorConfig, None] = None
+    steady_state: _typing.Union[SteadyStateConfig, None] = None
+    feature_engineer: _typing.Union[FeatureEngineerConfig, None] = None
+    distortion_extractor: _typing.Union[DistortionExtractorConfig, None] = None
 
 
 @dataclass
@@ -113,7 +114,7 @@ class RARConfig:
 @dataclass
 class PINNTrainConfig:
     enabled: bool = False
-    equations: list[str] = field(default_factory=list)
+    equations: _typing.List[str] = field(default_factory=list)
     lambda_pde: float = 0.1
     lambda_bc: float = 0.05
     lambda_ic: float = 0.01
@@ -143,9 +144,9 @@ class AuxiliaryModelConfig:
 class ModelConfig:
     # primary / auxiliary 至少声明其一（runner 据此分轨：仅 primary=主黑匣轨、
     # 仅 auxiliary=辅助代理轨、两者皆有=合并轨），_validate 兜底校验。
-    primary: PrimaryModelConfig | None = None
-    pinn: PINNTrainConfig | None = None
-    auxiliary: AuxiliaryModelConfig | None = None
+    primary: _typing.Union[PrimaryModelConfig, None] = None
+    pinn: _typing.Union[PINNTrainConfig, None] = None
+    auxiliary: _typing.Union[AuxiliaryModelConfig, None] = None
 
 
 @dataclass
@@ -222,12 +223,12 @@ class DistortionAccuracyConfig:
 
 @dataclass
 class EvaluationConfig:
-    metrics: list[str] = field(default_factory=lambda: ["R2", "RMSE", "MAPE", "MaxError"])
-    physical_residual: PhysicalResidualConfig | None = None
-    conservation_check: ConservationCheckConfig | None = None
-    generalization: GeneralizationConfig | None = None
+    metrics: _typing.List[str] = field(default_factory=lambda: ["R2", "RMSE", "MAPE", "MaxError"])
+    physical_residual: _typing.Union[PhysicalResidualConfig, None] = None
+    conservation_check: _typing.Union[ConservationCheckConfig, None] = None
+    generalization: _typing.Union[GeneralizationConfig, None] = None
     onnx_consistency: ONNXConsistencyConfig = field(default_factory=ONNXConsistencyConfig)
-    distortion_accuracy: DistortionAccuracyConfig | None = None
+    distortion_accuracy: _typing.Union[DistortionAccuracyConfig, None] = None
 
 
 @dataclass
@@ -235,7 +236,7 @@ class ONNXExportConfig:
     output_path: str
     opset: int = 18
     optimize: bool = True
-    custom_ops: list[str] = field(default_factory=list)
+    custom_ops: _typing.List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -244,13 +245,13 @@ class FMUExportConfig:
     step_ms: int = 1
     variables_file: str = ""
     output_path: str = ""
-    platforms: list[str] = field(default_factory=lambda: ["x86_nvidia"])
+    platforms: _typing.List[str] = field(default_factory=lambda: ["x86_nvidia"])
 
 
 @dataclass
 class ExportConfig:
     onnx: ONNXExportConfig
-    fmu: FMUExportConfig | None = None
+    fmu: _typing.Union[FMUExportConfig, None] = None
 
 
 @dataclass
@@ -265,7 +266,7 @@ class TrainingConfig:
     job_id: str = ""
 
 
-def training_config_snapshot(config: TrainingConfig) -> dict[str, Any]:
+def training_config_snapshot(config: TrainingConfig) -> _typing.Dict[str, Any]:
     """Return a JSON-safe training snapshot without absent optional sections."""
 
     def remove_none(value):
@@ -297,7 +298,7 @@ def _build_config(merged: dict) -> TrainingConfig:
             ]
         )
 
-    primary: PrimaryModelConfig | None = None
+    primary: _typing.Union[PrimaryModelConfig, None] = None
     if "primary" in m:
         primary_raw = m["primary"]
         primary = PrimaryModelConfig(
@@ -307,7 +308,7 @@ def _build_config(merged: dict) -> TrainingConfig:
             config=primary_raw.get("config", {}),
         )
 
-    auxiliary: AuxiliaryModelConfig | None = None
+    auxiliary: _typing.Union[AuxiliaryModelConfig, None] = None
     if "auxiliary" in m:
         aux_raw = m["auxiliary"]
         auxiliary = AuxiliaryModelConfig(
@@ -318,7 +319,7 @@ def _build_config(merged: dict) -> TrainingConfig:
             integration=aux_raw.get("integration", "gate"),
         )
 
-    pinn_cfg: PINNTrainConfig | None = None
+    pinn_cfg: _typing.Union[PINNTrainConfig, None] = None
     if "pinn" in m:
         p = m["pinn"]
         rar_raw = p.get("rar_config", {})
@@ -415,7 +416,7 @@ def _build_config(merged: dict) -> TrainingConfig:
     )
 
 
-def training_config_from_snapshot(snapshot: dict[str, Any]) -> TrainingConfig:
+def training_config_from_snapshot(snapshot: _typing.Dict[str, Any]) -> TrainingConfig:
     """Rebuild a typed config from :func:`training_config_snapshot` output."""
     if not isinstance(snapshot, dict):
         raise TypeError("training config snapshot must be an object")

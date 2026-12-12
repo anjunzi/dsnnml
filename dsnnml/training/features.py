@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass
 
 import torch
@@ -27,7 +28,7 @@ class FeatureConfig:
 class FeatureMarker:
     """相似律/无量纲特征标记器（配方驱动）。"""
 
-    def __init__(self, config: FeatureConfig | None = None):
+    def __init__(self, config: _typing.Union[FeatureConfig, None] = None):
         self.config = config or FeatureConfig()
 
     # ── 单项相似换算 ────────────────────────────────────────────
@@ -48,7 +49,7 @@ class FeatureMarker:
         return x / ref
 
     # ── 配方批量标记 ────────────────────────────────────────────
-    def mark(self, data: dict[str, torch.Tensor], recipes: list[dict]) -> dict[str, torch.Tensor]:
+    def mark(self, data: _typing.Dict[str, torch.Tensor], recipes: _typing.List[dict]) -> _typing.Dict[str, torch.Tensor]:
         """按配方追加特征。data: {变量名: 张量}；recipes: 每条 {name, type, ...输入变量名}。
 
         支持 type：corrected_speed(N,T) / corrected_flow(W,T,P) / ratio(a,b) /

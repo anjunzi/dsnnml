@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import typing as _typing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,8 @@ from dsnnml.domain.execution import GraphExecutionProfile
 from dsnnml.domain.field_geometry import field_split_sizes
 from dsnnml.domain.model_graph import ComponentKind
 from dsnnml.domain.pod_identity import resolve_field_pod_parameters, validate_pod_identity
+from dsnnml.export.torchscript import torchscript_export
+from dsnnml.inference.storage_scope import ManagedStorageError, require_independent_path
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.training.config import PINNTrainConfig
 from dsnnml.training.fixed_field_physics import FixedFieldPhysics
@@ -26,8 +29,8 @@ class GraphNativeFieldSnapshot:
 
     conditions: torch.Tensor
     fields: torch.Tensor
-    condition_variables: list[str]
-    field_variables: list[str]
+    condition_variables: _typing.List[str]
+    field_variables: _typing.List[str]
     n_rings: int
     n_sectors: int
     n_vars: int
@@ -41,19 +44,19 @@ class GraphNativeFieldSnapshot:
     lr: float
     patience: int
     energy_threshold: float
-    n_modes: int | None
+    n_modes: _typing.Union[int, None]
     train_ratio: float
     val_ratio: float
     test_ratio: float
     split_seed: int
     fmu_step_ms: float
-    pinn: PINNTrainConfig | None
+    pinn: _typing.Union[PINNTrainConfig, None]
     source_path: Path
     source_artifact_id: str
-    pod_definition: dict[str, Any] | None = None
+    pod_definition: _typing.Union[_typing.Dict[str, Any], None] = None
 
 
-def _positive_int(parameters: dict[str, Any], name: str, default: int) -> int:
+def _positive_int(parameters: _typing.Dict[str, Any], name: str, default: int) -> int:
     value = parameters.get(name, default)
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"{name} must be a positive integer")
@@ -61,9 +64,9 @@ def _positive_int(parameters: dict[str, Any], name: str, default: int) -> int:
 
 
 def _optional_positive_int(
-    parameters: dict[str, Any],
+    parameters: _typing.Dict[str, Any],
     name: str,
-) -> int | None:
+) -> _typing.Union[int, None]:
     value = parameters.get(name)
     if value is None:
         return None
@@ -72,7 +75,7 @@ def _optional_positive_int(
     return value
 
 
-def _nonnegative_int(parameters: dict[str, Any], name: str, default: int) -> int:
+def _nonnegative_int(parameters: _typing.Dict[str, Any], name: str, default: int) -> int:
     value = parameters.get(name, default)
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{name} must be a non-negative integer")
@@ -80,12 +83,12 @@ def _nonnegative_int(parameters: dict[str, Any], name: str, default: int) -> int
 
 
 def _finite_float(
-    parameters: dict[str, Any],
+    parameters: _typing.Dict[str, Any],
     name: str,
     default: float,
     *,
-    minimum: float | None = None,
-    maximum: float | None = None,
+    minimum: _typing.Union[float, None] = None,
+    maximum: _typing.Union[float, None] = None,
     minimum_inclusive: bool = True,
 ) -> float:
     value = parameters.get(name, default)
@@ -104,7 +107,7 @@ def _finite_float(
     return result
 
 
-def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
+def _string_list(parameters: _typing.Dict[str, Any], name: str) -> _typing.List[str]:
     value = parameters.get(name)
     if (
         not isinstance(value, list)
@@ -121,7 +124,7 @@ def _string_list(parameters: dict[str, Any], name: str) -> list[str]:
 def _field_pinn_config(
     profile: GraphExecutionProfile,
     target_node_id: str,
-) -> PINNTrainConfig | None:
+) -> _typing.Union[PINNTrainConfig, None]:
     constraints = [
         node
         for node in profile.graph.nodes
@@ -133,8 +136,8 @@ def _field_pinn_config(
     if not constraints:
         return None
 
-    equations: list[str] = []
-    weights: list[float] = []
+    equations: _typing.List[str] = []
+    weights: _typing.List[float] = []
     for node in constraints:
         if node.parameters.get("weight_strategy", "fixed") != "fixed":
             raise ValueError("field constraints require fixed weight_strategy")
@@ -168,7 +171,7 @@ def _local_npz(
     artifact_bindings: ArtifactBindingSet,
     pod_node_id: str,
     network_node_id: str,
-) -> tuple[Path, str]:
+) -> _typing.Tuple[Path, str]:
     pod_inputs = artifact_bindings.for_node(pod_node_id)
     network_inputs = artifact_bindings.for_node(network_node_id)
     if set(pod_inputs) != {"snapshots"}:
@@ -736,13 +739,17 @@ def execute_graph_field_gnn(context):
     resume_source = None
     if resume_source_run_id:
         resume_source = runtime.sibling_workspace(resume_source_run_id)
+    progress_root = runtime.workspace_path("checkpoints/in_progress")
+    require_independent_path(progress_root)
     resume_store = RunCheckpointStore(
-        runtime.workspace_path("checkpoints/in_progress"),
+        progress_root,
         component=context.component,
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id,
         checkpoint_index=None if exact_cpu else CheckpointIndex(runtime.local_workspace().parent),
+        write_guard=require_independent_path,
+        read_guard=require_independent_path,
     )
     if exact_cpu and (resume_store.manifest_path.exists() or resume_store.manifest_path.is_symlink()):
         resume_source = runtime.local_workspace()
@@ -918,6 +925,8 @@ def execute_graph_field_gnn(context):
                         "first_loss": first_loss,
                     }
                 resume_store.save(progress_payload, completed_epoch=epoch)
+            except ManagedStorageError:
+                raise
             except (OSError, RuntimeError, ValueError):
                 if exact_cpu:
                     raise
@@ -1334,6 +1343,11 @@ def execute_graph_field_decoder(context):
     generator.save(card, runtime.workspace_path("card.json"))
     base_card_path = runtime.workspace_path("decoder/base_card.json")
     generator.save(card, base_card_path)
+    inference_receipt = None
+    if onnx_path:
+        from dsnnml.service.graph_field_inference_metadata import write_graph_metadata
+
+        inference_receipt = write_graph_metadata(context, model_path=onnx_path, model=gnn, pod_payload=pod_payload)
     summary = {
         "track": "auxiliary_surrogate",
         "native_snapshot_schema": "1.0",
@@ -1375,11 +1389,13 @@ def execute_graph_field_decoder(context):
         }
     return NodeExecutionResult(
         metrics=decoder_metrics,
-        artifacts={"onnx_step_model": onnx_path, "base_card": str(base_card_path)}
+        artifacts={"onnx_step_model": onnx_path, "base_card": str(base_card_path),
+                   **({"inference_metadata": str(runtime.workspace_path("inference_metadata.json"))}
+                      if inference_receipt else {})}
         if onnx_path
         else {},
         output_artifacts=output_artifacts,
-        outputs={"summary": summary},
+        outputs={"summary": summary, **({"inference_metadata": inference_receipt} if inference_receipt else {})},
     )
 
 
@@ -1398,7 +1414,7 @@ def _export_graph_field_onnx(gnn, condition_dim, path, device):
 
         wrapper = ReconstructionWrapper(gnn).to("cpu").eval()
         dummy = torch.zeros(1, condition_dim)
-        torch.onnx.export(
+        torchscript_export(
             wrapper,
             (dummy,),
             str(path),

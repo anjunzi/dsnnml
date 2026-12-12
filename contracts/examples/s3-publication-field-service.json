@@ -1,0 +1,11 @@
+{
+  "schema_version": "s3-publication-service-v2",
+  "component": "FieldSurrogate",
+  "profile": {
+    "name": "field-output",
+    "endpoint_url": "https://storage.example.invalid",
+    "bucket": "algorithm-test",
+    "read_prefixes": ["models/field-approved/"],
+    "write_prefixes": ["models/field-approved/"]
+  }
+}

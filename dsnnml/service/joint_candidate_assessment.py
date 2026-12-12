@@ -18,6 +18,8 @@ def assess_joint_candidate(workspace, recipe, prepared, candidate_model, *, chec
     snapshot, including restored stage locations. Never fall back to loose files.
     Rechecks detect changes; they are not a filesystem transaction or approval.
     """
+    from dsnnml.inference.storage_scope import require_independent_path
+
     spec = prepared.incremental
 
     def parent_unchanged():
@@ -28,9 +30,10 @@ def assess_joint_candidate(workspace, recipe, prepared, candidate_model, *, chec
     parent_unchanged()
     root = Path(workspace).absolute().parent / spec["parent_job_id"]
     location = _stage_snapshot_location(root, "JointTemporalField", "model",
-        {"checkpoint_sha256": spec["model_sha256"]})
+        {"checkpoint_sha256": spec["model_sha256"]}, read_guard=require_independent_path)
     check("joint_assessment_parent_onnx")
-    raw = _read_file(location[0], MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING")
+    raw = _read_file(location[0], MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING",
+                     read_guard=require_independent_path)
     if len(raw) != location[1] or hashlib.sha256(raw).hexdigest() != spec["model_sha256"]:
         raise ValueError("joint assessment parent ONNX differs from pinned stage")
     report = compare_temporal_models(raw, candidate_model, spec["assessment"],

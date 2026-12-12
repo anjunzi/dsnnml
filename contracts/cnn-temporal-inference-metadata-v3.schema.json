@@ -1,0 +1,1295 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/cnn-temporal-inference-metadata-v3.schema.json",
+  "title": "冻结CNN→已保存LSTM定义原始推理说明 v3",
+  "description": "VAR-03 原执行器生成；预置二维或自定义Conv1d/2d/3d冻结CNN来源，保留完整LSTM定义、原CNN证据和实际规范化结构。只读校验仍须核对原订单、摘要、模型和独立回执；不是发布许可、训练恢复资产或同网格组合资格。旧Run不回填。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "execution_shape",
+    "source_run_id",
+    "order_id",
+    "order_checksum",
+    "model",
+    "model_identity",
+    "dataset_identity",
+    "cnn_source",
+    "source_data",
+    "geometry",
+    "variables",
+    "temporal",
+    "inference",
+    "cnn_source_evidence",
+    "lstm_structure",
+    "lstm_definition"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "cnn-temporal-inference-metadata-v3"
+    },
+    "execution_shape": {
+      "const": "cnn_temporal_v1"
+    },
+    "source_run_id": {
+      "$ref": "#/$defs/label"
+    },
+    "order_id": {
+      "$ref": "#/$defs/label"
+    },
+    "order_checksum": {
+      "$ref": "#/$defs/digest"
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "size_bytes",
+        "checksum"
+      ],
+      "properties": {
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456
+        },
+        "checksum": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "model_identity": {
+      "$ref": "#/$defs/hex"
+    },
+    "dataset_identity": {
+      "$ref": "#/$defs/hex"
+    },
+    "cnn_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_job_id",
+        "source_identity",
+        "order_sha256",
+        "model_sha256",
+        "checkpoint_sha256",
+        "source_dataset_sha256",
+        "stage_sha256"
+      ],
+      "properties": {
+        "source_job_id": {
+          "$ref": "#/$defs/label"
+        },
+        "source_identity": {
+          "$ref": "#/$defs/hex"
+        },
+        "order_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "checkpoint_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "source_dataset_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "stage_sha256": {
+          "$ref": "#/$defs/hex"
+        }
+      }
+    },
+    "source_data": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "description": "原CNN training_data端口的版本身份，不含URI/宿主路径或密钥。",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "artifact_id",
+          "version",
+          "checksum"
+        ],
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/$defs/label"
+          },
+          "version": {
+            "$ref": "#/$defs/label"
+          },
+          "checksum": {
+            "$ref": "#/$defs/digest"
+          }
+        }
+      }
+    },
+    "geometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spatial_shape",
+        "physical_coordinates",
+        "coordinate_unit",
+        "coordinate_system"
+      ],
+      "properties": {
+        "kind": {
+          "const": "fixed_regular_grid"
+        },
+        "spatial_shape": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 2
+          }
+        },
+        "physical_coordinates": {
+          "type": "null"
+        },
+        "coordinate_unit": {
+          "type": "null"
+        },
+        "coordinate_system": {
+          "type": "null"
+        }
+      }
+    },
+    "variables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs",
+        "targets",
+        "input_units",
+        "target_units",
+        "names_source"
+      ],
+      "properties": {
+        "inputs": {
+          "$ref": "#/$defs/names"
+        },
+        "targets": {
+          "$ref": "#/$defs/names"
+        },
+        "input_units": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/label"
+              }
+            ]
+          }
+        },
+        "target_units": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/label"
+              }
+            ]
+          }
+        },
+        "names_source": {
+          "const": "recipe"
+        }
+      }
+    },
+    "temporal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence_length",
+        "sampling_interval",
+        "time_unit",
+        "prediction_horizon_steps",
+        "training_window_stride",
+        "mode"
+      ],
+      "properties": {
+        "sequence_length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "sampling_interval": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "原数据参数sample_period_seconds，显式以秒为单位；不是stride。"
+        },
+        "time_unit": {
+          "const": "s"
+        },
+        "prediction_horizon_steps": {
+          "const": 1
+        },
+        "training_window_stride": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mode": {
+          "const": "observed_history_one_step"
+        }
+      }
+    },
+    "inference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs",
+        "outputs",
+        "state",
+        "batch_axis",
+        "flatten_order",
+        "output_order",
+        "encoder",
+        "normalization",
+        "native_reconstruction_requires_source",
+        "training_resume_supported"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/tensor"
+              },
+              {
+                "properties": {
+                  "name": {
+                    "const": "grid_history"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/tensor"
+              },
+              {
+                "properties": {
+                  "name": {
+                    "const": "next_targets"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "const": "none"
+        },
+        "batch_axis": {
+          "const": 0
+        },
+        "flatten_order": {
+          "enum": [
+            "time_then_NCL_C_order",
+            "time_then_NCHW_C_order",
+            "time_then_NCDHW_C_order"
+          ]
+        },
+        "output_order": {
+          "const": "target_variable_order"
+        },
+        "encoder": {
+          "const": "frozen_embedded"
+        },
+        "normalization": {
+          "const": "embedded"
+        },
+        "native_reconstruction_requires_source": {
+          "const": true
+        },
+        "training_resume_supported": {
+          "const": false
+        }
+      }
+    },
+    "cnn_source_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "source_job_id",
+        "node_id",
+        "order_sha256",
+        "model_sha256",
+        "checkpoint_sha256",
+        "stage_sha256",
+        "execution_fingerprint",
+        "source_dataset_sha256",
+        "structure",
+        "input_mean",
+        "input_scale",
+        "feature_contract"
+      ],
+      "properties": {
+        "contract": {
+          "const": "cnn-temporal-source-v1"
+        },
+        "source_job_id": {
+          "$ref": "#/$defs/label"
+        },
+        "node_id": {
+          "$ref": "#/$defs/label"
+        },
+        "order_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "checkpoint_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "stage_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "execution_fingerprint": {
+          "$ref": "#/$defs/hex"
+        },
+        "source_dataset_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "structure": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "input_variables",
+                "output_variables",
+                "component_definition"
+              ],
+              "properties": {
+                "input_variables": {
+                  "$ref": "#/$defs/names"
+                },
+                "output_variables": {
+                  "$ref": "#/$defs/names"
+                },
+                "component_definition": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "schema_version",
+                    "component_id",
+                    "component_version",
+                    "display_name",
+                    "base_component",
+                    "architecture",
+                    "definition_sha256"
+                  ],
+                  "properties": {
+                    "schema_version": {
+                      "type": "string",
+                      "const": "1.0",
+                      "description": "组件定义合同版本。",
+                      "description_zh": "组件定义合同版本。"
+                    },
+                    "component_id": {
+                      "type": "string",
+                      "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+                      "description": "外部组件库分配的独立身份；不得覆盖预置组件。",
+                      "description_zh": "外部组件库分配的独立身份；不得覆盖预置组件。"
+                    },
+                    "component_version": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+                      "description": "外部组件库维护的不可变版本。",
+                      "description_zh": "外部组件库维护的不可变版本。"
+                    },
+                    "display_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "description": "新组件中文或自定义显示名；不得只有空白。",
+                      "description_zh": "新组件中文或自定义显示名；不得只有空白。"
+                    },
+                    "base_component": {
+                      "type": "string",
+                      "const": "CNNFieldEncoder",
+                      "description": "算法执行器类型；与新组件的独立身份不同。",
+                      "description_zh": "算法执行器类型；与新组件的独立身份不同。"
+                    },
+                    "architecture": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "contract",
+                        "blocks",
+                        "global_pool",
+                        "head"
+                      ],
+                      "properties": {
+                        "contract": {
+                          "type": "string",
+                          "const": "cnn-sequential-v1",
+                          "description": "受控顺序 CNN 架构合同，不是组合图。",
+                          "description_zh": "受控顺序 CNN 架构合同，不是组合图。"
+                        },
+                        "spatial_dimension": {
+                          "type": "integer",
+                          "enum": [
+                            1,
+                            2,
+                            3
+                          ],
+                          "default": 2,
+                          "description": "卷积空间维度：1为Conv1d，2为Conv2d，3为Conv3d；省略保持二维。所有卷积块统一维度。",
+                          "description_zh": "卷积空间维度：1为Conv1d，2为Conv2d，3为Conv3d；省略保持二维。所有卷积块统一维度。"
+                        },
+                        "blocks": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 8,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "out_channels",
+                              "kernel_size",
+                              "batch_norm",
+                              "activation"
+                            ],
+                            "properties": {
+                              "out_channels": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 512,
+                                "description": "该卷积块输出通道数。",
+                                "description_zh": "该卷积块输出通道数。"
+                              },
+                              "kernel_size": {
+                                "oneOf": [
+                                  {
+                                    "type": "integer",
+                                    "enum": [
+                                      1,
+                                      3,
+                                      5,
+                                      7
+                                    ]
+                                  },
+                                  {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 3,
+                                    "items": {
+                                      "type": "integer",
+                                      "enum": [
+                                        1,
+                                        3,
+                                        5,
+                                        7
+                                      ]
+                                    }
+                                  }
+                                ],
+                                "description": "卷积核尺寸：奇数表示所有空间轴同尺寸，或按L/HW/DHW给出逐轴数组；长度须等于spatial_dimension。stride=1、same padding固定。",
+                                "description_zh": "卷积核尺寸：奇数表示所有空间轴同尺寸，或按L/HW/DHW给出逐轴数组；长度须等于spatial_dimension。stride=1、same padding固定。"
+                              },
+                              "batch_norm": {
+                                "type": "boolean",
+                                "description": "是否加入与空间维度匹配的BatchNorm1d/2d/3d；内部设置使用PyTorch默认值。",
+                                "description_zh": "是否加入与空间维度匹配的BatchNorm1d/2d/3d；内部设置使用PyTorch默认值。"
+                              },
+                              "activation": {
+                                "type": "string",
+                                "enum": [
+                                  "relu",
+                                  "tanh"
+                                ],
+                                "description": "激活函数；不支持自定义代码。",
+                                "description_zh": "激活函数；不支持自定义代码。"
+                              }
+                            }
+                          },
+                          "description": "按执行顺序配置 1 到 8 个卷积块；空间尺寸保持不变。",
+                          "description_zh": "按执行顺序配置 1 到 8 个卷积块；空间尺寸保持不变。"
+                        },
+                        "global_pool": {
+                          "type": "string",
+                          "enum": [
+                            "avg",
+                            "max"
+                          ],
+                          "description": "全局空间池化；输出每个通道的均值或最大值。",
+                          "description_zh": "全局空间池化；输出每个通道的均值或最大值。"
+                        },
+                        "head": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "hidden_dims",
+                            "activation",
+                            "dropout"
+                          ],
+                          "properties": {
+                            "hidden_dims": {
+                              "type": "array",
+                              "minItems": 0,
+                              "maxItems": 3,
+                              "items": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1024,
+                                "description": "隐藏层宽度。",
+                                "description_zh": "隐藏层宽度。"
+                              },
+                              "description": "0 到 3 个隐藏全连接层宽度；空数组表示直接输出。",
+                              "description_zh": "0 到 3 个隐藏全连接层宽度；空数组表示直接输出。"
+                            },
+                            "activation": {
+                              "type": "string",
+                              "enum": [
+                                "relu",
+                                "tanh"
+                              ],
+                              "description": "激活函数；不支持自定义代码。",
+                              "description_zh": "激活函数；不支持自定义代码。"
+                            },
+                            "dropout": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 0.8,
+                              "description": "每个隐藏层激活之后的丢弃概率；无隐藏层时必须为 0。",
+                              "description_zh": "每个隐藏层激活之后的丢弃概率；无隐藏层时必须为 0。"
+                            }
+                          },
+                          "description": "池化和展平后的回归头；最后自动添加 K 维无激活 Linear。",
+                          "description_zh": "池化和展平后的回归头；最后自动添加 K 维无激活 Linear。"
+                        }
+                      },
+                      "allOf": [
+                        {
+                          "if": {
+                            "required": [
+                              "spatial_dimension"
+                            ],
+                            "properties": {
+                              "spatial_dimension": {
+                                "const": 1
+                              }
+                            }
+                          },
+                          "then": {
+                            "properties": {
+                              "blocks": {
+                                "items": {
+                                  "properties": {
+                                    "kernel_size": {
+                                      "if": {
+                                        "type": "array"
+                                      },
+                                      "then": {
+                                        "minItems": 1,
+                                        "maxItems": 1
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "spatial_dimension"
+                                ],
+                                "properties": {
+                                  "spatial_dimension": {
+                                    "const": 2
+                                  }
+                                }
+                              },
+                              {
+                                "not": {
+                                  "required": [
+                                    "spatial_dimension"
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          "then": {
+                            "properties": {
+                              "blocks": {
+                                "items": {
+                                  "properties": {
+                                    "kernel_size": {
+                                      "if": {
+                                        "type": "array"
+                                      },
+                                      "then": {
+                                        "minItems": 2,
+                                        "maxItems": 2
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": {
+                            "required": [
+                              "spatial_dimension"
+                            ],
+                            "properties": {
+                              "spatial_dimension": {
+                                "const": 3
+                              }
+                            }
+                          },
+                          "then": {
+                            "properties": {
+                              "blocks": {
+                                "items": {
+                                  "properties": {
+                                    "kernel_size": {
+                                      "if": {
+                                        "type": "array"
+                                      },
+                                      "then": {
+                                        "minItems": 3,
+                                        "maxItems": 3
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "受控内部架构；实际 C、K 从任务变量列表确定。",
+                      "description_zh": "受控内部架构；实际 C、K 从任务变量列表确定。"
+                    },
+                    "definition_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$",
+                      "description": "除本字段外整个定义的规范 JSON SHA-256；不是数字签名或授权证明。",
+                      "description_zh": "除本字段外整个定义的规范 JSON SHA-256；不是数字签名或授权证明。"
+                    }
+                  }
+                },
+                "grid_length": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "grid_height": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "grid_width": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "grid_depth": {
+                  "type": "integer",
+                  "minimum": 2
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "required": [
+                      "component_definition"
+                    ],
+                    "properties": {
+                      "component_definition": {
+                        "properties": {
+                          "architecture": {
+                            "required": [
+                              "spatial_dimension"
+                            ],
+                            "properties": {
+                              "spatial_dimension": {
+                                "const": 1
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "grid_length"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "grid_height"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "grid_width"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "grid_depth"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "component_definition"
+                        ],
+                        "properties": {
+                          "component_definition": {
+                            "properties": {
+                              "architecture": {
+                                "required": [
+                                  "spatial_dimension"
+                                ],
+                                "properties": {
+                                  "spatial_dimension": {
+                                    "const": 2
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "component_definition": {
+                            "properties": {
+                              "architecture": {
+                                "not": {
+                                  "required": [
+                                    "spatial_dimension"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "grid_height",
+                      "grid_width"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "grid_length"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "grid_depth"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "required": [
+                      "component_definition"
+                    ],
+                    "properties": {
+                      "component_definition": {
+                        "properties": {
+                          "architecture": {
+                            "required": [
+                              "spatial_dimension"
+                            ],
+                            "properties": {
+                              "spatial_dimension": {
+                                "const": 3
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "grid_depth",
+                      "grid_height",
+                      "grid_width"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "grid_length"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "input_variables",
+                "output_variables",
+                "grid_height",
+                "grid_width"
+              ],
+              "properties": {
+                "input_variables": {
+                  "$ref": "#/$defs/names"
+                },
+                "output_variables": {
+                  "$ref": "#/$defs/names"
+                },
+                "grid_height": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "grid_width": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "channels": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "kernel_size": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "not": {
+                    "multipleOf": 2
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "input_mean": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "number"
+          }
+        },
+        "input_scale": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "feature_contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "validation_scope",
+            "extraction_point",
+            "input_shape",
+            "flat_input_shape",
+            "output_shape",
+            "input_layout",
+            "input_variables",
+            "regression_output_variables",
+            "global_pool",
+            "component_identity",
+            "normalization",
+            "output_semantics",
+            "regression_head_included",
+            "output_denormalization",
+            "weights_verified",
+            "production_port_available",
+            "composition_training_supported",
+            "description_zh"
+          ],
+          "properties": {
+            "contract": {
+              "const": "cnn-pooled-features-v1"
+            },
+            "validation_scope": {
+              "const": "structure_only"
+            },
+            "extraction_point": {
+              "const": "pool(conv(normalized_grids)).flatten(1)"
+            },
+            "input_shape": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 5,
+              "prefixItems": [
+                {
+                  "type": "null"
+                }
+              ],
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "flat_input_shape": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "output_shape": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "input_layout": {
+              "enum": [
+                "NCL_C_order",
+                "NCHW_C_order",
+                "NCDHW_C_order"
+              ]
+            },
+            "input_variables": {
+              "$ref": "#/$defs/names"
+            },
+            "regression_output_variables": {
+              "$ref": "#/$defs/names"
+            },
+            "global_pool": {
+              "enum": [
+                "avg",
+                "max"
+              ]
+            },
+            "component_identity": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "component_id",
+                    "component_version",
+                    "definition_sha256"
+                  ],
+                  "properties": {
+                    "component_id": {
+                      "$ref": "#/$defs/label"
+                    },
+                    "component_version": {
+                      "$ref": "#/$defs/label"
+                    },
+                    "definition_sha256": {
+                      "$ref": "#/$defs/hex"
+                    }
+                  }
+                }
+              ]
+            },
+            "normalization": {
+              "const": "pinned_source_input_mean_and_scale"
+            },
+            "output_semantics": {
+              "const": "latent_features_without_physical_units"
+            },
+            "regression_head_included": {
+              "const": false
+            },
+            "output_denormalization": {
+              "const": false
+            },
+            "weights_verified": {
+              "const": false
+            },
+            "production_port_available": {
+              "const": false
+            },
+            "composition_training_supported": {
+              "const": false
+            },
+            "description_zh": {
+              "$ref": "#/$defs/label"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "structure": {
+                "required": [
+                  "component_definition"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "feature_contract": {
+                "properties": {
+                  "component_identity": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "feature_contract": {
+                "properties": {
+                  "component_identity": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "lstm_structure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hidden_dims",
+        "dropout"
+      ],
+      "properties": {
+        "hidden_dims": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512
+          }
+        },
+        "dropout": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.8
+        }
+      }
+    },
+    "lstm_definition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "component_id",
+        "component_version",
+        "display_name",
+        "base_component",
+        "architecture",
+        "definition_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0",
+          "description": "组件定义合同版本。",
+          "description_zh": "组件定义合同版本。"
+        },
+        "component_id": {
+          "type": "string",
+          "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+          "description": "外部组件库分配的新身份，不能覆盖预置组件。",
+          "description_zh": "外部组件库分配的新身份，不能覆盖预置组件。"
+        },
+        "component_version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "description": "外部维护的不可变版本。",
+          "description_zh": "外部维护的不可变版本。"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S",
+          "description": "组件名称，不得仅空白。",
+          "description_zh": "组件名称，不得仅空白。"
+        },
+        "base_component": {
+          "type": "string",
+          "const": "LSTMBlackbox",
+          "description": "执行器类型，不是新组件身份。",
+          "description_zh": "执行器类型，不是新组件身份。"
+        },
+        "architecture": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "hidden_dims",
+            "dropout"
+          ],
+          "properties": {
+            "contract": {
+              "type": "string",
+              "const": "lstm-stacked-v1",
+              "description": "受控内部结构版本。",
+              "description_zh": "受控内部结构版本。"
+            },
+            "hidden_dims": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 512,
+                "description": "单层隐状态宽度。",
+                "description_zh": "单层隐状态宽度。"
+              },
+              "description": "固定CNN组合适用1到4层，每层宽度1到512；不改变独立LSTM定义上限。",
+              "description_zh": "固定CNN组合适用1到4层，每层宽度1到512；不改变独立LSTM定义上限。"
+            },
+            "dropout": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.8,
+              "description": "训练时每层LSTM输出后的丢弃概率，包括最后一层。",
+              "description_zh": "训练时每层LSTM输出后的丢弃概率，包括最后一层。"
+            }
+          },
+          "description": "单向逐层LSTM，每层后Dropout，最终Linear；无注意力。",
+          "description_zh": "单向逐层LSTM，每层后Dropout，最终Linear；无注意力。"
+        },
+        "definition_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "规范化定义摘要，不是权重摘要、签名或保存凭据。",
+          "description_zh": "规范化定义摘要，不是权重摘要、签名或保存凭据。"
+        }
+      },
+      "description": "可选的完整已保存LSTM定义，含身份、版本与摘要；不含权重，不能与hidden_dims/dropout混用。固定组合仍限1..4层、每层≤512。",
+      "description_zh": "可选的完整已保存LSTM定义，含身份、版本与摘要；不含权重，不能与hidden_dims/dropout混用。固定组合仍限1..4层、每层≤512。"
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?!.*[\\u0000-\\u001f]).*\\S.*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "names": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "tensor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "dtype",
+        "shape"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/label"
+        },
+        "dtype": {
+          "const": "float32"
+        },
+        "shape": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "prefixItems": [
+            {
+              "const": "batch"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ],
+          "items": false
+        }
+      }
+    }
+  }
+}

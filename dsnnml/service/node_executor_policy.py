@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass
 from enum import Enum
 from typing import Mapping
@@ -30,8 +31,12 @@ PROCESS_CAPABLE_COMPONENTS = frozenset(
 )
 
 
-class NodeExecutorKind(str, Enum):
+class NodeExecutorKind(str, Enum):  # noqa: UP042 -- Preserve qualified Python display and plain JSON value.
     """Execution backends that are implemented by the service today."""
+
+    def __format__(self, format_spec):
+        # Python 3.8 otherwise formats the str mixin value, unlike Python 3.12.
+        return format(str(self), format_spec)
 
     INLINE = "inline"
     NODE_PROCESS = "node_process"
@@ -56,8 +61,8 @@ class NodeExecutorPolicy:
     def __init__(
         self,
         *,
-        process_components: frozenset[str] = PROCESS_CAPABLE_COMPONENTS,
-        node_overrides: Mapping[str, NodeExecutorKind | str] | None = None,
+        process_components: _typing.FrozenSet[str] = PROCESS_CAPABLE_COMPONENTS,
+        node_overrides: _typing.Union[Mapping[str, _typing.Union[NodeExecutorKind, str]], None] = None,
     ) -> None:
         components = frozenset(process_components)
         if not all(
@@ -73,7 +78,7 @@ class NodeExecutorPolicy:
                 "process-capable components do not have spawn-safe handlers: "
                 + ", ".join(unsupported)
             )
-        overrides: dict[str, NodeExecutorKind] = {}
+        overrides: _typing.Dict[str, NodeExecutorKind] = {}
         for node_id, raw_executor in dict(node_overrides or {}).items():
             if not isinstance(node_id, str) or not node_id.strip():
                 raise ValueError("node executor override node_id is required")

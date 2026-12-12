@@ -11,8 +11,10 @@ from __future__ import annotations
 import json
 import threading
 import time
+import typing as _typing
 import uuid
 from contextlib import asynccontextmanager
+from datetime import timezone
 from importlib import resources
 from pathlib import Path
 from typing import Any, Dict, List
@@ -58,11 +60,11 @@ from dsnnml.service.schemas import (
     CnnFeatureValidationRequest,
     CnnFeatureValidationResult,
     CnnTemporalArtifactValidationResult,
-    CnnTemporalSemanticsValidationResult,
     CnnTemporalDataValidationRequest,
     CnnTemporalDataValidationResult,
     CnnTemporalGraphValidationRequest,
     CnnTemporalGraphValidationResult,
+    CnnTemporalSemanticsValidationResult,
     CnnTemporalSourceValidationRequest,
     CnnTemporalSourceValidationResult,
     ComponentCatalog,
@@ -163,14 +165,14 @@ def _error_responses(*status_codes: int) -> Dict[int, Dict[str, Any]]:
 
 
 def create_app(
-    jobs_dir: str | Path | None = None,
-    runner: JobRunner | None = None,
+    jobs_dir: _typing.Union[_typing.Union[str, Path], None] = None,
+    runner: _typing.Union[JobRunner, None] = None,
     max_workers: int = 1,
     execution_mode: str = "thread",
     cancel_grace_seconds: float = 30.0,
-    run_timeout_seconds: float | None = None,
-    compute_devices: ComputeDeviceRuntime | None = None,
-    checkpoint_retention_days: int | None = None,
+    run_timeout_seconds: _typing.Union[float, None] = None,
+    compute_devices: _typing.Union[ComputeDeviceRuntime, None] = None,
+    checkpoint_retention_days: _typing.Union[int, None] = None,
     checkpoint_retention_per_identity: int = 3,
     cnn_control_config=None,
     tpe_data_roots=None,
@@ -180,6 +182,8 @@ def create_app(
     tpe_multi_submission_enabled=False,
     tpe_multi_retry_enabled=False,
     maintainer_session=None,
+    s3_inputs=None,
+    s3_outputs=None,
 ) -> FastAPI:
     """构造服务实例。runner 可注入（测试用快速 fake），jobs_dir 缺省用临时目录。"""
     import tempfile
@@ -211,6 +215,8 @@ def create_app(
         checkpoint_retention_per_identity=checkpoint_retention_per_identity,
         cnn_control_config=cnn_control_config,
         maintainer_session=maintainer_session,
+        s3_inputs=s3_inputs,
+        s3_outputs=s3_outputs,
     )
 
     @asynccontextmanager
@@ -353,6 +359,13 @@ def create_app(
 
     app.include_router(graph_shapes_router)
 
+    from dsnnml.service.sensitivity_owner_lock import AnalysisStateUnavailable
+
+    @app.exception_handler(AnalysisStateUnavailable)
+    async def analysis_state_error_handler(_request: Request, _exc: AnalysisStateUnavailable) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"error": error_payload(
+            "ANALYSIS_DISPATCHER_UNAVAILABLE", "分析状态目录无法安全访问；请由维护者核验后重试。")})
+
     @app.exception_handler(StarletteHTTPException)
     async def http_error_handler(
         _request: Request,
@@ -493,6 +506,7 @@ def create_app(
             body.contract_id,
             body.artifact,
             body.parameters,
+            read_guard=manager.validate_storage_read,
         )
         return DatasetValidationResult(**report.to_dict())
 
@@ -727,6 +741,11 @@ def create_app(
         from dsnnml.service.cnn_temporal_validation import validate_cnn_temporal_data
 
         try:
+            from dsnnml.domain.artifacts import ArtifactRef
+
+            path = ArtifactRef.from_value(body.artifact).local_uri_path()
+            if path is not None:
+                manager.validate_storage_read(path)
             report = validate_cnn_temporal_data(body.artifact, body.parameters)
         except (ValueError, OSError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
             return CnnTemporalDataValidationResult(valid=False, error_items=[error_payload(
@@ -742,7 +761,7 @@ def create_app(
 
         _info(job_id)
         return CnnTemporalSourceValidationResult(**cnn_temporal_source_report(
-            manager.order_path(job_id).parent, body.model_dump()))
+            manager.order_path(job_id).parent, body.model_dump(), read_guard=manager.validate_storage_read))
 
     @app.post("/jobs/{job_id}/cnn-temporal-graph/validate", response_model=CnnTemporalGraphValidationResult,
               responses=_error_responses(404, 422))
@@ -751,7 +770,7 @@ def create_app(
 
         _info(job_id)
         return CnnTemporalGraphValidationResult(**cnn_temporal_source_report(
-            manager.order_path(job_id).parent, body.model_dump()))
+            manager.order_path(job_id).parent, body.model_dump(), read_guard=manager.validate_storage_read))
 
     @app.post("/model-graphs/validate", response_model=ModelGraphValidationResult)
     def validate_model_graph(
@@ -870,6 +889,14 @@ def create_app(
             order_snapshot["device"] = device
         if configuration_source is not None:
             order_snapshot["configuration_source"] = configuration_source
+        from dsnnml.service.s3_production_inputs import S3InputError, prepare_s3_order
+
+        manager.validate_input_storage(order_snapshot)
+        try:
+            order_snapshot = prepare_s3_order(order_snapshot, device=device, config=s3_inputs)
+        except S3InputError as exc:
+            raise ApiHTTPException(422, "S3_INPUT_NOT_READY", str(exc), field="data_bindings",
+                suggestion="独立RBF另支持rbf-interpolation-v1五数组float32 NPZ、CPU/fresh/ONNX；严格retry要求同宿主thread、完整直接阶段、逐代停止与数值证明，不重新拟合。仅提交维护者已登记且已准备副本的固定版本；LSTM、受控CNN、固定FieldSurrogate、预置Transformer/SAC、独立模态补偿modal-supervision-npz-v1或预置POD/GNN/PODDecoder共享NPZ组合采用CPU/fresh/ONNX；独立POD/DMD采用field-snapshots-v1 Parquet，Krylov/平衡截断采用continuous-lti-v1 NPZ，均CPU/fresh/bundle。PODProjection三输入和PODIdentification基底/多轨迹采用CPU/runtime_policy/bundle，均不支持fresh；辨识S3 retry仅允许完整直接阶段、数值状态及逐代停止凭据验证后的复用。严格恢复需各自完整数值及来源/停止凭据，不自动重新拟合或降阶。") from exc
         return order_snapshot, graph, plan, profile, device, delivery_capability
 
     @app.post(
@@ -879,9 +906,9 @@ def create_app(
         responses=_error_responses(422, 503),
     )
     def validate_production_order(body: ProductionOrderSubmit) -> ProductionOrderPreflightResult:
-        """Aggregate graph, order, device, delivery and local dataset checks."""
+        """Aggregate graph/order checks and local or approved pre-staged S3 inputs."""
         import hashlib
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from dsnnml.domain.delivery import DeliveryCapabilityError
         from dsnnml.domain.execution import ProductionReadinessError
@@ -1048,16 +1075,29 @@ def create_app(
             parameters = dict(node_by_id[node_id].parameters)
             if contract_id == "cnn-grid-sequence-v1":
                 parameters = dict(graph.metadata.get("cnn_temporal_data") or {})
+            elif contract_id == "cifar100-train-subset-v1" and profile.shape.value == "image_classification_v1":
+                parameters = {}  # Standalone file contract, not training parameters.
             elif contract_id == "same-grid-temporal-v1":
                 from dsnnml.domain.temporal_graph import DATA_PARAMETERS
 
                 parameters = ({key: value for key, value in parameters.items() if key in DATA_PARAMETERS}
                               if node_by_id[node_id].component == "JointTemporalField"
                               else dict(graph.metadata.get("temporal_data") or {}))
+            elif (contract_id == "annulus-field-pairs-v1" and profile.shape.value == "field_surrogate"
+                  and node_by_id[node_id].component == "PODReducer"
+                  and "component_definition" in parameters):
+                from dsnnml.domain.gnn_incremental import field_candidate_nodes
+
+                # The fixed graph's pair dataset belongs to the GNN geometry,
+                # not the independent POD snapshot/parquet contract. Graph and
+                # saved POD identity were already checked by runtime admission.
+                _, network, _ = field_candidate_nodes(graph)
+                parameters = dict(network.parameters)
             elif (contract_id in {"field-snapshots-v1", "continuous-lti-v1"}
                   and node_by_id[node_id].component in {"PODReducer", "DMDReducer", "KrylovReducer", "BalancedTruncationReducer"}):
                 parameters["component"] = node_by_id[node_id].component
-            report = validate_dataset_artifact(contract_id, artifact, parameters).to_dict()
+            report = validate_dataset_artifact(contract_id, artifact, parameters,
+                read_guard=manager.validate_storage_read).to_dict()
             report["binding_name"] = binding_name
             datasets.append(report)
             if contract_id in POD_DATASET_CONTRACTS:
@@ -1185,6 +1225,7 @@ def create_app(
         from dsnnml.domain.delivery import DeliveryCapabilityError
         from dsnnml.domain.execution import ProductionReadinessError
         from dsnnml.domain.model_graph import GraphValidationError
+        from dsnnml.service.s3_production_inputs import S3InputError
 
         try:
             order_snapshot, _, _, _, device, delivery_capability = _prepare_production_order_snapshot(
@@ -1196,6 +1237,9 @@ def create_app(
                 delivery_options=body.delivery_options.model_dump(),
                 idempotency_key=body.idempotency_key,
             )
+        except S3InputError as exc:
+            raise ApiHTTPException(422, "S3_INPUT_NOT_READY", str(exc), field="data_bindings",
+                suggestion="请核对服务端来源登记、原副本与当前读取权限；不自动修复或重新训练。") from exc
         except ComputeDeviceError as exc:
             raise ApiHTTPException(
                 422,
@@ -1282,7 +1326,12 @@ def create_app(
         source = _info(job_id)
         try:
             order = manager.require_order_snapshot(job_id)
-            request, provenance = build_retraining_request(source, order, body)
+            if "s3_input_binding" in order:
+                # A changed authoritative snapshot cannot launder the original
+                # Run's source through a new fresh order.
+                if json.loads(manager.order_path(job_id).read_text(encoding="utf-8")) != order:
+                    raise ValueError("S3 source Run snapshot differs from the current order")
+            request, provenance = build_retraining_request(source, order, body, s3_inputs=s3_inputs)
         except FileNotFoundError as exc:
             raise ApiHTTPException(400, "RETRAIN_SNAPSHOT_UNAVAILABLE", "来源生产单快照缺失，无法复制配置。", field="job_id") from exc
         except (KeyError, TypeError, ValueError) as exc:
@@ -1291,7 +1340,9 @@ def create_app(
 
     @app.get("/production-orders", response_model=ProductionOrderList)
     def list_production_orders() -> ProductionOrderList:
-        return ProductionOrderList(orders=manager.list_orders())
+        from dsnnml.service.s3_publication_service import public_order
+
+        return ProductionOrderList(orders=[public_order(record) for record in manager.list_orders()])
 
     @app.get(
         "/production-orders/{order_id}",
@@ -1308,11 +1359,16 @@ def create_app(
                 suggestion="请刷新生产单列表并确认订单标识。",
                 details={"order_id": order_id},
             )
-        return result
+        from dsnnml.service.s3_publication_service import public_order
+
+        return public_order(result)
 
     @app.get("/jobs", response_model=JobList)
     def list_jobs() -> JobList:
-        return JobList(jobs=[JobInfo(**{**i, "runtime_observation": manager.runtime_observation(i["job_id"])})
+        from dsnnml.service.s3_publication_service import public_status
+
+        return JobList(jobs=[JobInfo(**{**i, "runtime_observation": manager.runtime_observation(i["job_id"]),
+                                      "publication": public_status(i)})
                              for i in manager.list()])
 
     @app.get(
@@ -1321,7 +1377,11 @@ def create_app(
         responses=_error_responses(404),
     )
     def get_job(job_id: str) -> JobInfo:
-        return JobInfo(**{**_info(job_id), "runtime_observation": manager.runtime_observation(job_id)})
+        from dsnnml.service.s3_publication_service import public_status
+
+        info = _info(job_id)
+        return JobInfo(**{**info, "runtime_observation": manager.runtime_observation(job_id),
+                          "publication": public_status(info)})
 
     @app.post(
         "/jobs/{job_id}/cancel",
@@ -1445,6 +1505,18 @@ def create_app(
                 field="job_id",
                 suggestion=("请检查HPO来源凭据、检查点及剩余预算；如需从头训练请新建生产单。"
                     if getattr(exc, "code", "") == "HPO_RECOVERY_NOT_READY" else
+                    "图像分类只支持独立新建的 fresh 订单，不自动续训或重新训练。"
+                    if getattr(exc, "code", "") == "IMAGE_RETRY_UNSUPPORTED" else
+                    "请核对POD原任务及祖先停止凭据、完成阶段和产物完整性；不补造凭据。新建须遵循对应组件合同，投影/辨识不支持fresh。"
+                    if getattr(exc, "code", "") == "POD_RECOVERY_NOT_READY" else
+                    "请核对DMD原阶段、复数状态、dt与来源身份；不回退其它缓存，重新拟合须明确fresh。"
+                    if getattr(exc, "code", "") == "DMD_RECOVERY_NOT_READY" else
+                    "请核对S3投影三份固定输入、直接完成阶段、祖先及专用停止凭据；保留原产物，不自动重建，也不要改成fresh。"
+                    if getattr(exc, "code", "") == "POD_PROJECTION_RECOVERY_NOT_READY" else
+                    "请核对S3辨识固定基底、全部轨迹、数值状态、直接完成阶段及逐代停止凭据；保留原产物，不重新辨识，也不要改成fresh。"
+                    if getattr(exc, "code", "") == "POD_IDENTIFICATION_RECOVERY_NOT_READY" else
+                    "请核对ROM原阶段、投影、矩阵/报告与来源及停止凭据；保留原产物，不补造旧证据，重新降阶须明确fresh。"
+                    if getattr(exc, "code", "") == "ROM_RECOVERY_NOT_READY" else
                     "请由算法维护者核对原任务及祖先的启动记录和实际停止状态；不要补造PID或摘要。"
                     if getattr(exc, "code", "") in {"POD_RECOVERY_NOT_READY", "ONNX_RECOVERY_NOT_READY", "RECOVERY_STOP_UNVERIFIED"} else
                     "请提供非空幂等键并核对维护者资格、来源检查点及同根剩余预算；预检通过后执行前仍会复验。"
@@ -1661,6 +1733,16 @@ def create_app(
                 ) from exc
 
             return _VerifiedModelResponse(stream, f"{job_id}_cnn_regressor.onnx")
+        summary = info.get("summary") or {}
+        if summary.get("execution_shape") == "image_classification_v1":
+            from dsnnml.service.image_job import open_image_download
+
+            try:
+                stream = open_image_download(manager.model_path(job_id), summary["image_model"])
+            except (KeyError, TypeError, ValueError, OSError) as exc:
+                raise ApiHTTPException(409, "JOB_ARTIFACTS_INVALID", "图像分类ONNX与完成回执不一致。",
+                                       field="job_id", retryable=False) from exc
+            return _VerifiedModelResponse(stream, f"{job_id}_image_classifier.onnx")
         path = manager.model_path(job_id)
         if not path.exists():
             raise ApiHTTPException(
@@ -1705,6 +1787,7 @@ def create_app(
         report = candidate_parent_report(
             parent, manager.order_path(job_id), manager.model_path(job_id),
             authority_check=manager.joint_parent_authority_guard(parent),
+            read_guard=manager.validate_storage_read,
         )
         return CandidateParentValidation(**submission_report(manager, job_id, report))
 
@@ -1742,6 +1825,7 @@ def create_app(
         report = candidate_validation_report(
             parent, manager.order_path(job_id), manager.model_path(job_id), body.model_dump(),
             authority_check=manager.joint_parent_authority_guard(parent),
+            read_guard=manager.validate_storage_read,
         )
         return CandidateValidation(**submission_report(manager, job_id, report))
 
@@ -1774,6 +1858,7 @@ def create_app(
                 return ProductionOrderRef(**joint_candidate_api.create(manager, job_id, body))
             order, hashes = inspect_candidate_parent(
                 parent, manager.order_path(job_id), manager.model_path(job_id),
+                read_guard=manager.validate_storage_read,
             )
             if reviewed_parent is not None:
                 from dsnnml.service.online_candidate_admission import recheck_reviewed_parent

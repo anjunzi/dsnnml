@@ -1,12 +1,17 @@
 """Trusted optional-profile names and lock locations (standard library only)."""
 
-from pathlib import Path
 import re
-
+from pathlib import Path
 
 PROFILE_LOCKS = {"grpc": "requirements-grpc-py38.lock",
                  "fmu": "requirements-fmu-py38.lock",
-                 "optuna": "requirements-optuna-py38.lock"}
+                 "optuna": "requirements-optuna-py38.lock",
+                 "s3": "requirements-s3-py38.lock"}
+
+
+def manifest_version(selected):
+    """Keep established contracts unchanged; explicit S3 requires its own version."""
+    return "3.2" if "s3" in selected else ("3.1" if selected else "3.0")
 
 
 def profile_locks(lock_file, features=()):
@@ -16,6 +21,8 @@ def profile_locks(lock_file, features=()):
         raise ValueError("wheelhouse features must be a list of supported profile names")
     if len(features) != len(set(features)):
         raise ValueError("wheelhouse features must not contain duplicates")
+    if "s3" in features and "fmu" in features:
+        raise ValueError("combined S3/FMU offline profile is not approved")
     selected = sorted(features)
     paths = [Path(lock_file).with_name(PROFILE_LOCKS[name]) for name in selected]
     for path in paths:

@@ -13,6 +13,7 @@
 """
 
 from __future__ import annotations
+import typing as _typing
 
 import copy
 import math
@@ -27,16 +28,16 @@ import numpy as np
 @dataclass
 class Trial:
     params: dict
-    values: tuple[float, ...]
+    values: _typing.Tuple[float, ...]
 
 
 @dataclass
 class HPOResult:
-    trials: list[Trial]
-    directions: list[str]
-    best_params: dict | None = None          # 单目标最优
-    best_value: float | None = None
-    pareto_front: list[Trial] = field(default_factory=list)  # 多目标非支配解
+    trials: _typing.List[Trial]
+    directions: _typing.List[str]
+    best_params: _typing.Union[dict, None] = None          # 单目标最优
+    best_value: _typing.Union[float, None] = None
+    pareto_front: _typing.List[Trial] = field(default_factory=list)  # 多目标非支配解
 
     def format(self) -> str:
         if len(self.directions) == 1:
@@ -100,7 +101,7 @@ def _validated_space(space):
     return copy.deepcopy(space)
 
 
-def _dominates(a: tuple, b: tuple, directions: list[str]) -> bool:
+def _dominates(a: tuple, b: tuple, directions: _typing.List[str]) -> bool:
     """a 支配 b：所有目标不差、至少一个严格更优（按 direction 定向）。"""
     better_any = False
     for av, bv, d in zip(a, b, directions):
@@ -113,7 +114,7 @@ def _dominates(a: tuple, b: tuple, directions: list[str]) -> bool:
     return better_any
 
 
-def _pareto_front(trials: list[Trial], directions: list[str]) -> list[Trial]:
+def _pareto_front(trials: _typing.List[Trial], directions: _typing.List[str]) -> _typing.List[Trial]:
     front = []
     for t in trials:
         if not any(_dominates(o.values, t.values, directions) for o in trials if o is not t):
@@ -151,14 +152,14 @@ def _budget_check(timeout_seconds, cancellation_token):
 
 
 def optimize(
-    objective: Callable[[dict], float | tuple],
+    objective: Callable[[dict], _typing.Union[float, tuple]],
     search_space: dict,
     *,
     n_trials: int = 50,
-    directions: list[str] | None = None,
+    directions: _typing.Union[_typing.List[str], None] = None,
     sampler: str = "random",
     seed: int = 0,
-    timeout_seconds: float | None = None,
+    timeout_seconds: _typing.Union[float, None] = None,
     cancellation_token=None,
 ) -> HPOResult:
     """运行超参搜索。directions 默认 ["minimize"]（单目标）。
@@ -200,7 +201,7 @@ def optimize(
         return result
 
     rng = np.random.default_rng(seed)
-    trials: list[Trial] = []
+    trials: _typing.List[Trial] = []
     for _ in range(n_trials):
         params = {name: _suggest(spec, rng) for name, spec in search_space.items()}
         out = objective(copy.deepcopy(params))

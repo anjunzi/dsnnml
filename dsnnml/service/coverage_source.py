@@ -12,7 +12,7 @@ _MEMBERS = {
 _LIMIT = 8 * 1024 * 1024
 
 
-def evaluate_coverage_source(artifact, columns, row_start, row_stop, parameters, member="conditions"):
+def evaluate_coverage_source(artifact, columns, row_start, row_stop, parameters, member="conditions", *, read_guard=None):
     ref = _reference(artifact, "dataset", "npz")
     contract = ref.metadata.get("contract_id")
     if not isinstance(contract, str) or contract not in _MEMBERS or set(ref.metadata) != {"contract_id"}:
@@ -28,6 +28,12 @@ def evaluate_coverage_source(artifact, columns, row_start, row_stop, parameters,
         raise ValueError("explicit row interval must select 1..4096 rows")
     if not isinstance(parameters, dict) or "samples" in parameters:
         raise ValueError("source coverage parameters must not contain inline samples")
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = read_guard or require_independent_path
+    local = ref.local_uri_path()
+    if local is not None:
+        guard(local)
     raw = _read(ref, _LIMIT)
     arrays = _numeric_npz(raw, {name: 2 for name in _MEMBERS[contract]}, byte_limit=_LIMIT,
                           element_limit=500000, axis_limit=65536)
@@ -50,8 +56,12 @@ def evaluate_coverage_source(artifact, columns, row_start, row_stop, parameters,
         result["limitations_zh"][0] = "仅统计显式选择的SAC初始状态成员（按训练加载器float32数值），不是策略执行轨迹覆盖；未绑定实际训练Run。"
     # Re-read the pinned file after calculation; do not hand off a report if
     # the external materialization changed while this request was executing.
+    if local is not None:
+        guard(local)
     if _read(ref, _LIMIT) != raw:
         raise ValueError("coverage source changed during analysis")
+    if local is not None:
+        guard(local)
     report = {"contract": "service-coverage-source-v1", "coverage": result,
               "source": {"artifact_id": ref.artifact_id, "version": ref.version,
                          "checksum": ref.checksum, "contract_id": contract,

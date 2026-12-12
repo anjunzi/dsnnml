@@ -11,6 +11,7 @@ import os
 import signal
 import subprocess
 import sys
+import typing as _typing
 from typing import Any, Callable
 
 
@@ -52,11 +53,11 @@ def terminate_process_tree(
     process: Any,
     *,
     reason: str,
-    windows_job_handle: int | None = None,
+    windows_job_handle: _typing.Union[int, None] = None,
     containment_error: str = "",
-    terminate_windows_job: Callable[[int], tuple[bool, str]] | None = None,
-    kill_process_group: Callable[[int, int], None] | None = None,
-) -> dict[str, Any]:
+    terminate_windows_job: _typing.Union[Callable[[int], _typing.Tuple[bool, str]], None] = None,
+    kill_process_group: _typing.Union[Callable[[int, int], None], None] = None,
+) -> _typing.Dict[str, Any]:
     """Terminate a spawned process tree and return JSON-safe audit evidence."""
     attempted_backend = ""
     primary_error = containment_error
@@ -155,7 +156,7 @@ def terminate_process_tree(
     }
 
 
-def create_windows_job(process: Any) -> tuple[int | None, str]:
+def create_windows_job(process: Any) -> _typing.Tuple[_typing.Union[int, None], str]:
     """Assign a Windows child to a kill-on-close Job Object."""
     if os.name != "nt" or process.pid is None:
         return None, ""
@@ -235,7 +236,7 @@ def create_windows_job(process: Any) -> tuple[int | None, str]:
     return int(job_handle), ""
 
 
-def terminate_windows_job_object(job_handle: int) -> tuple[bool, str]:
+def terminate_windows_job_object(job_handle: int) -> _typing.Tuple[bool, str]:
     """Terminate every process assigned to one Windows Job Object."""
     import ctypes
     from ctypes import wintypes
@@ -256,7 +257,7 @@ def close_windows_job(job_handle: int) -> None:
     kernel32.CloseHandle(wintypes.HANDLE(job_handle))
 
 
-def observe_owned_windows_job_exit(process: Any, job_handle: int | None, *, allow_success=False) -> dict[str, Any] | None:
+def observe_owned_windows_job_exit(process: Any, job_handle: _typing.Union[int, None], *, allow_success=False) -> _typing.Union[_typing.Dict[str, Any], None]:
     """Read an existing owned containment handle, never infer a tree from a PID.
 
     Called after joining the direct child and before closing its Job Object.

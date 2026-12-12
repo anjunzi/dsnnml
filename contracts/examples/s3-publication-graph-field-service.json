@@ -1,0 +1,11 @@
+{
+  "schema_version": "s3-publication-service-v2",
+  "component": "GNNTopologyModel",
+  "profile": {
+    "name": "graph-field-output",
+    "endpoint_url": "https://storage.example.invalid",
+    "bucket": "algorithm-test",
+    "read_prefixes": ["models/graph-field-approved/"],
+    "write_prefixes": ["models/graph-field-approved/"]
+  }
+}

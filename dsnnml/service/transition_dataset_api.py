@@ -1,7 +1,7 @@
 """Pinned Parquet transition HTTP contract and immutable report delivery."""
-
 import sqlite3
-from typing import List, Literal
+import typing as _typing
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -22,7 +22,7 @@ class TransitionDatasetRequest(BaseModel):
     high: TransitionSource = Field(..., description="过渡前模型，固定成功Run及ONNX摘要。")
     low: TransitionSource = Field(..., description="过渡后模型，变量顺序与单位须与前侧一致。")
     artifact: ParquetCoverageArtifact = Field(..., description="已授权物化的固定摘要本地Parquet，最多8MiB。")
-    input_columns: List[str] = Field(..., min_length=1, max_length=32, description="按模型输入顺序选择物理列，不排序、不换算或填补。")
+    input_columns: _typing.List[str] = Field(..., min_length=1, max_length=32, description="按模型输入顺序选择物理列，不排序、不换算或填补。")
     time_column: str = Field(..., min_length=1, max_length=128, description="独立时间列，以float64读取，所选行须有限且非递减。")
     row_start: StrictInt = Field(..., ge=0, description="包含的物理起始行，下标从0开始。")
     row_stop: StrictInt = Field(..., gt=0, description="不包含的结束行；最多选择2048行。")
@@ -33,7 +33,7 @@ class TransitionDatasetResponse(BaseModel):
     contract: Literal["service-parquet-transition-v1"] = Field(..., description="数据集绑定平滑评估合同。")
     evaluation: TransitionResponse = Field(..., description="保留摘要的双Run推理证据；其内层数据绑定标记仍为false。")
     dataset: CoverageSourceEvidence = Field(..., description="固定文件字节、版本和物理行列选择证据。")
-    input_columns: List[str] = Field(..., description="实际模型输入列顺序。")
+    input_columns: _typing.List[str] = Field(..., description="实际模型输入列顺序。")
     time_column: str = Field(..., description="实际时间列。")
     selection_dtype: Literal["float64"] = Field(..., description="文件数值读取精度；模型输入另校验float32范围。")
     input_request_sha256: str = Field(..., description="完整数据集请求规范JSON摘要。")
@@ -68,8 +68,9 @@ def evaluate(body: TransitionDatasetRequest, request: Request):
 
 
 def _store(request):
-    return AnalysisReportStore(request.app.state.manager.jobs_dir / "transition_dataset_reports",
-                               contract="service-parquet-transition-v1")
+    manager = request.app.state.manager
+    return AnalysisReportStore(manager.jobs_dir / "transition_dataset_reports", contract="service-parquet-transition-v1",
+                               access_guard=getattr(manager, "validate_storage_read", None))
 
 
 @router.post("/reports", status_code=201, response_model=BenchmarkReportRef, summary="执行并保存数据集绑定平滑报告")

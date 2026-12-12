@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Dict, List, Literal, Optional, Union
 
-# 注意：pydantic 运行时求值注解——Python 3.8 兼容必须用 typing.Dict/List（builtin 泛型 3.9+）
+# Retain existing annotation spelling while moving the runtime to Python 3.8.
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from dsnnml.service.cnn_control_schemas import CNNTrainingControl
@@ -124,10 +124,26 @@ class ArtifactQuarantine(BaseModel):
     )
 
 
+class S3PublicationReceipt(BaseModel):
+    uri: str = Field(..., description="输出对象固定版本S3地址，带versionId；不是下载签名或访问凭据")
+    size_bytes: int = Field(..., gt=0, description="固定版本对象的实际字节数")
+    checksum: str = Field(..., description="完整对象SHA-256摘要，格式sha256:加64位小写十六进制")
+
+
+class S3PublicationStatus(BaseModel):
+    contract: str = Field(..., description="固定为s3-service-publication-v1；算法输出存储回执合同")
+    qualification: str = Field(..., description="固定为storage_receipt_only；不代表业务精度通过、模型资产登记或生产批准")
+    status: str = Field(..., description="preparing准备意图、pending等待发布结算、succeeded已回读并结算、failed失败、canceled取消；任务排队/运行仍看Run.status")
+    source_run_id: str = Field(..., description="最初冻结模型与模型卡的Run；仅发布重试仍引用该来源，不复制或重导出")
+    publication_only: bool = Field(..., description="是否为新Run仅发布恢复；true不训练、不重导出、不重新生成模型卡")
+    objects: Dict[str, S3PublicationReceipt] = Field(default_factory=dict, description="已持久登记的固定版本对象：基础交付含model、model_card、manifest；已支持的场模型与时序组合交付另含inference_metadata推理说明。失败时可为部分回执，不表示整体发布成功")
+
+
 class JobInfo(BaseModel):
     """GET /jobs/{id} 状态详情。"""
 
     job_id: str = Field(..., description="算法运行 ID")
+    publication: Optional[S3PublicationStatus] = Field(None, description="维护者配置的S3输出交付状态；未启用为null，独立于acceptance精度验收，不返回内部意图或停止证明")
     runtime_observation: Optional[RunOwnerObservation] = Field(None, description="TPE只读本机所有者观察；其它执行合同为null，不写入Run、状态副本或账单")
     status: str = Field(
         ...,
@@ -322,6 +338,7 @@ class DatasetValidationRequest(BaseModel):
         "pod-projection-trajectory-v1",
         "pod-identification-basis-v1",
         "pod-identification-trajectory-v1",
+        "cifar100-train-subset-v1",
     ] = Field(..., description="数据集文件契约 ID；取值来自 contracts/dataset-contracts.json")
     artifact: Dict[str, Any] = Field(
         ...,
@@ -340,6 +357,7 @@ class DatasetValidationRequest(BaseModel):
             "window-anomaly-search-v1可传完整Transformer参数及hpo，共享实际候选规划校验；省略hpo仅校验数据并告警，不表示搜索配置有效。"
             "CNN→LSTM使用完整graph.metadata.cnn_temporal_data，包含input_variables/target_variables、空间轴、sequence_length和sample_period_seconds。"
             "五类专用POD文件只支持sample_period_seconds；轨迹必须提供，源/基底可省略。POD单文件有效不证明整单准入或数值资格。"
+            "cifar100-train-subset-v1仅校验文件，不接收训练参数，不授生产资格。"
             "请传实际生产配置；省略窗口或阶次时报告会告警，valid 不代表相应适配已检查"
         ),
     )
@@ -1089,7 +1107,23 @@ class ProductionOrderSubmit(BaseModel):
     )
     data_bindings: Dict[str, Any] = Field(
         default_factory=dict,
-        description=("数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。"),
+        description=("数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。"
+            "默认仅本地物化文件；维护者显式配置S3ProductionInputs并提前准备副本后，可接受已登记的精确s3://桶/key?versionId=固定版本引用。"
+            "S3限定独立预置LSTM/Parquet、CNN/NPZ（预置二维及受控自定义一/二/三维结构）、固定FieldSurrogate/NPZ、预置TransformerAnomalyDetector/window-anomaly-v1 NPZ、预置SACAgent/offline-control-v1环境NPZ，或预置POD→GNN→PODDecoder及可选固定场PINN；CPU/fresh/ONNX，不含候选或搜索。"
+            "独立ModalTruncationCompensator支持modal-supervision-npz-v1固定基底/快照/互斥切分单NPZ，CPU/fresh/ONNX；按原n_low及受控参数训练高阶系数，不拟合基底或重建全场。S3失败retry沿同宿主可信停止及指定epoch检查点严格恢复，损坏模型/优化器/来源拒绝，不静默从头训练；显式retrain另建fresh订单。"
+            "独立RBFLifter支持interpolation_data端口的rbf-interpolation-v1五数组float32 NPZ、预置c/ridge/field_variables，CPU/fresh/ONNX；严格retry限同宿主thread执行、完整直接阶段，逐代校验普通停止凭据、固定输入、数值状态、报告及原模型身份，不重新拟合或跳过坏祖先。病态状态即使曾导出成功也可拒绝恢复；显式retrain另建fresh订单。只读检查有尺寸/数组/工作预算；不支持S3自定义RBF、候选、任意组合或搜索。"
+            "SAC绑定node_id.environment而非training_data；恢复进度为episode，不是epoch，模拟策略不代表真实设备批准。"
+            "另支持独立预置PODReducer的node_id.snapshots、field-snapshots-v1 Parquet、CPU/fresh/bundle；新拟合、原配置fresh重拟合及已完成直接来源阶段的严格retry。POD恢复只复用完整拟合阶段，不存在epoch；缺失/损坏阶段或停止证明不足拒绝，不回退全局缓存或重新拟合。"
+            "新建POD纯阶段复用Run如再次交付失败，仅在服务端记录无子进程调用已返回并通过全祖先证据重验时允许再次retry；空进程列表、未返回或旧任务缺凭据均不能放行。"
+            "独立预置DMDReducer亦支持field-snapshots-v1 Parquet及CPU/fresh/bundle的新拟合、显式fresh和完整阶段严格retry；恢复独立核验复数状态、dt及频率/增长率，指定来源缺失或损坏即拒绝，不重新拟合。连续交付失败须新Run的DMD专属纯复用返回凭据和全祖先重验通过，不复用POD凭据或补造历史记录。"
+            "独立预置KrylovReducer/ BalancedTruncationReducer支持node_id.lti_system、continuous-lti-v1 NPZ的A/B/C/D矩阵，CPU/fresh/bundle新降阶和显式fresh；稳定连续系统、D=0，Krylov仅单输入。严格阶段retry要求完整原阶段、实际投影、矩阵/报告一致性及停止/祖先凭据；只复用原bundle，缺证旧包拒绝，不补造、不重新降阶。"
+            "PODProjection另支持source/basis/trajectory三份专用合同NPZ分别固定S3版本，CPU/runtime_policy/bundle；保留坐标、单位、采样周期及轨迹的projection_sha256，不训练，不支持fresh/retrain。内部使用三对象v3绑定；S3投影retry仅复用验证完整的直接阶段，逐代核验专用停止凭据、固定投影包和来源，不自动重建或跳过损坏祖先。"
+            "PODIdentification支持固定basis及连续编号training_0..N/evaluation_0..M轨迹，共3至32个专用NPZ端口分别固定S3版本；CPU/runtime_policy/bundle，保留角色、组和坐标/时间语义，实际执行为最小二乘辨识，不重新拟合基底、不使用epoch优化器。内部多对象v4绑定；S3 retry仅在直接完成阶段、数值状态、专用停止与逐代Run凭据均通过时复用，不重新辨识、不借其它祖先，保留部分产物；不支持fresh/retrain。"
+            "显式场组合两个外部端口须绑定同一完整annulus-field-pairs-v1 NPZ引用，不支持独立多文件、派生组件或任意拓扑；服务逐端口保存来源绑定。"
+            "不接受请求提供endpoint、密钥、size_bytes、storage或内部绑定凭据。"
+            "预检/提交/执行均复验且不自动下载；缺失/篡改/撤权拒绝。S3来源可经现有retry按同宿主停止证明与检查点严格恢复，"
+            "Transformer的S3 retry只允许指定来源，不回退全局检查点或从头训练；本地普通任务策略不因此改变。"
+            "或经retrain按原配置显式fresh重训；不支持远程检查点或跨宿主迁移，202不保证恢复成功。"),
     )
     acceptance_criteria: List[AcceptanceCriterionSubmit] = Field(
         default_factory=list,
@@ -1215,7 +1249,7 @@ class ProductionPODNumericalReport(BaseModel):
     node_id: str = Field(..., description="本次订单的独立POD辨识或连续源投影节点ID")
     component: Literal["PODIdentification", "PODProjection"] = Field(..., description="按节点类型核验辨识设计矩阵或实际投影包身份；不混用两类报告")
     status: Literal["passed", "failed", "warning", "not_applicable"] = Field(..., description="已通过、明确失败、忙/超时未核验、或前置输入未过而未执行")
-    report: Optional[Union[IdentificationInspectionReport, ProjectionInspectionReport]] = Field(None, description="同对应独立校验接口的完整报告，按contract区分辨识/投影；失败/忙/超时/未执行均为null")  # noqa: UP007 - Pydantic resolves this annotation on Python 3.8.
+    report: Optional[Union[IdentificationInspectionReport, ProjectionInspectionReport]] = Field(None, description="同对应独立校验接口的完整报告，按contract区分辨识/投影；失败/忙/超时/未执行均为null")  # noqa: UP007 - Preserve annotation spelling in the runtime-only migration.
     error_codes: List[str] = Field(default_factory=list, description="稳定的数值检查或证据不一致代码，不泄露路径/原始异常")
     numerical_prerequisites_verified: bool = Field(False, description="本次固定绑定下基底正交和辨识设计矩阵或投影数值前提是否已核验，不是完整执行资格")
     projection_artifact_identity_verified: bool = Field(False, description="仅PODProjection通过时为true；辨识或失败/未核验为false，不修改输入观察阶段的固定false")

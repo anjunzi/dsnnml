@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from dsnnml.training.evaluation_contract import regression_evaluation
-
 import hashlib
 import json
 import math
 import os
+import typing as _typing
 import uuid
 import zipfile
 from datetime import datetime, timezone
@@ -15,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
+from dsnnml.training.evaluation_contract import regression_evaluation
 
 
 def _sha256(path: Path) -> str:
@@ -25,7 +25,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _write_json(path: Path, value: dict[str, Any]) -> None:
+def _write_json(path: Path, value: _typing.Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     temp.write_text(
@@ -121,13 +121,13 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
         expansion_point = float(parameters.get("expansion_point", 0.0))
         if not math.isfinite(expansion_point):
             raise ValueError("expansion_point must be finite")
-        reduced, fit_report = KrylovReducer.reduce(
+        reduced, fit_report, (left, right) = KrylovReducer.reduce_with_projection(
             full,
             order=order,
             expansion_point=expansion_point,
         )
     elif context.component == "BalancedTruncationReducer":
-        reduced, fit_report = BalancedTruncationReducer.reduce(
+        reduced, fit_report, (left, right) = BalancedTruncationReducer.reduce_with_projection(
             full,
             order=order,
         )
@@ -135,6 +135,16 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
         raise ValueError(f"unsupported ROM component: {context.component}")
     if not reduced.is_stable():
         raise ValueError("reduced ROM is unstable")
+
+    # Retain this invocation's transforms, separate from inference state buffers.
+    # Their presence is not a recovery license; strict source/stop checks still apply.
+    projection = {
+        "contract_id": "rom-projection-v1",
+        "kind": "orthogonal_arnoldi" if context.component == "KrylovReducer"
+        else "balanced_petrov_galerkin",
+        "left": torch.as_tensor(left, dtype=torch.float64).detach().cpu().clone(),
+        "right": torch.as_tensor(right, dtype=torch.float64).detach().cpu().clone(),
+    }
 
     frequency_min = float(parameters.get("frequency_min", 1e-3))
     frequency_max = float(parameters.get("frequency_max", 1e3))
@@ -195,6 +205,7 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
             "config": vars(reduced.config),
             "state_dict": reduced.state_dict(),
             "fit_report": fit_report._asdict(),
+            "projection": projection,
         },
         checkpoint_path,
     )
@@ -212,6 +223,12 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
         "component": context.component,
         "source_artifact": context.inputs["lti_system"].to_dict(),
         "source_file": source_path.name,
+        "projection": {
+            "contract_id": projection["contract_id"],
+            "kind": projection["kind"],
+            "shape": list(projection["right"].shape),
+            "checkpoint_key": "projection",
+        },
         "input_shape": {name: list(matrix.shape) for name, matrix in matrices.items()},
         "parameters": parameters,
         "frequency_grid": {
@@ -256,8 +273,8 @@ def execute_rom(context: NodeExecutionContext) -> NodeExecutionResult:
         "architecture": context.component,
         "framework": f"PyTorch {torch.__version__}",
         "num_params": 0,
-        "input_variables": ["u"],
-        "output_variables": ["y"],
+        "input_variables": ["u"] if full.config.n_inputs == 1 else [f"u_{i}" for i in range(full.config.n_inputs)],
+        "output_variables": ["y"] if full.config.n_outputs == 1 else [f"y_{i}" for i in range(full.config.n_outputs)],
         "normalization": {"applied": False},
         "training": {
             "mode": "offline_model_reduction",

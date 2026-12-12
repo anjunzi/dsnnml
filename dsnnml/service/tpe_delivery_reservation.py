@@ -1,6 +1,7 @@
 """Single-use selected-delivery preparation, not export or publication."""
 
 import copy
+import os
 from pathlib import Path
 
 from dsnnml.service.order_repository import OrderConflictError
@@ -44,6 +45,17 @@ def _delivery_source(repository, root, run_id, token, *, _historical=False, _mul
     if root.resolve(strict=True) != root:
         raise ValueError("TPE delivery workspace is redirected")
     status_path = root / "status.json"
+    postexport = None
+    if (_historical and not _multi and run.get("status") == "failed"
+            and os.path.lexists(root / "tpe-postexport-failure-completion")):
+        from dsnnml.service.linux_tpe_postexport import inspect_postexport_closure
+
+        # Use only the exact actual committed snapshot, with the current status
+        # either already equal or still byte-bound to its original close intent.
+        # This structural binding does not skip any training/ancestor proof below.
+        authorities = capture_delivery_authorities(repository, before, cancellation_token=token)
+        postexport = inspect_postexport_closure(root, before, authorities, _pending_replica=True)
+        status_path = root / "tpe-postexport-failure-completion/run.json"
     if run.get("status") == "succeeded":
         from dsnnml.service.tpe_completion import (
             inspect_completion_binding,
@@ -89,6 +101,12 @@ def _delivery_source(repository, root, run_id, token, *, _historical=False, _mul
     if (repository.get_run_with_order(run_id) != before or _read(root / "order.json") != saved_order
             or _read(status_path) != saved_status):
         raise ValueError("TPE delivery authority changed")
+    if postexport is not None:
+        from dsnnml.service.tpe_delivery_authority import check_delivery_authorities
+
+        check_delivery_authorities(repository, authorities, cancellation_token=token)
+        if inspect_postexport_closure(root, before, authorities, _pending_replica=True) != postexport:
+            raise ValueError("postexport source closure changed during training inspection")
     return spec, evidence
 
 

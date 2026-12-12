@@ -18,6 +18,7 @@ basis 的列两两正交且单位化（取自 SVD 右奇异向量），故 encod
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -32,7 +33,7 @@ class PODReducerConfig:
     # ── 接口规格 ──────────────────────────────────────────────
     field_dim: int                         # 全场自由度 D（如 40 探针 × 通道）
     n_modes: int                           # 保留模态数 r（由 fit 解析或显式指定）
-    field_variables: list[str] = field(default_factory=list)  # 可选：场变量名元数据
+    field_variables: _typing.List[str] = field(default_factory=list)  # 可选：场变量名元数据
 
 
 class PODFitReport(NamedTuple):
@@ -42,7 +43,7 @@ class PODFitReport(NamedTuple):
     n_snapshots: int
     energy_captured: float                 # 保留模态累计能量占比 ∈ (0,1]
     compress_ratio: float                  # r / D
-    singular_values: list[float]
+    singular_values: _typing.List[float]
 
 
 class PODReducer(nn.Module):
@@ -69,10 +70,10 @@ class PODReducer(nn.Module):
         cls,
         snapshots: torch.Tensor,
         *,
-        n_modes: int | None = None,
+        n_modes: _typing.Union[int, None] = None,
         energy_threshold: float = 0.99,
-        field_variables: list[str] | None = None,
-    ) -> tuple[PODReducer, PODFitReport]:
+        field_variables: _typing.Union[_typing.List[str], None] = None,
+    ) -> _typing.Tuple[PODReducer, PODFitReport]:
         """
         对快照矩阵做 POD。
 

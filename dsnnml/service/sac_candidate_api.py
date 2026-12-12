@@ -6,7 +6,7 @@ from dsnnml.service.candidate_parent import CandidateParentError
 from dsnnml.service.sac_parent_preview import sac_parent_preview
 
 
-def candidate_report(repository, jobs_root, job_id, request, *, runtime_probe=None):
+def candidate_report(repository, jobs_root, job_id, request, *, runtime_probe=None, read_guard=None):
     """Combined parent/data observation; actual Worker compatibility is pending."""
     report = {"schema_version": "1.0", "job_id": job_id,
         "check_scope": "candidate_files_and_configuration", "eligible": False,
@@ -16,7 +16,7 @@ def candidate_report(repository, jobs_root, job_id, request, *, runtime_probe=No
                            "data_provenance_and_release_approval"]}
     try:
         original = repository.get_run_with_order(job_id)
-        result = sac_parent_preview(repository, jobs_root, job_id, candidate_request=request)
+        result = sac_parent_preview(repository, jobs_root, job_id, candidate_request=request, read_guard=read_guard)
         report["observed_hashes"] = {**result["artifact_sha256"],
             "environment": result["environment_sha256"], "selected_content": result["selected_content_sha256"],
             "control_semantics": result["control_semantics_sha256"],
@@ -30,7 +30,14 @@ def candidate_report(repository, jobs_root, job_id, request, *, runtime_probe=No
                 validate_sac_runtime(result["parent_runtime"], runtime_probe())
                 from dsnnml.service.sac_parent_authority import inspect_sac_parent_files
 
-                refreshed = inspect_sac_parent_files(repository, jobs_root, job_id)
+                refreshed = inspect_sac_parent_files(repository, jobs_root, job_id, read_guard=read_guard)
+                if read_guard is not None:
+                    from dsnnml.domain.artifacts import ArtifactRef
+
+                    for raw in [*original["order"]["data_bindings"].values(), request["environment"]]:
+                        local = ArtifactRef.from_value(raw).local_uri_path()
+                        if local is not None:
+                            read_guard(local)
                 if (repository.get_run_with_order(job_id) != original
                         or refreshed["artifact_sha256"] != result["artifact_sha256"]
                         or refreshed["execution_fingerprint"] != result["execution_fingerprint"]):
@@ -51,7 +58,7 @@ def candidate_report(repository, jobs_root, job_id, request, *, runtime_probe=No
     return report
 
 
-def parent_report(repository, jobs_root, job_id):
+def parent_report(repository, jobs_root, job_id, *, read_guard=None):
     """Return None for non-SAC authoritative orders; never select by user input."""
     report = {"schema_version": "1.0", "job_id": job_id, "check_scope": "sac_parent_numerical",
         "eligible": False, "submission_status": "not_available", "parent_eligibility": "not_fully_evaluated",
@@ -63,7 +70,7 @@ def parent_report(repository, jobs_root, job_id):
         nodes = (record or {}).get("order", {}).get("recipe_snapshot", {}).get("nodes", [])
         if not any(isinstance(node, dict) and node.get("component") == "SACAgent" for node in nodes):
             return None
-        result = sac_parent_preview(repository, jobs_root, job_id)
+        result = sac_parent_preview(repository, jobs_root, job_id, read_guard=read_guard)
         report["observed_hashes"] = {**result["artifact_sha256"],
             "environment": result["environment_sha256"], "selected_content": result["selected_content_sha256"],
             "control_semantics": result["control_semantics_sha256"]}

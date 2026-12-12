@@ -16,10 +16,15 @@ from dsnnml.service.sac_runtime_preview import supports_sac_spawn_preview
 
 @contextmanager
 def _errors(*, retry=False):
+    from dsnnml.service.job_manager import RecoveryStopUnverifiedError
+
     try:
         yield
     except CandidateParentError:
         raise
+    except RecoveryStopUnverifiedError as exc:
+        raise CandidateParentError(exc.code,
+            "原任务或恢复祖先缺少可信停止凭据；拒绝恢复，不自动重新训练。", 409) from exc
     except AuthorityChangedError as exc:
         raise CandidateParentError("SAC_AUTHORITY_CHANGED", "SAC权威记录已变化，请重新预检后提交。", 409) from exc
     except OrderConflictError as exc:

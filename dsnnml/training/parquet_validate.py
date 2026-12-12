@@ -25,6 +25,7 @@ variable_mapping / seq_len / stride / 三段比例），因此「预检通过」
 from __future__ import annotations
 
 import logging
+import typing as _typing
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -47,11 +48,11 @@ class FileReport:
     """
     path: str
     rows: int = 0
-    windows: dict[str, int] = field(default_factory=dict)   # tr/va/te 段可出窗口数
-    issues: list[str] = field(default_factory=list)         # 阻塞问题
-    warnings: list[str] = field(default_factory=list)       # 非阻塞问题
-    issue_tags: list[str] = field(default_factory=list)     # 与 issues 平行
-    warning_tags: list[str] = field(default_factory=list)   # 与 warnings 平行
+    windows: _typing.Dict[str, int] = field(default_factory=dict)   # tr/va/te 段可出窗口数
+    issues: _typing.List[str] = field(default_factory=list)         # 阻塞问题
+    warnings: _typing.List[str] = field(default_factory=list)       # 非阻塞问题
+    issue_tags: _typing.List[str] = field(default_factory=list)     # 与 issues 平行
+    warning_tags: _typing.List[str] = field(default_factory=list)   # 与 warnings 平行
 
     def add_issue(self, msg: str, category: str) -> None:
         self.issues.append(msg)
@@ -71,8 +72,8 @@ class ParquetValidationReport:
     """数据源整体体检报告。`ok` 为 True 即可放心喂进训练。"""
     source_path: str
     ok: bool = True
-    files: list[FileReport] = field(default_factory=list)
-    errors: list[str] = field(default_factory=list)         # 源级（如目录不存在）
+    files: _typing.List[FileReport] = field(default_factory=list)
+    errors: _typing.List[str] = field(default_factory=list)         # 源级（如目录不存在）
     summary: dict = field(default_factory=dict)
 
     def format(self) -> str:
@@ -106,11 +107,11 @@ def _n_windows(seg_len: int, seq_len: int, stride: int) -> int:
 def validate_parquet_source(
     cfg: ParquetDataConfig,
     *,
-    time_column: str | None = None,
-    expected_dt: float | None = None,
+    time_column: _typing.Union[str, None] = None,
+    expected_dt: _typing.Union[float, None] = None,
     dt_tol: float = 0.05,
-    boundaries: dict[str, tuple[float, float]] | None = None,
-    max_files: int | None = None,
+    boundaries: _typing.Union[_typing.Dict[str, _typing.Tuple[float, float]], None] = None,
+    max_files: _typing.Union[int, None] = None,
 ) -> ParquetValidationReport:
     """用训练同款配置体检数据源，返回结构化报告（不抛异常，问题写进 report）。
 

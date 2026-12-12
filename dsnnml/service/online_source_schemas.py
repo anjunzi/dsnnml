@@ -1,6 +1,6 @@
 """Shared online source identities; no route imports."""
-
-from typing import List, Literal
+import typing as _typing
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -28,8 +28,8 @@ class OnlineCNNInputMetadata(OnlineStrictModel):
     contract_id: Literal["online-cnn-input-window-v1"] = Field(..., description="CNN物理输入窗口合同，grids保留N,C及空间轴")
     namespace: str = Field(..., min_length=1, max_length=128, description="与候选清单及observation_namespace一致")
     window_id: str = Field(..., min_length=1, max_length=128, description="与观测相同窗口")
-    sample_ids: List[str] = Field(..., min_length=1, max_length=10000, description="与观测完全同序的样本ID")
-    input_variables: List[str] = Field(..., min_length=1, max_length=512, description="与父CNN输入通道相同的变量顺序")
+    sample_ids: _typing.List[str] = Field(..., min_length=1, max_length=10000, description="与观测完全同序的样本ID")
+    input_variables: _typing.List[str] = Field(..., min_length=1, max_length=512, description="与父CNN输入通道相同的变量顺序")
 
 
 class OnlineCNNInputReference(OnlineLocalReference):

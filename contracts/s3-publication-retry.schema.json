@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-publication-retry.schema.json",
+  "title": "新Run仅发布恢复登记与启动门（内部）",
+  "description": "由服务拥有者验证并原子登记，不是HTTP请求或客户端提供的恢复许可。运行时重新核对原文件、固定版本、完整祖先、停止事实、原意图预算及排他使用。JSON/摘要本身不能证明可信；不复制或训练原模型、不重导出或改卡，不上传检查点。",
+  "type": "object", "additionalProperties": false,
+  "required": ["contract", "origin_run_id", "source_run_id", "ancestors", "phase"],
+  "properties": {
+    "contract": {"const": "s3-publication-retry-v1", "description": "专用仅发布执行合同；普通训练retry不得用此字段伪造准入。"},
+    "origin_run_id": {"$ref": "#/$defs/run_id", "description": "最初固定原模型/模型卡与意图或准备草稿的Run，可能不同于训练历史root_job_id；所有后代始终使用它的原路径和固定字节。准备来源必须有独立失败结算、未消费交接门禁及新鲜停止重验；原失败Run不补写正式意图或发布日志。"},
+    "source_run_id": {"$ref": "#/$defs/run_id", "description": "本次直接失败来源Run，必须等于新Run.source_job_id，不能从旧祖先分叉另开发布者。"},
+    "ancestors": {
+      "type": "array", "minItems": 1,
+      "description": "从直接父Run到最初发布或准备Run的完整有序观察；准备根任务不能省略。运行时拒绝缺代、重复、环、变更或跨订单。逐代attempt递增，已确认回执和原预算不重置。",
+      "items": {"type": "object", "additionalProperties": false, "required": ["run_id", "checksum"],
+        "properties": {
+          "run_id": {"$ref": "#/$defs/run_id", "description": "数据库中的精确祖先Run身份。"},
+          "checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "停止重验后权威Run及订单观察的规范摘要；不是客户端签名或缓存信任。"}
+        }
+      }
+    },
+    "phase": {"enum": ["pending", "started"], "description": "pending是已登记但未派发的启动门；started与新Run.running和独立发布调用在同一事务写入。普通写回不能推进或倒退；已登记且失败的pending新Run可证明从未派发，但不能给无旧记录的历史Run补证。"}
+  },
+  "$defs": {"run_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"}}
+}

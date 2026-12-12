@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "cifar100-official-train-1000",
+  "version": "v1-576e96e0a02c151c",
+  "contract_id": "cifar100-train-subset-v1",
+  "status": "draft",
+  "artifact": {
+    "artifact_id": "cifar100-official-train-1000-v1",
+    "object_uri": "s3://example-datasets/cifar100/v1/cifar100_train_1000.npz",
+    "format": "npz",
+    "size_bytes": 2805498,
+    "checksum": "sha256:576e96e0a02c151ce0a900abf46a48092ea9608a0fb2d35d1860f8238df66d1c"
+  },
+  "variables": {"variable_units": {"images": "1"}},
+  "shape_metadata": {
+    "images": [1000, 3, 32, 32],
+    "labels": [1000],
+    "source_indices": [1000],
+    "split": [1000],
+    "partition_counts": {"train": 800, "validation": 100, "smoke_holdout": 100}
+  },
+  "validation": {"status": "pending", "validated_at": null, "validator_version": null, "report_uri": null},
+  "created_by": "dataset-catalog-example",
+  "created_at": "2026-11-28T00:00:00Z",
+  "synthetic": false,
+  "description": "平台目录草案；图像强度为无量纲uint8值，images单位1不代表物理测点。示例 object_uri 不代表对象可访问。算法首版须由平台物化后提交本地 ArtifactRef，仅使用官方训练子集。"
+}

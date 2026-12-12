@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -34,7 +35,7 @@ class RBFLifterConfig:
     source_dim: int                          # 源界面单元数 S
     target_dim: int                          # 目标网格节点数 G
     coord_dim: int                           # 坐标维（2=环面 r,θ；3=空间）
-    field_variables: list[str] = field(default_factory=list)
+    field_variables: _typing.List[str] = field(default_factory=list)
 
 
 class RBFFitReport(NamedTuple):
@@ -108,12 +109,12 @@ class RBFLifter(nn.Module):
         source_coords: torch.Tensor,
         target_coords: torch.Tensor,
         *,
-        c: float | None = None,
-        samples: torch.Tensor | None = None,
-        c_candidates: torch.Tensor | None = None,
+        c: _typing.Union[float, None] = None,
+        samples: _typing.Union[torch.Tensor, None] = None,
+        c_candidates: _typing.Union[torch.Tensor, None] = None,
         ridge: float = 1e-6,
-        field_variables: list[str] | None = None,
-    ) -> tuple[RBFLifter, RBFFitReport]:
+        field_variables: _typing.Union[_typing.List[str], None] = None,
+    ) -> _typing.Tuple[RBFLifter, RBFFitReport]:
         """拟合升维算子。
 
         source_coords: (S, d) 源界面单元坐标；target_coords: (G, d) 目标网格节点坐标。

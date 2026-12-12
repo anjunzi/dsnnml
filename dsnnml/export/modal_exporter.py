@@ -1,5 +1,4 @@
 """Atomic coefficient-only ONNX export with actual CPU consistency checks."""
-
 import copy
 import hashlib
 import json
@@ -11,6 +10,7 @@ import onnx
 import onnxruntime as ort
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.modal_snapshot import validate_modal_snapshot
 
 
@@ -32,7 +32,7 @@ def export_modal_onnx(path, model, fingerprint, samples, *, check=lambda: None):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        torch.onnx.export(model, (inputs[:1],), str(temporary), input_names=["a_low"], output_names=["a_high"],
+        torchscript_export(model, (inputs[:1],), str(temporary), input_names=["a_low"], output_names=["a_high"],
             dynamic_axes={"a_low": {0: "batch"}, "a_high": {0: "batch"}}, opset_version=18, dynamo=False)
         graph = onnx.load(str(temporary), load_external_data=False)
         onnx.helper.set_model_props(graph, {"dsnnml.contract": "modal-coefficients-v1",

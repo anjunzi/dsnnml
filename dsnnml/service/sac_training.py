@@ -2,6 +2,7 @@
 
 import re
 
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.training.logger import TrainingLogger
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
 
@@ -9,12 +10,16 @@ from dsnnml.training.resume_checkpoint import RunCheckpointStore
 def _load(store, root):
     from dsnnml.service.checkpoint_integrity import read_manifest
 
-    manifest, _ = read_manifest(root / store.manifest_path.name)
+    manifest_path = root / store.manifest_path.name
+    manifest, _ = read_manifest(manifest_path, read_guard=require_independent_path)
+    # Metadata parsing converts read errors into statuses; maintenance refusal
+    # must still propagate rather than look like an absent checkpoint.
+    require_independent_path(manifest_path)
     if manifest is not None:
         size = manifest.get("size_bytes")
         if type(size) is not int or not 0 < size <= 64 * 1024 * 1024:
             raise ValueError("SAC episode checkpoint exceeds bounded file budget")
-    return store.load(root)
+    return store.load(root, read_guard=require_independent_path)
 
 
 def validate_progress_envelope(saved, interval):
@@ -53,7 +58,8 @@ def train_sac(context, environment, check, *, on_selected_weights=None, checkpoi
             or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", training_id) is None):
         raise ValueError("SAC episode service requires an owned training identity")
     store = RunCheckpointStore(runtime.workspace_path("checkpoints/in_progress"), component=context.component,
-        node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id)
+        node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id,
+        write_guard=require_independent_path)
     saved, status = _load(store, store.root)
     used_source = runtime.run_id if saved is not None else ""
     if saved is None and status != "manifest_not_found":

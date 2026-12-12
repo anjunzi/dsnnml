@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass
 from typing import Callable
 
@@ -22,11 +23,11 @@ import torch
 
 @dataclass
 class SobolResult:
-    first_order: list[float]                 # Sᵢ
-    total_order: list[float]                 # S_Tᵢ
-    input_names: list[str]
+    first_order: _typing.List[float]                 # Sᵢ
+    total_order: _typing.List[float]                 # S_Tᵢ
+    input_names: _typing.List[str]
 
-    def ranking(self) -> list[int]:
+    def ranking(self) -> _typing.List[int]:
         """按全阶指数降序的输入下标。"""
         return sorted(range(len(self.total_order)), key=lambda i: -self.total_order[i])
 
@@ -41,15 +42,15 @@ class SobolResult:
 
 @dataclass
 class MorrisResult:
-    mu_star: list[float]                     # 平均绝对基本效应
-    sigma: list[float]                       # 基本效应标准差
-    input_names: list[str]
+    mu_star: _typing.List[float]                     # 平均绝对基本效应
+    sigma: _typing.List[float]                       # 基本效应标准差
+    input_names: _typing.List[str]
 
-    def ranking(self) -> list[int]:
+    def ranking(self) -> _typing.List[int]:
         return sorted(range(len(self.mu_star)), key=lambda i: -self.mu_star[i])
 
 
-def _to_bounds(bounds) -> tuple[torch.Tensor, torch.Tensor]:
+def _to_bounds(bounds) -> _typing.Tuple[torch.Tensor, torch.Tensor]:
     b = torch.as_tensor(bounds, dtype=torch.float64)
     if b.dim() != 2 or b.shape[1] != 2:
         raise ValueError("bounds 须为 (d, 2) 的 [lo, hi]")
@@ -66,7 +67,7 @@ def sobol_indices(
     *,
     n_samples: int = 1024,
     seed: int = 0,
-    input_names: list[str] | None = None,
+    input_names: _typing.Union[_typing.List[str], None] = None,
 ) -> SobolResult:
     """方差型全局敏感性（Saltelli 采样 + Sobol/Jansen 估计）。
 
@@ -107,7 +108,7 @@ def morris_screening(
     n_trajectories: int = 64,
     delta_frac: float = 0.1,
     seed: int = 0,
-    input_names: list[str] | None = None,
+    input_names: _typing.Union[_typing.List[str], None] = None,
 ) -> MorrisResult:
     """Morris 基本效应筛选：随机基点 + 逐因子扰动，统计 μ*（平均绝对效应）/σ。
 

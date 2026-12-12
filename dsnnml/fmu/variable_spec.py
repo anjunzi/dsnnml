@@ -2,6 +2,7 @@
 """FMU 输入输出变量规范，对应 modelDescription.xml 中的 ModelVariables。"""
 
 from __future__ import annotations
+import typing as _typing
 
 from dataclasses import dataclass
 
@@ -16,8 +17,8 @@ class FMUVariable:
 
 @dataclass
 class FMUVariableSpec:
-    inputs: list[FMUVariable]
-    outputs: list[FMUVariable]
+    inputs: _typing.List[FMUVariable]
+    outputs: _typing.List[FMUVariable]
 
     @classmethod
     def blackbox_standard(cls) -> FMUVariableSpec:

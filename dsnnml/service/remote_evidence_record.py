@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import typing as _typing
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping, Sequence
@@ -64,7 +65,7 @@ def build_target_evidence_record(
     summary: str,
     observations: Mapping[str, Any],
     attachment_paths: Sequence[Path] = (),
-) -> dict[str, Any]:
+) -> _typing.Dict[str, Any]:
     """Build and validate one immutable record without changing target state."""
     base = bundle_dir.resolve()
     attachments = []
@@ -196,7 +197,7 @@ def resolve_bundle_file(bundle_dir: Path, relative: Any, label: str) -> Path:
     return resolved
 
 
-def load_json_object(path: Path, label: str) -> dict[str, Any]:
+def load_json_object(path: Path, label: str) -> _typing.Dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"{label} is not a file: {path}")
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -230,6 +231,6 @@ def _bounded_text(value: Any, label: str, limit: int) -> None:
         raise ValueError(f"{label} must be non-empty and at most {limit} characters")
 
 
-def _require_exact_keys(value: Mapping[str, Any], expected: set[str], label: str) -> None:
+def _require_exact_keys(value: Mapping[str, Any], expected: _typing.Set[str], label: str) -> None:
     if set(value) != expected:
         raise ValueError(f"{label} contains unknown or missing fields")

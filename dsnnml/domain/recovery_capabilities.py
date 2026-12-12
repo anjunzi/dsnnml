@@ -11,7 +11,10 @@ def recovery_capabilities(profile=None):
         for node in profile.graph.nodes:
             status, granularities = "not_applicable", []
             reason = "此节点未声明迭代训练进度恢复；完成阶段复用须由运行时另行验证。"
-            if node.component == "ModalTruncationCompensator":
+            if profile.shape is ExecutionShape.IMAGE_CLASSIFICATION:
+                status = "unsupported"
+                reason = "只支持新的fresh分类订单；不保存训练检查点，不复用完成阶段，不支持失败重试。"
+            elif node.component == "ModalTruncationCompensator":
                 status, granularities = "conditional", ["completed_epoch"]
                 reason = "仅显式CPU完整epoch恢复；仅读本Run或直接重试来源，校验固定POD基底、快照、分区、参数及优化器/RNG。缺失或损坏拒绝回退；交付失败保留，Run成功后仅清理本Run恢复点。推理快照不可代替，不支持GPU或batch中点。"
             elif node.component == "PODIdentification":
@@ -120,12 +123,13 @@ def recovery_capabilities(profile=None):
                           "internal_progress_status": status, "granularities": granularities,
                           "description_zh": reason})
     identification = profile is not None and {node.component for node in profile.graph.nodes} == {"PODIdentification"}
+    image = profile is not None and profile.shape is ExecutionShape.IMAGE_CLASSIFICATION
     return {
         "scope": "graph" if profile is not None else "service",
         "checkpoint_eligibility": "not_evaluated",
         "nodes": nodes,
-        "stage_reuse": "unsupported" if identification else "runtime_verification_required",
-        "possible_outcomes": (["reexecution", "recovery_rejected"] if identification else
+        "stage_reuse": "unsupported" if identification or image else "runtime_verification_required",
+        "possible_outcomes": (["recovery_rejected"] if image else ["reexecution", "recovery_rejected"] if identification else
                               ["checkpoint_resume", "completed_stage_reuse", "reexecution", "recovery_rejected"]),
         "requirements_zh": [
             "服务级 nodes 为空，必须先校验具体图，不能从目录推出节点恢复粒度。",

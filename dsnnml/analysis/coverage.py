@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 
 import torch
@@ -25,7 +26,7 @@ class DimCoverage:
     marginal_coverage: float                 # 该维边缘分箱占据率 ∈[0,1]
     lower_boundary_covered: bool             # 下边界 band 内有样本
     upper_boundary_covered: bool
-    empty_bins: list[tuple[float, float]]    # 无样本的分箱区间 [lo, hi)
+    empty_bins: _typing.List[_typing.Tuple[float, float]]    # 无样本的分箱区间 [lo, hi)
 
 
 @dataclass
@@ -35,7 +36,7 @@ class CoverageReport:
     marginal_coverage: float                 # 各维边缘占据率均值
     pairwise_coverage: float                 # 两两投影网格占据率均值（d≥2）
     boundary_coverage: float                 # 边界 band 覆盖比例（2d 个边界中有样本的占比）
-    dims: list[DimCoverage] = field(default_factory=list)
+    dims: _typing.List[DimCoverage] = field(default_factory=list)
 
     def format(self) -> str:
         lines = [f"[样本覆盖性] N={self.n_samples}  边缘占据={self.marginal_coverage:.1%}  "
@@ -56,7 +57,7 @@ def analyze_coverage(
     *,
     n_bins: int = 10,
     boundary_band: float = 0.05,
-    dim_names: list[str] | None = None,
+    dim_names: _typing.Union[_typing.List[str], None] = None,
 ) -> CoverageReport:
     """样本覆盖性分析。
 
@@ -78,7 +79,7 @@ def analyze_coverage(
     bin_idx = (U * n_bins).long().clamp(max=n_bins - 1)      # (N, d)
 
     names = dim_names or [f"x{i}" for i in range(d)]
-    dims: list[DimCoverage] = []
+    dims: _typing.List[DimCoverage] = []
     marg = []
     for i in range(d):
         occupied = torch.zeros(n_bins, dtype=torch.bool)

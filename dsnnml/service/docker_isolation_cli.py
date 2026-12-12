@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import typing as _typing
 import uuid
 from pathlib import Path
 from typing import Any, Sequence
@@ -38,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: _typing.Union[Sequence[str], None] = None) -> int:
     args = build_parser().parse_args(argv)
     if args.action == "isolate" and args.apply != (args.output is not None):
         raise ValueError("--apply and --output must be provided together")
@@ -54,7 +55,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def write_new_json(path: Path, payload: dict[str, Any]) -> None:
+def write_new_json(path: Path, payload: _typing.Dict[str, Any]) -> None:
     if path.exists():
         raise FileExistsError(f"refusing to overwrite isolation evidence: {path}")
     if not path.parent.is_dir():

@@ -18,7 +18,17 @@ from dsnnml.service.sensitivity_source import _digest
 from dsnnml.service.stage_manifest import stage_fingerprint
 
 
-def read_lstm_coverage_source(repository, jobs_root, job_id):
+def read_lstm_coverage_source(repository, jobs_root, job_id, *, read_guard=None):
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = read_guard or require_independent_path
+
+    def read(path, limit):
+        guard(path)
+        value = _read_file(path, limit, missing_code="COVERAGE_RUN_SOURCE_INVALID")
+        guard(path)
+        return value
+
     if not isinstance(job_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", job_id):
         raise ValueError("invalid LSTM Run identity")
     original = repository.get_run_with_order(job_id)
@@ -32,7 +42,7 @@ def read_lstm_coverage_source(repository, jobs_root, job_id):
         raise ValueError("requires successful owned CPU LSTM ONNX Run")
     root = Path(jobs_root).absolute() / job_id
     for filename, expected in (("order.json", order), ("status.json", run)):
-        saved = json.loads(_read_file(root / filename, 8 * 1024 * 1024, missing_code="COVERAGE_RUN_SOURCE_INVALID"))
+        saved = json.loads(read(root / filename, 8 * 1024 * 1024))
         if (filename == "order.json" and saved != expected
                 or filename == "status.json" and any(saved.get(k) != expected.get(k)
                     for k in ("job_id", "order_id", "status", "device", "delivery_options", "internal_execution_contract"))):
@@ -54,20 +64,25 @@ def read_lstm_coverage_source(repository, jobs_root, job_id):
         config_digest=execution_config_digest(profile, order))
     stage, hashes, snapshot = None, {}, None
     for key in ("native_snapshot", "onnx_step_model"):
-        path, size, manifest = _stage_snapshot_location(root, "LSTMBlackbox", key)
+        path, size, manifest = _stage_snapshot_location(root, "LSTMBlackbox", key, read_guard=guard)
         if (stage is not None and stage != manifest or manifest.get("execution_fingerprint") != fingerprint
                 or manifest.get("node_id") != node.node_id or manifest.get("stage_id") != profile.stage_id("LSTMBlackbox")
                 or manifest["execution_runtime"].get("device") != "cpu"):
             raise ValueError("LSTM completed stage differs from authoritative execution")
         stage = manifest
-        raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="COVERAGE_RUN_SOURCE_INVALID")
+        raw = read(path, MAX_SNAPSHOT_BYTES)
         digest = hashlib.sha256(raw).hexdigest()
         if len(raw) != size or manifest["artifact_integrity"][key]["sha256"] != digest:
             raise ValueError("LSTM completion artifact changed")
         hashes[key] = digest
         if key == "native_snapshot":
             snapshot = raw
+    local = artifact.local_uri_path()
+    if local is not None:
+        guard(local)
     data = _read(artifact, MAX_DATA_BYTES)
+    if local is not None:
+        guard(local)
     if repository.get_run_with_order(job_id) != original:
         raise ValueError("LSTM authority changed during source read")
     evidence = {"job_id": job_id, "order_id": order["order_id"], "order_sha256": _digest(order),
@@ -78,10 +93,10 @@ def read_lstm_coverage_source(repository, jobs_root, job_id):
 
 
 def evaluate_lstm_run_coverage(repository, jobs_root, job_id, *, dataset_sha256, split, columns, parameters,
-                               check_cancelled=None):
+                               check_cancelled=None, read_guard=None):
     if check_cancelled is not None:
         check_cancelled()
-    order, snapshot, data, evidence = read_lstm_coverage_source(repository, jobs_root, job_id)
+    order, snapshot, data, evidence = read_lstm_coverage_source(repository, jobs_root, job_id, read_guard=read_guard)
     if dataset_sha256 != evidence["dataset_sha256"]:
         raise ValueError("requested dataset differs from LSTM source")
     body = dict(order=order, snapshot_sha256=evidence["snapshot_sha256"], dataset_sha256=dataset_sha256,
@@ -90,7 +105,7 @@ def evaluate_lstm_run_coverage(repository, jobs_root, job_id, *, dataset_sha256,
     numerical = inspect_isolated(snapshot, data, body, **options)
     if check_cancelled is not None:
         check_cancelled()
-    _, _, _, refreshed = read_lstm_coverage_source(repository, jobs_root, job_id)
+    _, _, _, refreshed = read_lstm_coverage_source(repository, jobs_root, job_id, read_guard=read_guard)
     if refreshed != evidence:
         raise ValueError("LSTM source changed during numerical coverage inspection")
     if check_cancelled is not None:

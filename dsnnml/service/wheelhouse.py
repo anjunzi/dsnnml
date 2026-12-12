@@ -19,8 +19,8 @@ from packaging.tags import sys_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 
 from dsnnml.service.wheel_archive import verify_archive
-from dsnnml.service.wheelhouse_profiles import profile_locks, extend_with_profiles
 from dsnnml.service.wheel_dependencies import verify_dependency_closure
+from dsnnml.service.wheelhouse_profiles import extend_with_profiles, manifest_version, profile_locks
 
 BUILD_TOOL_REQUIREMENTS = ("pip==25.0.1", "setuptools==75.3.2", "wheel==0.45.1")
 PYTORCH_REQUIREMENT = "torch==2.4.1"
@@ -188,7 +188,7 @@ def build_wheelhouse_manifest(
     for item in files:
         aggregate.update(f"{item['sha256']}  {item['filename']}\n".encode())
     manifest = {
-        "schema_version": "1.1" if selected else "1.0",
+        "schema_version": manifest_version(selected),
         "generated_at": generated_at or datetime.now(timezone.utc).isoformat(),
         "complete": True,
         "target": {

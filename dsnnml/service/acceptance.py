@@ -7,6 +7,7 @@ are supported. Callers must not infer IDs, directions, scopes, or units.
 from __future__ import annotations
 
 import math
+import typing as _typing
 from dataclasses import dataclass
 from numbers import Real
 from typing import Any, Mapping, Sequence
@@ -20,8 +21,8 @@ class AcceptanceCriteriaError(ValueError):
 class MetricDefinition:
     operator: str
     unit: str
-    paths: tuple[tuple[str, ...], ...]
-    scopes: tuple[str, ...] = ("end_to_end",)
+    paths: _typing.Tuple[_typing.Tuple[str, ...], ...]
+    scopes: _typing.Tuple[str, ...] = ("end_to_end",)
     output_metric: str = ""
 
 
@@ -34,11 +35,11 @@ class NormalizedCriterion:
     unit: str
     scope: str
     required: bool
-    paths: tuple[tuple[str, ...], ...]
+    paths: _typing.Tuple[_typing.Tuple[str, ...], ...]
     criteria_version: str
 
 
-def _paths(metric: str, *extra: Sequence[str]) -> tuple[tuple[str, ...], ...]:
+def _paths(metric: str, *extra: Sequence[str]) -> _typing.Tuple[_typing.Tuple[str, ...], ...]:
     return (
         ("summary", metric),
         ("card", "evaluation", "summary", metric),
@@ -119,13 +120,13 @@ _METRICS = {
 _NATIVE_UNITS = {"metric_native", "metric_native_squared"}
 
 
-def supported_acceptance_metrics() -> tuple[str, ...]:
+def supported_acceptance_metrics() -> _typing.Tuple[str, ...]:
     """Return the stable metric names accepted by the current contract."""
 
     return tuple(sorted(_METRICS))
 
 
-def acceptance_metric_catalog() -> dict[str, Any]:
+def acceptance_metric_catalog() -> _typing.Dict[str, Any]:
     """Return the versioned catalog used by forms and backend pre-validation."""
 
     metrics = []
@@ -160,11 +161,11 @@ def acceptance_metric_catalog() -> dict[str, Any]:
 
 
 def variable_units_from_bindings(
-    bindings: Mapping[str, Any] | None,
-) -> dict[str, str]:
+    bindings: _typing.Union[Mapping[str, Any], None],
+) -> _typing.Dict[str, str]:
     """Collect a conflict-free variable-unit catalog from ArtifactRefs."""
 
-    units: dict[str, str] = {}
+    units: _typing.Dict[str, str] = {}
     for binding_name, raw_binding in (bindings or {}).items():
         if not isinstance(raw_binding, Mapping):
             continue
@@ -215,8 +216,8 @@ def variable_units_from_bindings(
 def normalize_acceptance_criteria(
     raw: Sequence[Mapping[str, Any]],
     *,
-    variable_units: Mapping[str, str] | None = None,
-) -> tuple[NormalizedCriterion, ...]:
+    variable_units: _typing.Union[Mapping[str, str], None] = None,
+) -> _typing.Tuple[NormalizedCriterion, ...]:
     """Validate the sole rule-array contract; an empty array requests no acceptance."""
 
     if not isinstance(raw, list):
@@ -230,7 +231,7 @@ def _normalize_v2(
     raw: Sequence[Mapping[str, Any]],
     *,
     variable_units: Mapping[str, str],
-) -> tuple[NormalizedCriterion, ...]:
+) -> _typing.Tuple[NormalizedCriterion, ...]:
     normalized = []
     seen_ids = set()
     seen_targets = set()
@@ -302,10 +303,10 @@ def _normalize_v2(
 def evaluate_acceptance(
     raw: Sequence[Mapping[str, Any]],
     summary: Mapping[str, Any],
-    card: Mapping[str, Any] | None = None,
+    card: _typing.Union[Mapping[str, Any], None] = None,
     *,
-    variable_units: Mapping[str, str] | None = None,
-) -> dict[str, Any]:
+    variable_units: _typing.Union[Mapping[str, str], None] = None,
+) -> _typing.Dict[str, Any]:
     """Evaluate required rules without changing the successful run status."""
 
     criteria = normalize_acceptance_criteria(raw, variable_units=variable_units)
@@ -537,7 +538,7 @@ def _validate_unit(
 def _scoped_paths(
     definition: MetricDefinition,
     output_name: str,
-) -> tuple[tuple[str, ...], ...]:
+) -> _typing.Tuple[_typing.Tuple[str, ...], ...]:
     if not output_name:
         return definition.paths
     metric = definition.output_metric or _metric_name_for_paths(definition)
@@ -571,7 +572,7 @@ def _resolve_metric(
     return None
 
 
-def _resolve_sample_count(sources: Mapping[str, Any]) -> int | None:
+def _resolve_sample_count(sources: Mapping[str, Any]) -> _typing.Union[int, None]:
     value = _resolve_metric(
         sources,
         (
@@ -587,7 +588,7 @@ def _resolve_sample_count(sources: Mapping[str, Any]) -> int | None:
     return value
 
 
-def _resolve_dataset_version(sources: Mapping[str, Any]) -> str | None:
+def _resolve_dataset_version(sources: Mapping[str, Any]) -> _typing.Union[str, None]:
     value = _resolve_metric(
         sources,
         (

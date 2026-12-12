@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import time
+import typing as _typing
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -64,7 +65,7 @@ class RemoteCapacityGateConfig:
                 raise ValueError(f"remote capacity {name} must be positive")
 
 
-def run_remote_capacity_gate(config: RemoteCapacityGateConfig) -> dict[str, Any]:
+def run_remote_capacity_gate(config: RemoteCapacityGateConfig) -> _typing.Dict[str, Any]:
     """Run the capacity workload in a new ledger and return a machine-readable report."""
     config.validate()
     database = config.jobs_dir / "remote_control_plane.sqlite3"
@@ -315,7 +316,7 @@ def _worker_id(index: int) -> str:
     return f"capacity-worker-{index:03d}"
 
 
-def _percentile(values: list[float], percentile: float) -> float:
+def _percentile(values: _typing.List[float], percentile: float) -> float:
     if not values:
         return 0.0
     ordered = sorted(values)

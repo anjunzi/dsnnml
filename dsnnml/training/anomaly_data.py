@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+import typing as _typing
 import zipfile
-from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,7 +25,7 @@ _NAMES = ("train_windows", "calibration_windows", "test_windows", "test_labels")
 _CHUNK_ELEMENTS = 262144
 
 
-def _chunks(values: np.ndarray, check: Callable[[], None] | None = None):
+def _chunks(values: np.ndarray, check: _typing.Union[_typing.Callable[[], None], None] = None):
     width = int(np.prod(values.shape[1:], dtype=object))
     rows = max(1, _CHUNK_ELEMENTS // max(1, width))
     for start in range(0, len(values), rows):
@@ -42,12 +42,12 @@ class AnomalyDataset:
     test_labels: np.ndarray
     seq_len: int
     n_sensors: int
-    validation_windows: np.ndarray | None = None
+    validation_windows: _typing.Union[np.ndarray, None] = None
 
     def training_statistics(
         self, batch_size: int = 1024,
-        cancellation_check: Callable[[], None] | None = None,
-    ) -> tuple[np.ndarray, np.ndarray]:
+        cancellation_check: _typing.Union[_typing.Callable[[], None], None] = None,
+    ) -> _typing.Tuple[np.ndarray, np.ndarray]:
         """Training-only population moments, with at most one float64 batch.
 
         Two passes avoid the cancellation error of E[x*x] - E[x]**2.
@@ -86,7 +86,7 @@ class AnomalyDatasetError(ValueError):
         self.category = category
 
 
-def _check_model_binding(parameters: dict[str, Any] | None, seq_len: int, n_sensors: int) -> None:
+def _check_model_binding(parameters: _typing.Union[_typing.Dict[str, Any], None], seq_len: int, n_sensors: int) -> None:
     if parameters is None:
         return
     if not isinstance(parameters, dict):
@@ -132,7 +132,7 @@ def _check_model_binding(parameters: dict[str, Any] | None, seq_len: int, n_sens
 
 
 def load_anomaly_dataset(
-    path: Path, parameters: dict[str, Any] | None = None
+    path: Path, parameters: _typing.Union[_typing.Dict[str, Any], None] = None
 ) -> AnomalyDataset:
     """Read ``window-anomaly-v1`` into memory; use open_anomaly_dataset for jobs."""
     try:
@@ -148,9 +148,9 @@ def load_anomaly_dataset(
 
 
 def _validated_dataset(
-    arrays: dict[str, np.ndarray], parameters: dict[str, Any] | None,
-    *, output_dir: Path | None = None, mapped: list[np.memmap] | None = None,
-    check: Callable[[], None] | None = None,
+    arrays: _typing.Dict[str, np.ndarray], parameters: _typing.Union[_typing.Dict[str, Any], None],
+    *, output_dir: _typing.Union[Path, None] = None, mapped: _typing.Union[_typing.List[np.memmap], None] = None,
+    check: _typing.Union[_typing.Callable[[], None], None] = None,
     require_validation: bool = False,
 ) -> AnomalyDataset:
     """One validation implementation for in-memory and disk-backed readers."""
@@ -271,10 +271,10 @@ def _check_required_members(archive: zipfile.ZipFile, names=_NAMES) -> None:
 
 @contextmanager
 def open_anomaly_dataset(
-    path: Path, parameters: dict[str, Any] | None = None, *, workspace: Path | None = None,
-    cancellation_check: Callable[[], None] | None = None,
+    path: Path, parameters: _typing.Union[_typing.Dict[str, Any], None] = None, *, workspace: _typing.Union[Path, None] = None,
+    cancellation_check: _typing.Union[_typing.Callable[[], None], None] = None,
     _require_validation: bool = False,
-) -> Iterator[AnomalyDataset]:
+) -> _typing.Iterator[AnomalyDataset]:
     """Expand NPZ members in bounded chunks, then expose validated memory maps.
 
     The external contract is unchanged. The default reads four exact NPY members;
@@ -295,7 +295,7 @@ def open_anomaly_dataset(
         # extended spelling as dataset or artifact identity.
         workspace = io_path(workspace)
         workspace.mkdir(parents=True, exist_ok=True)
-    mapped: list[np.memmap] = []
+    mapped: _typing.List[np.memmap] = []
     with tempfile.TemporaryDirectory(
         prefix="anomaly-data-", dir=str(workspace) if workspace is not None else None,
     ) as temporary:

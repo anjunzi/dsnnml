@@ -39,11 +39,20 @@ def _issue(report, code, description):
     return report
 
 
-def candidate_validation_report(parent, order_path, model_path, body, *, authority_check=None):
+def candidate_validation_report(parent, order_path, model_path, body, *, authority_check=None, read_guard=None):
     """No job admission, dataset downloads, model execution or parent mutations."""
-    from dsnnml.service.candidate_parent import CandidateParentError
+    from dsnnml.domain.artifacts import ArtifactRef
+    from dsnnml.inference.storage_scope import require_independent_path
+    from dsnnml.service.candidate_parent import CandidateParentError, inspect_candidate_parent
 
     report = _report(parent["job_id"], body.get("assessment") is not None)
+    guard = read_guard or require_independent_path
+    observed_paths = set()
+
+    def check(path):
+        guard(path)
+        observed_paths.add(path)
+
     if not _SLOT.acquire(blocking=False):
         return _issue(report, "CANDIDATE_VALIDATION_BUSY", "已有候选预检在执行，请稍后重试。")
     try:
@@ -61,6 +70,18 @@ def candidate_validation_report(parent, order_path, model_path, body, *, authori
                               "model_path": str(model_path.absolute()), "body": body}).encode("utf-8")
         if len(request) > MAX_REQUEST_BYTES:
             return _issue(report, "CANDIDATE_VALIDATION_TOO_LARGE", "预检请求超过 8 MiB 上限。")
+        # Decode URI metadata only: reject protected inputs before the numerical
+        # child or any checksum/data read. This is not a continuous file lease.
+        artifacts = [body.get("artifact")]
+        assessment = body.get("assessment") or {}
+        artifacts.extend(assessment.get(role) for role in ("retention_data", "adaptation_data"))
+        artifacts.append((body.get("cnn_ewc") or {}).get("old_training_data"))
+        for raw in artifacts:
+            if raw is not None:
+                local = ArtifactRef.from_value(raw).local_uri_path()
+                if local is not None:
+                    check(local)
+        inspect_candidate_parent(parent, order_path, model_path, allow_joint_preview=True, read_guard=check)
         with tempfile.TemporaryDirectory(prefix="dsnnml-candidate-validation-") as directory:
             output = Path(directory) / "report.json"
             completed = subprocess.run(
@@ -90,6 +111,8 @@ def candidate_validation_report(parent, order_path, model_path, body, *, authori
                 raise ValueError("EWC data validation is incomplete")
             if authority_check is not None:
                 authority_check(force=result.submission_status == "not_available")
+            for path in observed_paths:
+                guard(path)
             return result.model_dump()
     except CandidateParentError as exc:
         report["submission_status"] = "not_available"

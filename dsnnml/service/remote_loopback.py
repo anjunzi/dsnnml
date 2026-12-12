@@ -14,6 +14,7 @@ import os
 import re
 import threading
 import time
+import typing as _typing
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -46,7 +47,7 @@ _SHA256 = re.compile(r"sha256:([0-9a-fA-F]{64})")
 class LoopbackArtifactStore(RemoteArtifactStore):
     """Content-safe local store addressed through ``loopback://`` URIs."""
 
-    def __init__(self, root: str | Path) -> None:
+    def __init__(self, root: _typing.Union[str, Path]) -> None:
         self._root = Path(root).resolve()
         self._root.mkdir(parents=True, exist_ok=True)
         if not self._root.is_dir():
@@ -188,7 +189,7 @@ class LoopbackExecutionRecord:
     """Immutable status history for one completed loopback attempt."""
 
     task_fingerprint: str
-    statuses: tuple[RemoteNodeStatus, ...]
+    statuses: _typing.Tuple[RemoteNodeStatus, ...]
 
     @property
     def terminal(self) -> RemoteNodeStatus:
@@ -212,7 +213,7 @@ class LoopbackRemoteWorker:
         materializer: RemoteArtifactMaterializer,
         *,
         worker_id: str = "loopback-worker-1",
-        clock: Callable[[], datetime] | None = None,
+        clock: _typing.Union[Callable[[], datetime], None] = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         if not isinstance(worker_id, str) or not worker_id.strip():
@@ -222,16 +223,16 @@ class LoopbackRemoteWorker:
         self._worker_id = worker_id
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._monotonic = monotonic
-        self._attempts: dict[tuple[str, str, int], _StoredAttempt] = {}
+        self._attempts: _typing.Dict[_typing.Tuple[str, str, int], _StoredAttempt] = {}
         self._lock = threading.RLock()
 
     def execute(
         self,
         task: RemoteNodeTask,
         *,
-        cancel_request: RemoteNodeCancelRequest | None = None,
-        cancellation_token: CancellationToken | None = None,
-        faults: LoopbackExecutionFaults | None = None,
+        cancel_request: _typing.Union[RemoteNodeCancelRequest, None] = None,
+        cancellation_token: _typing.Union[CancellationToken, None] = None,
+        faults: _typing.Union[LoopbackExecutionFaults, None] = None,
     ) -> LoopbackExecutionRecord:
         task.validate()
         selected_faults = faults or LoopbackExecutionFaults()
@@ -264,7 +265,7 @@ class LoopbackRemoteWorker:
         execution_id: str,
         idempotency_key: str,
         attempt: int,
-    ) -> LoopbackExecutionRecord | None:
+    ) -> _typing.Union[LoopbackExecutionRecord, None]:
         with self._lock:
             stored = self._attempts.get((execution_id, idempotency_key, attempt))
             return stored.record if stored is not None else None
@@ -274,8 +275,8 @@ class LoopbackRemoteWorker:
         task: RemoteNodeTask,
         *,
         fingerprint: str,
-        cancel_request: RemoteNodeCancelRequest | None,
-        cancellation_token: CancellationToken | None,
+        cancel_request: _typing.Union[RemoteNodeCancelRequest, None],
+        cancellation_token: _typing.Union[CancellationToken, None],
         faults: LoopbackExecutionFaults,
     ) -> LoopbackExecutionRecord:
         statuses = []
@@ -285,7 +286,7 @@ class LoopbackRemoteWorker:
             *,
             progress: float,
             result=None,
-            error: RemoteNodeError | None = None,
+            error: _typing.Union[RemoteNodeError, None] = None,
             cancel_safe_point: str = "",
             leased: bool = False,
         ) -> None:

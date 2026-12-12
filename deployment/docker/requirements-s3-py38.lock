@@ -1,0 +1,7 @@
+# Explicit S3 additions only; dateutil and six are already pinned in the base.
+# Python 3.8 controlled compatibility, not a maintained production baseline.
+boto3==1.37.38
+botocore==1.37.38
+s3transfer==0.11.5
+urllib3==1.26.20
+jmespath==1.0.1

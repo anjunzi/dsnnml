@@ -48,40 +48,55 @@ def _entry(path):
     return True
 
 
-def no_progress(directory):
+def no_progress(directory, *, read_guard=None):
     """Conservative bounded observation, not proof files were never removed."""
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = read_guard or require_independent_path
+    observed = set()
+
+    def check(path):
+        guard(path)
+        observed.add(path)
+
+    def entry(path):
+        check(path)
+        return _entry(path)
+
     progress = directory / "checkpoints/in_progress"
-    if _entry(progress):
+    if entry(progress):
         if not progress.is_dir() or next(progress.iterdir(), None) is not None:
             raise CandidateParentError("JOINT_RESTART_PROGRESS_PRESENT",
                 "发现检查点或残留进度文件；请检查原样retry资格，不能用重启绕过损坏进度，也不要为重启删除文件。", 409)
     for path in (directory / "card.json", directory / "onnx/blackbox_step.onnx"):
-        if _entry(path):
+        if entry(path):
             raise CandidateParentError("JOINT_RESTART_PROGRESS_PRESENT", "已有交付制品，不能判定为无进度失败；请核对原样retry。", 409)
     stages = directory / "stages"
-    if _entry(stages):
+    if entry(stages):
         if not stages.is_dir():
             raise ValueError("stage directory is invalid")
         for index, path in enumerate(stages.iterdir()):
             if index > 0 or path.suffix != ".json":
                 raise ValueError("restart stage inspection exceeds single-node scope")
-            stage = json.loads(_read_file(path, 1024 * 1024, missing_code="JOINT_RESTART_INVALID"))
+            stage = json.loads(_read_file(path, 1024 * 1024, missing_code="JOINT_RESTART_INVALID", read_guard=check))
             if (not isinstance(stage, dict) or stage.get("component") != "JointTemporalField"
                     or stage.get("status") not in {"pending", "running", "failed", "canceled"}):
                 raise CandidateParentError("JOINT_RESTART_PROGRESS_PRESENT", "发现完成阶段或无法确认的阶段记录，禁止无进度重启。", 409)
+    for path in observed:
+        guard(path)
 
 
 def source_observation(manager, job_id):
     if not isinstance(job_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", job_id):
         raise ValueError("restart source must be a safe owned Run ID")
-    source = _authority(manager._orders, manager.jobs_dir, job_id, "failed")
+    source = _authority(manager._orders, manager.jobs_dir, job_id, "failed", read_guard=manager.validate_storage_read)
     run, order = source["run"], source["order"]
     joint_candidate_order_identity(order)
     if (run.get("internal_execution_contract") != CONTRACT or run.get("source_job_id")
             or run.get("root_job_id") != job_id or type(run.get("attempt")) is not int or run["attempt"] != 1
             or run.get("device") != "cpu" or run.get("delivery_options") != order.get("delivery_options", {})):
         raise ValueError("restart requires a lifecycle-owned initial failed CPU candidate, never a retry Run")
-    no_progress(Path(manager.jobs_dir).absolute() / job_id)
+    no_progress(Path(manager.jobs_dir).absolute() / job_id, read_guard=manager.validate_storage_read)
     return source
 
 
@@ -130,7 +145,7 @@ def report(manager, job_id, body):
             existing = _existing(manager, proposed, order, details, fingerprint)
             _unchanged(manager, source)
             _unchanged(manager, parent)
-            no_progress(Path(manager.jobs_dir).absolute() / job_id)
+            no_progress(Path(manager.jobs_dir).absolute() / job_id, read_guard=manager.validate_storage_read)
             result.update(eligible=True, idempotent_replay=existing is not None,
                 existing_job_id=proposed if existing is not None else None,
                 checked=["owned_initial_failed_candidate", "source_order", "no_progress_files",
@@ -152,7 +167,7 @@ def restart(manager, job_id, body):
         order, proposed, details, fingerprint = _proposal(source, body)
         parent = _preflight(manager, order)
         _unchanged(manager, source)
-        no_progress(Path(manager.jobs_dir).absolute() / job_id)
+        no_progress(Path(manager.jobs_dir).absolute() / job_id, read_guard=manager.validate_storage_read)
         initial = _info(manager, order, proposed)
         initial.update(restart=details, restart_request_fingerprint=fingerprint)
         _, replayed = manager._orders.reserve(order=order, job_id=proposed, request_fingerprint=fingerprint,

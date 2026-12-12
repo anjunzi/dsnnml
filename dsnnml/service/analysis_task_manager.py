@@ -17,9 +17,10 @@ class AnalysisTaskManager:
 
     def __init__(self, source_manager, root, reports):
         self.sources = source_manager
-        self._ownership = AnalysisOwnerLock(root / "dispatcher.lock")
+        access_guard = getattr(source_manager, "validate_storage_read", None)
+        self._ownership = AnalysisOwnerLock(root / "dispatcher.lock", access_guard=access_guard)
         try:
-            self.repository = SensitivityTaskRepository(root / "tasks.sqlite3")
+            self.repository = SensitivityTaskRepository(root / "tasks.sqlite3", access_guard=access_guard)
             self.repository.interrupt_abandoned()
         except BaseException:
             self._ownership.close()

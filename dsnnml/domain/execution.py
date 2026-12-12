@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass
 from enum import Enum
 
@@ -13,7 +14,11 @@ from dsnnml.domain.model_graph import (
 )
 
 
-class ExecutionShape(str, Enum):
+class ExecutionShape(str, Enum):  # noqa: UP042 -- Preserve qualified Python display and plain JSON value.
+    def __format__(self, format_spec):
+        # Python 3.8 otherwise formats the str mixin value, unlike Python 3.12.
+        return format(str(self), format_spec)
+
     BLACKBOX = "blackbox"
     FIELD_SURROGATE = "field_surrogate"
     REDUCTION = "reduction"
@@ -21,6 +26,7 @@ class ExecutionShape(str, Enum):
     ANOMALY_DETECTION = "anomaly_detection"
     MODAL_COMPENSATION = "modal_compensation_v1"
     GRID_REGRESSION = "grid_regression"
+    IMAGE_CLASSIFICATION = "image_classification_v1"
     CNN_TEMPORAL = "cnn_temporal_v1"  # Controlled frozen CNN -> LSTM, not arbitrary compositions.
     TEMPORAL_FIELD = "same_grid_temporal_v1"
     JOINT_TEMPORAL = "joint_temporal_v1"
@@ -44,6 +50,20 @@ class GraphExecutionProfile:
         plan: ExecutionPlan,
     ) -> GraphExecutionProfile:
         graph.validate()
+        from dsnnml.domain.image_classification import COMPONENT, image_training_parameters
+
+        if any(node.component == COMPONENT for node in graph.nodes):
+            node = graph.nodes[0]
+            if (len(graph.nodes) != 1 or graph.edges or graph.output_node != node.node_id
+                    or graph.training_mode is not TrainingMode.STAGED
+                    or node.kind is not ComponentKind.NEURAL_NETWORK or not node.trainable
+                    or node.input_ports != ("training_data",) or node.output_ports != ("predictions",)):
+                raise ProductionReadinessError("image classification requires one staged trainable training_data → predictions node")
+            try:
+                image_training_parameters(node.parameters)
+            except (TypeError, ValueError) as exc:
+                raise ProductionReadinessError(str(exc)) from exc
+            return cls(shape=ExecutionShape.IMAGE_CLASSIFICATION, graph=graph, plan=plan)
         for node in graph.nodes:
             if node.component == "LSTMBlackbox" and "checkpoint_interval_batches" in node.parameters:
                 interval = node.parameters["checkpoint_interval_batches"]
@@ -184,7 +204,7 @@ class GraphExecutionProfile:
             for node in graph.nodes
             if node.kind not in (ComponentKind.PHYSICS_CONSTRAINT, ComponentKind.OUTPUT)
         }
-        component_counts: dict[str, int] = {}
+        component_counts: _typing.Dict[str, int] = {}
         for node in graph.nodes:
             if node.kind in (
                 ComponentKind.PHYSICS_CONSTRAINT,
@@ -590,7 +610,7 @@ class GraphExecutionProfile:
             )
         return profile
 
-    def node_id(self, component: str) -> str | None:
+    def node_id(self, component: str) -> _typing.Union[str, None]:
         for node in self.graph.nodes:
             if node.component == component:
                 return node.node_id
@@ -656,7 +676,7 @@ class GraphExecutionProfile:
             and variable_list("field_variables")
         )
 
-    def stage_id(self, component: str) -> str | None:
+    def stage_id(self, component: str) -> _typing.Union[str, None]:
         node_id = self.node_id(component)
         if node_id is None:
             return None
@@ -665,7 +685,7 @@ class GraphExecutionProfile:
                 return stage.stage_id
         return None
 
-    def event_context(self, component: str) -> dict[str, str]:
+    def event_context(self, component: str) -> _typing.Dict[str, str]:
         node_id = self.node_id(component)
         stage_id = self.stage_id(component)
         return {

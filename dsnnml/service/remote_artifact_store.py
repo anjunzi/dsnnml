@@ -6,6 +6,7 @@ import base64
 import hashlib
 import math
 import ssl
+import typing as _typing
 from pathlib import Path
 from typing import BinaryIO, Iterable
 from urllib.parse import urlsplit
@@ -76,9 +77,9 @@ class HTTPSRemoteArtifactStore:
         self,
         *,
         allowed_origins: Iterable[str],
-        ca_bundle: str | Path,
-        certificate: str | Path | None = None,
-        private_key: str | Path | None = None,
+        ca_bundle: _typing.Union[str, Path],
+        certificate: _typing.Union[_typing.Union[str, Path], None] = None,
+        private_key: _typing.Union[_typing.Union[str, Path], None] = None,
         timeout_seconds: float = 30.0,
     ) -> None:
         origins = self._normalize_origins(allowed_origins)
@@ -119,7 +120,7 @@ class HTTPSRemoteArtifactStore:
     def _initialize(
         self,
         *,
-        allowed_origins: frozenset[str],
+        allowed_origins: _typing.FrozenSet[str],
         timeout_seconds: float,
         client: httpx.Client,
     ) -> None:
@@ -136,14 +137,14 @@ class HTTPSRemoteArtifactStore:
         self._client = client
 
     @staticmethod
-    def _existing_file(name: str, value: str | Path) -> Path:
+    def _existing_file(name: str, value: _typing.Union[str, Path]) -> Path:
         path = Path(value)
         if not path.is_file():
             raise FileNotFoundError(f"HTTPS artifact {name} does not exist: {path}")
         return path
 
     @classmethod
-    def _normalize_origins(cls, values: Iterable[str]) -> frozenset[str]:
+    def _normalize_origins(cls, values: Iterable[str]) -> _typing.FrozenSet[str]:
         if isinstance(values, (str, bytes)):
             raise TypeError("HTTPS artifact allowed_origins must be an iterable")
         origins = frozenset(cls._origin(value) for value in values)

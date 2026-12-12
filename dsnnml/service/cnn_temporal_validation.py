@@ -1,5 +1,6 @@
 """Shared read-only data preflight; never trains or approves a source model."""
 
+from dsnnml._paths import io_path
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.cnn_temporal import CONTRACT, temporal_parameters
 from dsnnml.training.cnn_temporal_data import load_grid_sequence
@@ -19,7 +20,7 @@ def load_cnn_temporal_data(artifact, parameters):
     path = ref.local_path(verify_checksum=False)
     if path is None:
         raise ValueError("CNN temporal dataset must be materialized locally; no remote downloads")
-    data = load_grid_sequence(path, params, expected_sha256=ref.checksum.split(":")[-1].lower())
+    data = load_grid_sequence(io_path(path), params, expected_sha256=ref.checksum.split(":")[-1].lower())
     return ref, data
 
 

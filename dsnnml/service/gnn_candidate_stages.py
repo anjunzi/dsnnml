@@ -13,6 +13,7 @@ import torch
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.gnn_incremental import field_candidate_nodes, field_candidate_physics
 from dsnnml.domain.model_graph import ModelGraph
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.models.gnn_topology import GNNTopologyModel
 from dsnnml.service.candidate_parent import _read_file
 from dsnnml.service.gnn_candidate_runtime import open_prepared_gnn_candidate
@@ -139,7 +140,8 @@ def execute_candidate_gnn(context):
                                                physics=physics,
                                                check=lambda: _check(context, "gnn_candidate_parent_tensor"))
         store = RunCheckpointStore(runtime.workspace_path("checkpoints/in_progress"), component=context.component,
-                                   node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id)
+                                   node_id=context.node_id, execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id,
+                                   write_guard=require_independent_path, read_guard=require_independent_path)
         saved, status = store.load(store.root)
         interval = parameters["checkpoint_interval_batches"]
         if interval and saved is None and (store.manifest_path.exists() or store.manifest_path.is_symlink()):

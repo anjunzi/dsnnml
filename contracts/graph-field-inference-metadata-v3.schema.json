@@ -1,0 +1,691 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "派生POD／保存GNN／原PODDecoder 原始推理说明 v3",
+  "description": "仅新CPU/fresh/ONNX固定派生POD→保存GNN→原解码器。完整保存定义、实际拟合配置、原模型图及POD常量须与原订单和工作节点回执重验；不授权远端发布、训练恢复、精度或物理资格，不回填旧Run。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "component",
+    "source_run_id",
+    "order_id",
+    "order_checksum",
+    "model",
+    "source_data",
+    "topology",
+    "variables",
+    "inference",
+    "gnn_definition",
+    "gnn_structure",
+    "pod",
+    "graph_checksum",
+    "pod_definition",
+    "pod_configuration"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "graph-field-inference-metadata-v3"
+    },
+    "component": {
+      "const": "GNNTopologyModel"
+    },
+    "source_run_id": {
+      "$ref": "#/$defs/label",
+      "description": "原执行 Run，不在仅交付恢复时替换为新 Run。"
+    },
+    "order_id": {
+      "$ref": "#/$defs/label"
+    },
+    "order_checksum": {
+      "$ref": "#/$defs/digest",
+      "description": "原订单规范 JSON 内容摘要，不是签名。"
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "size_bytes",
+        "checksum"
+      ],
+      "properties": {
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456
+        },
+        "checksum": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "source_data": {
+      "description": "原 POD 快照及 GNN 工况端口，必须绑定同一数据身份；不含本地路径或凭据。",
+      "type": "object",
+      "minProperties": 2,
+      "maxProperties": 2,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "artifact_id",
+          "version",
+          "checksum"
+        ],
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/$defs/label"
+          },
+          "version": {
+            "$ref": "#/$defs/label"
+          },
+          "checksum": {
+            "$ref": "#/$defs/digest"
+          }
+        }
+      }
+    },
+    "topology": {
+      "description": "环/扇区索引网格；位置编码无量纲，不等同 XYZ 或物理测点坐标。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "n_rings",
+        "n_sectors",
+        "node_count",
+        "node_index",
+        "layout",
+        "physical_coordinates",
+        "coordinate_unit",
+        "position_encoding"
+      ],
+      "properties": {
+        "kind": {
+          "const": "annulus_index_grid"
+        },
+        "n_rings": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "n_sectors": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "node_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "node_index": {
+          "const": "ring * n_sectors + sector"
+        },
+        "layout": {
+          "const": "node_major_variable_minor"
+        },
+        "physical_coordinates": {
+          "type": "null",
+          "description": "本合同不交付真实物理坐标。"
+        },
+        "coordinate_unit": {
+          "type": "null"
+        },
+        "position_encoding": {
+          "const": "embedded_dimensionless_r_norm_sin_theta_cos_theta"
+        }
+      }
+    },
+    "variables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs",
+        "outputs",
+        "names_source",
+        "input_units",
+        "output_units"
+      ],
+      "properties": {
+        "inputs": {
+          "$ref": "#/$defs/names"
+        },
+        "outputs": {
+          "$ref": "#/$defs/names"
+        },
+        "names_source": {
+          "const": "recipe"
+        },
+        "input_units": {
+          "$ref": "#/$defs/units"
+        },
+        "output_units": {
+          "$ref": "#/$defs/units"
+        }
+      }
+    },
+    "inference": {
+      "description": "无状态 cond→field；归一化未内嵌，POD 解码已内嵌，不做空间提升。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs",
+        "outputs",
+        "state",
+        "batch_axis",
+        "input_normalization",
+        "pod_decode",
+        "spatial_lift"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/tensor"
+              },
+              {
+                "properties": {
+                  "name": {
+                    "const": "cond"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/tensor"
+              },
+              {
+                "properties": {
+                  "name": {
+                    "const": "field"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "const": "none"
+        },
+        "batch_axis": {
+          "const": 0
+        },
+        "input_normalization": {
+          "const": "none"
+        },
+        "pod_decode": {
+          "const": "embedded"
+        },
+        "spatial_lift": {
+          "const": "none"
+        }
+      }
+    },
+    "gnn_definition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "component_id",
+        "component_version",
+        "display_name",
+        "base_component",
+        "architecture",
+        "definition_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0",
+          "description": "定义版本。",
+          "description_zh": "定义版本。"
+        },
+        "component_id": {
+          "type": "string",
+          "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+          "description": "外部组件库身份。",
+          "description_zh": "外部组件库身份。"
+        },
+        "component_version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "description": "不可变组件版本。",
+          "description_zh": "不可变组件版本。"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S",
+          "description": "非空白显示名称。",
+          "description_zh": "非空白显示名称。"
+        },
+        "base_component": {
+          "type": "string",
+          "const": "GNNTopologyModel",
+          "description": "实际执行器名称。",
+          "description_zh": "实际执行器名称。"
+        },
+        "architecture": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "hidden_dim",
+            "n_layers",
+            "dropout",
+            "aggregator",
+            "n_heads",
+            "attn_leaky_slope"
+          ],
+          "properties": {
+            "contract": {
+              "type": "string",
+              "const": "gnn-annulus-v1",
+              "description": "固定环面图、ReLU、均值图读出及POD系数输出。",
+              "description_zh": "固定环面图、ReLU、均值图读出及POD系数输出。"
+            },
+            "hidden_dim": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 512,
+              "description": "节点隐藏宽度；GAT须能被头数整除。",
+              "description_zh": "节点隐藏宽度；GAT须能被头数整除。"
+            },
+            "n_layers": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8,
+              "description": "消息传递层数量。",
+              "description_zh": "消息传递层数量。"
+            },
+            "dropout": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.8,
+              "description": "消息传递ReLU后的丢弃概率。",
+              "description_zh": "消息传递ReLU后的丢弃概率。"
+            },
+            "aggregator": {
+              "type": "string",
+              "enum": [
+                "sage",
+                "gat"
+              ],
+              "description": "邻域均值或稀疏邻域多头注意力。",
+              "description_zh": "邻域均值或稀疏邻域多头注意力。"
+            },
+            "n_heads": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16,
+              "description": "GAT头数；SAGE固定为1且不参与运算。",
+              "description_zh": "GAT头数；SAGE固定为1且不参与运算。"
+            },
+            "attn_leaky_slope": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "description": "GAT注意力负斜率；SAGE固定0.2且不参与运算。",
+              "description_zh": "GAT注意力负斜率；SAGE固定0.2且不参与运算。"
+            }
+          },
+          "description": "GNN内部结构，不包含POD拟合或组合配方。",
+          "description_zh": "GNN内部结构，不包含POD拟合或组合配方。"
+        },
+        "definition_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "规范化内容摘要，非签名。",
+          "description_zh": "规范化内容摘要，非签名。"
+        }
+      }
+    },
+    "gnn_structure": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "原执行器实际解析结构，须逐字段与保存定义一致；不是可修改的新架构。",
+      "required": [
+        "hidden_dim",
+        "n_layers",
+        "dropout",
+        "aggregator",
+        "n_heads",
+        "attn_leaky_slope"
+      ],
+      "properties": {
+        "hidden_dim": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512,
+          "description": "节点隐藏宽度；GAT须能被头数整除。",
+          "description_zh": "节点隐藏宽度；GAT须能被头数整除。"
+        },
+        "n_layers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "消息传递层数量。",
+          "description_zh": "消息传递层数量。"
+        },
+        "dropout": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.8,
+          "description": "消息传递ReLU后的丢弃概率。",
+          "description_zh": "消息传递ReLU后的丢弃概率。"
+        },
+        "aggregator": {
+          "type": "string",
+          "enum": [
+            "sage",
+            "gat"
+          ],
+          "description": "邻域均值或稀疏邻域多头注意力。",
+          "description_zh": "邻域均值或稀疏邻域多头注意力。"
+        },
+        "n_heads": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "GAT头数；SAGE固定为1且不参与运算。",
+          "description_zh": "GAT头数；SAGE固定为1且不参与运算。"
+        },
+        "attn_leaky_slope": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "GAT注意力负斜率；SAGE固定0.2且不参与运算。",
+          "description_zh": "GAT注意力负斜率；SAGE固定0.2且不参与运算。"
+        }
+      }
+    },
+    "graph_checksum": {
+      "$ref": "#/$defs/digest",
+      "description": "原ONNX GraphProto序列化摘要，绑定计算图和权重；不含外层元数据注记，不是签名。"
+    },
+    "pod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "n_modes",
+        "field_dim",
+        "basis_transpose",
+        "field_mean"
+      ],
+      "description": "原实际挂载POD与导出常量逐值一致；不是源数据、检查点或可重新拟合配置。",
+      "properties": {
+        "n_modes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "field_dim": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "basis_transpose": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/pod_tensor"
+            },
+            {
+              "properties": {
+                "shape": {
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            }
+          ],
+          "description": "原解码MatMul使用的转置基底，shape=[n_modes,field_dim]。"
+        },
+        "field_mean": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/pod_tensor"
+            },
+            {
+              "properties": {
+                "shape": {
+                  "minItems": 1,
+                  "maxItems": 1
+                }
+              }
+            }
+          ],
+          "description": "原场均值，shape=[field_dim]。"
+        }
+      }
+    },
+    "pod_definition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "component_id",
+        "component_version",
+        "display_name",
+        "base_component",
+        "configuration",
+        "definition_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0",
+          "description": "定义版本。",
+          "description_zh": "定义版本。"
+        },
+        "component_id": {
+          "type": "string",
+          "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+          "description": "外部派生组件身份。",
+          "description_zh": "外部派生组件身份。"
+        },
+        "component_version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "description": "固定不可变版本。",
+          "description_zh": "固定不可变版本。"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S",
+          "description": "非空白名称。",
+          "description_zh": "非空白名称。"
+        },
+        "base_component": {
+          "type": "string",
+          "const": "PODReducer",
+          "description": "算法类型，不是业务组件身份。",
+          "description_zh": "算法类型，不是业务组件身份。"
+        },
+        "configuration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "n_modes",
+            "energy_threshold"
+          ],
+          "properties": {
+            "contract": {
+              "type": "string",
+              "const": "pod-configuration-v1",
+              "description": "受控算法配置合同，不是拟合制品。",
+              "description_zh": "受控算法配置合同，不是拟合制品。"
+            },
+            "n_modes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "固定模态数；null表示按能量选择，实际阶数须拟合确认。",
+              "description_zh": "固定模态数；null表示按能量选择，实际阶数须拟合确认。"
+            },
+            "energy_threshold": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "description": "模态能量阈值；显式n_modes时仍记录但不决定阶数。",
+              "description_zh": "模态能量阈值；显式n_modes时仍记录但不决定阶数。"
+            }
+          },
+          "description": "算法配置，不含数据、坐标、权重或已拟合算子。",
+          "description_zh": "算法配置，不含数据、坐标、权重或已拟合算子。"
+        },
+        "definition_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "规范化配置摘要，非拟合结果摘要或签名。",
+          "description_zh": "规范化配置摘要，非拟合结果摘要或签名。"
+        }
+      },
+      "description": "原派生POD完整定义；n_modes=null表示请求自动选阶，非实际阶数。"
+    },
+    "pod_configuration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field_dim",
+        "n_modes",
+        "field_variables"
+      ],
+      "description": "原POD已拟合配置；实际n_modes须与导出基底、GNN和原工作节点回执一致。请求能量阈值位于pod_definition，不据此宣称精度或能量达标。",
+      "properties": {
+        "field_dim": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "n_modes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "field_variables": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/label"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?!.*[\\u0000-\\u001f]).*\\S.*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "names": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "units": {
+      "description": "与变量同序；数据方未提供时为 null，不推测单位。",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "anyOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/$defs/label"
+          }
+        ]
+      }
+    },
+    "tensor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "dtype",
+        "shape"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "dtype": {
+          "const": "float32"
+        },
+        "shape": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "prefixItems": [
+            {
+              "const": "batch"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ],
+          "items": false
+        }
+      }
+    },
+    "pod_tensor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "initializer",
+        "dtype",
+        "shape",
+        "checksum"
+      ],
+      "properties": {
+        "initializer": {
+          "$ref": "#/$defs/label",
+          "description": "本次原ONNX中的唯一常量名，不保证不同导出间稳定。"
+        },
+        "dtype": {
+          "const": "float32"
+        },
+        "shape": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32768
+          }
+        },
+        "checksum": {
+          "$ref": "#/$defs/digest",
+          "description": "小端float32、C顺序张量原字节SHA-256；有限性及实际常量内容由读取器核对。"
+        }
+      }
+    }
+  },
+  "$id": "https://dsnnml.local/contracts/graph-field-inference-metadata-v3.schema.json"
+}

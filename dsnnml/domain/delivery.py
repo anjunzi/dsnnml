@@ -6,6 +6,7 @@ ONNX model that passes an FMI-style emulator is not itself an FMU package.
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -26,13 +27,13 @@ class DeliveryCapability:
     execution_shape: str
     delivery_type: str
     primary_format: str
-    downloadable_formats: tuple[str, ...]
-    deployable_formats: tuple[str, ...] = ()
-    readiness_checks: tuple[str, ...] = ()
-    planned_formats: tuple[str, ...] = ()
-    notes: tuple[str, ...] = ()
+    downloadable_formats: _typing.Tuple[str, ...]
+    deployable_formats: _typing.Tuple[str, ...] = ()
+    readiness_checks: _typing.Tuple[str, ...] = ()
+    planned_formats: _typing.Tuple[str, ...] = ()
+    notes: _typing.Tuple[str, ...] = ()
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         data = asdict(self)
         for key in (
             "downloadable_formats",
@@ -89,6 +90,10 @@ def delivery_capability_for_profile(
             notes=("Controlled CPU Joint candidate: use the dedicated candidate HTTP endpoint; raw incremental orders are rejected.",
                    "No inherited FMU capability or automatic release approval."),
         )
+    if profile.shape is ExecutionShape.IMAGE_CLASSIFICATION:
+        return DeliveryCapability(execution_shape=profile.shape.value, delivery_type="image_classifier",
+                                  primary_format="onnx", downloadable_formats=("onnx",),
+                                  notes=("Fixed local CPU classification benchmark; no production accuracy approval.",))
     if profile.shape is ExecutionShape.CNN_TEMPORAL:
         return DeliveryCapability(
             execution_shape=profile.shape.value, delivery_type="frozen_cnn_temporal_predictor",
@@ -194,7 +199,7 @@ def delivery_capability_for_profile(
             ),
         )
 
-    readiness_checks: tuple[str, ...] = ()
+    readiness_checks: _typing.Tuple[str, ...] = ()
     if profile.shape is ExecutionShape.BLACKBOX or (
         profile.shape is ExecutionShape.FIELD_SURROGATE and "FieldSurrogate" not in components
     ):
@@ -213,8 +218,8 @@ def delivery_capability_for_profile(
 
 def validate_delivery_request(
     capability: DeliveryCapability,
-    requested_format: str | None,
-) -> str | None:
+    requested_format: _typing.Union[str, None],
+) -> _typing.Union[str, None]:
     if requested_format is None:
         return None
     normalized = capability.require(requested_format)
@@ -224,11 +229,11 @@ def validate_delivery_request(
 def evaluate_run_delivery(
     capability: DeliveryCapability,
     *,
-    requested_format: str | None,
-    model_path: Path | None,
+    requested_format: _typing.Union[str, None],
+    model_path: _typing.Union[Path, None],
     bundle_path: Path,
-    summary: dict[str, Any],
-) -> dict[str, Any]:
+    summary: _typing.Dict[str, Any],
+) -> _typing.Dict[str, Any]:
     """Describe actual artifacts and enforce an explicit delivery request."""
 
     available_formats = []
@@ -241,7 +246,7 @@ def evaluate_run_delivery(
     ).is_file() and "fmu" in capability.downloadable_formats:
         available_formats.append("fmu")
 
-    readiness: dict[str, str] = {}
+    readiness: _typing.Dict[str, str] = {}
     if "fmu_emulation" in capability.readiness_checks:
         if summary.get("fmu_ready") is True:
             readiness["fmu_emulation"] = "passed"

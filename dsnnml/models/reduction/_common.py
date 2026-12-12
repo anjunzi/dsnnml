@@ -7,12 +7,14 @@ POD（奇异值能量）与 DMD（截断 SVD 能量）此前各有一份几乎�
 
 from __future__ import annotations
 
+import typing as _typing
+
 import torch
 
 
 def resolve_rank_by_energy(
     singular_values: torch.Tensor,
-    n_modes: int | None,
+    n_modes: _typing.Union[int, None],
     energy_threshold: float,
 ) -> int:
     """按固定模态数或累计能量阈值确定保留秩 r。

@@ -10,6 +10,7 @@ import os
 import pickle
 import shutil
 import tempfile
+import typing as _typing
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,8 @@ from typing import Any
 
 from dsnnml._paths import io_path, plain_path
 from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.export.torchscript import torchscript_export
+from dsnnml.inference.storage_scope import ManagedStorageError, require_independent_path
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
 
 _LOGGER = logging.getLogger(__name__)
@@ -63,7 +66,7 @@ def _cancel(context: NodeExecutionContext, point: str) -> None:
         context.cancellation_token.raise_if_requested(point)
 
 
-def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
+def _parameters(context: NodeExecutionContext) -> _typing.Dict[str, Any]:
     from dsnnml.domain.cnn_architecture import validate_cnn_design_parameters
     from dsnnml.domain.cnn_geometry import AXIS_FIELDS, spatial_dimension, spatial_shape
 
@@ -377,13 +380,16 @@ def _resume_payload(store, runtime, *, local_only=False, strict_source=False):
         if restored.payload is None and local_status != "manifest_not_found":
             status = local_status
         return restored.payload, status, restored.source_job_id
+    except ManagedStorageError:
+        # Access refusal is not a damaged checkpoint or permission to start over.
+        raise
     except (OSError, ValueError, TypeError, RuntimeError, EOFError, pickle.UnpicklingError):
         if strict_source:
             raise
         return None, "checkpoint_load_failed", ""
 
 
-def _publish(staged: list[tuple[Path, Path]], context: NodeExecutionContext) -> None:
+def _publish(staged: _typing.List[_typing.Tuple[Path, Path]], context: NodeExecutionContext) -> None:
     """Commit one delivery, restoring pre-existing files on a failed commit."""
     touched = []
     _cancel(context, "cnn_before_publish")
@@ -652,12 +658,16 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
         "input_mean": input_mean, "input_scale": input_scale,
         "output_mean": output_mean, "output_scale": output_scale,
     }
-    if inspect_progress and not io_path(workspace / "checkpoints" / "in_progress").is_dir():
+    progress_root = workspace / "checkpoints" / "in_progress"
+    require_independent_path(progress_root)
+    if inspect_progress and not io_path(progress_root).is_dir():
         raise ValueError("CNN progress inspection requires an existing checkpoint directory")
     resume_store = RunCheckpointStore(
-        workspace / "checkpoints" / "in_progress", component=context.component,
+        progress_root, component=context.component,
         node_id=context.node_id, execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id, checkpoint_index=None if inspect_progress else CheckpointIndex(workspace.parent),
+        write_guard=require_independent_path,
+        read_guard=require_independent_path,
     )
     resume_payload, resume_status, resume_source_job_id = _resume_payload(
         resume_store, runtime, local_only=require_completed or required_progress is not None or controller is not None,
@@ -893,11 +903,11 @@ def _execute_dataset(context, parameters, data, device, dataset_sha256, *, selec
     with _staging_directory(workspace) as staging:
         temporary_model = staging / "model.onnx"
         _cancel(context, "cnn_before_export")
-        torch.onnx.export(
+        torchscript_export(
             export_model, torch.zeros(1, flat_width), str(io_path(temporary_model)),
             input_names=["grids"], output_names=["predictions"],
             dynamic_axes={"grids": {0: "batch"}, "predictions": {0: "batch"}},
-            opset_version=17,
+            opset_version=17, dynamo=False,
         )
         _cancel(context, "cnn_after_export")
         session = ort.InferenceSession(str(io_path(temporary_model)), providers=["CPUExecutionProvider"])

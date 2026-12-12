@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, MutableMapping, Protocol
 
@@ -35,8 +36,8 @@ class NodeAdapterContext:
 class NodeExecutionSpec:
     """Transport-safe runtime inputs produced before node dispatch."""
 
-    runtime_metadata: dict[str, Any] = field(default_factory=dict)
-    dependency_artifacts: dict[str, str] = field(default_factory=dict)
+    runtime_metadata: _typing.Dict[str, Any] = field(default_factory=dict)
+    dependency_artifacts: _typing.Dict[str, str] = field(default_factory=dict)
 
     def validate(self) -> None:
         if not isinstance(self.runtime_metadata, dict):
@@ -62,7 +63,7 @@ class NodeExecutionSpec:
 class NodeExecutionCompletion:
     """Cache dependencies learned after a node has completed."""
 
-    dependency_artifacts: dict[str, str] = field(default_factory=dict)
+    dependency_artifacts: _typing.Dict[str, str] = field(default_factory=dict)
 
     def validate(self) -> None:
         _validate_artifact_digests(
@@ -71,7 +72,7 @@ class NodeExecutionCompletion:
         )
 
 
-def _validate_artifact_digests(values: dict[str, str], label: str) -> None:
+def _validate_artifact_digests(values: _typing.Dict[str, str], label: str) -> None:
     if not isinstance(values, dict):
         raise TypeError(f"{label} must be an object")
     for name, digest in values.items():
@@ -129,8 +130,8 @@ class NodeExecutionAdapterRegistry:
     """Resolve node-specific adapters before component-level fallbacks."""
 
     def __init__(self) -> None:
-        self._by_node_id: dict[str, NodeExecutionAdapter] = {}
-        self._by_component: dict[str, NodeExecutionAdapter] = {}
+        self._by_node_id: _typing.Dict[str, NodeExecutionAdapter] = {}
+        self._by_component: _typing.Dict[str, NodeExecutionAdapter] = {}
 
     def register_node(
         self,

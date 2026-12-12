@@ -13,6 +13,7 @@ from dataclasses import replace
 
 from dsnnml.domain.cancellation import CancellationRequested
 from dsnnml.domain.joint_incremental import _profile
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.service.candidate_parent import _read_file
 from dsnnml.service.checkpoint_integrity import checkpoint_identity, inspect_checkpoint
 from dsnnml.service.joint_parent import read_joint_parent
@@ -73,8 +74,21 @@ def _runtime(context):
 
 def _load(store, root, owner, binding, check, *, batch_interval=0):
     """Bound file reads and verify the producer Run as well as numerical progress."""
+    from dsnnml.inference.storage_scope import require_independent_path
+
     consumed = 0
     interrupted = []
+    observed = set()
+
+    def guard(path):
+        require_independent_path(path)
+        observed.add(path)
+
+    def recheck():
+        for path in observed:
+            require_independent_path(path)
+
+    guard(root)
 
     def consume(size):
         nonlocal consumed
@@ -88,17 +102,19 @@ def _load(store, root, owner, binding, check, *, batch_interval=0):
             raise ValueError("joint candidate checkpoint exceeds byte budget")
 
     path, manifest, status = inspect_checkpoint(root, store.component, store.node_id,
-        store.execution_fingerprint, consume=consume)
+        store.execution_fingerprint, consume=consume, read_guard=guard)
     if interrupted:
         raise interrupted[0]
     if path is None:
         if status == "manifest_not_found":
             stem, _ = checkpoint_identity(store.component, store.node_id, store.execution_fingerprint)
+            guard(root)
             if any(root.glob(stem + "-*.pt")):
                 raise ValueError("joint candidate checkpoint pointer missing beside orphan progress")
+            recheck()
             return None
         raise ValueError("joint candidate checkpoint integrity failed: " + status)
-    raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="CANDIDATE_PROGRESS_MISSING")
+    raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="CANDIDATE_PROGRESS_MISSING", read_guard=guard)
     if len(raw) != manifest["size_bytes"] or hashlib.sha256(raw).hexdigest() != manifest["sha256"]:
         raise ValueError("joint candidate checkpoint changed during reading")
     payload = decode_snapshot_bytes(raw)
@@ -128,6 +144,7 @@ def _load(store, root, owner, binding, check, *, batch_interval=0):
             raise ValueError("joint candidate batch envelope mismatch")
     elif "completed_batches" in manifest:
         raise ValueError("joint epoch checkpoint cannot carry batch counts")
+    recheck()
     return payload["joint_candidate_state"]
 
 
@@ -143,7 +160,8 @@ def _train(context, value, source_id, binding, prepared, data, check):
     if root.resolve() != root.absolute():
         raise ValueError("joint candidate checkpoint directory cannot redirect")
     store = RunCheckpointStore(root, component=context.component, node_id=context.node_id,
-        execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id)
+        execution_fingerprint=context.execution_fingerprint, run_id=runtime.run_id,
+        write_guard=require_independent_path)
     state = _load(store, root, runtime.run_id, binding, check, batch_interval=interval)
     used_source = runtime.run_id if state is not None else ""
     if state is None and source_id:

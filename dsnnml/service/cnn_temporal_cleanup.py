@@ -3,7 +3,10 @@
 import sqlite3
 
 from dsnnml.domain.cleanup_preview import cleanup_preview
-from dsnnml.domain.cnn_temporal_retention import cnn_temporal_retention_policy, requires_cnn_temporal_retention
+from dsnnml.domain.cnn_temporal_retention import (
+    cnn_temporal_retention_policy,
+    requires_cnn_temporal_retention,
+)
 from dsnnml.service.cnn_temporal_artifacts import cnn_temporal_artifact_report
 from dsnnml.service.order_repository import ReadOnlyRunRepository
 from dsnnml.service.run_references import run_reference_report

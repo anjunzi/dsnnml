@@ -62,6 +62,23 @@ def _inspect_retry_lineage(repository, jobs_root, source_id, child_id, *, cancel
                 raise ValueError("TPE authority workspace is redirected")
             saved_order = json.loads(_read(directory / "order.json"), object_pairs_hook=_object)
             status_path = directory / "status.json"
+            postexport = None
+            if (_historical and _contract == CONTRACT and run_id == child_id and run.get("status") == "failed"
+                    and os.path.lexists(directory / "tpe-postexport-failure-completion")):
+                from dsnnml.service.linux_tpe_postexport import inspect_postexport_closure
+                from dsnnml.service.tpe_delivery_authority import (
+                    capture_delivery_authorities,
+                    check_delivery_authorities,
+                )
+
+                # Only the historical child can have its original close still
+                # awaiting status replication. Ancestors and new admission keep
+                # requiring their actual synchronized status, without fallback.
+                authorities = capture_delivery_authorities(repository, record, cancellation_token=cancellation_token)
+                if len(authorities) < 2 or authorities[-2] != records[0]:
+                    raise ValueError("postexport history changed its direct parent")
+                postexport = inspect_postexport_closure(directory, record, authorities, _pending_replica=True)
+                status_path = directory / "tpe-postexport-failure-completion/run.json"
             if run.get("status") == "succeeded":
                 from dsnnml.service.tpe_completion import (
                     inspect_completion_binding,
@@ -74,6 +91,10 @@ def _inspect_retry_lineage(repository, jobs_root, source_id, child_id, *, cancel
             saved_run = json.loads(_read(status_path), object_pairs_hook=_object)
             if saved_order != order or not isinstance(saved_run, dict) or any(saved_run.get(k) != run.get(k) for k in keys):
                 raise ValueError("TPE authority disk replica differs from repository")
+            if postexport is not None:
+                check_delivery_authorities(repository, authorities, cancellation_token=cancellation_token)
+                if inspect_postexport_closure(directory, record, authorities, _pending_replica=True) != postexport:
+                    raise ValueError("postexport child lifecycle changed during lineage inspection")
         source, child = records
         if (source["order"] != child["order"] or child["run"].get("source_job_id") != source_id
                 or child["run"]["root_job_id"] != source["run"]["root_job_id"]

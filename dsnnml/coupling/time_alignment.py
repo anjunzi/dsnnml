@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -38,7 +39,7 @@ class AlignResult(NamedTuple):
 class AkimaTimeAligner:
     """Akima 样条多速率时间对齐 + 守恒量三级残差处理。"""
 
-    def __init__(self, config: TimeAlignConfig | None = None):
+    def __init__(self, config: _typing.Union[TimeAlignConfig, None] = None):
         self.config = config or TimeAlignConfig()
         if not (
             np.isfinite(self.config.tol_direct)

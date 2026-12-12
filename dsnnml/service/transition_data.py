@@ -27,7 +27,8 @@ def evaluate_transition_parquet(manager, high, low, artifact, *, input_columns, 
     # Time stays float64; the existing model adapter separately checks float32 inputs.
     with read_parquet_selection(fixed["artifact"], columns + [fixed["time_column"]],
                                fixed["row_start"], fixed["row_stop"], max_columns=33,
-                               max_rows=2048, value_dtype="float64") as (values, evidence):
+                               max_rows=2048, value_dtype="float64",
+                               read_guard=getattr(manager, "validate_storage_read", None)) as (values, evidence):
         check()
         evaluation = evaluate_transition_sources(manager, fixed["high"], fixed["low"],
             values[:, :-1].tolist(), values[:, -1].tolist(), fixed["window"], check_cancelled=check)

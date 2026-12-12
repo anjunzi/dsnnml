@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-from dsnnml.training.evaluation_contract import regression_evaluation
-
 import hashlib
 import json
 import math
 import os
 import shutil
+import typing as _typing
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
+from dsnnml.training.evaluation_contract import regression_evaluation
 
 _REQUIRED_ARRAYS = {
     "source_coords",
@@ -34,7 +35,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _write_json(path: Path, value: dict[str, Any]) -> None:
+def _write_json(path: Path, value: _typing.Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     temporary.write_text(
@@ -44,7 +45,7 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
     os.replace(temporary, path)
 
 
-def _load_data(context: NodeExecutionContext) -> tuple[Any, Any, Any, Any, Any, Path]:
+def _load_data(context: NodeExecutionContext) -> _typing.Tuple[Any, Any, Any, Any, Any, Path]:
     import numpy as np
     import torch
 
@@ -241,14 +242,14 @@ def execute_rbf_lifter(context: NodeExecutionContext) -> NodeExecutionResult:
             return source_values @ self.lift_operator.t()
 
     export_model = _OnnxRbfOperator(model.lift_operator.detach()).eval()
-    torch.onnx.export(
+    torchscript_export(
         export_model,
         torch.zeros(1, source_coords.shape[0], dtype=torch.float32),
         str(temporary_model),
         input_names=["source_values"],
         output_names=["dense_values"],
         dynamic_axes={"source_values": {0: "batch"}, "dense_values": {0: "batch"}},
-        opset_version=17,
+        opset_version=17, dynamo=False,
     )
     os.replace(temporary_model, model_path)
 

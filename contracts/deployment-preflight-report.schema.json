@@ -14,7 +14,7 @@
     "target_environment_pending"
   ],
   "properties": {
-    "schema_version": {"const": "1.1"},
+    "schema_version": {"const": "3.0"},
     "observed_at": {"type": "string", "format": "date-time"},
     "passed": {"type": "boolean"},
     "remote_executor_registered": {"const": false},

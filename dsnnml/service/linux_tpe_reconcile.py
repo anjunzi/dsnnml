@@ -119,6 +119,10 @@ def reconcile_export_interruption(repository, jobs_root, run_id):
             or before["run"].get("internal_execution_contract") != CONTRACT
             or before["run"].get("device") != "cpu"):
         raise ValueError("export takeover requires a running Linux scalar CPU Run")
+    if before["run"].get("tpe_delivery_reservation", {}).get("phase") == "exported":
+        from dsnnml.service.linux_tpe_postexport import reconcile_postexport_gap
+
+        return reconcile_postexport_gap(repository, jobs_root, run_id)
     root = Path(jobs_root).absolute() / run_id
     request = _request_for(root, before["order"])
     binding = _decode(_read(root / "tpe-export-supervision-start.json"))

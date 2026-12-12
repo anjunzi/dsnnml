@@ -18,6 +18,8 @@ from dsnnml.domain.gnn_architecture import STRUCTURAL_FIELDS as GNN_FIELDS
 from dsnnml.domain.gnn_architecture import gnn_defaults, gnn_parameter_plan, validate_gnn_definition
 from dsnnml.domain.gnn_geometry import annulus_neighbors
 from dsnnml.domain.identification_shapes import infer_identification
+from dsnnml.domain.image_classification import COMPONENT as IMAGE_COMPONENT
+from dsnnml.domain.image_shapes import infer_image_shapes
 from dsnnml.domain.lstm_architecture import (
     lstm_architecture_plan,
     lstm_parameter_plan,
@@ -728,7 +730,7 @@ def infer_model_shapes(component, parameters, task_dimensions=None, *, mode="for
     """Explain an existing model call, not physical export or production readiness."""
     result = _empty_report(component, mode)
     try:
-        if component not in {"CNNFieldEncoder", "LSTMBlackbox", "TransformerAnomalyDetector", "GNNTopologyModel", "SACAgent", "PODReducer", "PODDecoder", "DMDReducer", "RBFLifter", "KrylovReducer", "BalancedTruncationReducer", "ModalTruncationCompensator", "PODProjection", "PODIdentification"}:
+        if component not in {"CNNFieldEncoder", "LSTMBlackbox", "TransformerAnomalyDetector", "GNNTopologyModel", "SACAgent", "PODReducer", "PODDecoder", "DMDReducer", "RBFLifter", "KrylovReducer", "BalancedTruncationReducer", "ModalTruncationCompensator", "PODProjection", "PODIdentification", IMAGE_COMPONENT}:
             raise ShapeError("该组件尚未接入统一逐层Shape推导。", "component", "SHAPE_COMPONENT_UNSUPPORTED")
         allowed_modes = {"policy", "networks"} if component == "SACAgent" else (
             {"forward", "step"} if component == "LSTMBlackbox" else {"forward"})
@@ -753,6 +755,8 @@ def infer_model_shapes(component, parameters, task_dimensions=None, *, mode="for
             {"batch", "sequence_length"} if mode == "forward" else {"batch"})
         if component == "GNNTopologyModel":
             allowed_dimensions = {"batch", "pod_modes"}
+        if component == IMAGE_COMPONENT:
+            allowed_dimensions = {"batch"}
         if component == "ModalTruncationCompensator":
             allowed_dimensions = {"batch", "sequence_length", "pod_modes", "features"}
         if component == "SACAgent":
@@ -785,6 +789,8 @@ def infer_model_shapes(component, parameters, task_dimensions=None, *, mode="for
         payload = copy.deepcopy({"component": component, "parameters": parameters, "task_dimensions": dimensions, "mode": mode})
         if component == "CNNFieldEncoder":
             inferred = _cnn(payload["parameters"], payload["task_dimensions"])
+        elif component == IMAGE_COMPONENT:
+            inferred = infer_image_shapes(payload["parameters"], payload["task_dimensions"])
         elif component == "LSTMBlackbox":
             inferred = _lstm(payload["parameters"], payload["task_dimensions"], mode)
         elif component == "TransformerAnomalyDetector":

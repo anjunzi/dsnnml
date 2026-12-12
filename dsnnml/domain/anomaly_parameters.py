@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import typing as _typing
 from typing import Any
 
 _DEFAULTS = {
@@ -24,7 +25,7 @@ def anomaly_structure_defaults():
     return {key: _DEFAULTS[key] for key in ("d_model", "n_heads", "n_layers", "ffn_dim", "dropout")}
 
 
-def resolve_anomaly_parameters(raw: dict[str, Any]) -> dict[str, Any]:
+def resolve_anomaly_parameters(raw: _typing.Dict[str, Any]) -> _typing.Dict[str, Any]:
     supplied = dict(raw)
     if "component_definition" in supplied:
         from dsnnml.domain.transformer_architecture import transformer_definition_for_parameters

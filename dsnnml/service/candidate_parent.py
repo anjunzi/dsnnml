@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import typing as _typing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,9 @@ class CandidateParentError(ValueError):
     http_status: int
 
 
-def _read_file(path: Path, limit: int, *, missing_code: str) -> bytes:
+def _read_file(path: Path, limit: int, *, missing_code: str, read_guard=None) -> bytes:
+    if read_guard is not None:
+        read_guard(path)
     # Reject symlinks/junction ancestors; the job directory belongs to this service.
     if path.resolve() != path.absolute():
         raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父制品路径不属于服务内原始目录。", 409)
@@ -28,15 +31,17 @@ def _read_file(path: Path, limit: int, *, missing_code: str) -> bytes:
         raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父制品超过允许读取的大小上限。", 409)
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
+    if read_guard is not None:
+        read_guard(path)
     if not data or len(data) > limit:
         raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父制品为空或读取时超过大小上限。", 409)
     return data
 
 
 def inspect_candidate_parent(
-    parent: dict[str, Any], order_path: Path, model_path: Path,
-    *, allow_joint_preview: bool = False,
-) -> tuple[dict[str, Any], dict[str, str]]:
+    parent: _typing.Dict[str, Any], order_path: Path, model_path: Path,
+    *, allow_joint_preview: bool = False, read_guard=None,
+) -> _typing.Tuple[_typing.Dict[str, Any], _typing.Dict[str, str]]:
     """Read prerequisites, not a weight/data eligibility proof or submission grant.
 
     Joint is accepted only by service-selected previews and the guarded Joint
@@ -45,12 +50,22 @@ def inspect_candidate_parent(
     """
     if parent.get("status") != "succeeded":
         raise CandidateParentError("PARENT_NOT_SUCCEEDED", "父任务必须成功完成。", 409)
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = read_guard or require_independent_path
+    observed_paths = set()
+
+    def check(path):
+        guard(path)
+        observed_paths.add(path)
+
     try:
+        check(order_path.parent)
         if order_path.absolute().parent.name != parent.get("job_id"):
             raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父任务与制品目录身份不一致。", 409)
         if model_path.absolute() != order_path.absolute().parent / "onnx/blackbox_step.onnx":
             raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父模型不在规定的服务内位置。", 409)
-        order_bytes = _read_file(order_path, 8 * 1024 * 1024, missing_code="CANDIDATE_PARENT_UNSUPPORTED")
+        order_bytes = _read_file(order_path, 8 * 1024 * 1024, missing_code="CANDIDATE_PARENT_UNSUPPORTED", read_guard=check)
         order = json.loads(order_bytes)
         nodes = order["recipe_snapshot"]["nodes"]
         is_joint = (isinstance(nodes, list) and len(nodes) == 1
@@ -71,8 +86,8 @@ def inspect_candidate_parent(
                 profile, _, expected_fp = joint_parent_contract(parent, order)
             except ValueError as exc:
                 raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "Joint父须为成功普通固定模型或服务受理的CPU候选；不接受无受理身份、自定义或HPO配方。", 422) from exc
-            native_location = _stage_snapshot_location(order_path.parent, "JointTemporalField", "checkpoint")
-            step_location = _stage_snapshot_location(order_path.parent, "JointTemporalField", "model")
+            native_location = _stage_snapshot_location(order_path.parent, "JointTemporalField", "checkpoint", read_guard=check)
+            step_location = _stage_snapshot_location(order_path.parent, "JointTemporalField", "model", read_guard=check)
             checkpoint, expected_size, manifest = native_location
             model_path, step_size, step_manifest = step_location
             if (manifest != step_manifest or manifest["node_id"] != nodes[0]["node_id"]
@@ -84,8 +99,8 @@ def inspect_candidate_parent(
                 raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "FieldSurrogate 预检只支持固定非 HPO 父配方。", 422)
             from dsnnml.service.parent_snapshot import _stage_snapshot_location
 
-            native_location = _stage_snapshot_location(order_path.parent, "FieldSurrogate", "checkpoint")
-            step_location = _stage_snapshot_location(order_path.parent, "FieldSurrogate", "onnx_step_model")
+            native_location = _stage_snapshot_location(order_path.parent, "FieldSurrogate", "checkpoint", read_guard=check)
+            step_location = _stage_snapshot_location(order_path.parent, "FieldSurrogate", "onnx_step_model", read_guard=check)
             checkpoint, expected_size, manifest = native_location
             model_path, step_size, step_manifest = step_location
             if manifest != step_manifest or manifest["node_id"] != nodes[0]["node_id"]:
@@ -99,7 +114,7 @@ def inspect_candidate_parent(
                 temporal_candidate_nodes(ModelGraph.from_dict(order["recipe_snapshot"]))
             except ValueError as exc:
                 raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "同网格候选仅支持固定 POD/LSTM/解码器的一步场配方。", 422) from exc
-            temporal_location = _temporal_snapshot_location(order_path.parent)
+            temporal_location = _temporal_snapshot_location(order_path.parent, read_guard=check)
             checkpoint, expected_size, _ = temporal_location
         elif is_field:
             components = {node.get("component") for node in nodes if isinstance(node, dict)}
@@ -115,7 +130,7 @@ def inspect_candidate_parent(
                 field_candidate_nodes(ModelGraph.from_dict(order["recipe_snapshot"]))
             except ValueError as exc:
                 raise CandidateParentError("CANDIDATE_PARENT_UNSUPPORTED", "GNN 候选须为非 HPO 固定场代理；可选 PINN 仅支持冻结的正权重单变量场规则。", 422) from exc
-            checkpoint, expected_size = _gnn_snapshot_location(order_path.parent)
+            checkpoint, expected_size = _gnn_snapshot_location(order_path.parent, read_guard=check)
         elif (isinstance(nodes, list) and len(nodes) == 2
               and {node.get("component") for node in nodes} == {"LSTMBlackbox", "PINNConstraint"}):
             from dsnnml.domain.lstm_incremental import lstm_candidate_node
@@ -138,29 +153,31 @@ def inspect_candidate_parent(
                                               "TransformerAnomalyDetector": "anomaly/transformer_anomaly.pt"}[nodes[0]["component"]]
         hashes = {}
         for key, path in (("checkpoint_sha256", checkpoint), ("model_sha256", model_path)):
-            raw = _read_file(path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING")
+            raw = _read_file(path, 128 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING", read_guard=check)
             hashes[key] = hashlib.sha256(raw).hexdigest()
             if key == "checkpoint_sha256" and expected_size is not None and len(raw) != expected_size:
                 raise ValueError("native snapshot size mismatch")
             if (is_condition_field or is_joint) and key == "model_sha256" and len(raw) != step_size:
                 raise ValueError("field ONNX size mismatch")
         if is_condition_field:
-            if (_stage_snapshot_location(order_path.parent, "FieldSurrogate", "checkpoint", hashes) != native_location
+            if (_stage_snapshot_location(order_path.parent, "FieldSurrogate", "checkpoint", hashes, read_guard=check) != native_location
                     or _stage_snapshot_location(order_path.parent, "FieldSurrogate", "onnx_step_model",
-                        {"checkpoint_sha256": hashes["model_sha256"]}) != step_location
-                    or _read_file(order_path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING") != order_bytes):
+                        {"checkpoint_sha256": hashes["model_sha256"]}, read_guard=check) != step_location
+                    or _read_file(order_path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING", read_guard=check) != order_bytes):
                 raise ValueError("field parent declarations changed during inspection")
         if is_joint:
-            if (_stage_snapshot_location(order_path.parent, "JointTemporalField", "checkpoint", hashes) != native_location
+            if (_stage_snapshot_location(order_path.parent, "JointTemporalField", "checkpoint", hashes, read_guard=check) != native_location
                     or _stage_snapshot_location(order_path.parent, "JointTemporalField", "model",
-                        {"checkpoint_sha256": hashes["model_sha256"]}) != step_location
-                    or _read_file(order_path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING") != order_bytes):
+                        {"checkpoint_sha256": hashes["model_sha256"]}, read_guard=check) != step_location
+                    or _read_file(order_path, 8 * 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING", read_guard=check) != order_bytes):
                 raise ValueError("joint parent declarations changed during inspection")
         if is_field:
-            if _gnn_snapshot_location(order_path.parent, hashes) != (checkpoint, expected_size):
+            if _gnn_snapshot_location(order_path.parent, hashes, read_guard=check) != (checkpoint, expected_size):
                 raise ValueError("GNN native snapshot manifest changed")
-        if is_temporal and _temporal_snapshot_location(order_path.parent, hashes) != temporal_location:
+        if is_temporal and _temporal_snapshot_location(order_path.parent, hashes, read_guard=check) != temporal_location:
             raise ValueError("temporal snapshot manifest changed")
+        for path in observed_paths:
+            guard(path)
         return order, hashes
     except CandidateParentError:
         raise
@@ -169,7 +186,7 @@ def inspect_candidate_parent(
         raise CandidateParentError("PARENT_ARTIFACT_INVALID", "父任务配方或制品不可安全读取。", 409) from exc
 
 
-def candidate_parent_report(parent, order_path, model_path, *, authority_check=None):
+def candidate_parent_report(parent, order_path, model_path, *, authority_check=None, read_guard=None):
     result = {
         "schema_version": "1.0", "job_id": parent["job_id"],
         "submission_status": "not_evaluated",
@@ -181,7 +198,7 @@ def candidate_parent_report(parent, order_path, model_path, *, authority_check=N
     try:
         if authority_check is not None:
             authority_check()
-        order, hashes = inspect_candidate_parent(parent, order_path, model_path, allow_joint_preview=True)
+        order, hashes = inspect_candidate_parent(parent, order_path, model_path, allow_joint_preview=True, read_guard=read_guard)
         if any(node.get("component") == "JointTemporalField" for node in order["recipe_snapshot"]["nodes"]):
             result["submission_status"] = "not_available"
             result["pending_checks"].extend(["joint_dual_network_and_physical_normalization", "frozen_parent_recipe",

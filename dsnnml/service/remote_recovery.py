@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import subprocess
+import typing as _typing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,7 +23,7 @@ _ISOLATION_METHODS = frozenset(
 )
 
 
-def _utc(value: datetime | None = None) -> datetime:
+def _utc(value: _typing.Union[datetime, None] = None) -> datetime:
     selected = value or datetime.now(timezone.utc)
     if not isinstance(selected, datetime) or selected.tzinfo is None:
         raise ValueError("remote recovery time must be timezone-aware")
@@ -65,7 +66,7 @@ class WorkerIsolationEvidence:
         if len(self.reference) > 512:
             raise ValueError("isolation evidence reference is too long")
 
-    def audit_fields(self) -> dict[str, str]:
+    def audit_fields(self) -> _typing.Dict[str, str]:
         self.validate()
         return {
             "isolation_method": self.method,
@@ -77,7 +78,7 @@ class WorkerIsolationEvidence:
 class WorkerIsolationVerifier(Protocol):
     """Resolve deployment-owned isolation evidence for one Worker."""
 
-    def evidence_for(self, worker_id: str) -> WorkerIsolationEvidence | None:
+    def evidence_for(self, worker_id: str) -> _typing.Union[WorkerIsolationEvidence, None]:
         ...
 
 
@@ -91,7 +92,7 @@ class StaticWorkerIsolationVerifier:
             if item.worker_id != worker_id:
                 raise ValueError("isolation evidence mapping identity mismatch")
 
-    def evidence_for(self, worker_id: str) -> WorkerIsolationEvidence | None:
+    def evidence_for(self, worker_id: str) -> _typing.Union[WorkerIsolationEvidence, None]:
         return self._evidence.get(worker_id)
 
 
@@ -109,7 +110,7 @@ class CommandWorkerIsolationVerifier:
         self._timeout_seconds = float(timeout_seconds)
         _validate_adapter_command(self._command, self._timeout_seconds)
 
-    def evidence_for(self, worker_id: str) -> WorkerIsolationEvidence | None:
+    def evidence_for(self, worker_id: str) -> _typing.Union[WorkerIsolationEvidence, None]:
         if not isinstance(worker_id, str) or not worker_id:
             raise ValueError("isolation adapter worker_id is required")
         command = [part.replace("{worker_id}", worker_id) for part in self._command]
@@ -145,11 +146,11 @@ class RemoteRecoveryReport:
     observed_at: str
     apply: bool
     expired_lease_count: int
-    eligible_worker_ids: tuple[str, ...]
-    blocked_workers: tuple[dict[str, Any], ...]
-    failed_attempts: tuple[dict[str, Any], ...]
+    eligible_worker_ids: _typing.Tuple[str, ...]
+    blocked_workers: _typing.Tuple[_typing.Dict[str, Any], ...]
+    failed_attempts: _typing.Tuple[_typing.Dict[str, Any], ...]
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> _typing.Dict[str, Any]:
         return {
             "schema_version": "1.0",
             "observed_at": self.observed_at,
@@ -175,18 +176,18 @@ class RemoteLeaseReconciler:
     def reconcile(
         self,
         *,
-        observed_at: datetime | None = None,
+        observed_at: _typing.Union[datetime, None] = None,
         apply: bool = False,
     ) -> RemoteRecoveryReport:
         observed = _utc(observed_at)
         expired = self._repository.list_expired_leases(observed_at=observed)
-        by_worker: dict[str, list[Any]] = {}
+        by_worker: _typing.Dict[str, _typing.List[Any]] = {}
         for record in expired:
             by_worker.setdefault(record.assigned_worker_id, []).append(record)
 
         eligible = []
         blocked = []
-        evidence_fields: dict[str, dict[str, str]] = {}
+        evidence_fields: _typing.Dict[str, _typing.Dict[str, str]] = {}
         for worker_id, records in sorted(by_worker.items()):
             latest_expiry = max(
                 _parse_timestamp(record.lease_expires_at, name="lease_expires_at")
@@ -296,7 +297,7 @@ def load_command_isolation_verifier(path: Path) -> CommandWorkerIsolationVerifie
     )
 
 
-def _validate_adapter_command(command: tuple[str, ...], timeout_seconds: float) -> None:
+def _validate_adapter_command(command: _typing.Tuple[str, ...], timeout_seconds: float) -> None:
     if not command or len(command) > 32:
         raise ValueError("isolation adapter command requires 1 to 32 arguments")
     if any(
@@ -316,7 +317,7 @@ def _parse_adapter_response(
     payload: Any,
     *,
     expected_worker_id: str,
-) -> WorkerIsolationEvidence | None:
+) -> _typing.Union[WorkerIsolationEvidence, None]:
     if not isinstance(payload, dict) or payload.get("schema_version") != "1.0":
         raise ValueError("isolation adapter response requires schema_version 1.0")
     if payload.get("worker_id") != expected_worker_id:
@@ -350,7 +351,7 @@ def _parse_adapter_response(
     return evidence
 
 
-def _blocked(worker_id, records, latest_expiry, reason, detail) -> dict[str, Any]:
+def _blocked(worker_id, records, latest_expiry, reason, detail) -> _typing.Dict[str, Any]:
     return {
         "worker_id": worker_id,
         "attempt_count": len(records),

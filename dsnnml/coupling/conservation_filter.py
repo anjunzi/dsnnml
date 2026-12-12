@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import math
+import typing as _typing
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -51,7 +52,7 @@ def _rel(a: torch.Tensor, b: torch.Tensor, eps: float) -> torch.Tensor:
 class ConservationFilter:
     """界面守恒滤波器（area_weights 给定，按表6-12 校正界面量）。"""
 
-    def __init__(self, area_weights: torch.Tensor, config: ConservationFilterConfig | None = None):
+    def __init__(self, area_weights: torch.Tensor, config: _typing.Union[ConservationFilterConfig, None] = None):
         a = area_weights.flatten()
         if not a.is_floating_point():
             a = a.float()
@@ -67,7 +68,7 @@ class ConservationFilter:
     # ── 质量守恒：比例修正（IF-01）──────────────────────────────
     def mass_proportional(
         self, flux: torch.Tensor, target_mass: torch.Tensor
-    ) -> tuple[torch.Tensor, torch.Tensor, bool]:
+    ) -> _typing.Tuple[torch.Tensor, torch.Tensor, bool]:
         """归一化面积加权平均通量缩放到 target_mass；两者同单位。
 
         flux: (...,N)，target_mass: (...) 标量。历史 Python 接口保持归一化语义；
@@ -92,7 +93,7 @@ class ConservationFilter:
     # ── 能量守恒：加权平均拉平（IF-01）─────────────────────────
     def energy_weighted(
         self, enthalpy: torch.Tensor, mass_flux: torch.Tensor, target_enthalpy: torch.Tensor
-    ) -> tuple[torch.Tensor, torch.Tensor, bool]:
+    ) -> _typing.Tuple[torch.Tensor, torch.Tensor, bool]:
         """质量加权平均焓整体平移到 target_enthalpy。enthalpy/mass_flux: (...,N)。
 
         返回 (corrected_enthalpy, R_energy_before, fired)。
@@ -130,7 +131,7 @@ class ConservationFilter:
     # ── 用户指定的同单位下限截断 ─────────────────────────────
     def enforce_monotonic(
         self, field: torch.Tensor, lower_ref: torch.Tensor
-    ) -> tuple[torch.Tensor, int]:
+    ) -> _typing.Tuple[torch.Tensor, int]:
         """逐点强制 field ≥ lower_ref；两者须同单位。返回 (clamped, n_clipped)。"""
         n_clipped = int((field < lower_ref).sum())
         return torch.maximum(field, lower_ref), n_clipped
@@ -147,8 +148,8 @@ class ConservationFilter:
         enthalpy: torch.Tensor,
         target_mass: torch.Tensor,
         target_enthalpy: torch.Tensor,
-        t_in_ref: torch.Tensor | None = None,
-    ) -> tuple[torch.Tensor, torch.Tensor, FilterResult]:
+        t_in_ref: _typing.Union[torch.Tensor, None] = None,
+    ) -> _typing.Tuple[torch.Tensor, torch.Tensor, FilterResult]:
         """IF-01 面矩阵守恒校正：质量比例修正 → 能量加权拉平 →（可选）单调性截断。
 
         返回最终输出的真实残差；零流量或下限冲突时不保证达到阈值。

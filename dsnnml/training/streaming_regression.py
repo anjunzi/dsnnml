@@ -8,11 +8,12 @@ No predictions, targets or batch history are retained after update().
 from __future__ import annotations
 
 import math
+import typing as _typing
 
 import numpy as np
 
-from dsnnml.training.metrics import MetricResult, r2_from_sums
 from dsnnml.training.metric_validity import build_validity, variable_evidence
+from dsnnml.training.metrics import MetricResult, r2_from_sums
 
 
 class RegressionAccumulator:
@@ -24,7 +25,7 @@ class RegressionAccumulator:
     finalize() is repeatable and does not prevent subsequent updates.
     """
 
-    def __init__(self, variable_names: list[str]) -> None:
+    def __init__(self, variable_names: _typing.List[str]) -> None:
         if (
             not isinstance(variable_names, list) or not variable_names
             or any(not isinstance(name, str) or not name.strip() for name in variable_names)
@@ -83,7 +84,7 @@ class RegressionAccumulator:
             raise ValueError("regression metric accumulation exceeds finite float64 range") from exc
         self._state, self._count = state, count
 
-    def finalize(self) -> tuple[MetricResult, float]:
+    def finalize(self) -> _typing.Tuple[MetricResult, float]:
         """Return independent per-output/macro metrics and global relative L2."""
         if self._count == 0:
             raise ValueError("cannot finalize regression metrics without samples")

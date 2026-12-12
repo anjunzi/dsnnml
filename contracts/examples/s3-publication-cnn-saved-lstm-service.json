@@ -1,0 +1,19 @@
+{
+  "schema_version": "s3-publication-service-v6",
+  "execution_shape": "cnn_temporal_v1",
+  "profile": {
+    "name": "cnn-saved-lstm-output",
+    "endpoint_url": "https://storage.example.invalid",
+    "bucket": "algorithm-test",
+    "read_prefixes": [
+      "models/cnn-saved-lstm/"
+    ],
+    "write_prefixes": [
+      "models/cnn-saved-lstm/"
+    ],
+    "max_object_bytes": 268435456,
+    "max_publication_bytes": 268435456,
+    "transfer_timeout_seconds": 60
+  },
+  "variant_scope": "cnn_saved_lstm"
+}

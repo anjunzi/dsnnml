@@ -1,6 +1,6 @@
 """Small inline coverage analysis; no dataset path, worker or training Run."""
-
-from typing import List, Literal, Union
+import typing as _typing
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -13,16 +13,16 @@ from dsnnml.service.schemas import ApiErrorResponse
 
 class CoverageParameters(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
-    bounds: List[List[Union[StrictInt, StrictFloat]]] = Field(..., min_length=1, max_length=16,
+    bounds: _typing.List[_typing.List[_typing.Union[StrictInt, StrictFloat]]] = Field(..., min_length=1, max_length=16,
         description="每列有限[下限,上限]，下限严格小于上限，端点计入工况范围。")
-    input_names: List[str] = Field(..., min_length=1, max_length=16, description="按样本列排列的唯一非空中文或英文名称，每项最长128字符。")
-    input_units: List[str] = Field(..., min_length=1, max_length=16, description="同序单位，每项最长128字符；无量纲为1，不换算或认证。")
+    input_names: _typing.List[str] = Field(..., min_length=1, max_length=16, description="按样本列排列的唯一非空中文或英文名称，每项最长128字符。")
+    input_units: _typing.List[str] = Field(..., min_length=1, max_length=16, description="同序单位，每项最长128字符；无量纲为1，不换算或认证。")
     n_bins: int = Field(10, ge=2, le=64, description="每维等宽分箱数，默认10；两两网格为该数的平方。")
-    boundary_band: Union[StrictInt, StrictFloat] = Field(.05, gt=0, le=.5, description="上下边界带各占量程的比例，默认0.05；端点包含。")
+    boundary_band: _typing.Union[StrictInt, StrictFloat] = Field(.05, gt=0, le=.5, description="上下边界带各占量程的比例，默认0.05；端点包含。")
 
 
 class CoverageRequest(CoverageParameters):
-    samples: List[List[Union[StrictInt, StrictFloat]]] = Field(..., min_length=1, max_length=4096,
+    samples: _typing.List[_typing.List[_typing.Union[StrictInt, StrictFloat]]] = Field(..., min_length=1, max_length=4096,
         description="1至4096行样本，每行与输入列等宽（最多16列）；有限数值，任意列越界则整行排除。")
 
 
@@ -31,7 +31,7 @@ class DimensionCoverage(BaseModel):
     marginal_coverage: float = Field(..., description="该列已占据箱数除以总箱数。")
     lower_boundary_covered: bool = Field(..., description="至少一个纳入统计的样本位于下边界带。")
     upper_boundary_covered: bool = Field(..., description="至少一个纳入统计的样本位于上边界带。")
-    empty_bins: List[List[float]] = Field(..., description="原单位下无样本的区间；左闭右开，最后一箱包含上限。")
+    empty_bins: _typing.List[_typing.List[float]] = Field(..., description="原单位下无样本的区间；左闭右开，最后一箱包含上限。")
 
 
 class CoverageMetrics(BaseModel):
@@ -40,7 +40,7 @@ class CoverageMetrics(BaseModel):
     marginal_coverage: float = Field(..., description="各列分箱占据率的算术平均。")
     pairwise_coverage: float = Field(..., description="所有两两投影网格占据率的算术平均；单维取边缘占据率。")
     boundary_coverage: float = Field(..., description="有样本的边界带数除以2倍维数。")
-    dims: List[DimensionCoverage] = Field(..., description="按输入顺序排列的逐列覆盖和空窗。")
+    dims: _typing.List[DimensionCoverage] = Field(..., description="按输入顺序排列的逐列覆盖和空窗。")
 
 
 class CoverageResponse(BaseModel):
@@ -49,10 +49,10 @@ class CoverageResponse(BaseModel):
     submitted_rows: int = Field(..., description="原请求样本行数。")
     included_rows: int = Field(..., description="所有列均在范围内的行数。")
     excluded_rows: int = Field(..., description="至少一列越界的行数，每行只计一次。")
-    outside_rows_per_input: List[int] = Field(..., description="各列越界行数，同一行可在多列计数，不应求和作为排除行数。")
-    bounds: List[List[float]] = Field(..., description="实际使用的逐列工况范围。")
-    input_names: List[str] = Field(..., description="输入列名，顺序与样本一致。")
-    input_units: List[str] = Field(..., description="调用方声明的输入单位。")
+    outside_rows_per_input: _typing.List[int] = Field(..., description="各列越界行数，同一行可在多列计数，不应求和作为排除行数。")
+    bounds: _typing.List[_typing.List[float]] = Field(..., description="实际使用的逐列工况范围。")
+    input_names: _typing.List[str] = Field(..., description="输入列名，顺序与样本一致。")
+    input_units: _typing.List[str] = Field(..., description="调用方声明的输入单位。")
     n_bins: int = Field(..., description="实际每维等宽分箱数。")
     boundary_band: float = Field(..., description="边界带占单列量程的比例。")
     out_of_bounds_policy: Literal["exclude_whole_row"] = Field(..., description="任意列越界即排除整行，不压入边箱。")
@@ -60,7 +60,7 @@ class CoverageResponse(BaseModel):
     created_jobs: StrictInt = Field(0, ge=0, le=0, description="不创建训练Run或异步任务，固定整数0。")
     training_performed: Literal[False] = Field(False, description="不执行训练或推理。")
     physical_semantics_verified: Literal[False] = Field(False, description="不验证物理语义、单位或模型精度。")
-    limitations_zh: List[str] = Field(..., description="统计口径与适用限制的中文说明。")
+    limitations_zh: _typing.List[str] = Field(..., description="统计口径与适用限制的中文说明。")
 
 
 class CoverageSourceMetadata(BaseModel):
@@ -85,7 +85,7 @@ class CoverageSourceRequest(BaseModel):
     artifact: CoverageArtifact = Field(..., description="授权并物化的固定版本输入文件。")
     member: Literal["conditions", "train_initial_states", "validation_initial_states", "test_initial_states"] = Field("conditions",
         description="场数据仅conditions；SAC须显式选择某个初始状态切分，不自动合并或选择训练成员。")
-    columns: List[StrictInt] = Field(..., min_length=1, max_length=16, description="所选数组中按期望顺序选择的唯一非负列下标。")
+    columns: _typing.List[StrictInt] = Field(..., min_length=1, max_length=16, description="所选数组中按期望顺序选择的唯一非负列下标。")
     row_start: int = Field(..., ge=0, description="显式起始行，包含该行，不自动确定训练切分。")
     row_stop: int = Field(..., gt=0, description="显式终止行，不包含该行；选中1至4096行。")
     parameters: CoverageParameters = Field(..., description="按所选列顺序提供范围、名称、单位与分箱参数。")
@@ -97,10 +97,10 @@ class CoverageSourceEvidence(BaseModel):
     checksum: str = Field(..., description="实际读取并验证的完整文件SHA256。")
     contract_id: str = Field(..., description="来源声明的数据合同，不表示已完成全部合同验证。")
     member: Literal["conditions", "train_initial_states", "validation_initial_states", "test_initial_states", "physical_rows"] = Field(..., description="NPZ成员或Parquet物理行；SAC仅初始状态而非执行轨迹。")
-    columns: List[Union[StrictInt, str]] = Field(..., description="实际选择的列顺序；NPZ是整数下标，Parquet是物理列名。")
+    columns: _typing.List[_typing.Union[StrictInt, str]] = Field(..., description="实际选择的列顺序；NPZ是整数下标，Parquet是物理列名。")
     row_start: int = Field(..., description="实际行区间起点，包含。")
     row_stop: int = Field(..., description="实际行区间终点，不包含。")
-    source_shape: List[int] = Field(..., description="完整所选成员矩阵的行列数，不是选取子集形状。")
+    source_shape: _typing.List[int] = Field(..., description="完整所选成员矩阵的行列数，不是选取子集形状。")
     size_bytes: int = Field(..., description="本次已验证文件字节数。")
 
 
@@ -136,11 +136,12 @@ def evaluate(request: CoverageRequest):
 
 @router.post("/sources/evaluate", response_model=CoverageSourceResponse,
              summary="只读分析固定数据制品的条件覆盖", responses={422: {"model": ApiErrorResponse}})
-def evaluate_source(request: CoverageSourceRequest):
+def evaluate_source(request: CoverageSourceRequest, http_request: Request):
     from dsnnml.service.coverage_source import evaluate_coverage_source
 
     try:
-        return evaluate_coverage_source(**request.model_dump())
+        return evaluate_coverage_source(**request.model_dump(),
+            read_guard=http_request.app.state.manager.validate_storage_read)
     except (ValueError, OSError) as exc:
         raise ApiHTTPException(422, "COVERAGE_SOURCE_INVALID", "覆盖性来源、字节摘要、数值结构或选择参数不符合合同。") from exc
 
@@ -148,15 +149,16 @@ def evaluate_source(request: CoverageSourceRequest):
 def _report_store(request):
     from dsnnml.service.analysis_report_store import AnalysisReportStore
 
-    return AnalysisReportStore(request.app.state.manager.jobs_dir / "coverage_reports",
-                               contract="service-coverage-source-v1")
+    manager = request.app.state.manager
+    return AnalysisReportStore(manager.jobs_dir / "coverage_reports", contract="service-coverage-source-v1",
+                               access_guard=getattr(manager, "validate_storage_read", None))
 
 
 @router.post("/sources/reports", status_code=201, response_model=CoverageReportRef,
              summary="分析固定数据来源并原子保存覆盖报告",
              responses={code: {"model": ApiErrorResponse} for code in (409, 422)})
 def save_report(body: CoverageSourceRequest, request: Request):
-    report = evaluate_source(body)
+    report = evaluate_source(body, request)
     try:
         report_id = _report_store(request).put(report)
     except (ValueError, OSError) as exc:

@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import re
 import ssl
+import typing as _typing
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,7 +42,7 @@ class RemoteTransportError(RuntimeError):
         code: str,
         message: str,
         *,
-        status_code: int | None = None,
+        status_code: _typing.Union[int, None] = None,
         request_id: str = "",
         retryable: bool = False,
     ) -> None:
@@ -76,7 +77,7 @@ class RemoteClaim:
 class RemoteStatusAcknowledgement:
     accepted_sequence: int
     state: str
-    pending_cancel: RemoteNodeCancelRequest | None
+    pending_cancel: _typing.Union[RemoteNodeCancelRequest, None]
     server_time: str
     request_id: str
 
@@ -89,9 +90,9 @@ class RemoteExecutionHTTPClient:
         base_url: str,
         *,
         worker_id: str,
-        ca_bundle: str | Path,
-        certificate: str | Path,
-        private_key: str | Path,
+        ca_bundle: _typing.Union[str, Path],
+        certificate: _typing.Union[str, Path],
+        private_key: _typing.Union[str, Path],
         connect_timeout_seconds: float = 5.0,
         read_margin_seconds: float = 5.0,
     ) -> None:
@@ -172,20 +173,20 @@ class RemoteExecutionHTTPClient:
             raise ValueError("remote HTTP client base_url cannot contain query or fragment")
 
     @staticmethod
-    def _existing_file(name: str, value: str | Path) -> Path:
+    def _existing_file(name: str, value: _typing.Union[str, Path]) -> Path:
         path = Path(value)
         if not path.is_file():
             raise FileNotFoundError(f"remote HTTP client {name} does not exist: {path}")
         return path
 
     @staticmethod
-    def _request_id(value: str | None) -> str:
+    def _request_id(value: _typing.Union[str, None]) -> str:
         selected = value or uuid.uuid4().hex
         if _REQUEST_ID.fullmatch(selected) is None:
             raise ValueError("remote HTTP request_id is invalid")
         return selected
 
-    def _timeout(self, read_seconds: float | None = None) -> httpx.Timeout:
+    def _timeout(self, read_seconds: _typing.Union[float, None] = None) -> httpx.Timeout:
         read_timeout = (
             self.connect_timeout_seconds if read_seconds is None else float(read_seconds)
         )
@@ -201,10 +202,10 @@ class RemoteExecutionHTTPClient:
         method: str,
         path: str,
         *,
-        payload: dict[str, Any] | None = None,
-        params: dict[str, Any] | None = None,
-        request_id: str | None = None,
-        read_timeout_seconds: float | None = None,
+        payload: _typing.Union[_typing.Dict[str, Any], None] = None,
+        params: _typing.Union[_typing.Dict[str, Any], None] = None,
+        request_id: _typing.Union[str, None] = None,
+        read_timeout_seconds: _typing.Union[float, None] = None,
     ) -> httpx.Response:
         selected_request_id = self._request_id(request_id)
         try:
@@ -263,7 +264,7 @@ class RemoteExecutionHTTPClient:
         )
 
     @staticmethod
-    def _json_object(response: httpx.Response) -> dict[str, Any]:
+    def _json_object(response: httpx.Response) -> _typing.Dict[str, Any]:
         try:
             payload = response.json()
         except ValueError as exc:
@@ -283,7 +284,7 @@ class RemoteExecutionHTTPClient:
         return payload
 
     @staticmethod
-    def _worker(raw: dict[str, Any]) -> RemoteWorkerRecord:
+    def _worker(raw: _typing.Dict[str, Any]) -> RemoteWorkerRecord:
         return RemoteWorkerRecord(
             worker_id=str(raw["worker_id"]),
             service_identity=str(raw["service_identity"]),
@@ -301,14 +302,14 @@ class RemoteExecutionHTTPClient:
         self,
         *,
         runtime_version: str,
-        capabilities: tuple[str, ...],
+        capabilities: _typing.Tuple[str, ...],
         cpu_cores: int,
         memory_mb: int,
         accelerator_kind: str = "",
         accelerator_count: int = 0,
         max_slots: int = 1,
         available_slots: int = 1,
-        request_id: str | None = None,
+        request_id: _typing.Union[str, None] = None,
     ) -> RemoteRegistrationAcknowledgement:
         response = self._request(
             "PUT",
@@ -339,12 +340,12 @@ class RemoteExecutionHTTPClient:
     def poll_claim(
         self,
         *,
-        capabilities: tuple[str, ...],
+        capabilities: _typing.Tuple[str, ...],
         available_slots: int,
         wait_seconds: int = 20,
         claim_seconds: int = 10,
-        request_id: str | None = None,
-    ) -> RemoteClaim | None:
+        request_id: _typing.Union[str, None] = None,
+    ) -> _typing.Union[RemoteClaim, None]:
         response = self._request(
             "POST",
             "/internal/remote/v1/claims:poll",
@@ -374,7 +375,7 @@ class RemoteExecutionHTTPClient:
         self,
         status: RemoteNodeStatus,
         *,
-        request_id: str | None = None,
+        request_id: _typing.Union[str, None] = None,
     ) -> RemoteStatusAcknowledgement:
         status.validate()
         response = self._request(
@@ -406,7 +407,7 @@ class RemoteExecutionHTTPClient:
         execution_id: str,
         attempt: int,
         *,
-        request_id: str | None = None,
+        request_id: _typing.Union[str, None] = None,
     ) -> RemoteAttemptRecord:
         response = self._request(
             "GET",
@@ -436,7 +437,7 @@ class RemoteExecutionHTTPClient:
         self,
         cancel_id: str,
         *,
-        request_id: str | None = None,
+        request_id: _typing.Union[str, None] = None,
     ) -> RemoteNodeCancelRequest:
         response = self._request(
             "PUT",

@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 
 import torch
@@ -22,7 +23,7 @@ INPUT_VARIABLES = ["N1", "N2", "Wf", "P3", "T3", "P_inlet", "T_inlet"]
 OUTPUT_VARIABLES = ["F", "SFC", "T4"]
 
 # 输入变量的物理范围（lo, hi）
-_RANGES: dict[str, tuple[float, float]] = {
+_RANGES: _typing.Dict[str, _typing.Tuple[float, float]] = {
     "N1":      (6000.0, 10000.0),   # rpm
     "N2":      (10000.0, 15000.0),  # rpm
     "Wf":      (0.5, 2.5),          # kg/s
@@ -44,8 +45,8 @@ class MockDataConfig:
     val_ratio: float = 0.15
     test_ratio: float = 0.15
     seed: int = 42
-    input_variables: list[str] = field(default_factory=lambda: list(INPUT_VARIABLES))
-    output_variables: list[str] = field(default_factory=lambda: list(OUTPUT_VARIABLES))
+    input_variables: _typing.List[str] = field(default_factory=lambda: list(INPUT_VARIABLES))
+    output_variables: _typing.List[str] = field(default_factory=lambda: list(OUTPUT_VARIABLES))
 
 
 def _normalize_to_unit(x: torch.Tensor) -> torch.Tensor:
@@ -80,7 +81,7 @@ def _steady_outputs(x: torch.Tensor) -> torch.Tensor:
     return torch.stack([F, SFC, T4], dim=-1)
 
 
-def make_mock_dataset(cfg: MockDataConfig) -> tuple[torch.Tensor, torch.Tensor]:
+def make_mock_dataset(cfg: MockDataConfig) -> _typing.Tuple[torch.Tensor, torch.Tensor]:
     """
     生成全量 (X, Y)。
     X: (n_samples, seq_len, 7)
@@ -114,7 +115,7 @@ def make_mock_dataset(cfg: MockDataConfig) -> tuple[torch.Tensor, torch.Tensor]:
 def _split_loaders(
     X: torch.Tensor, Y: torch.Tensor,
     train_ratio: float, val_ratio: float, batch_size: int,
-) -> tuple[DataLoader, DataLoader, DataLoader]:
+) -> _typing.Tuple[DataLoader, DataLoader, DataLoader]:
     """temporal 切分 + 构造 DataLoader（稳态/过渡态共用）"""
     n = X.shape[0]
     n_train = int(n * train_ratio)
@@ -137,8 +138,8 @@ def _split_loaders(
 
 
 def make_mock_loaders(
-    cfg: MockDataConfig | None = None,
-) -> tuple[DataLoader, DataLoader, DataLoader]:
+    cfg: _typing.Union[MockDataConfig, None] = None,
+) -> _typing.Tuple[DataLoader, DataLoader, DataLoader]:
     """
     返回 (train_loader, val_loader, test_loader)。
     切分严格按样本顺序（temporal），不随机洗牌。
@@ -173,15 +174,15 @@ class TransientDataConfig:
     fluctuation: float = 0.002   # 段内微小波动（占范围比例）
     noise: float = 0.01          # 输出噪声（占各输出标准差比例）
     # 各输出一阶惯性时间常数（步），体现物理惯性差异
-    tau_steps: dict[str, float] = field(
+    tau_steps: _typing.Dict[str, float] = field(
         default_factory=lambda: {"F": 3.0, "SFC": 4.0, "T4": 12.0}
     )
     train_ratio: float = 0.7
     val_ratio: float = 0.15
     test_ratio: float = 0.15
     seed: int = 7
-    input_variables: list[str] = field(default_factory=lambda: list(INPUT_VARIABLES))
-    output_variables: list[str] = field(default_factory=lambda: list(OUTPUT_VARIABLES))
+    input_variables: _typing.List[str] = field(default_factory=lambda: list(INPUT_VARIABLES))
+    output_variables: _typing.List[str] = field(default_factory=lambda: list(OUTPUT_VARIABLES))
 
 
 def _segment_trajectory(
@@ -212,7 +213,7 @@ def _first_order_lag(y_eq: torch.Tensor, tau: torch.Tensor) -> torch.Tensor:
 
 def make_transient_dataset(
     cfg: TransientDataConfig,
-) -> tuple[torch.Tensor, torch.Tensor]:
+) -> _typing.Tuple[torch.Tensor, torch.Tensor]:
     """
     生成全量过渡态 (X, Y)。
     X: (n_samples, seq_len, 7) 阶跃工况轨迹
@@ -243,8 +244,8 @@ def make_transient_dataset(
 
 
 def make_transient_loaders(
-    cfg: TransientDataConfig | None = None,
-) -> tuple[DataLoader, DataLoader, DataLoader]:
+    cfg: _typing.Union[TransientDataConfig, None] = None,
+) -> _typing.Tuple[DataLoader, DataLoader, DataLoader]:
     """返回过渡态 (train, val, test) loaders，temporal 切分。"""
     cfg = cfg or TransientDataConfig()
     X, Y = make_transient_dataset(cfg)

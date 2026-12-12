@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import typing as _typing
 from pathlib import Path
 from typing import Sequence
 
@@ -20,7 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: _typing.Union[Sequence[str], None] = None) -> int:
     args = build_parser().parse_args(argv)
     report = run_remote_fault_gate(args.jobs_dir)
     rendered = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)

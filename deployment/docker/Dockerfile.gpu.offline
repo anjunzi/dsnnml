@@ -6,14 +6,16 @@ FROM ${DSNNML_CPU_IMAGE}
 
 ARG CUDA_LOCK_SHA256
 ARG CUDA_MANIFEST_SHA256
+ARG CUDNN_VERSION
 USER 0:0
 COPY --from=cuda requirements-cuda.lock /opt/dsnnml/deployment/docker/requirements-cuda-augmentation.lock
 COPY --from=cuda verification.json /opt/dsnnml/deployment/docker/cuda-augmentation-manifest.json
 RUN --mount=from=cuda,source=.,target=/cuda,readonly \
-    test -n "${CUDA_LOCK_SHA256}" && test -n "${CUDA_MANIFEST_SHA256}" \
+    test -n "${CUDA_LOCK_SHA256}" && test -n "${CUDA_MANIFEST_SHA256}" && test -n "${CUDNN_VERSION}" \
+    && python -c "import os,re; assert re.fullmatch('[1-9][0-9]{0,7}',os.environ['CUDNN_VERSION'])" \
     && python -c "import hashlib,json,pathlib; p=pathlib.Path('/cuda'); assert hashlib.sha256((p/'requirements-cuda.lock').read_bytes()).hexdigest()=='${CUDA_LOCK_SHA256}'; assert hashlib.sha256((p/'verification.json').read_bytes()).hexdigest()=='${CUDA_MANIFEST_SHA256}'; m=json.loads((p/'verification.json').read_text()); assert m['passed'] and m['dependency_closure'] and m['python']=='3.8.20'" \
     && python -m pip install --no-index --no-deps --require-hashes \
         --find-links=/cuda/files --requirement /cuda/requirements-cuda.lock \
     && python -m pip check \
-    && python -c "import sys,torch; assert sys.version_info[:3]==(3,8,20); assert torch.__version__=='2.4.1+cu121'; assert torch.version.cuda=='12.1'; assert torch.backends.cudnn.version()==90100"
+    && python -c "import os,sys,torch; assert sys.version_info[:3]==(3,8,20); assert torch.__version__=='2.4.1+cu121'; assert torch.version.cuda=='12.1'; assert torch.backends.cudnn.version()==int(os.environ['CUDNN_VERSION'])"
 USER 10001:10001

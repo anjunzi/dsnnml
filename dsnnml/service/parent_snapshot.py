@@ -17,12 +17,12 @@ MAX_STAGE_MANIFEST_BYTES = 8 * 1024 * 1024
 MAX_STAGE_ENTRIES = 64
 
 
-def _gnn_snapshot_location(parent, spec=None):
-    path, size, _ = _stage_snapshot_location(parent, "GNNTopologyModel", "native_snapshot", spec)
+def _gnn_snapshot_location(parent, spec=None, *, read_guard=None):
+    path, size, _ = _stage_snapshot_location(parent, "GNNTopologyModel", "native_snapshot", spec, read_guard=read_guard)
     return path, size
 
 
-def _stage_snapshot_location(parent, component, artifact_key, spec=None):
+def _stage_snapshot_location(parent, component, artifact_key, spec=None, *, read_guard=None):
     """Resolve one owned completed component stage, including retry artifacts.
 
     No canonical-path fallback: a loose file is not evidence of a completed stage.
@@ -31,6 +31,8 @@ def _stage_snapshot_location(parent, component, artifact_key, spec=None):
     from dsnnml.service.candidate_parent import _read_file
 
     root = parent / "stages"
+    if read_guard is not None:
+        read_guard(root)
     if root.resolve() != root.absolute() or not root.is_dir():
         raise ValueError("invalid parent stage directory")
     remaining, candidates = MAX_STAGE_MANIFEST_BYTES, []
@@ -40,7 +42,12 @@ def _stage_snapshot_location(parent, component, artifact_key, spec=None):
                 raise ValueError("parent stage entry budget exceeded")
             if not entry.name.endswith(".json"):
                 continue
-            raw = _read_file(Path(entry.path), remaining, missing_code="PARENT_ARTIFACT_MISSING")
+            path = Path(entry.path)
+            if read_guard is not None:
+                read_guard(path)
+            raw = _read_file(path, remaining, missing_code="PARENT_ARTIFACT_MISSING")
+            if read_guard is not None:
+                read_guard(path)
             remaining -= len(raw)
             manifest = json.loads(raw)
             if not isinstance(manifest, dict):
@@ -78,11 +85,11 @@ def _stage_snapshot_location(parent, component, artifact_key, spec=None):
     return path, record["size_bytes"], manifest
 
 
-def _temporal_snapshot_location(parent, spec=None):
+def _temporal_snapshot_location(parent, spec=None, *, read_guard=None):
     """Locate a same-grid LSTM, never the independent blackbox LSTM file."""
     from dsnnml.domain.temporal_graph import SHAPE
 
-    path, size, manifest = _stage_snapshot_location(parent, "LSTMBlackbox", "checkpoint", spec)
+    path, size, manifest = _stage_snapshot_location(parent, "LSTMBlackbox", "checkpoint", spec, read_guard=read_guard)
     outputs = manifest.get("outputs")
     state = outputs.get("stage_state") if isinstance(outputs, dict) else None
     fingerprint = manifest.get("execution_fingerprint")
@@ -96,13 +103,21 @@ def _temporal_snapshot_location(parent, spec=None):
     return path, size, manifest
 
 
-def read_pinned_snapshot(parent, spec, component, *, execution_shape=None):
+def read_pinned_snapshot(parent, spec, component, *, execution_shape=None, read_guard=None):
     """No model mutation. Caller supplies a service-owned Run and checks semantics.
 
     Bounded archive I/O is not a hard memory limit or an OS security sandbox.
     API previews must retain their separate timed-process isolation.
     """
+    from dsnnml.inference.storage_scope import require_independent_path
     from dsnnml.service.candidate_parent import _read_file
+
+    guard = require_independent_path if read_guard is None else read_guard
+    observed = set()
+
+    def check(path):
+        guard(path)
+        observed.add(path)
 
     validate_incremental(spec, component=component)
     if execution_shape is not None and (execution_shape != "same_grid_temporal_v1" or component != "LSTMBlackbox"):
@@ -111,28 +126,33 @@ def read_pinned_snapshot(parent, spec, component, *, execution_shape=None):
         raise ValueError("unsupported native parent snapshot component")
     if parent.name != spec["parent_job_id"]:
         raise ValueError("incremental parent directory identity mismatch")
+    check(parent)
     status = json.loads(_read_file(parent / "status.json", 8 * 1024 * 1024,
-                                   missing_code="PARENT_ARTIFACT_MISSING"))
+                                   missing_code="PARENT_ARTIFACT_MISSING", read_guard=check))
     if not isinstance(status, dict) or status.get("job_id") != spec["parent_job_id"] or status.get("status") != "succeeded":
         raise ValueError("incremental parent must be succeeded")
     model_bytes = _read_file(parent / "onnx/blackbox_step.onnx", MAX_SNAPSHOT_BYTES,
-                             missing_code="PARENT_ARTIFACT_MISSING")
+                             missing_code="PARENT_ARTIFACT_MISSING", read_guard=check)
     if hashlib.sha256(model_bytes).hexdigest() != spec["model_sha256"]:
         raise ValueError("incremental parent model checksum mismatch")
     del model_bytes
     if execution_shape == "same_grid_temporal_v1":
-        path, expected_size, _ = _temporal_snapshot_location(parent, spec)
+        path, expected_size, _ = _temporal_snapshot_location(parent, spec, read_guard=check)
     elif component == "GNNTopologyModel":
-        path, expected_size = _gnn_snapshot_location(parent, spec)
+        path, expected_size = _gnn_snapshot_location(parent, spec, read_guard=check)
     else:
         path, expected_size = parent / _SNAPSHOTS[component], None
     raw = _read_file(path, MAX_SNAPSHOT_BYTES,
-                     missing_code="PARENT_ARTIFACT_MISSING")
+                     missing_code="PARENT_ARTIFACT_MISSING", read_guard=check)
     if expected_size is not None and len(raw) != expected_size:
         raise ValueError("incremental parent checkpoint size mismatch")
     if hashlib.sha256(raw).hexdigest() != spec["checkpoint_sha256"]:
         raise ValueError("incremental parent checkpoint checksum mismatch")
-    return decode_snapshot_bytes(raw)
+    payload = decode_snapshot_bytes(raw)
+    # A later read/decode must not hide a changed boundary observed earlier.
+    for path in observed:
+        guard(path)
+    return payload
 
 
 def decode_snapshot_bytes(raw):

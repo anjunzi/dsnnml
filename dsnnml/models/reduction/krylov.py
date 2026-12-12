@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from typing import NamedTuple
 
 import torch
@@ -36,8 +37,27 @@ class KrylovReducer:
         *,
         expansion_point: float = 0.0,
         tol: float = 1e-12,
-    ) -> tuple[StateSpaceModel, KrylovFitReport]:
+    ) -> _typing.Tuple[StateSpaceModel, KrylovFitReport]:
         """把全阶 ssm 降到 order 阶。expansion_point=σ（默认 0，低频矩匹配）。"""
+        reduced, report, _ = cls.reduce_with_projection(
+            ssm, order, expansion_point=expansion_point, tol=tol,
+        )
+        return reduced, report
+
+    @classmethod
+    def reduce_with_projection(
+        cls,
+        ssm: StateSpaceModel,
+        order: int,
+        *,
+        expansion_point: float = 0.0,
+        tol: float = 1e-12,
+    ) -> _typing.Tuple[StateSpaceModel, KrylovFitReport, _typing.Tuple[torch.Tensor, torch.Tensor]]:
+        """Return the same reduction plus its actual (left, right) projection.
+
+        Capture the basis from this computation; never re-fit to reconstruct evidence.
+        The existing reduce() pair and the reduced model state_dict stay unchanged.
+        """
         A = ssm.A
         n = A.shape[0]
         if not 1 <= order < n:
@@ -72,4 +92,4 @@ class KrylovReducer:
             expansion_point=float(expansion_point),
             h2_relative_error=h2_relative_error(ssm, reduced) if ssm.is_stable() else float("nan"),
         )
-        return reduced, report
+        return reduced, report, (Vr, Vr)

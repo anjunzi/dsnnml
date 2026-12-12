@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-run-publication-v4.schema.json",
+  "title": "原Run发布意图与逐对象回执（冻结CNN时序组合v4）",
+  "description": "冻结CNN→LSTM专用交付版本；以execution_shape标识组合而不是新增组件。独立model/model_card/inference_metadata/manifest四角色，旧v1/v2/v3原字节及含义不变。配置/存储合同不授算法运行或恢复资格，运行时须核对原始推理说明、可信回执、祖先、停止证明及原字节预算。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "intent_json",
+    "intent_checksum",
+    "receipts",
+    "phase"
+  ],
+  "properties": {
+    "contract": {
+      "const": "s3-run-publication-v4",
+      "description": "内部Run发布登记版本，禁止请求方自行注入。"
+    },
+    "intent_json": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536,
+      "description": "原s3-publication-intent-v4规范文本及私有路径，禁止直接外发。"
+    },
+    "intent_checksum": {
+      "$ref": "#/$defs/checksum",
+      "description": "意图规范UTF-8字节摘要，由原Run事务持久登记；自报摘要不构成认证。"
+    },
+    "result_checksum": {
+      "$ref": "#/$defs/checksum",
+      "description": "登记意图时冻结Run中已有summary、acceptance和acceptance_status的规范摘要；缺失时只允许准备/回执或失败闭合，不得事后补造成功证据。原结果不因上传成功而改为精度合格。"
+    },
+    "phase": {
+      "const": "prepared",
+      "description": "仅逐对象准备状态；回执齐全仍需原结果、停止证明和最终重验后结算。"
+    },
+    "receipts": {
+      "type": "object",
+      "additionalProperties": false,
+      "dependentRequired": {
+        "manifest": [
+          "model",
+          "model_card",
+          "inference_metadata"
+        ]
+      },
+      "description": "只追加已完整固定版本读回的对象。允许为空或部分成功；既有角色的版本、大小和摘要不可替换，不依据最新HEAD重选版本。",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/receipt",
+          "description": "原ONNX模型的固定版本回执，不包括检查点。"
+        },
+        "model_card": {
+          "$ref": "#/$defs/receipt",
+          "description": "原模型卡的固定版本回执，不在重试时重写模型卡。"
+        },
+        "manifest": {
+          "$ref": "#/$defs/receipt",
+          "properties": {
+            "size_bytes": {
+              "maximum": 32768
+            }
+          },
+          "description": "引用模型、卡和元数据三个固定版本的v3清单；保留32KiB清单上限。"
+        },
+        "inference_metadata": {
+          "$ref": "#/$defs/receipt",
+          "description": "原推理元数据固定版本回执，不可在重试中改写。"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "checksum": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uri",
+        "size_bytes",
+        "checksum"
+      ],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "pattern": "^s3://[^/?#]+/[^?#]+\\?versionId=[^&#]+$",
+          "description": "规范固定版本URI；产物键只允许意图目录下model.onnx、model_card.json、inference_metadata.json及manifest.json。"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456,
+          "description": "与原意图、本地文件及固定版本完整读回一致的实际字节数，布尔值无效。"
+        },
+        "checksum": {
+          "$ref": "#/$defs/checksum",
+          "description": "与原意图及固定版本完整读回一致的SHA-256；不能以ETag、文件名或大小替代。"
+        }
+      }
+    }
+  }
+}

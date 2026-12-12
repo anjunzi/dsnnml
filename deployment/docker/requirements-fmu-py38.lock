@@ -1,3 +1,4 @@
+# Controlled Python 3.8 compatibility candidate; not a maintained production baseline.
 # Candidate CPython 3.8/Linux CPU FMU profile; additive to the service lock.
 # Observed local versions, not wheel provenance or native-tool qualification.
 attrs==25.3.0

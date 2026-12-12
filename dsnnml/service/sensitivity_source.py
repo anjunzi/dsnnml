@@ -28,23 +28,32 @@ def read_sensitivity_source(manager, job_id, expected_sha256):
         raise CandidateParentError("SENSITIVITY_SOURCE_NOT_READY", "来源必须是成功交付的对应Run。", 409)
     initial_digest = _digest(initial)
     try:
+        from dsnnml.inference.storage_scope import require_independent_path
+
+        guard = getattr(manager, "validate_storage_read", None) or require_independent_path
+
+        def read(path, limit):
+            guard(path)
+            value = _read_file(path, limit, missing_code="SENSITIVITY_SOURCE_MISSING")
+            guard(path)
+            return value
+
         order_path = manager.order_path(job_id).absolute()
         model_path = manager.model_path(job_id).absolute()
         root = order_path.parent
         if root.name != job_id or model_path != root / "onnx" / "blackbox_step.onnx":
             raise ValueError("unexpected service delivery path")
-        order_bytes = _read_file(order_path, 8 * 1024 * 1024, missing_code="SENSITIVITY_SOURCE_MISSING")
+        order_bytes = read(order_path, 8 * 1024 * 1024)
         order = json.loads(order_bytes)
         if not isinstance(order, dict) or not isinstance(order.get("recipe_snapshot"), dict):
             raise ValueError("missing service recipe snapshot")
-        raw = _read_file(model_path, MAX_MODEL_BYTES, missing_code="SENSITIVITY_SOURCE_MISSING")
+        raw = read(model_path, MAX_MODEL_BYTES)
         digest = hashlib.sha256(raw).hexdigest()
         if digest != expected_sha256:
             raise CandidateParentError("SENSITIVITY_MODEL_MISMATCH", "来源模型字节与固定摘要不一致。", 409)
         if (_digest(manager.get(job_id)) != initial_digest
-                or _read_file(order_path, 8 * 1024 * 1024, missing_code="SENSITIVITY_SOURCE_MISSING") != order_bytes
-                or hashlib.sha256(_read_file(model_path, MAX_MODEL_BYTES,
-                    missing_code="SENSITIVITY_SOURCE_MISSING")).hexdigest() != digest):
+                or read(order_path, 8 * 1024 * 1024) != order_bytes
+                or hashlib.sha256(read(model_path, MAX_MODEL_BYTES)).hexdigest() != digest):
             raise CandidateParentError("SENSITIVITY_SOURCE_CHANGED", "读取期间来源Run或制品发生变化。", 409)
     except CandidateParentError:
         raise

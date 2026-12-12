@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -24,7 +25,7 @@ def build_target_evidence_manifest(
     preflight_path: Path,
     fault_gate_path: Path,
     record_paths: Sequence[Path],
-) -> dict[str, Any]:
+) -> _typing.Dict[str, Any]:
     """Build a manifest while deriving outcomes and every file digest."""
     base = bundle_dir.resolve()
     scenarios = _validate_plan(plan)
@@ -32,7 +33,7 @@ def build_target_evidence_manifest(
     if len(record_paths) != expected_count:
         raise ValueError(f"target evidence requires exactly {expected_count} record files")
 
-    records: dict[tuple[str, str], tuple[Path, Mapping[str, Any]]] = {}
+    records: _typing.Dict[_typing.Tuple[str, str], _typing.Tuple[Path, Mapping[str, Any]]] = {}
     for path in record_paths:
         resolved = path.resolve()
         try:
@@ -106,7 +107,7 @@ def build_target_evidence_manifest(
     }
 
 
-def _validate_plan(plan: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+def _validate_plan(plan: Mapping[str, Any]) -> _typing.Dict[str, Mapping[str, Any]]:
     _require_exact_keys(plan, _PLAN_KEYS, "target evidence plan")
     if plan.get("schema_version") != "1.0":
         raise ValueError("target evidence plan requires schema_version 1.0")
@@ -137,6 +138,6 @@ def _bounded_text(value: Any, label: str) -> None:
         raise ValueError(f"{label} must be non-empty and at most 128 characters")
 
 
-def _require_exact_keys(value: Mapping[str, Any], expected: set[str], label: str) -> None:
+def _require_exact_keys(value: Mapping[str, Any], expected: _typing.Set[str], label: str) -> None:
     if set(value) != expected:
         raise ValueError(f"{label} contains unknown or missing fields")

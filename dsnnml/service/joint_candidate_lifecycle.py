@@ -47,7 +47,8 @@ def _supported(manager):
 def _observe(manager, order):
     profile, artifact, _, _ = joint_candidate_order_identity(order)
     spec = profile.graph.nodes[0].parameters["incremental"]
-    parent = _authority(manager._orders, manager.jobs_dir, spec["parent_job_id"], "succeeded")
+    parent = _authority(manager._orders, manager.jobs_dir, spec["parent_job_id"], "succeeded",
+                        read_guard=manager.validate_storage_read)
     _, budget, _ = validate_frozen_joint_recipe(parent["order"]["recipe_snapshot"], order["recipe_snapshot"])
     root = Path(manager.jobs_dir).absolute() / spec["parent_job_id"]
     _, hashes = inspect_candidate_parent(parent["run"], root / "order.json", root / "onnx/blackbox_step.onnx",
@@ -58,7 +59,8 @@ def _observe(manager, order):
 
 
 def _unchanged(manager, observed):
-    actual = _authority(manager._orders, manager.jobs_dir, observed["run"]["job_id"], observed["run"]["status"])
+    actual = _authority(manager._orders, manager.jobs_dir, observed["run"]["job_id"], observed["run"]["status"],
+                        read_guard=manager.validate_storage_read)
     if _canonical(actual) != _canonical(observed):
         raise AuthorityChangedError("Joint authority changed during admission")
 
@@ -74,7 +76,8 @@ def _preflight(manager, order):
     body = IncrementalCandidateSubmit(artifact=artifact.to_dict(), reason=spec["reason"], device="cpu",
         assessment=spec.get("assessment"), **budget)
     report = candidate_validation_report(parent["run"], root / "order.json", root / "onnx/blackbox_step.onnx",
-        body.model_dump(), authority_check=joint_parent_authority_guard(manager._orders, manager.jobs_dir, parent["run"]))
+        body.model_dump(), authority_check=joint_parent_authority_guard(
+            manager._orders, manager.jobs_dir, parent["run"], read_guard=manager.validate_storage_read))
     # Child previews never grant admission. Only the HTTP adapter promotes a
     # supported authoritative observation; reports are never accepted as input.
     if (not report["eligible"] or report["submission_status"] != "not_available"
@@ -112,12 +115,14 @@ def submit(manager, order, *, idempotency_key=None):
 
 def retry(manager, source_job_id, *, idempotency_key=None, reason=""):
     _supported(manager)
-    source = _authority(manager._orders, manager.jobs_dir, source_job_id, "failed")
+    source = _authority(manager._orders, manager.jobs_dir, source_job_id, "failed",
+                        read_guard=manager.validate_storage_read)
     if source["run"].get("internal_execution_contract") != CONTRACT:
         raise ValueError("Joint retry requires a lifecycle-admitted direct failed Run")
     order = deepcopy(source["order"])
     parent = _preflight(manager, order)
-    inspect_joint_candidate_retry(manager._orders, manager.jobs_dir, source_job_id)
+    inspect_joint_candidate_retry(manager._orders, manager.jobs_dir, source_job_id,
+                                  read_guard=manager.validate_storage_read)
     _unchanged(manager, source)
     _unchanged(manager, parent)
     if not isinstance(reason, str) or idempotency_key is not None and not isinstance(idempotency_key, str):
@@ -150,6 +155,13 @@ class _ChildAuthority:
 
     def _job_dir(self, job_id):
         return self.jobs_dir / job_id
+
+    def validate_storage_read(self, path):
+        # No trusted maintainer identity is transported to this child. Do not
+        # inherit the owner's enrolled-root exemption or manufacture a session.
+        from dsnnml.inference.storage_scope import require_independent_path
+
+        require_independent_path(path)
 
 
 class _IsolatedJointRunner:
@@ -184,7 +196,7 @@ def execute(manager, ctx):
 
 def _checked_execution(manager, ctx, invoke):
     ctx.cancellation_token.raise_if_requested("joint_candidate_admission_recheck")
-    current = _authority(manager._orders, manager.jobs_dir, ctx.job_id, "running")
+    current = _authority(manager._orders, manager.jobs_dir, ctx.job_id, "running", read_guard=manager.validate_storage_read)
     order = current["order"]
     run = current["run"]
     if (run.get("internal_execution_contract") != CONTRACT or run.get("device") != "cpu"
@@ -202,13 +214,13 @@ def _checked_execution(manager, ctx, invoke):
     if ctx.extra.get("run_resume_sources") != expected_sources:
         raise ValueError("Joint execution retry source differs from admitted lineage")
     if source_id:
-        source = _authority(manager._orders, manager.jobs_dir, source_id, "failed")
+        source = _authority(manager._orders, manager.jobs_dir, source_id, "failed", read_guard=manager.validate_storage_read)
         if (source["run"].get("internal_execution_contract") != CONTRACT
                 or _canonical(source["order"]) != _canonical(order)
                 or run.get("root_job_id") != source["run"].get("root_job_id")
                 or run.get("attempt") != source["run"].get("attempt", 0) + 1):
             raise ValueError("Joint direct retry authority differs from its admission")
-        inspect_joint_candidate_retry(manager._orders, manager.jobs_dir, source_id)
+        inspect_joint_candidate_retry(manager._orders, manager.jobs_dir, source_id, read_guard=manager.validate_storage_read)
         _unchanged(manager, source)
     _unchanged(manager, parent)
     _unchanged(manager, current)

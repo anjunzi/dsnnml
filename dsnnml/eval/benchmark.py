@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -90,7 +91,7 @@ class MetricResult:
 @dataclass
 class BenchmarkCase:
     name: str
-    metrics: list[MetricSpec]
+    metrics: _typing.List[MetricSpec]
     pass_rule: str = "all"                   # "all" | "any" | "atleast"
     min_pass: int = 1                        # atleast 时生效
 
@@ -98,13 +99,13 @@ class BenchmarkCase:
 @dataclass
 class CaseResult:
     name: str
-    metric_results: list[MetricResult]
+    metric_results: _typing.List[MetricResult]
     passed: bool
 
 
 @dataclass
 class BenchmarkReport:
-    cases: list[CaseResult]
+    cases: _typing.List[CaseResult]
     all_passed: bool = field(init=False)
 
     def __post_init__(self):
@@ -124,12 +125,12 @@ class BenchmarkReport:
 class BenchmarkRunner:
     """跑分台：对一组用例评估模型输出，按规则判定通过。"""
 
-    def __init__(self, cases: list[BenchmarkCase]):
+    def __init__(self, cases: _typing.List[BenchmarkCase]):
         self.cases = cases
 
-    def evaluate(self, predictions: dict[str, tuple[torch.Tensor, torch.Tensor]]) -> BenchmarkReport:
+    def evaluate(self, predictions: _typing.Dict[str, _typing.Tuple[torch.Tensor, torch.Tensor]]) -> BenchmarkReport:
         """predictions: {case_name: (y_pred, y_true)}。缺用例视为该用例失败。"""
-        results: list[CaseResult] = []
+        results: _typing.List[CaseResult] = []
         for case in self.cases:
             if case.name not in predictions:
                 results.append(CaseResult(case.name, [], False))

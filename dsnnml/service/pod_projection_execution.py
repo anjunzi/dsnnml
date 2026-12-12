@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 import numpy as np
 
+from dsnnml._paths import io_path, plain_path
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.models.reduction.pod_projection_artifact import load_pod_projection_artifact
 from dsnnml.service.pod_projection_contracts import npz_spec
@@ -26,7 +27,7 @@ def _reference(raw, kind, format_name):
     return ref
 
 
-def _read(ref, limit):
+def _read(ref, limit, *, read_guard=None):
     parsed = urlparse(ref.uri)
     drive = re.match(r"^[A-Za-z]:[\\/]", ref.uri)
     if (ref.uri.startswith(("\\\\", "//")) or parsed.netloc
@@ -34,11 +35,17 @@ def _read(ref, limit):
         raise ValueError("POD投影只读取已授权且已物化的本地文件，不读取远程或网络共享。")
     try:
         path = ref.local_path(verify_checksum=False)
-        if (path is None or not path.is_absolute() or path.resolve(strict=True) != path
-                or not path.is_file() or not 0 < path.stat().st_size <= limit):
+        if (path is None or not path.is_absolute() or plain_path(io_path(path).resolve(strict=True)) != path
+                or not io_path(path).is_file() or not 0 < io_path(path).stat().st_size <= limit):
             raise ValueError("POD投影文件路径或大小不符合合同。")
-        with path.open("rb") as stream:
-            raw = stream.read(limit + 1)
+        if read_guard is not None:
+            read_guard(path)
+        try:
+            with io_path(path).open("rb") as stream:
+                raw = stream.read(limit + 1)
+        finally:
+            if read_guard is not None:
+                read_guard(path)
     except OSError as exc:
         raise ValueError("POD投影本地输入不可读。") from exc
     if len(raw) > limit or "sha256:" + hashlib.sha256(raw).hexdigest() != ref.checksum:

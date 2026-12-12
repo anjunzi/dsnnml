@@ -9,7 +9,8 @@ def verify_dependency_closure(metadata, versions, *, python_version):
     environment = dict(implementation_name="cpython", implementation_version=python_version,
         os_name="posix", platform_machine="x86_64", platform_python_implementation="CPython",
         platform_release="", platform_system="Linux", platform_version="",
-        python_full_version=python_version, python_version="3.8", sys_platform="linux")
+        python_full_version=python_version, python_version=".".join(python_version.split(".")[:2]),
+        sys_platform="linux")
     requirements = {}
     for parent, headers in metadata.items():
         python_specs = headers.get_all("Requires-Python", [])
@@ -35,9 +36,9 @@ def verify_dependency_closure(metadata, versions, *, python_version):
                     continue
             name = canonicalize_name(requirement.name)
             if name not in versions:
-                raise ValueError("missing dependency {} required by {}".format(name, parent))
+                raise ValueError(f"missing dependency {name} required by {parent}")
             if versions[name] not in requirement.specifier:
-                raise ValueError("dependency version conflict: {} requires {}".format(parent, requirement))
+                raise ValueError(f"dependency version conflict: {parent} requires {requirement}")
             declared = {canonicalize_name(value) for value in metadata[name].get_all("Provides-Extra", [])}
             if {canonicalize_name(value) for value in requirement.extras} - declared:
                 raise ValueError("undeclared extra required by " + parent)

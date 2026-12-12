@@ -10,6 +10,7 @@ import json
 import re
 import sqlite3
 import time
+import typing as _typing
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -86,7 +87,7 @@ class EpochPruneReport:
     checkpoint_files_removed: int = 0
     bytes_reclaimed: int = 0
 
-    def to_dict(self) -> dict[str, int]:
+    def to_dict(self) -> _typing.Dict[str, int]:
         return {
             "rows_scanned": self.rows_scanned,
             "rows_removed": self.rows_removed,
@@ -101,7 +102,7 @@ class CheckpointIndex:
 
     SCHEMA_VERSION = 1
 
-    def __init__(self, jobs_root: str | Path):
+    def __init__(self, jobs_root: _typing.Union[str, Path]):
         self.jobs_root = Path(jobs_root).resolve()
         io_path(self.jobs_root).mkdir(parents=True, exist_ok=True)
         self.db_path = self.jobs_root / "checkpoint_index.sqlite3"
@@ -161,7 +162,7 @@ class CheckpointIndex:
                 (str(self.SCHEMA_VERSION),),
             )
 
-    def _manifest_identity(self, manifest_path: Path) -> tuple[str, str] | None:
+    def _manifest_identity(self, manifest_path: Path) -> _typing.Union[_typing.Tuple[str, str], None]:
         try:
             resolved = manifest_path.resolve(strict=True)
             stages_root = resolved.parent
@@ -181,7 +182,7 @@ class CheckpointIndex:
     def _epoch_manifest_identity(
         self,
         manifest_path: Path,
-    ) -> tuple[str, str] | None:
+    ) -> _typing.Union[_typing.Tuple[str, str], None]:
         try:
             resolved = manifest_path.resolve(strict=True)
             checkpoint_root = resolved.parent
@@ -201,7 +202,7 @@ class CheckpointIndex:
         return job_root.name, resolved.name
 
     @staticmethod
-    def _is_reusable(manifest: dict[str, Any]) -> bool:
+    def _is_reusable(manifest: _typing.Dict[str, Any]) -> bool:
         artifacts = manifest.get("artifacts")
         integrity = manifest.get("artifact_integrity")
         return bool(
@@ -219,7 +220,7 @@ class CheckpointIndex:
             and _FINGERPRINT.fullmatch(manifest["execution_fingerprint"])
         )
 
-    def register(self, manifest_path: str | Path, manifest: dict[str, Any]) -> bool:
+    def register(self, manifest_path: _typing.Union[str, Path], manifest: _typing.Dict[str, Any]) -> bool:
         """Register one reusable manifest without trusting its artifact bytes."""
         path = Path(manifest_path)
         identity = self._manifest_identity(path)
@@ -258,9 +259,9 @@ class CheckpointIndex:
         component: str,
         node_id: str,
         execution_fingerprint: str,
-        exclude_job_ids: set[str] | None = None,
+        exclude_job_ids: _typing.Union[_typing.Set[str], None] = None,
         limit: int = 20,
-    ) -> list[CheckpointCandidate]:
+    ) -> _typing.List[CheckpointCandidate]:
         """Return newest structural matches; stale rows are removed eagerly."""
         if limit <= 0:
             return []
@@ -278,7 +279,7 @@ class CheckpointIndex:
                 (component, node_id, execution_fingerprint, int(limit)),
             ).fetchall()
 
-        candidates: list[CheckpointCandidate] = []
+        candidates: _typing.List[CheckpointCandidate] = []
         for row in rows:
             source_job_id = str(row["source_job_id"])
             manifest_name = str(row["manifest_name"])
@@ -310,8 +311,8 @@ class CheckpointIndex:
 
     def register_epoch(
         self,
-        manifest_path: str | Path,
-        manifest: dict[str, Any],
+        manifest_path: _typing.Union[str, Path],
+        manifest: _typing.Dict[str, Any],
     ) -> bool:
         """Register one in-progress epoch pointer after its atomic write."""
         identity = self._epoch_manifest_identity(Path(manifest_path))
@@ -367,13 +368,17 @@ class CheckpointIndex:
         component: str,
         node_id: str,
         execution_fingerprint: str,
-        exclude_job_ids: set[str] | None = None,
+        exclude_job_ids: _typing.Union[_typing.Set[str], None] = None,
         limit: int = 20,
-    ) -> list[EpochCheckpointCandidate]:
-        """Return newest compatible epoch pointers and prune missing files."""
+        read_guard=None,
+        write_guard=None,
+    ) -> _typing.List[EpochCheckpointCandidate]:
+        """Return epoch pointers; optional policies guard reads and stale-row writes."""
         if limit <= 0:
             return []
         excluded = set(exclude_job_ids or set())
+        if read_guard is not None:
+            read_guard(self.db_path)
         with self._connect() as connection:
             rows = connection.execute(
                 """
@@ -392,7 +397,9 @@ class CheckpointIndex:
                     int(limit + len(excluded)),
                 ),
             ).fetchall()
-        candidates: list[EpochCheckpointCandidate] = []
+        if read_guard is not None:
+            read_guard(self.db_path)
+        candidates: _typing.List[EpochCheckpointCandidate] = []
         for row in rows:
             source_job_id = str(row["source_job_id"])
             manifest_name = str(row["manifest_name"])
@@ -405,10 +412,19 @@ class CheckpointIndex:
                 / "in_progress"
                 / manifest_name
             )
-            if self._epoch_manifest_identity(manifest_path) != (
+            if read_guard is not None:
+                read_guard(manifest_path)
+            identity = self._epoch_manifest_identity(manifest_path)
+            # Identity checks normalize I/O failures; never normalize an access
+            # refusal into a stale row eligible for advisory-index deletion.
+            if read_guard is not None:
+                read_guard(manifest_path)
+            if identity != (
                 source_job_id,
                 manifest_name,
             ):
+                if write_guard is not None:
+                    write_guard(self.db_path)
                 self.discard_epoch(source_job_id, manifest_name)
                 continue
             candidates.append(
@@ -435,7 +451,7 @@ class CheckpointIndex:
         self,
         row: sqlite3.Row,
         manifest_path: Path,
-    ) -> tuple[bool, int, int, int]:
+    ) -> _typing.Tuple[bool, int, int, int]:
         """Delete only a manifest-bound local file; never follow unsafe input."""
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -457,12 +473,15 @@ class CheckpointIndex:
         ):
             return True, 0, 0, 0
         checkpoint_path = manifest_path.parent / checkpoint_file
+        # A long Windows path must not be mistaken for a missing checkpoint.
+        # Keep the plain path for identity; adapt only filesystem operations.
+        checkpoint_io = io_path(checkpoint_path)
         try:
-            if checkpoint_path.is_symlink():
+            if checkpoint_io.is_symlink():
                 return True, 0, 0, 0
             if checkpoint_path.parent.resolve() != manifest_path.parent.resolve():
                 return True, 0, 0, 0
-            size = checkpoint_path.stat().st_size
+            size = checkpoint_io.stat().st_size
             checkpoint_exists = True
         except FileNotFoundError:
             size = 0
@@ -472,7 +491,7 @@ class CheckpointIndex:
         checkpoint_removed = 0
         if checkpoint_exists:
             try:
-                checkpoint_path.unlink()
+                checkpoint_io.unlink()
                 checkpoint_removed = 1
             except OSError:
                 return False, 0, 0, 0
@@ -490,7 +509,7 @@ class CheckpointIndex:
         *,
         max_candidates_per_identity: int,
         max_age_days: int,
-        protected_job_ids: set[str] | None = None,
+        protected_job_ids: _typing.Union[_typing.Set[str], None] = None,
     ) -> EpochPruneReport:
         """Remove old overflow candidates while retaining recent recovery depth.
 
@@ -519,7 +538,7 @@ class CheckpointIndex:
                 """
             ).fetchall()
 
-        retained: dict[tuple[str, str, str], int] = {}
+        retained: _typing.Dict[_typing.Tuple[str, str, str], int] = {}
         rows_removed = 0
         manifests_removed = 0
         checkpoint_files_removed = 0

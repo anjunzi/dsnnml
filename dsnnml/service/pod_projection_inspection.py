@@ -3,8 +3,8 @@
 Numerical construction belongs to the owned bounded worker. Parent verification
 binds its typed report to pinned sources, not a proof against a hostile worker.
 """
-
-from typing import Any, Dict, Literal
+import typing as _typing
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -16,7 +16,7 @@ class ProjectionInspectionSource(BaseModel):
     artifact_id: str = Field(..., min_length=1, description="原请求的固定来源标识；不新建制品")
     version: str = Field(..., min_length=1, description="本次核验的固定来源版本")
     checksum: str = Field(..., pattern=r"^sha256:[0-9a-f]{64}$", description="由工作进程读取并由父进程重读核对的来源字节摘要")
-    metadata: Dict[str, Any] = Field(..., description="原请求精确坐标、单位及来源声明；不认证物理真实性")
+    metadata: _typing.Dict[str, Any] = Field(..., description="原请求精确坐标、单位及来源声明；不认证物理真实性")
 
 
 class ProjectionInspectionDimensions(BaseModel):
@@ -38,7 +38,7 @@ class ProjectionInspectionReport(BaseModel):
     artifact_sha256: str = Field(..., pattern=r"^[0-9a-f]{64}$", description="本次在内存构建并回读核验的真实投影ZIP摘要；不是已登记制品")
     artifact_bytes: int = Field(..., gt=0, le=64 * 1024 * 1024, description="实际投影包字节数；本检查不持久化或返回ZIP")
     sample_period_seconds: float = Field(..., gt=0, description="投影构建及轨迹对齐的固定采样周期，单位秒")
-    budget: Dict[str, int] = Field(..., description="原轨迹返回元素和推进运算预算；检查预算但不实际自由推进")
+    budget: _typing.Dict[str, int] = Field(..., description="原轨迹返回元素和推进运算预算；检查预算但不实际自由推进")
     projection_artifact_identity_verified: Literal[True] = Field(..., description="轨迹声明摘要与本次实际生成投影包摘要一致")
     cross_file_consistency_verified: Literal[True] = Field(..., description="固定来源、坐标、时间、尺寸和原预算已通过")
     numerical_prerequisites_verified: Literal[True] = Field(..., description="原构建器的基底正交与投影/离散数值检查通过，不证明轨迹误差或业务资格")

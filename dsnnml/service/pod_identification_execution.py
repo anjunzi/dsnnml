@@ -181,3 +181,43 @@ def inspect_identification_from_artifacts(basis, training, evaluation, *, sample
         estimated_work=loaded["estimated_work"], cross_file_consistency_verified=True,
         training_performed=False, full_execution_verified=False, physical_provenance_verified=False,
         description_zh="整单声明/预算及训练设计数值前提通过；评估数据不参与设计矩阵，未拟合/自由推进或批准交付。")
+
+
+def verify_identification_from_artifacts(raw, basis, training, evaluation, *, expected_sha256, sample_period_seconds):
+    """Revalidate an existing package and pinned sources without fitting/writes.
+
+    Internal bounded-worker operation, NOT an HTTP handler or recovery permit.
+    Original source/partition/work limits remain. The caller must additionally
+    bind Run/stage/stop/ancestor evidence and recheck bytes at import time.
+    """
+    from dsnnml.models.reduction.pod_identification_artifact import load_identification_artifact
+    from dsnnml.models.reduction.pod_identification_validation import verify_evaluation, verify_fit
+
+    model, manifest = load_identification_artifact(raw, expected_sha256=expected_sha256)
+    loaded = load_identification_inputs(basis, training, evaluation, sample_period_seconds=sample_period_seconds)
+    report = manifest["report"]
+
+    def identity(ref):
+        return {key: getattr(ref, key) for key in ("artifact_id", "version", "checksum", "metadata")}
+
+    expected = {"basis": identity(loaded["basis"]),
+                "training": [identity(ref) for ref in loaded["references"]["training"]],
+                "coordinates": loaded["coordinates"], "coordinate_frame": loaded["basis"].metadata["coordinate_frame"],
+                "estimated_work": loaded["estimated_work"],
+                "split_status": "declared_groups_disjoint_and_no_duplicate_trajectories"}
+    if any(report.get(key) != value for key, value in expected.items()):
+        raise ValueError("辨识包与原始固定来源、坐标或累计预算不一致。")
+    entries = report["evaluation"]
+    if len(entries) != len(loaded["references"]["evaluation"]):
+        raise ValueError("辨识包验收来源数量不一致。")
+    verify_fit(model, report["fit"], loaded["arrays"]["basis"], loaded["arrays"]["mean"],
+               loaded["data"]["training"], sample_period_seconds=sample_period_seconds)
+    for entry, ref, data in zip(entries, loaded["references"]["evaluation"], loaded["data"]["evaluation"]):
+        if entry["source"] != identity(ref):
+            raise ValueError("辨识包验收来源身份不一致。")
+        verify_evaluation(model, entry["metrics"], data)
+    return {"contract": "pod-identification-state-verification-v1", "artifact_sha256": expected_sha256,
+            "model_identity_sha256": model.identity_sha256,
+            "training_trajectory_count": len(training), "evaluation_trajectory_count": len(evaluation),
+            "fit_state_verified": True, "evaluation_verified": True, "training_performed": False,
+            "recovery_authorized": False, "physical_provenance_verified": False}

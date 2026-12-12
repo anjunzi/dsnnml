@@ -1,0 +1,16 @@
+{
+  "schema_version": "s3-publication-service-v8",
+  "component": "GNNTopologyModel",
+  "variant_scope": "graph_derived_pod",
+  "profile": {
+    "name": "derived-pod-output",
+    "endpoint_url": "https://storage.example.invalid",
+    "bucket": "algorithm-test",
+    "read_prefixes": [
+      "models/derived-pod-approved/"
+    ],
+    "write_prefixes": [
+      "models/derived-pod-approved/"
+    ]
+  }
+}

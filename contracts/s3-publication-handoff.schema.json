@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-publication-handoff.schema.json",
+  "title": "准备与发布之间的持久交接门禁（算法内部）",
+  "description": "准备调用登记时创建，正式意图登记时变ready，发布启动与started同事务提交。不是业务请求、客户端停止证明或恢复许可。新任务输出义务合同s3-service-prepared-publication-v1要求该门禁；缺失不可降级成旧路径。",
+  "type": "object", "additionalProperties": false,
+  "required": ["contract", "preparation_binding", "intent_checksum", "phase", "execution_binding"],
+  "properties": {
+    "contract": {"const": "s3-publication-handoff-v1", "description": "持久交接门禁版本。"},
+    "preparation_binding": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "绑定同一Run的原准备调用，不允许替换为另一进程/调用。"},
+    "intent_checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "准备时已固定的原意图草稿摘要；正式意图和原结果必须一致。"},
+    "phase": {"enum": ["preparing", "ready", "started"], "description": "preparing=尚未登记正式意图；ready=意图已登记但未派发；started=门禁已消耗且绑定发布调用。日志缺失不能把started恢复为ready。"},
+    "execution_binding": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$", "description": "只有发布启动时原子写入对应执行凭据绑定；缺失/冲突必须拒绝，不补造。"}
+  },
+  "allOf": [
+    {"if": {"properties": {"phase": {"const": "started"}}}, "then": {"properties": {"execution_binding": {"type": "string"}}},
+     "else": {"properties": {"execution_binding": {"type": "null"}}}}
+  ]
+}

@@ -14,7 +14,7 @@ MAX_BYTES = 8 * 1024 * 1024
 
 @contextmanager
 def read_parquet_selection(artifact, columns, row_start, row_stop, *, max_columns=16, max_rows=4096,
-                           value_dtype="float32"):
+                           value_dtype="float32", read_guard=None):
     if value_dtype not in ("float32", "float64"):
         raise ValueError("selection dtype must be float32 or float64")
     ref = _reference(artifact, "dataset", "parquet")
@@ -27,6 +27,12 @@ def read_parquet_selection(artifact, columns, row_start, row_stop, *, max_column
     if (type(row_start) is not int or type(row_stop) is not int or not 0 <= row_start < row_stop
             or row_stop - row_start > max_rows):
         raise ValueError("select an explicit bounded physical row interval")
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = read_guard or require_independent_path
+    local = ref.local_uri_path()
+    if local is not None:
+        guard(local)
     raw = _read(ref, MAX_BYTES)
     footer = int.from_bytes(raw[-8:-4], "little")
     if (len(raw) < 12 or raw[:4] != b"PAR1" or raw[-4:] != b"PAR1"
@@ -61,5 +67,9 @@ def read_parquet_selection(artifact, columns, row_start, row_stop, *, max_column
                 "columns": list(columns), "row_start": row_start, "row_stop": row_stop,
                 "source_shape": [metadata.num_rows, len(schema)], "size_bytes": len(raw)}
     yield values[row_start:row_stop], evidence
+    if local is not None:
+        guard(local)
     if _read(ref, MAX_BYTES) != raw:
         raise ValueError("Parquet changed during analysis")
+    if local is not None:
+        guard(local)

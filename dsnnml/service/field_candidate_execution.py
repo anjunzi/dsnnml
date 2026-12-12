@@ -1,5 +1,4 @@
 """CPU candidate worker and the production node adapter; success cleanup is task-owned."""
-
 import hashlib
 import json
 import os
@@ -9,6 +8,8 @@ from pathlib import Path
 
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.models.field_surrogate import FieldSurrogateStepWrapper
 from dsnnml.service.candidate_parent import _read_file
 from dsnnml.service.checkpoint_index import CheckpointIndex
@@ -61,14 +62,16 @@ def execute_field_candidate(workspace, recipe, artifact, *, candidate_id, node_i
         assessment = prepared.incremental.get("assessment")
         if assessment is not None:
             validate_field_assessment_files(assessment, parent=prepared.parent, stride=prepared.evidence["stride"], check=check)
+        require_independent_path(progress)
         store = RunCheckpointStore(progress, component="FieldSurrogate", node_id=node_id,
             execution_fingerprint=execution_fingerprint, run_id=workspace.name, checkpoint_index=CheckpointIndex(workspace.parent))
-        saved, status = store.load(progress)
+        saved, status = store.load(progress, read_guard=require_independent_path)
         used_source = workspace.name if saved is not None else ""
         if saved is None and status not in {"manifest_not_found", "source_missing"}:
             raise ValueError("field candidate local progress failed integrity: " + status)
         if saved is None and source is not None:
-            saved, status = store.load(source / "checkpoints/field_candidate_in_progress")
+            saved, status = store.load(source / "checkpoints/field_candidate_in_progress",
+                                       read_guard=require_independent_path)
             if saved is None:
                 raise ValueError("field candidate retry has no verified complete epoch: " + status)
             used_source = resume_source_job_id
@@ -86,7 +89,8 @@ def execute_field_candidate(workspace, recipe, artifact, *, candidate_id, node_i
 
         def persist(payload):
             check("field_candidate_before_epoch_save")
-            store.save({"candidate_state": payload}, completed_epoch=payload["completed_epoch"])
+            store.save({"candidate_state": payload}, completed_epoch=payload["completed_epoch"],
+                       access_guard=require_independent_path)
             if logger is not None and payload["completed_epoch"] > resumed_epoch:
                 logger.epoch(payload["history"][-1])
             check("field_candidate_after_epoch_save")
@@ -106,24 +110,34 @@ def execute_field_candidate(workspace, recipe, artifact, *, candidate_id, node_i
         wrapper = FieldSurrogateStepWrapper(result.model).eval()
         try:
             with torch.random.fork_rng(devices=[]):
-                torch.onnx.export(wrapper, wrapper.dummy_inputs(), str(temporary), input_names=wrapper.input_names(),
+                torchscript_export(wrapper, wrapper.dummy_inputs(), str(temporary), input_names=wrapper.input_names(),
                                   output_names=wrapper.output_names(), opset_version=18, dynamo=False)
             check("field_candidate_export")
             os.replace(temporary, destination)
         finally:
             temporary.unlink(missing_ok=True)
+
+        def read_candidate_model():
+            require_independent_path(destination)
+            raw = destination.read_bytes()
+            require_independent_path(destination)
+            return raw
+
         assessment_report = None
-        evaluation = evaluate_field_model(destination.read_bytes(), artifact, parent=prepared.parent,
+        evaluation = evaluate_field_model(read_candidate_model(), artifact, parent=prepared.parent,
             stride=prepared.evidence["stride"], check=check)
+        require_independent_path(destination)
         if assessment is not None:
             parent_path = workspace.parent / prepared.incremental["parent_job_id"]
             path, _, _ = _stage_snapshot_location(parent_path, "FieldSurrogate", "onnx_step_model",
-                {"checkpoint_sha256": prepared.incremental["model_sha256"]})
-            raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING")
+                {"checkpoint_sha256": prepared.incremental["model_sha256"]}, read_guard=require_independent_path)
+            raw = _read_file(path, MAX_SNAPSHOT_BYTES, missing_code="PARENT_ARTIFACT_MISSING",
+                             read_guard=require_independent_path)
             if hashlib.sha256(raw).hexdigest() != prepared.incremental["model_sha256"]:
                 raise ValueError("field parent ONNX changed before assessment")
-            assessment_report = compare_field_models(raw, destination.read_bytes(), assessment, parent=prepared.parent,
+            assessment_report = compare_field_models(raw, read_candidate_model(), assessment, parent=prepared.parent,
                                                      stride=prepared.evidence["stride"], check=check)
+            require_independent_path(destination)
         report = {"schema_version": "1.0", "component": "FieldSurrogate", "candidate_id": candidate_id,
             "history": result.history, "best_epoch": result.best_epoch, "normalization_policy": result.normalization_policy,
             "parent_identity": result.parent_identity, "dataset_fingerprint": result.dataset_fingerprint,

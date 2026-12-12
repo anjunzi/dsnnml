@@ -6,6 +6,7 @@ import json
 import math
 import re
 import subprocess
+import typing as _typing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -57,7 +58,7 @@ class SubprocessDockerCommandRunner:
 @dataclass(frozen=True)
 class DockerIsolationConfig:
     docker_executable: Path
-    required_labels: tuple[tuple[str, str], ...]
+    required_labels: _typing.Tuple[_typing.Tuple[str, str], ...]
     worker_id_label: str
     stop_timeout_seconds: int
     command_timeout_seconds: float
@@ -95,14 +96,14 @@ class DockerIsolationConfig:
 @dataclass(frozen=True)
 class DockerIsolationResult:
     worker_id: str
-    evidence: WorkerIsolationEvidence | None
+    evidence: _typing.Union[WorkerIsolationEvidence, None]
     reason: str
 
     @property
     def isolated(self) -> bool:
         return self.evidence is not None
 
-    def adapter_response(self) -> dict[str, Any]:
+    def adapter_response(self) -> _typing.Dict[str, Any]:
         if self.evidence is None:
             return {
                 "schema_version": "1.0",
@@ -120,7 +121,7 @@ class DockerIsolationResult:
             "reference": self.evidence.reference,
         }
 
-    def evidence_snapshot(self) -> dict[str, Any]:
+    def evidence_snapshot(self) -> _typing.Dict[str, Any]:
         if self.evidence is None:
             raise RuntimeError("cannot create evidence before isolation is confirmed")
         self.evidence.validate()
@@ -143,7 +144,7 @@ class DockerWorkerIsolation:
     def __init__(
         self,
         config: DockerIsolationConfig,
-        runner: DockerCommandRunner | None = None,
+        runner: _typing.Union[DockerCommandRunner, None] = None,
     ) -> None:
         config.validate()
         self._config = config
@@ -191,7 +192,7 @@ class DockerWorkerIsolation:
             raise RuntimeError("Worker container is still running after Docker isolation")
         return final
 
-    def _find_container(self, worker_id: str) -> str | None:
+    def _find_container(self, worker_id: str) -> _typing.Union[str, None]:
         command = ["container", "ls", "--all", "--quiet", "--no-trunc"]
         for key, value in self._config.required_labels:
             command.extend(("--filter", f"label={key}={value}"))

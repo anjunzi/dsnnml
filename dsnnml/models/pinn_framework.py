@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import logging
+import typing as _typing
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
@@ -148,8 +149,8 @@ class MassConservationConstraint(AlgebraicConstraint):
     def __init__(
         self,
         Wf_idx: int = 2,
-        W_inlet_idx: int | None = None,
-        W_outlet_idx: int | None = None,
+        W_inlet_idx: _typing.Union[int, None] = None,
+        W_outlet_idx: _typing.Union[int, None] = None,
     ):
         self.Wf_idx = Wf_idx
         self.W_inlet_idx = W_inlet_idx
@@ -250,7 +251,7 @@ class EnergyBalanceConstraint(AlgebraicConstraint):
         T4_idx: int = 2,
         T3_idx: int = 4,
         Wf_idx: int = 2,
-        W_air_idx: int | None = None,
+        W_air_idx: _typing.Union[int, None] = None,
         cp: float = 1100.0,
         lhv: float = 42.8e6,
         eta_b: float = 0.98,
@@ -370,13 +371,13 @@ class GradNormWeightStrategy:
 
     def __init__(self, alpha: float = 1.5):
         self.alpha = alpha
-        self.initial_losses: dict[str, float] = {}
+        self.initial_losses: _typing.Dict[str, float] = {}
 
     def update_weights(
         self,
         log_weights: nn.ParameterDict,
-        losses: dict[str, torch.Tensor],
-        shared_params: list[nn.Parameter],
+        losses: _typing.Dict[str, torch.Tensor],
+        shared_params: _typing.List[nn.Parameter],
         optimizer: torch.optim.Optimizer,
     ) -> None:
         """
@@ -395,7 +396,7 @@ class GradNormWeightStrategy:
                 self.initial_losses[n] = max(losses[n].item(), 1e-8)
 
         # 计算各任务梯度范数
-        grad_norms: dict[str, torch.Tensor] = {}
+        grad_norms: _typing.Dict[str, torch.Tensor] = {}
         for n in names:
             weighted_loss = weights[n] * losses[n]
             grads = torch.autograd.grad(
@@ -471,12 +472,12 @@ class ReLoBRaLoWeightStrategy:
         self.rho = rho
         self.eps = eps
         self._gen = torch.Generator().manual_seed(seed)
-        self.initial_losses: dict[str, float] = {}
-        self.prev_losses: dict[str, float] = {}
-        self.prev_lambda: dict[str, float] = {}
+        self.initial_losses: _typing.Dict[str, float] = {}
+        self.prev_losses: _typing.Dict[str, float] = {}
+        self.prev_lambda: _typing.Dict[str, float] = {}
 
-    def _balanced(self, losses: dict[str, float], ref: dict[str, float],
-                  names: list[str], m: int) -> dict[str, float]:
+    def _balanced(self, losses: _typing.Dict[str, float], ref: _typing.Dict[str, float],
+                  names: _typing.List[str], m: int) -> _typing.Dict[str, float]:
         # m·softmax_i( L_i / (τ·L_ref_i) )
         scores = torch.tensor(
             [losses[n] / (self.temperature * max(ref[n], self.eps)) for n in names]
@@ -485,8 +486,8 @@ class ReLoBRaLoWeightStrategy:
         return {n: float(sm[i]) for i, n in enumerate(names)}
 
     def compute_weights(
-        self, losses: dict[str, torch.Tensor | float]
-    ) -> dict[str, float]:
+        self, losses: _typing.Dict[str, _typing.Union[torch.Tensor, float]]
+    ) -> _typing.Dict[str, float]:
         """ReLoBRaLo 核心：由各项损失值算出权重 dict（纯函数，不碰 Parameter）。
 
         通用——既供 `PINNConstraintFramework`（约束+data），也供独立 PINN（如 1D 热传导
@@ -509,7 +510,7 @@ class ReLoBRaLoWeightStrategy:
         bal_init = self._balanced(vals, self.initial_losses, names, m)
         rho_t = float(torch.bernoulli(torch.tensor(self.rho), generator=self._gen))
 
-        new_lambda: dict[str, float] = {}
+        new_lambda: _typing.Dict[str, float] = {}
         for n in names:
             hist = rho_t * self.prev_lambda.get(n, 1.0) + (1 - rho_t) * bal_init[n]
             lam = max(self.alpha * hist + (1 - self.alpha) * bal_prev[n], self.eps)
@@ -523,7 +524,7 @@ class ReLoBRaLoWeightStrategy:
         self,
         log_weights: nn.ParameterDict,
         log_weight_data: nn.Parameter,
-        losses: dict[str, torch.Tensor | float],
+        losses: _typing.Dict[str, _typing.Union[torch.Tensor, float]],
     ) -> None:
         """框架适配器：算权重并写入 log_weights / log_weight_data（含 data 项）。
 
@@ -548,9 +549,9 @@ class ReLoBRaLoWeightStrategy:
 @dataclass
 class PINNConfig:
     enabled: bool = True
-    equations: list[str] = field(default_factory=list)
+    equations: _typing.List[str] = field(default_factory=list)
     weight_strategy: str = "gradnorm"   # "gradnorm" | "relobralo" | "fixed"
-    fixed_weights: dict[str, float] = field(default_factory=dict)
+    fixed_weights: _typing.Dict[str, float] = field(default_factory=dict)
     lambda_data: float = 1.0
 
 
@@ -569,8 +570,8 @@ class PINNConstraintFramework(nn.Module):
     def __init__(
         self,
         base_model: nn.Module,
-        constraints: list[PhysicalConstraint],
-        config: PINNConfig | None = None,
+        constraints: _typing.List[PhysicalConstraint],
+        config: _typing.Union[PINNConfig, None] = None,
     ):
         super().__init__()
         self.base_model = base_model
@@ -621,8 +622,8 @@ class PINNConstraintFramework(nn.Module):
         self,
         x: torch.Tensor,
         y_true: torch.Tensor,
-        data_criterion: nn.Module | None = None,
-    ) -> tuple[torch.Tensor, dict[str, float]]:
+        data_criterion: _typing.Union[nn.Module, None] = None,
+    ) -> _typing.Tuple[torch.Tensor, _typing.Dict[str, float]]:
         """
         计算总损失 = 加权数据损失 + 加权物理约束损失。
 
@@ -645,7 +646,7 @@ class PINNConstraintFramework(nn.Module):
         w_data = self._weight("data", self.log_weight_data)
         loss_data = data_criterion(y_pred, y_true)
 
-        breakdown: dict[str, float] = {
+        breakdown: _typing.Dict[str, float] = {
             "loss_data": loss_data.item(),
             "weight_data": _w_val(w_data),
         }
@@ -661,7 +662,7 @@ class PINNConstraintFramework(nn.Module):
         breakdown["loss_total"] = total.item()
         return total, breakdown
 
-    def update_loss_weights(self, breakdown: dict[str, float]) -> None:
+    def update_loss_weights(self, breakdown: _typing.Dict[str, float]) -> None:
         """ReLoBRaLo 策略下，每步 backward 后用 breakdown 里的损失值更新权重。
 
         gradnorm 策略请改用 `self.gradnorm.update_weights(...)`（需 shared_params/optimizer）；
@@ -669,14 +670,14 @@ class PINNConstraintFramework(nn.Module):
         """
         if self.relobralo is None:
             return
-        losses: dict[str, float] = {"data": breakdown["loss_data"]}
+        losses: _typing.Dict[str, float] = {"data": breakdown["loss_data"]}
         for c in self.constraints:
             key = f"loss_{c.name}"
             if key in breakdown:
                 losses[c.name] = breakdown[key]
         self.relobralo.update_weights(self.log_weights, self.log_weight_data, losses)
 
-    def get_weight_optimizer_params(self) -> list[nn.Parameter]:
+    def get_weight_optimizer_params(self) -> _typing.List[nn.Parameter]:
         """
         返回权重参数列表，供 GradNorm 专用优化器使用。
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -32,7 +33,7 @@ _IDENTITY = "spiffe://dsnnml.local/fault-gate"
 _WORKER_ID = "fault-gate-worker-01"
 
 
-def run_remote_fault_gate(jobs_dir: Path) -> dict[str, Any]:
+def run_remote_fault_gate(jobs_dir: Path) -> _typing.Dict[str, Any]:
     """Run D1-D4 against a new dedicated ledger and return an audit report."""
     database = jobs_dir / "remote_control_plane.sqlite3"
     if database.exists():
@@ -294,7 +295,7 @@ def _verifier(*, confirmed_at: datetime, reference: str):
     )
 
 
-def _case(name: str, passed: bool, observed: dict[str, Any]) -> dict[str, Any]:
+def _case(name: str, passed: bool, observed: _typing.Dict[str, Any]) -> _typing.Dict[str, Any]:
     return {"name": name, "passed": bool(passed), "observed": observed}
 
 

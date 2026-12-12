@@ -20,7 +20,13 @@ _RUN_FIELDS = ("job_id", "order_id", "source_job_id", "root_job_id", "attempt", 
 
 
 def _binding(run, order):
-    return _fingerprint({"run": {key: run.get(key) for key in _RUN_FIELDS}, "order": order})
+    fields = {key: run.get(key) for key in _RUN_FIELDS}
+    # Preserve the byte identity of existing/local gates without this claim.
+    if "s3_projection_stage_claim" in run:
+        fields["s3_projection_stage_claim"] = run["s3_projection_stage_claim"]
+    if "s3_identification_stage_claim" in run:
+        fields["s3_identification_stage_claim"] = run["s3_identification_stage_claim"]
+    return _fingerprint({"run": fields, "order": order})
 
 
 def pending_gate(run, order, jobs_dir):

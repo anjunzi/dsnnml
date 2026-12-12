@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -38,11 +39,11 @@ class FieldSurrogateConfig:
     dense_dim: int                           # 稠密面矩阵维 D_dense（= RBF 目标）
     coord_dim: int                           # 坐标维（2=环面 / 3=空间）
     n_vars: int = 1                          # 每节点界面变量数（口径甲：4=Pt/Tt/W/α）
-    hidden_dims: list[int] = field(default_factory=lambda: [256, 128, 64])
+    hidden_dims: _typing.List[int] = field(default_factory=lambda: [256, 128, 64])
     seq_len: int = 200
     dropout: float = 0.1
-    cond_variables: list[str] = field(default_factory=list)
-    field_variables: list[str] = field(default_factory=list)
+    cond_variables: _typing.List[str] = field(default_factory=list)
+    field_variables: _typing.List[str] = field(default_factory=list)
 
 
 class FieldSurrogateReport(NamedTuple):
@@ -93,15 +94,15 @@ class FieldSurrogate(nn.Module):
         *,
         cond_dim: int,
         n_vars: int = 1,
-        n_modes: int | None = None,
+        n_modes: _typing.Union[int, None] = None,
         energy_threshold: float = 0.99,
-        hidden_dims: list[int] | None = None,
+        hidden_dims: _typing.Union[_typing.List[int], None] = None,
         seq_len: int = 200,
         dropout: float = 0.1,
         rbf_use_samples: bool = True,
-        cond_variables: list[str] | None = None,
-        field_variables: list[str] | None = None,
-    ) -> tuple[FieldSurrogate, FieldSurrogateReport]:
+        cond_variables: _typing.Union[_typing.List[str], None] = None,
+        field_variables: _typing.Union[_typing.List[str], None] = None,
+    ) -> _typing.Tuple[FieldSurrogate, FieldSurrogateReport]:
         """一站式装配：fit POD（粗网格场快照）→ fit RBF（粗→稠密）→ 搭 LSTM。
 
         snapshots: (N, S_nodes·n_vars) 粗网格场快照（node-major 扁平：节点 0 的各变量相邻）；
@@ -222,10 +223,10 @@ class FieldSurrogateStepWrapper(nn.Module):
             field = ch.reshape(1, self.dense_dim)            # (1,G·V)
         return (field, *new_states)
 
-    def input_names(self) -> list[str]:
+    def input_names(self) -> _typing.List[str]:
         return self.lstm_step.input_names()                  # x_t,h_0,c_0,…
 
-    def output_names(self) -> list[str]:
+    def output_names(self) -> _typing.List[str]:
         names = ["field_t"]
         for i in range(self.num_layers):
             names += [f"h_{i}_new", f"c_{i}_new"]
@@ -233,7 +234,7 @@ class FieldSurrogateStepWrapper(nn.Module):
 
     def dummy_inputs(self, device: torch.device = torch.device("cpu")):
         x_t = torch.randn(1, self.cond_dim, device=device)
-        hc: list[torch.Tensor] = []
+        hc: _typing.List[torch.Tensor] = []
         for dim in self.hidden_dims:
             hc.append(torch.zeros(1, 1, dim, device=device))
             hc.append(torch.zeros(1, 1, dim, device=device))

@@ -9,6 +9,8 @@ from dsnnml.domain.execution import ExecutionShape
 
 
 def retraining_supported(profile=None):
+    if profile is not None and profile.shape is ExecutionShape.IMAGE_CLASSIFICATION:
+        return False  # This first image route supports newly submitted fresh orders only.
     if profile is not None and any(node.component in {"PODProjection", "PODIdentification"} for node in profile.graph.nodes):
         return False  # Model-driven construction, not fresh neural-network training.
     if profile is not None and profile.shape is ExecutionShape.SAC_SIMULATION:
@@ -21,6 +23,8 @@ def retraining_supported(profile=None):
 def initialization_policies(profile=None):
     from dsnnml.domain.onnx_initialization import import_initialization_supported
 
+    if profile is not None and profile.shape is ExecutionShape.IMAGE_CLASSIFICATION:
+        return ["fresh"]
     policies = ["runtime_policy"]
     if retraining_supported(profile) and (profile is None or not any(
         "incremental" in node.parameters for node in profile.graph.nodes

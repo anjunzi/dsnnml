@@ -1,7 +1,8 @@
 """POD projection node implementation for admitted standalone CPU orders.
 
 Runs inside the existing node execution boundary, not a second job system.
-Retry reuses a verified completed stage or rebuilds deterministically, not training.
+Local retry may rebuild; owned S3 retry strictly imports a completed stage in
+the stage store before this executor is entered. Neither path trains a model.
 """
 
 import json

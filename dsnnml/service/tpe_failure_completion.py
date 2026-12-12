@@ -3,7 +3,8 @@
 import copy
 import hashlib
 import os
-from datetime import datetime, timezone
+from datetime import datetime
+from datetime import timezone
 from pathlib import Path
 
 from dsnnml._paths import io_path, plain_path

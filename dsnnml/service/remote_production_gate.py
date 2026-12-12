@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import re
+import typing as _typing
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from dsnnml.service.remote_evidence_record import (
     TARGET_EVIDENCE_KINDS,
@@ -47,8 +49,8 @@ def build_remote_production_gate(
     fault_gate_path: Path,
     evidence_manifest_path: Path,
     *,
-    generated_at: datetime | None = None,
-) -> dict[str, Any]:
+    generated_at: _typing.Union[datetime, None] = None,
+) -> _typing.Dict[str, Any]:
     """Validate all R4.4 evidence and produce one immutable gate decision."""
     preflight = _load_object(preflight_path, "deployment preflight report")
     fault_gate = _load_object(fault_gate_path, "D1-D4 fault gate report")
@@ -93,7 +95,7 @@ def build_remote_production_gate(
     }
 
 
-def _validate_preflight(report: Mapping[str, Any]) -> None:
+def _validate_preflight(report: _typing.Mapping[str, Any]) -> None:
     _require_exact_keys(
         report,
         {
@@ -108,8 +110,8 @@ def _validate_preflight(report: Mapping[str, Any]) -> None:
         },
         "deployment preflight report",
     )
-    if report.get("schema_version") != "1.1":
-        raise ValueError("deployment preflight report requires schema_version 1.1")
+    if report.get("schema_version") != "3.0":
+        raise ValueError("deployment preflight report requires schema_version 3.0")
     if report.get("scope") != "ubuntu_docker_read_only_preflight":
         raise ValueError("deployment preflight report scope is invalid")
     if report.get("remote_executor_registered") is not False:
@@ -140,7 +142,7 @@ def _validate_preflight(report: Mapping[str, Any]) -> None:
         raise ValueError("deployment preflight passed flag is inconsistent")
 
 
-def _validate_fault_gate(report: Mapping[str, Any]) -> None:
+def _validate_fault_gate(report: _typing.Mapping[str, Any]) -> None:
     _require_exact_keys(
         report,
         {
@@ -166,12 +168,12 @@ def _validate_fault_gate(report: Mapping[str, Any]) -> None:
 
 
 def _validate_manifest(
-    manifest: Mapping[str, Any],
+    manifest: _typing.Mapping[str, Any],
     bundle_dir: Path,
     *,
     preflight_hash: str,
     fault_gate_hash: str,
-) -> dict[str, Mapping[str, Any]]:
+) -> _typing.Dict[str, _typing.Mapping[str, Any]]:
     _require_exact_keys(
         manifest,
         {
@@ -246,13 +248,13 @@ def _validate_manifest(
 
 
 def _validate_evidence_file(
-    item: Mapping[str, Any],
+    item: _typing.Mapping[str, Any],
     bundle_dir: Path,
     scenario_id: str,
     *,
     environment: str,
     code_version: str,
-) -> Mapping[str, Any]:
+) -> _typing.Mapping[str, Any]:
     _require_exact_keys(item, {"kind", "path", "sha256"}, f"{scenario_id} evidence")
     expected = item["sha256"]
     if not isinstance(expected, str) or not _SHA256.fullmatch(expected):
@@ -272,7 +274,7 @@ def _validate_evidence_file(
     return record
 
 
-def _validate_named_results(rows: Any, expected: frozenset[str], key: str, label: str) -> None:
+def _validate_named_results(rows: Any, expected: _typing.FrozenSet[str], key: str, label: str) -> None:
     if not isinstance(rows, list) or any(not isinstance(row, Mapping) for row in rows):
         raise ValueError(f"{label} results must be an array of objects")
     names = [row.get(key) for row in rows]
@@ -282,7 +284,7 @@ def _validate_named_results(rows: Any, expected: frozenset[str], key: str, label
         raise ValueError(f"{label} passed values must be boolean")
 
 
-def _load_object(path: Path, label: str) -> dict[str, Any]:
+def _load_object(path: Path, label: str) -> _typing.Dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"{label} is not a file: {path}")
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -291,7 +293,7 @@ def _load_object(path: Path, label: str) -> dict[str, Any]:
     return payload
 
 
-def _require_exact_keys(value: Mapping[str, Any], expected: set[str], label: str) -> None:
+def _require_exact_keys(value: _typing.Mapping[str, Any], expected: _typing.Set[str], label: str) -> None:
     if set(value) != expected:
         raise ValueError(f"{label} contains unknown or missing fields")
 
@@ -312,7 +314,7 @@ def _file_sha256(path: Path) -> str:
     return file_sha256(path)
 
 
-def _check(check_id: str, passed: bool) -> dict[str, Any]:
+def _check(check_id: str, passed: bool) -> _typing.Dict[str, Any]:
     return {"check_id": check_id, "passed": passed}
 
 

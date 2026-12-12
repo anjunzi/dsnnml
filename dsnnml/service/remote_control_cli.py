@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import typing as _typing
 from pathlib import Path
 from typing import Sequence
 
@@ -53,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: _typing.Union[Sequence[str], None] = None) -> int:
     args = build_parser().parse_args(argv)
     password = _read_password(args.server_private_key_password_file)
     ssl_context, tls_report = build_remote_control_ssl_context(
@@ -110,7 +111,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _read_password(path: Path | None) -> str | None:
+def _read_password(path: _typing.Union[Path, None]) -> _typing.Union[str, None]:
     if path is None:
         return None
     if not path.is_file():

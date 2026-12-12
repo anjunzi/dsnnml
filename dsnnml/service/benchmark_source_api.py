@@ -1,7 +1,7 @@
 """Pinned Parquet and owned ONNX benchmark HTTP delivery."""
-
 import sqlite3
-from typing import List, Literal
+import typing as _typing
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -20,21 +20,21 @@ from dsnnml.service.schemas import ApiErrorResponse
 class BenchmarkSourceCase(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
     name: str = Field(..., min_length=1, max_length=128, description="评估用例名称。")
-    metrics: List[BenchmarkMetric] = Field(..., min_length=1, max_length=6, description="固定指标及声明阈值，指标不可重复。")
+    metrics: _typing.List[BenchmarkMetric] = Field(..., min_length=1, max_length=6, description="固定指标及声明阈值，指标不可重复。")
     pass_rule: Literal["all", "any", "atleast"] = Field("all", description="全部、任一或至少指定数量指标达标。")
     min_pass: StrictInt = Field(1, ge=1, le=6, description="atleast时有效且不超过指标数；其它规则固定1。")
     output_index: StrictInt = Field(..., ge=0, le=4095, description="模型输出向量中用于比较的列下标，从0开始。")
     output_name: str = Field(..., min_length=1, max_length=128, description="声明输出变量名称。")
     output_unit: str = Field(..., min_length=1, max_length=128, description="声明输出单位，不自动认证或换算。")
-    input_names: List[str] = Field(..., min_length=1, max_length=32, description="按模型输入顺序声明的唯一变量名称。")
-    input_units: List[str] = Field(..., min_length=1, max_length=32, description="按输入顺序声明单位，长度必须匹配。")
+    input_names: _typing.List[str] = Field(..., min_length=1, max_length=32, description="按模型输入顺序声明的唯一变量名称。")
+    input_units: _typing.List[str] = Field(..., min_length=1, max_length=32, description="按输入顺序声明单位，长度必须匹配。")
 
 
 class BenchmarkSourceRequest(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
     model_sha256: str = Field(..., pattern=r"^[0-9a-f]{64}$", description="来源Run当前ONNX交付完整字节SHA256，不含前缀。")
     artifact: ParquetCoverageArtifact = Field(..., description="已授权物化的本地固定摘要Parquet，最多8MiB。")
-    input_columns: List[str] = Field(..., min_length=1, max_length=32, description="原始输入列名，顺序就是模型输入顺序，不重命名或造窗。")
+    input_columns: _typing.List[str] = Field(..., min_length=1, max_length=32, description="原始输入列名，顺序就是模型输入顺序，不重命名或造窗。")
     target_column: str = Field(..., min_length=1, max_length=128, description="单一真值列名，不能同时作为输入列。")
     row_start: StrictInt = Field(..., ge=0, description="包含的物理起始行，不按时间排序。")
     row_stop: StrictInt = Field(..., gt=0, description="不包含的物理结束行；本次最多2048行。")
@@ -45,7 +45,7 @@ class BenchmarkSourceResponse(BaseModel):
     contract: Literal["service-parquet-benchmark-v1"] = Field(..., description="固定Parquet及服务模型来源报告合同。")
     evaluation: BenchmarkServiceEvidence = Field(..., description="完整保留摘要的服务执行证据与实际推理数值子报告。")
     dataset: CoverageSourceEvidence = Field(..., description="实际文件摘要、版本、物理行和列选择证据。")
-    input_columns: List[str] = Field(..., description="实际输入列顺序。")
+    input_columns: _typing.List[str] = Field(..., description="实际输入列顺序。")
     target_column: str = Field(..., description="实际真值列。")
     dataset_binding_verified: bool = Field(..., description="成功为true，只验证取值来自固定文件字节。")
     dataset_contract_verified: bool = Field(..., description="固定false，不认证完整训练数据合同。")
@@ -76,7 +76,9 @@ def evaluate(job_id: str, body: BenchmarkSourceRequest, request: Request):
 
 
 def _store(request):
-    return AnalysisReportStore(request.app.state.manager.jobs_dir / "benchmark_source_reports", contract="service-parquet-benchmark-v1")
+    manager = request.app.state.manager
+    return AnalysisReportStore(manager.jobs_dir / "benchmark_source_reports", contract="service-parquet-benchmark-v1",
+                               access_guard=getattr(manager, "validate_storage_read", None))
 
 
 @router.post("/{job_id}/reports", status_code=201, response_model=BenchmarkReportRef, summary="执行并保存来源绑定Benchmark报告")

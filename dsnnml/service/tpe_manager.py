@@ -288,6 +288,7 @@ def reconcile_terminal(manager, info):
 
     from dsnnml.service import tpe_failure_completion as failure
     from dsnnml.service import tpe_stage_cancellation as stage
+    from dsnnml.service.linux_tpe_postexport import close_postexport_gap
     from dsnnml.service.linux_tpe_preexport import close_preexport_failure
     from dsnnml.service.tpe_attempt_evidence import _read
     from dsnnml.service.tpe_journal import _bytes
@@ -307,6 +308,7 @@ def reconcile_terminal(manager, info):
         # validation; those consumers must still use their complete inspectors.
         return
     handlers = {
+        "tpe-postexport-failure-completion": close_postexport_gap,
         "tpe-selection-failure-completion": close_selection_failure,
         "tpe-preexport-failure-completion": close_preexport_failure,
         "tpe-failure-completion": failure.close_training_retry_failure,

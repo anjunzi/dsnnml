@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-production-service.schema.json",
+  "title": "S3 production input maintainer configuration",
+  "description": "维护者配置，不是HTTP请求或授权签名。运行时另验独立批准SHA-256、文件上限256KiB、绝对路径/链接、前缀、固定版本、总大小256MiB、重复来源与实际读取权限；凭据只经专用环境注入。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "profile", "cache_root", "approved_sources"],
+  "properties": {
+    "schema_version": {"const": "s3-production-service-v1"},
+    "cache_root": {"type": "string", "minLength": 1, "description": "私有绝对缓存目录；不能为磁盘根、符号链接/junction或与启动任务目录重叠。"},
+    "profile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "endpoint_url", "bucket", "read_prefixes"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+        "endpoint_url": {"type": "string", "pattern": "^https://", "description": "维护者批准的HTTPS origin，不能含用户名/密码、查询、片段或业务路径。"},
+        "bucket": {"type": "string", "minLength": 3, "maxLength": 63, "pattern": "^[a-z0-9][a-z0-9.-]*[a-z0-9]$"},
+        "read_prefixes": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1, "pattern": "/$"}},
+        "write_prefixes": {"type": "array", "maxItems": 0, "default": [], "description": "输入配置不允许写范围；服务端仍必须使用只读权限策略。"},
+        "region": {"type": "string", "pattern": "^[a-z0-9-]{1,64}$", "default": "us-east-1"},
+        "ca_bundle": {"type": ["string", "null"], "description": "受审CA绝对文件路径，或null使用系统信任；不能关闭验证。"},
+        "max_object_bytes": {"type": "integer", "minimum": 1, "maximum": 5368709120, "default": 67108864},
+        "max_publication_bytes": {"type": "integer", "minimum": 1, "default": 268435456, "description": "复用传输profile字段；本输入配置不授发布权限。"},
+        "transfer_timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 600, "default": 60}
+      }
+    },
+    "approved_sources": {
+      "type": "array", "minItems": 1, "maxItems": 32,
+      "description": "逐对象维护者批准；不等于任意模型执行许可。另支持独立ModalTruncationCompensator的modal-supervision-npz-v1单NPZ：固定基底、快照与互斥train/validation/holdout行，CPU/fresh/ONNX；原训练、数值和严格epoch恢复规则保持，不重拟合基底、不开放任意架构、搜索或GPU。",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["artifact", "size_bytes"],
+        "properties": {
+          "size_bytes": {"type": "integer", "minimum": 1, "maximum": 268435456},
+          "artifact": {
+            "type": "object", "additionalProperties": false,
+            "required": ["artifact_id", "uri", "format", "version", "checksum"],
+            "properties": {
+              "artifact_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "uri": {"type": "string", "pattern": "^s3://", "description": "精确桶/key及唯一非null versionId；运行时检查编码与profile范围。"},
+              "kind": {"const": "dataset", "default": "dataset"},
+              "format": {"enum": ["parquet", "npz"], "description": "Parquet用于预置LSTM或独立POD/DMD快照；POD/DMD采用CPU/fresh/bundle，retry仅复用各自完整验证的直接来源阶段，不重新拟合或互用恢复凭据。NPZ用于受控CNN、固定FieldSurrogate、预置Transformer异常检测、预置SAC模拟环境、预置POD/GNN/PODDecoder共享对象，或独立Krylov/平衡截断continuous-lti-v1矩阵。ROM采用CPU/fresh/bundle；严格阶段retry需实际投影、原矩阵/状态/报告及停止和祖先凭据一致，不补造旧包证据或重新降阶。另支持PODProjection三份专用source/basis/trajectory NPZ独立固定版本，CPU/runtime_policy/bundle，不训练或fresh，S3投影retry仅复用直接完成阶段，核验逐代来源/专用停止凭据与固定包，不自动重建或跳过损坏祖先。另支持PODIdentification固定基底与连续编号training/evaluation轨迹NPZ，共3至32个受控端口；CPU/runtime_policy/bundle，最小二乘辨识，不重新拟合基底，S3严格retry仅复用数值状态、直接完成阶段和逐代专用停止/Run凭据均通过的来源，不重新辨识、不借其它祖先；部分导入失败保留产物但不得绕过缺失阶段。各自按合同校验，不自动允许任意组合/多文件。"},
+              "version": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+              "metadata": {"type": "object", "description": "完整数据声明参与来源身份，不应包含凭据；不能用于启用隐藏下载或恢复。"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

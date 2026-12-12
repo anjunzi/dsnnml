@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass, replace
 
 import torch
@@ -24,15 +25,15 @@ import torch.nn.functional as F
 class SACConfig:
     state_dim: int
     action_dim: int
-    hidden: int | None = 256
+    hidden: _typing.Union[int, None] = 256
     gamma: float = 0.99
     tau: float = 0.005
     lr: float = 3e-4
-    target_entropy: float | None = None      # 默认 −action_dim
+    target_entropy: _typing.Union[float, None] = None      # 默认 −action_dim
     action_low: float = -1.0
     action_high: float = 1.0
     device: str = "cpu"
-    component_definition: dict | None = None
+    component_definition: _typing.Union[dict, None] = None
 
 
 def _mlp(in_dim: int, hidden: int, out_dim: int) -> nn.Sequential:

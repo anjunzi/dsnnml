@@ -12,11 +12,12 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import typing as _typing
 import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import BinaryIO, Protocol
-from urllib.parse import quote, urlparse, urlunparse
+from urllib.parse import parse_qs, quote, urlparse, urlunparse
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.node_runner import NodeExecutionRequest, NodeExecutionResult
@@ -46,6 +47,8 @@ class RemoteArtifactStore(Protocol):
 
     ``publish_file`` must be idempotent for an existing object with the same
     checksum and must not expose a partially written object at the final URI.
+    Versioned S3 adapters return the same location pinned to its confirmed
+    version; existing immutable HTTPS/loopback adapters return None.
     """
 
     def open_reader(self, uri: str) -> BinaryIO: ...
@@ -56,7 +59,7 @@ class RemoteArtifactStore(Protocol):
         destination_uri: str,
         *,
         checksum: str,
-    ) -> None: ...
+    ) -> _typing.Union[str, None]: ...
 
 
 class RemoteMaterializationError(RuntimeError):
@@ -109,7 +112,7 @@ class RemoteArtifactMaterializer:
 
     def __init__(
         self,
-        workspace_root: str | Path,
+        workspace_root: _typing.Union[str, Path],
         store: RemoteArtifactStore,
         *,
         max_input_bytes: int = 100 * 1024 * 1024 * 1024,
@@ -227,11 +230,20 @@ class RemoteArtifactMaterializer:
             checksum = f"sha256:{digest}"
             destination_uri = self._output_uri(task, port, digest, artifact.format)
             try:
-                self._store.publish_file(
+                published_uri = self._store.publish_file(
                     source,
                     destination_uri,
                     checksum=checksum,
                 )
+                if published_uri is not None:
+                    original = urlparse(destination_uri)
+                    pinned = urlparse(published_uri)
+                    query = parse_qs(pinned.query, keep_blank_values=True, strict_parsing=True)
+                    if (pinned.scheme != "s3" or pinned._replace(query="") != original
+                            or set(query) != {"versionId"} or len(query["versionId"]) != 1
+                            or not query["versionId"][0].strip() or query["versionId"][0] == "null"):
+                        raise ValueError("publication returned an invalid fixed-version identity")
+                    destination_uri = published_uri
             except Exception as exc:
                 raise RemoteMaterializationError(
                     "remote node output publication failed",

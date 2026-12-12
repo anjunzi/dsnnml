@@ -4,7 +4,6 @@ import hashlib
 import json
 from pathlib import Path
 
-
 CHECKS = ["registered_files", "dataset_binding", "source_identity", "feature_structure", "feature_descriptor",
           "model_and_optimizer_payload", "selected_model_binding"]
 PENDING = ["feature_values_recomputed", "onnx_prediction_parity", "actual_recovery",
@@ -36,8 +35,15 @@ def inspect_existing(request):
     """Called only in a bounded child with service-owned authority and file pins."""
     from dsnnml.domain.cnn_temporal_graph import normalize_cnn_temporal_recipe
     from dsnnml.service.candidate_parent import _read_file
+    from dsnnml.service.cnn_temporal_observation import producer_implementation
     from dsnnml.service.cnn_temporal_source import _hash, load_cnn_temporal_source
-    from dsnnml.service.cnn_temporal_stage import CONTRACT, MAX_FEATURE_BYTES, MAX_FILE_BYTES, TemporalFeatureStage, _implementation, _read_stage
+    from dsnnml.service.cnn_temporal_stage import (
+        CONTRACT,
+        MAX_FEATURE_BYTES,
+        MAX_FILE_BYTES,
+        TemporalFeatureStage,
+        _read_stage,
+    )
     from dsnnml.service.cnn_temporal_validation import load_cnn_temporal_data
 
     job_id = request["job_id"]
@@ -72,13 +78,14 @@ def inspect_existing(request):
             "target_mean": mean.tolist(), "target_scale": scale.tolist(),
             "window_counts": {name: len(rows) for name, rows in data.target_indices.items()},
             "extraction_batch_size": graph["metadata"]["cnn_temporal_execution"]["extraction_batch_size"],
-            "implementation": _implementation()}
-        descriptor["stage_identity"] = _hash(descriptor)
+        }
         pinned = next(item for item in request["files"] if item["relative_path"] == "cnn_temporal_features.npz")
         path = root / "cnn_temporal_features.npz"
         raw = _read_file(path, MAX_FILE_BYTES, missing_code="PARENT_ARTIFACT_MISSING")
         if len(raw) != pinned["size_bytes"] or hashlib.sha256(raw).hexdigest() != pinned["sha256"]:
             raise ValueError("feature changed after file observation")
+        descriptor["implementation"] = producer_implementation(raw)
+        descriptor["stage_identity"] = _hash(descriptor)
         features = _read_stage(raw, descriptor)  # Headers bounded before allocation, no pickle.
         # Bind the independently rebuilt descriptor to the successful stage too.
         stage_matched = False

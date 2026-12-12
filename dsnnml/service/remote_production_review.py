@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import typing as _typing
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -22,8 +23,8 @@ def seal_remote_production_review(
     record_paths: Sequence[Path],
     manifest_output: Path,
     gate_output: Path,
-    generated_at: datetime | None = None,
-) -> tuple[dict[str, Any], dict[str, Any]]:
+    generated_at: _typing.Union[datetime, None] = None,
+) -> _typing.Tuple[_typing.Dict[str, Any], _typing.Dict[str, Any]]:
     """Validate both outputs before sealing them as immutable JSON files."""
     bundle_dir = manifest_output.parent.resolve()
     if gate_output.parent.resolve() != bundle_dir:

@@ -21,8 +21,14 @@ def read_benchmark_source(manager, job_id, model_sha256):
             or run.get("internal_execution_contract") or order.get("requested_delivery_format") != "onnx"):
         raise ValueError("benchmark requires successful owned ONNX delivery")
     raw, evidence = read_sensitivity_source(manager, job_id, model_sha256)
-    disk_order = json.loads(_read_file(manager.order_path(job_id), 8 * 1024 * 1024,
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    guard = getattr(manager, "validate_storage_read", None) or require_independent_path
+    order_path = manager.order_path(job_id)
+    guard(order_path)
+    disk_order = json.loads(_read_file(order_path, 8 * 1024 * 1024,
                                       missing_code="BENCHMARK_SOURCE_MISSING"))
+    guard(order_path)
     if disk_order != order or manager._orders.get_run_with_order(job_id) != record:
         raise ValueError("benchmark source differs from authority")
     evidence.update(order_id=order["order_id"], authoritative_order_sha256=_digest(order),

@@ -1,0 +1,15 @@
+{
+  "schema_version": "s3-publication-service-v1",
+  "profile": {
+    "name": "model-output",
+    "endpoint_url": "https://storage.example.invalid",
+    "bucket": "algorithm-test",
+    "read_prefixes": ["models/approved/"],
+    "write_prefixes": ["models/approved/"],
+    "region": "us-east-1",
+    "ca_bundle": null,
+    "max_object_bytes": 67108864,
+    "max_publication_bytes": 268435456,
+    "transfer_timeout_seconds": 60
+  }
+}

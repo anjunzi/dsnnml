@@ -19,10 +19,12 @@ def checkpoint_identity(component, node_id, execution_fingerprint):
     return stem, expected
 
 
-def read_manifest(path):
+def read_manifest(path, *, read_guard=None):
     """Bound metadata reads and reject symlink/junction redirection."""
     try:
         path = io_path(path)
+        if read_guard is not None:
+            read_guard(plain_path(path))
         if plain_path(path.resolve(strict=True)) != plain_path(path):
             return None, "manifest_external"
         if not path.is_file():
@@ -31,6 +33,8 @@ def read_manifest(path):
             return None, "manifest_too_large"
         with path.open("rb") as stream:
             raw = stream.read(MANIFEST_LIMIT + 1)
+        if read_guard is not None:
+            read_guard(plain_path(path))
         if len(raw) > MANIFEST_LIMIT:
             return None, "manifest_too_large"
         value = json.loads(raw.decode("utf-8"))
@@ -41,7 +45,7 @@ def read_manifest(path):
     return (value, "read") if isinstance(value, dict) else (None, "manifest_invalid")
 
 
-def inspect_checkpoint(source_root, component, node_id, execution_fingerprint, *, consume=None):
+def inspect_checkpoint(source_root, component, node_id, execution_fingerprint, *, consume=None, read_guard=None):
     """Verify identity, generation and digest. Optional consume(bytes) limits preview IO.
 
     A passed result is an observation, not a snapshot or a payload/restore guarantee.
@@ -51,12 +55,14 @@ def inspect_checkpoint(source_root, component, node_id, execution_fingerprint, *
         return None, None, "not_requested"
     try:
         source = io_path(source_root)
+        if read_guard is not None:
+            read_guard(plain_path(source))
         if plain_path(source.resolve(strict=True)) != plain_path(source) or not source.is_dir():
             return None, None, "source_missing"
     except (OSError, ValueError, RuntimeError):
         return None, None, "source_missing"
     stem, expected = checkpoint_identity(component, node_id, execution_fingerprint)
-    manifest, status = read_manifest(source / f"{stem}-resume.json")
+    manifest, status = read_manifest(source / f"{stem}-resume.json", read_guard=read_guard)
     if manifest is None:
         return None, None, status
     for key, value in expected.items():
@@ -67,6 +73,8 @@ def inspect_checkpoint(source_root, component, node_id, execution_fingerprint, *
         return None, manifest, "checkpoint_name_invalid"
     path = source / name
     try:
+        if read_guard is not None:
+            read_guard(plain_path(path))
         if plain_path(path.resolve(strict=True)) != plain_path(path) or not path.is_file():
             return None, manifest, "checkpoint_missing_or_external"
         size = manifest.get("size_bytes")
@@ -86,6 +94,8 @@ def inspect_checkpoint(source_root, component, node_id, execution_fingerprint, *
                 if count > size:
                     return None, manifest, "checkpoint_size_mismatch"
                 digest.update(chunk)
+        if read_guard is not None:
+            read_guard(plain_path(path))
         if consume is not None:
             consume(0)
         if count != size:

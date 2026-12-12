@@ -22,14 +22,15 @@ class FieldAssessmentDataError(ValueError):
 
 
 @contextmanager
-def open_field_assessment_data(value, *, parent, stride, check=lambda point: None):
+def open_field_assessment_data(value, *, parent, stride, check=lambda point: None, read_guard=None):
     """Shared preview/runtime file, spatial and test-work-budget validation."""
     config = parent.config
     spatial = field_coordinate_identity(parent.rbf.source_coords.numpy(), parent.rbf.target_coords.numpy(),
         condition_variables=config.cond_variables, field_variables=config.field_variables,
         check=lambda: check("field_assessment_coordinates"))
     with open_field_candidate_data(value, sequence_length=config.seq_len, stride=stride,
-            condition_variables=config.cond_variables, field_variables=config.field_variables, check=check) as (ref, arrays, identity):
+            condition_variables=config.cond_variables, field_variables=config.field_variables,
+            check=check, read_guard=read_guard) as (ref, arrays, identity):
         if identity["spatial_sha256"] != spatial:
             raise ValueError("field assessment coordinate identity differs from parent")
         plan = _plans(len(arrays["conditions"]), config.seq_len, stride)[2]
@@ -40,16 +41,31 @@ def open_field_assessment_data(value, *, parent, stride, check=lambda point: Non
 
 def validate_field_assessment_files(spec, *, parent, stride, check=lambda point: None):
     """No model execution or writes; return only fully verified role summaries."""
+    from dsnnml.inference.storage_scope import require_independent_path
+
     if not isinstance(spec, dict) or set(spec) != {"retention_data", "adaptation_data"}:
         raise ValueError("field assessment requires both fixed test roles")
-    files = {}
+    files, observed = {}, {}
     for role in ("retention_data", "adaptation_data"):
+        observed[role] = set()
+
+        def guard(path):
+            require_independent_path(path)
+            observed[role].add(path)
+
         try:
-            with open_field_assessment_data(spec[role], parent=parent, stride=stride, check=check) as (ref, _, _, plan):
+            with open_field_assessment_data(spec[role], parent=parent, stride=stride,
+                                             check=check, read_guard=guard) as (ref, _, _, plan):
                 details = {"artifact_id": ref.artifact_id, "checksum": ref.checksum,
                     "test_samples": plan[5] * parent.config.seq_len,
                     "sample_unit": "window_step", "test_windows": plan[5]}
             files[role] = details  # Includes the successful-use exit checksum.
+        except (ValueError, OSError) as exc:
+            raise FieldAssessmentDataError(role) from exc
+    for role, paths in observed.items():
+        try:
+            for path in paths:
+                require_independent_path(path)
         except (ValueError, OSError) as exc:
             raise FieldAssessmentDataError(role) from exc
     return files
@@ -116,6 +132,14 @@ def evaluate_field_model(model, artifact, *, parent, stride, check=lambda point:
 
 def compare_field_models(parent_model, candidate_model, spec, *, parent, stride, check=lambda point: None):
     """Compare authenticated service models; overlapping windows are not independent samples."""
+    from dsnnml.inference.storage_scope import require_independent_path
+
+    observed = set()
+
+    def guard(path):
+        require_independent_path(path)
+        observed.add(path)
+
     config = parent.config
     validate_assessment(spec, {"condition_variables": config.cond_variables,
         "field_variables": config.field_variables}, "FieldSurrogate")
@@ -128,7 +152,8 @@ def compare_field_models(parent_model, candidate_model, spec, *, parent, stride,
               "model_sha256": dict(zip(("parent", "candidate"), (hashlib.sha256(value).hexdigest() for value in models))),
               "datasets": {}}
     for role in ("retention_data", "adaptation_data"):
-        with open_field_assessment_data(spec[role], parent=parent, stride=stride, check=check) as (ref, arrays, identity, plan):
+        with open_field_assessment_data(spec[role], parent=parent, stride=stride,
+                                         check=check, read_guard=guard) as (ref, arrays, identity, plan):
             results = [metrics.per_variable for metrics, _ in _test_metrics(runtime, arrays, plan, config, stride, check)]
             comparison = {name: {"parent_rmse": results[0][name]["rmse"], "candidate_rmse": results[1][name]["rmse"],
                 "rmse_increase": results[1][name]["rmse"] - results[0][name]["rmse"],
@@ -138,4 +163,6 @@ def compare_field_models(parent_model, candidate_model, spec, *, parent, stride,
                 "overlapping_windows": stride < config.seq_len, "parent_metrics": results[0],
                 "candidate_metrics": results[1], "comparison": comparison}
     check("field_assessment_complete")
+    for path in observed:
+        require_independent_path(path)
     return report

@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import math
+import typing as _typing
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -100,7 +101,7 @@ def _interp_nan(col: np.ndarray) -> np.ndarray:
 class DataCleaner:
     """逐列异常值检测 + 缺失处理。"""
 
-    def __init__(self, config: CleanConfig | None = None):
+    def __init__(self, config: _typing.Union[CleanConfig, None] = None):
         self.config = config or CleanConfig()
         if self.config.outlier_method not in ("3sigma", "iqr", "grubbs"):
             raise ValueError("outlier_method 仅 3sigma/iqr/grubbs")
@@ -129,7 +130,7 @@ class DataCleaner:
             return out
         return _interp_nan(col)
 
-    def clean(self, X: torch.Tensor) -> tuple[torch.Tensor, CleanReport]:
+    def clean(self, X: torch.Tensor) -> _typing.Tuple[torch.Tensor, CleanReport]:
         """清洗 (T,) 或 (T, C)：先处理缺失，再检测+处理异常。返回 (清洗后, 报告)。"""
         x = X.detach().cpu().numpy().astype(np.float64)
         single = x.ndim == 1

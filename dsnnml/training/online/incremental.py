@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import math
+import typing as _typing
 from copy import deepcopy
 from dataclasses import dataclass
 from numbers import Real
@@ -43,7 +44,7 @@ class TriggerDecision:
 class IncrementalTrigger:
     """三级增量修正触发器（决策策略）。"""
 
-    def __init__(self, config: IncrementalConfig | None = None):
+    def __init__(self, config: _typing.Union[IncrementalConfig, None] = None):
         self.config = deepcopy(config) if config is not None else IncrementalConfig()
         self._validate_config()
 

@@ -7,6 +7,7 @@ import json
 import math
 import os
 import shutil
+import typing as _typing
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,10 +15,12 @@ from typing import Any
 
 from dsnnml._paths import io_path
 from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.export.torchscript import torchscript_export
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.service.node_runner import NodeExecutionContext, NodeExecutionResult
 
 
-def _parameters(context: NodeExecutionContext) -> dict[str, Any]:
+def _parameters(context: NodeExecutionContext) -> _typing.Dict[str, Any]:
     from dsnnml.domain.anomaly_parameters import resolve_anomaly_parameters
     return resolve_anomaly_parameters(context.parameters)
 
@@ -49,7 +52,7 @@ def _cancel(context: NodeExecutionContext, safe_point: str) -> None:
         context.cancellation_token.raise_if_requested(safe_point)
 
 
-def _write_json(path: Path, payload: dict[str, Any]) -> None:
+def _write_json(path: Path, payload: _typing.Dict[str, Any]) -> None:
     io_path(path.parent).mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     io_path(temporary).write_text(
@@ -278,6 +281,9 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
         else None
     )
     source_run_id = runtime.metadata.get("resume_source_run_id") or ""
+    strict_source = bool(source_run_id)
+    resume_rejection = ("anomaly S3 resume rejected: " if runtime.metadata.get("s3_strict_resume") is True
+                        else "anomaly explicit resume rejected: ")
     source_workspace = runtime.sibling_workspace(source_run_id) if source_run_id else None
     fingerprint, dataset_sha256 = _training_fingerprint(context, source_path, parameters)
     dataset_fingerprint = validated_fingerprint or anomaly_dataset_fingerprint(
@@ -329,21 +335,33 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
     completed_epoch = 0
     batch_progress = None
     resumed_batches = 0
+    progress_root = workspace / "checkpoints" / "in_progress"
+    require_independent_path(progress_root)
     resume_store = RunCheckpointStore(
-        workspace / "checkpoints" / "in_progress",
+        progress_root,
         component=context.component,
         node_id=context.node_id,
         execution_fingerprint=context.execution_fingerprint,
         run_id=runtime.run_id,
-        checkpoint_index=CheckpointIndex(workspace.parent) if incremental is None and not batch_interval and not search_mode else None,
+        checkpoint_index=CheckpointIndex(workspace.parent) if incremental is None and not batch_interval and not search_mode and not strict_source else None,
+        write_guard=require_independent_path,
+        read_guard=require_independent_path,
     )
-    # A same-Run retry is preferred over explicit or globally indexed sources.
+    # Explicit retries require the declared source, never a local/global
+    # substitute. Orders without a source retain their existing policy.
     resume_payload, local_status = resume_store.load(resume_store.root)
     if (batch_interval or search_mode) and resume_payload is None and local_status != "manifest_not_found":
         raise ValueError("anomaly local batch checkpoint is invalid: " + local_status)
     resume_status = "not_requested"
     resume_source_job_id = ""
-    if resume_payload is not None:
+    if strict_source:
+        # A declared retry is never satisfied by a local or global substitute.
+        # Keep checkpoint loading/semantic validation and the training loop shared.
+        resume_payload, resume_status = resume_store.load(source_workspace / "checkpoints" / "in_progress")
+        resume_source_job_id = source_run_id
+        if resume_payload is None:
+            raise ValueError(resume_rejection + resume_status)
+    elif resume_payload is not None:
         resume_status = local_status
         resume_source_job_id = runtime.run_id
     elif not search_mode:
@@ -398,6 +416,8 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
                     batch_progress = _cpu_state(resume_payload.get("batch_progress"))
                     resumed_batches = resume_payload["completed_batches"]
             except (KeyError, TypeError, ValueError, RuntimeError, AttributeError):
+                if strict_source:
+                    raise ValueError(resume_rejection + "checkpoint_state_invalid") from None
                 if batch_interval or search_mode:
                     raise ValueError("anomaly batch recovery state is invalid")
                 model.load_state_dict(initial_model)
@@ -410,6 +430,8 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
                 resume_status = "checkpoint_state_invalid"
     if (batch_interval or search_mode) and resume_payload is not None and resume_status != "restored":
         raise ValueError("anomaly batch recovery rejected: " + resume_status)
+    if strict_source and resume_status != "restored":
+        raise ValueError(resume_rejection + resume_status)
     if require_completed and (completed_epoch != parameters["epochs"] or batch_progress is not None):
         raise ValueError("selected anomaly candidate requires a complete checkpoint; retraining is forbidden")
     if completed_epoch == 0 and not resumed_batches:
@@ -570,14 +592,14 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
         # Keep gradient mode enabled during tracing to avoid the eval-only
         # fused Transformer kernel unsupported by the legacy ONNX exporter.
         with torch.enable_grad():
-            torch.onnx.export(
+            torchscript_export(
                 WindowDetector().eval(),
                 torch.zeros(1, data.seq_len * data.n_sensors),
                 str(io_path(temporary_model)),
                 input_names=["windows"],
                 output_names=["anomaly_results"],
                 dynamic_axes={"windows": {0: "batch"}, "anomaly_results": {0: "batch"}},
-                opset_version=17,
+                opset_version=17, dynamo=False,
             )
         session = ort.InferenceSession(str(io_path(temporary_model)), providers=["CPUExecutionProvider"])
         delivered_scores = []
@@ -713,6 +735,7 @@ def _execute_dataset(context, parameters, source_path, data, *, validated_finger
             "resume_supported": True,
             "resume_granularity": "completed_batch" if batch_interval else "completed_epoch",
             "resume_device_policy": ("CPU only; invalid candidate progress is rejected, never fresh fallback" if search_mode else
+                                     "explicit source required; invalid or incompatible progress is rejected, never fresh fallback" if strict_source else
                                      "CPU only; invalid direct progress is rejected" if batch_interval else
                                      "same device type and CUDA index; incompatible states restart from epoch 1"),
             **resume_info,

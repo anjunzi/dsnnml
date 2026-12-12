@@ -1,5 +1,5 @@
 # Production must provide a reviewed, digest-pinned CPython 3.8 image containing
-# the NVIDIA CUDA 12.1 and cuDNN runtimes. The host owns the NVIDIA kernel driver.
+# the NVIDIA CUDA 12.1 and reviewed cuDNN runtimes. Host driver acceptance is pending.
 ARG CUDA_PYTHON_BASE_IMAGE
 FROM ${CUDA_PYTHON_BASE_IMAGE}
 

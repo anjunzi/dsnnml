@@ -11,6 +11,8 @@ import re
 import tempfile
 from pathlib import Path
 
+from .storage_scope import require_independent_path
+
 MAX_MODEL_BYTES = 128 * 1024 * 1024
 
 
@@ -30,6 +32,7 @@ def validate_model_id(model_id):
 class ModelRegistry:
     def __init__(self, root):
         self.root = Path(root).absolute()
+        require_independent_path(self.root)
         if self.root.resolve() != self.root:
             raise RegistryError("推理登记目录不得重定向")
 
@@ -40,6 +43,7 @@ class ModelRegistry:
 
     @staticmethod
     def _plain(path):
+        require_independent_path(path)
         if path.resolve(strict=True) != path or path.is_symlink():
             raise RegistryError("推理登记文件不得重定向")
 
@@ -82,6 +86,7 @@ class ModelRegistry:
 
     def put(self, model_id, raw):
         """Publish once. Same ID/bytes is idempotent; never replace a completed directory."""
+        require_independent_path(self.root)
         destination = self.root / self._key(model_id)
         if not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_MODEL_BYTES:
             raise RegistryError("登记模型须为不超过128MiB的自包含ONNX字节")

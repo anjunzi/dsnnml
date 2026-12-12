@@ -8,10 +8,13 @@
 
 from __future__ import annotations
 
+import typing as _typing
 from dataclasses import dataclass
 
 import numpy as np
 import torch
+
+from dsnnml.export.torchscript import torchscript_export
 
 
 @dataclass
@@ -29,7 +32,7 @@ class OpsetResult:
 
 @dataclass
 class CompatReport:
-    results: list[OpsetResult]
+    results: _typing.List[OpsetResult]
 
     @property
     def all_passed(self) -> bool:
@@ -48,10 +51,10 @@ def check_opset_compatibility(
     model: torch.nn.Module,
     dummy_inputs: tuple,
     *,
-    opsets: tuple[int, ...] = (15, 16, 17, 18),
-    input_names: list[str] | None = None,
-    output_names: list[str] | None = None,
-    tmp_dir: str | None = None,
+    opsets: _typing.Tuple[int, ...] = (15, 16, 17, 18),
+    input_names: _typing.Union[_typing.List[str], None] = None,
+    output_names: _typing.Union[_typing.List[str], None] = None,
+    tmp_dir: _typing.Union[str, None] = None,
 ) -> CompatReport:
     """对 model 在多个 opset 上导出并校验，返回兼容矩阵。
 
@@ -70,14 +73,14 @@ def check_opset_compatibility(
 
     td = Path(tmp_dir or tempfile.mkdtemp(prefix="opset_compat_"))
     td.mkdir(parents=True, exist_ok=True)
-    results: list[OpsetResult] = []
+    results: _typing.List[OpsetResult] = []
     for op in opsets:
         path = td / f"m_op{op}.onnx"
         exported = checker_ok = False
         max_diff = float("inf")
         err = ""
         try:
-            torch.onnx.export(
+            torchscript_export(
                 model, dummy_inputs, str(path),
                 input_names=input_names, output_names=output_names,
                 opset_version=op, dynamo=False,

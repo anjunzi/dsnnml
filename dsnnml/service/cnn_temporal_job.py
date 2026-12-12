@@ -30,6 +30,7 @@ def run_cnn_temporal_job(ctx, *, backend=None):
     failure before the first checkpoint. Automatic fresh retry is not granted.
     Nondefault delivery transformations are rejected rather than silently ignored.
     """
+    ctx.extra.pop("_cnn_temporal_inference_metadata_receipt", None)
     if ctx.cancellation_token is not None:
         ctx.cancellation_token.raise_if_requested("runner_start")
     root = Path(ctx.job_dir).absolute()
@@ -71,8 +72,11 @@ def run_cnn_temporal_job(ctx, *, backend=None):
     outcome = run_cnn_temporal_graph(root, recipe, bindings.bindings[key].to_dict(),
         resume_source_run_id=resume_id, cancellation_token=ctx.cancellation_token, backend=backend,
         fresh_order_id=order["order_id"] if policy == "fresh" else None,
-        ordinary_launch_token=ctx.extra.get("ordinary_launch_token"))
+        ordinary_launch_token=ctx.extra.get("ordinary_launch_token"),
+        production_order=order if policy == "fresh" else None)
     result = outcome.output_result
+    if not result.cache_hit and "inference_metadata" in result.outputs:
+        ctx.extra["_cnn_temporal_inference_metadata_receipt"] = dict(result.outputs["inference_metadata"])
     if ctx.cancellation_token is not None:
         ctx.cancellation_token.raise_if_requested("cnn_temporal_before_root_card")
     # The immutable registered base card must never receive acceptance/Run edits.

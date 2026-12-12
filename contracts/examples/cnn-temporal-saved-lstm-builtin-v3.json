@@ -1,0 +1,191 @@
+{
+  "cnn_source": {
+    "checkpoint_sha256": "7ad06e91e2344ce1afc2b83d7a152326af534826cc67856c3c3f0cce4986932b",
+    "model_sha256": "ff030f83d83fe1d362ab870dc4af7a92fa4cfc2555982ffc6273986674f051ca",
+    "order_sha256": "38e7c7209068befd7cc5ff2f1a3a1d779ea0ce1c3fc529c467cba924269879a7",
+    "source_dataset_sha256": "02b1bbd8c836824c7f9e1f4ece66c347e47818d0e6fa790c90fc4a6b538090da",
+    "source_identity": "146bc2ee6b80e3e636ef7cf9c3831bf0d3c76ca7efc35d0d123b6961198d280b",
+    "source_job_id": "096ed5d9a784",
+    "stage_sha256": "ab34081df9e0b19c9816174144185879540a92a2bff23c9b000a7ef1856bf144"
+  },
+  "cnn_source_evidence": {
+    "checkpoint_sha256": "7ad06e91e2344ce1afc2b83d7a152326af534826cc67856c3c3f0cce4986932b",
+    "contract": "cnn-temporal-source-v1",
+    "execution_fingerprint": "8d6bb5a6e1091fff0dc0f9eb7a7e80d06132997edb994991b763d61c1f51ea05",
+    "feature_contract": {
+      "component_identity": null,
+      "composition_training_supported": false,
+      "contract": "cnn-pooled-features-v1",
+      "description_zh": "回归头之前的全局池化特征；不是预测值、POD系数、空间节点或时序窗口。这里只校验结构，不加载权重或授予组合生产资格。",
+      "extraction_point": "pool(conv(normalized_grids)).flatten(1)",
+      "flat_input_shape": [
+        null,
+        24
+      ],
+      "global_pool": "avg",
+      "input_layout": "NCHW_C_order",
+      "input_shape": [
+        null,
+        2,
+        3,
+        4
+      ],
+      "input_variables": [
+        "temperature",
+        "pressure"
+      ],
+      "normalization": "pinned_source_input_mean_and_scale",
+      "output_denormalization": false,
+      "output_semantics": "latent_features_without_physical_units",
+      "output_shape": [
+        null,
+        8
+      ],
+      "production_port_available": false,
+      "regression_head_included": false,
+      "regression_output_variables": [
+        "mean_temperature",
+        "mean_pressure"
+      ],
+      "validation_scope": "structure_only",
+      "weights_verified": false
+    },
+    "input_mean": [
+      10.02398681640625,
+      199.73240661621094
+    ],
+    "input_scale": [
+      1.9355127811431885,
+      18.20644760131836
+    ],
+    "model_sha256": "ff030f83d83fe1d362ab870dc4af7a92fa4cfc2555982ffc6273986674f051ca",
+    "node_id": "cnn",
+    "order_sha256": "38e7c7209068befd7cc5ff2f1a3a1d779ea0ce1c3fc529c467cba924269879a7",
+    "source_dataset_sha256": "02b1bbd8c836824c7f9e1f4ece66c347e47818d0e6fa790c90fc4a6b538090da",
+    "source_job_id": "096ed5d9a784",
+    "stage_sha256": "ab34081df9e0b19c9816174144185879540a92a2bff23c9b000a7ef1856bf144",
+    "structure": {
+      "channels": [
+        4,
+        8
+      ],
+      "grid_height": 3,
+      "grid_width": 4,
+      "input_variables": [
+        "temperature",
+        "pressure"
+      ],
+      "kernel_size": 3,
+      "output_variables": [
+        "mean_temperature",
+        "mean_pressure"
+      ]
+    }
+  },
+  "dataset_identity": "beef149db9e62a63d67b5cde4ad9b39e7d98f7d7e392dc56294dec254ac69b80",
+  "execution_shape": "cnn_temporal_v1",
+  "geometry": {
+    "coordinate_system": null,
+    "coordinate_unit": null,
+    "kind": "fixed_regular_grid",
+    "physical_coordinates": null,
+    "spatial_shape": [
+      3,
+      4
+    ]
+  },
+  "inference": {
+    "batch_axis": 0,
+    "encoder": "frozen_embedded",
+    "flatten_order": "time_then_NCHW_C_order",
+    "inputs": [
+      {
+        "dtype": "float32",
+        "name": "grid_history",
+        "shape": [
+          "batch",
+          48
+        ]
+      }
+    ],
+    "native_reconstruction_requires_source": true,
+    "normalization": "embedded",
+    "output_order": "target_variable_order",
+    "outputs": [
+      {
+        "dtype": "float32",
+        "name": "next_targets",
+        "shape": [
+          "batch",
+          1
+        ]
+      }
+    ],
+    "state": "none",
+    "training_resume_supported": false
+  },
+  "lstm_definition": {
+    "architecture": {
+      "contract": "lstm-stacked-v1",
+      "dropout": 0.2,
+      "hidden_dims": [
+        4,
+        3
+      ]
+    },
+    "base_component": "LSTMBlackbox",
+    "component_id": "custom:lstm-small",
+    "component_version": "1",
+    "definition_sha256": "94341fdadcefeadc77f1a72f566407291a256ddf316450b4e9f886348c73af47",
+    "display_name": "小型时序组件",
+    "schema_version": "1.0"
+  },
+  "lstm_structure": {
+    "dropout": 0.2,
+    "hidden_dims": [
+      4,
+      3
+    ]
+  },
+  "model": {
+    "checksum": "sha256:482a9ebfaf216bb33e16ad99c3e640dff29a859e24f0f4b4abb4305d2e77ff50",
+    "size_bytes": 13495
+  },
+  "model_identity": "f5ca594b8a6ebe78f4017d46e436269b8399d84bff199186ecc2bffeef42a220",
+  "order_checksum": "sha256:819de62203c3ca3f4b278f412f13acd5a743051bc769c3348e7f418c6feaca79",
+  "order_id": "po-31635424007a",
+  "schema_version": "cnn-temporal-inference-metadata-v3",
+  "source_data": {
+    "cnn.training_data": {
+      "artifact_id": "cnn-temporal-minimal-v1",
+      "checksum": "sha256:e4dc82aad6012565b37a631680b5c3f156fc1b39b60881af3f70e84653b0d2a4",
+      "version": "synthetic-1"
+    }
+  },
+  "source_run_id": "a7b2c7ab0d58",
+  "temporal": {
+    "mode": "observed_history_one_step",
+    "prediction_horizon_steps": 1,
+    "sampling_interval": 0.5,
+    "sequence_length": 2,
+    "time_unit": "s",
+    "training_window_stride": 1
+  },
+  "variables": {
+    "input_units": [
+      null,
+      null
+    ],
+    "inputs": [
+      "temperature",
+      "pressure"
+    ],
+    "names_source": "recipe",
+    "target_units": [
+      null
+    ],
+    "targets": [
+      "next_temperature"
+    ]
+  }
+}

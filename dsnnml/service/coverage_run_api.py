@@ -1,7 +1,7 @@
 """Successful SAC Run coverage, distinct from caller-declared file coverage."""
-
 import sqlite3
-from typing import List, Literal
+import typing as _typing
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -21,7 +21,7 @@ class SACRunCoverageRequest(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
     environment_sha256: str = Field(..., pattern=r"^[0-9a-f]{64}$", description="期望成功Run所绑定环境文件摘要；不含sha256:前缀，不接受外部路径。")
     member: Literal["train_initial_states", "validation_initial_states", "test_initial_states"] = Field(..., description="显式选择初始状态成员，不默认使用训练集。")
-    columns: List[StrictInt] = Field(..., min_length=1, max_length=16, description="按顺序选择唯一非负状态列下标。")
+    columns: _typing.List[StrictInt] = Field(..., min_length=1, max_length=16, description="按顺序选择唯一非负状态列下标。")
     row_start: int = Field(..., ge=0, description="成员行区间起点，包含。")
     row_stop: int = Field(..., gt=0, description="成员行区间终点，不含；不得超过原切分实际行数。")
     parameters: CoverageParameters = Field(..., description="所选列对应的范围、名称、单位和分箱参数。")
@@ -45,7 +45,7 @@ class SACRunCoverageResponse(BaseModel):
     visited_states_verified: Literal[False] = Field(False, description="未分析实际策略访问状态轨迹。")
     persisted: Literal[False] = Field(False, description="当前入口同步返回，不保存Run绑定报告。")
     created_jobs: StrictInt = Field(0, ge=0, le=0, description="不创建新Run，固定整数0。")
-    limitations_zh: List[str] = Field(..., description="绑定证据与覆盖对象的限制说明。")
+    limitations_zh: _typing.List[str] = Field(..., description="绑定证据与覆盖对象的限制说明。")
     report_sha256: str = Field(..., description="除本字段外完整Run绑定报告的规范JSON摘要。")
 
 
@@ -60,7 +60,8 @@ def evaluate(job_id: str, body: SACRunCoverageRequest, request: Request):
 
     manager = request.app.state.manager
     try:
-        return evaluate_sac_run_coverage(manager._orders, manager.jobs_dir, job_id, **body.model_dump())
+        return evaluate_sac_run_coverage(manager._orders, manager.jobs_dir, job_id, **body.model_dump(),
+                                        read_guard=manager.validate_storage_read)
     except CandidateParentError as exc:
         raise ApiHTTPException(409, "COVERAGE_RUN_SOURCE_INVALID", "SAC来源Run的权威/数值核对未通过或预检槽忙。") from exc
     except (ValueError, TypeError, KeyError, OSError, sqlite3.DatabaseError) as exc:
@@ -70,8 +71,9 @@ def evaluate(job_id: str, body: SACRunCoverageRequest, request: Request):
 def _store(request):
     from dsnnml.service.analysis_report_store import AnalysisReportStore
 
-    return AnalysisReportStore(request.app.state.manager.jobs_dir / "coverage_run_reports",
-                               contract="service-sac-run-coverage-v1")
+    manager = request.app.state.manager
+    return AnalysisReportStore(manager.jobs_dir / "coverage_run_reports", contract="service-sac-run-coverage-v1",
+                               access_guard=getattr(manager, "validate_storage_read", None))
 
 
 @router.post("/{job_id}/reports", status_code=201, response_model=CoverageReportRef,

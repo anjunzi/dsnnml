@@ -19,6 +19,7 @@ import hashlib
 import math
 import threading
 import time
+import typing as _typing
 import uuid
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -26,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from .registry import MAX_MODEL_BYTES, ModelRegistry, RegistryError, validate_model_id
+from .storage_scope import ManagedStorageError, require_independent_path
 
 
 class EngineError(ValueError):
@@ -46,7 +48,7 @@ class ModelInfo:
     kind: str                                # "stateful_step" | "stateless"
     input_dim: int
     output_dim: int
-    state_names: list[str] = field(default_factory=list)   # 有状态：h_0,c_0,…
+    state_names: _typing.List[str] = field(default_factory=list)   # 有状态：h_0,c_0,…
     model_sha256: str = ""
 
 
@@ -80,10 +82,10 @@ class PairedStepResult:
 
 
 class _Session:
-    def __init__(self, info: SessionInfo, states: dict[str, np.ndarray]):
+    def __init__(self, info: SessionInfo, states: _typing.Dict[str, np.ndarray]):
         self.info = info
         self.states = states                 # 有状态模型的 h/c 当前值（无状态为空 dict）
-        self.latencies_us: list[float] = []
+        self.latencies_us: _typing.List[float] = []
         self.lock = threading.Lock()
         self.rollback = None
         self.closed = False
@@ -95,8 +97,8 @@ class InferenceEngine:
     def __init__(self, *, registry_dir=None):
         import onnxruntime as ort
         self._ort = ort
-        self._models: dict[str, dict] = {}   # model_id → {session, info, state_inputs}
-        self._sessions: dict[str, _Session] = {}
+        self._models: _typing.Dict[str, dict] = {}   # model_id → {session, info, state_inputs}
+        self._sessions: _typing.Dict[str, _Session] = {}
         self._lock = threading.Lock()
         self._registry = None
         if registry_dir is not None:
@@ -105,12 +107,14 @@ class InferenceEngine:
                 for model_id, raw in registry.snapshots():
                     self._register_snapshot(model_id, raw)
                 self._registry = registry
+            except ManagedStorageError as exc:
+                raise EngineError(str(exc)) from exc
             except (OSError, ValueError) as exc:
                 raise EngineError("推理模型登记加载失败；拒绝启动不完整模型集合") from exc
 
     # ── 模型仓 ───────────────────────────────────────────────────
     @staticmethod
-    def _shape(dims, model_id: str, what: str, *, batch_to_one: bool = True) -> list[int]:
+    def _shape(dims, model_id: str, what: str, *, batch_to_one: bool = True) -> _typing.List[int]:
         """解析 ONNX 形状：符号维（如 'batch'）在单步推理语境下取 1；特征维必须静态。"""
         out = []
         for k, d in enumerate(dims):
@@ -198,8 +202,12 @@ class InferenceEngine:
         except RegistryError as exc:
             raise EngineError(str(exc)) from exc
         try:
+            require_independent_path(onnx_path)
             with Path(onnx_path).open("rb") as stream:
                 raw = stream.read(MAX_MODEL_BYTES + 1)
+            require_independent_path(onnx_path)
+        except ManagedStorageError as exc:
+            raise EngineError(str(exc)) from exc
         except (OSError, TypeError) as exc:
             raise EngineError("模型文件不可读") from exc
         return self._register_snapshot(model_id, raw)
@@ -252,7 +260,7 @@ class InferenceEngine:
             except (OSError, ValueError) as exc:
                 raise EngineError("推理模型登记写入失败或版本冲突；未发布到当前引擎") from exc
 
-    def list_models(self) -> list[ModelInfo]:
+    def list_models(self) -> _typing.List[ModelInfo]:
         with self._lock:
             return [copy.deepcopy(m["info"]) for m in self._models.values()]
 
@@ -358,14 +366,14 @@ class InferenceEngine:
             session.latencies_us = []
             return copy.deepcopy(info)
 
-    def step(self, session_id: str, inputs: np.ndarray) -> tuple[np.ndarray, float]:
+    def step(self, session_id: str, inputs: np.ndarray) -> _typing.Tuple[np.ndarray, float]:
         """普通单步推理；需要固定版本或执行身份时使用step_with_identity。"""
         result = self.step_with_identity(session_id, inputs)
         return result.outputs, result.latency_us
 
     def step_with_identity(self, session_id: str, inputs: np.ndarray, *,
-                           expected_revision: int | None = None,
-                           expected_model_sha256: str | None = None) -> StepResult:
+                           expected_revision: _typing.Union[int, None] = None,
+                           expected_model_sha256: _typing.Union[str, None] = None) -> StepResult:
         """锁内核对绑定、执行并捕获身份；预期版本与摘要须同时提供或同时省略。"""
         if (expected_revision is None) != (expected_model_sha256 is None):
             raise EngineError("预期版本和模型摘要必须同时提供")
@@ -552,7 +560,7 @@ class InferenceEngine:
                 "p99_us": float(np.percentile(lat, 99))}
 
     # ── 无状态批式 ───────────────────────────────────────────────
-    def predict(self, model_id: str, inputs: np.ndarray) -> tuple[np.ndarray, float]:
+    def predict(self, model_id: str, inputs: np.ndarray) -> _typing.Tuple[np.ndarray, float]:
         """无状态批推理：inputs (B, input_dim) → (outputs (B, output_dim), latency_us)。"""
         m = self._get_model(model_id)
         if m["info"].kind != "stateless":

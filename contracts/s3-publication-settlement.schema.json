@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-publication-settlement.schema.json",
+  "title": "原Run发布终态结算（内部拥有者事务）",
+  "description": "持久结算事实，不是客户端请求、精度批准或恢复许可。成功须重验原文件、三个固定版本、发布前结果、原验收及正常返回；失败允许明确保留停止未确认状态。任何retry仍需重新验证来源、停止和排他资格，不能只信stop_confirmed或Schema。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "outcome", "intent_checksum", "publication_checksum", "result_checksum", "execution_checksum", "stop_confirmed", "source_verified", "finished_at"],
+  "properties": {
+    "contract": {"const": "s3-publication-settlement-v1", "description": "由服务仓储拥有者创建的结算版本，普通状态写回不得注入或修改。"},
+    "outcome": {"enum": ["succeeded", "failed", "canceled"], "description": "与Run终态在同一SQLite事务提交；succeeded不改变原acceptance或业务发布资格。"},
+    "intent_checksum": {"$ref": "#/$defs/checksum", "description": "原Run不可变发布意图摘要。"},
+    "publication_checksum": {"$ref": "#/$defs/checksum", "description": "结算时完整意图/回执记录的规范摘要，包括部分成功回执，禁止换绑。"},
+    "result_checksum": {"anyOf": [{"$ref": "#/$defs/checksum"}, {"type": "null"}], "description": "发布前已冻结的摘要/验收结果；失败闭合可为空，成功不得为空。"},
+    "execution_checksum": {"anyOf": [{"$ref": "#/$defs/checksum"}, {"type": "null"}], "description": "结算时调用记录摘要；没有前瞻登记的失败任务保持null，不补造停止凭据。"},
+    "stop_confirmed": {"type": "boolean", "description": "仅表示结算当时是否观察到已登记调用返回或原进程退出，不证明任意子进程树停止，不自动授予retry。false以后不回填；后续观察独立重新获取。"},
+    "source_verified": {"type": "boolean", "description": "仅成功结算为true，表示本轮最终原文件/固定远端版本/原验收一致性已重验；不是数值模型或生产资格证明。"},
+    "finished_at": {"type": "string", "minLength": 1, "description": "与Run.finished_at一致的服务端结算时间；重复结算不重写。"}
+  },
+  "allOf": [
+    {"if": {"properties": {"outcome": {"const": "succeeded"}}},
+     "then": {"properties": {"stop_confirmed": {"const": true}, "source_verified": {"const": true}, "result_checksum": {"$ref": "#/$defs/checksum"}}},
+     "else": {"properties": {"source_verified": {"const": false}}}},
+    {"if": {"properties": {"stop_confirmed": {"const": true}}},
+     "then": {"properties": {"execution_checksum": {"$ref": "#/$defs/checksum"}}}}
+  ],
+  "$defs": {"checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}}
+}
