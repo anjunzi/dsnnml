@@ -3,8 +3,50 @@
   "schema_version": "1.0",
   "role": "offline_reference",
   "source": "dsnnml/domain/component_registry.py",
-  "source_sha256": "21d31c55a07098526df39090cf8635909fc6bf1c759b95f8d5b008408ef4a93f",
+  "source_sha256": "ac9dde3661ecdd14b28882dc3f323ebf2d1f8f9a44d9534be9bb1988fbf012c3",
   "items": [
+    {
+      "id": "ResNet18ImageClassifier",
+      "name": "ResNet-18 图片分类（CIFAR-100 基准）",
+      "kind": "neural_network",
+      "classification": "component",
+      "source_path": "dsnnml/models/resnet_image.py",
+      "source_sha256": "115db782b2864d6e2ce0779c20087f31f167fb8f0ff09d70b99fd83ffa129eb4",
+      "summary_zh": "固定 ResNet-18：RGB 32×32 → 四组残差块 → 全局平均池化 → 100类 logits；仅 Linux CPU 本地训练，不支持架构派生",
+      "parameter_types": {
+        "epochs": "int",
+        "batch_size": "int",
+        "lr": "float",
+        "seed": "int"
+      },
+      "design_supported": false,
+      "design_fields": [],
+      "design_defaults": {},
+      "contracts": [
+        {
+          "id": "standalone_cifar100_classification",
+          "execution_shapes": [
+            "image_classification_v1"
+          ],
+          "recipe_ids": [],
+          "input_ports": [
+            {
+              "name": "training_data",
+              "kind": "dataset",
+              "format": "npz"
+            }
+          ],
+          "output_ports": [
+            {
+              "name": "predictions",
+              "kind": "model",
+              "format": "onnx"
+            }
+          ]
+        }
+      ],
+      "runtime_validation": "not_run"
+    },
     {
       "id": "ModalTruncationCompensator",
       "name": "POD 模态截断补偿",
@@ -159,7 +201,7 @@
       "kind": "neural_network",
       "classification": "component",
       "source_path": "dsnnml/models/lstm_blackbox.py",
-      "source_sha256": "c58123d4cfc33ed4e5251fd5019c892a1ab3269976dfa601c00664e278ac0bc9",
+      "source_sha256": "4bfb3284191a5843f826246fb0d099757582a13fa4730b8cf663d136a119b03d",
       "summary_zh": "单向LSTM堆叠→层间Dropout→output_proj；归一化buffer；attention需显式启用，不由字段存在推断已启用",
       "parameter_types": {
         "input_variables": "list[str]",
@@ -246,7 +288,7 @@
       "kind": "neural_network",
       "classification": "template",
       "source_path": "dsnnml/models/field_surrogate.py",
-      "source_sha256": "64b8009a90f5223ca9659ff1a1bbe04f2d8e93e7d16004163aaef9edb4305d68",
+      "source_sha256": "8f8a8ddafbcc3b7393b917824297439b488607a5db8d4c55083d15cbdf1e9e6a",
       "summary_zh": "固定POD+LSTM+RBF时序场代理；产品归模板，保留固定执行器",
       "parameter_types": {
         "n_modes": "int|null",
@@ -297,7 +339,7 @@
       "kind": "neural_network",
       "classification": "component",
       "source_path": "dsnnml/models/gnn_topology.py",
-      "source_sha256": "14a680310e8127b7d88bed864da23e0df47b3a949f557ed2922b99792f7f3bb7",
+      "source_sha256": "8798f389bd0a9b2ec1bd32633f40a31adf704e085702005d616215c9d57895da",
       "summary_zh": "固定环面拓扑/位置→input_proj→SAGE或GAT聚合→ReLU/Dropout→全局均值→readout；输出POD系数",
       "parameter_types": {
         "component_definition": "gnn_definition",
@@ -373,7 +415,7 @@
       "kind": "physics_constraint",
       "classification": "component",
       "source_path": "dsnnml/models/pinn_framework.py",
-      "source_sha256": "324802e64acd425422cee37d41d0a4ad944ab02b4418973bab1dfaf137c83537",
+      "source_sha256": "ee1567874d845f5877e4e2e32943d2ba50eac9db68eb18283f3e610b8865d28e",
       "summary_zh": "训练约束，附着target_node；不是可独立推理的网络，不创建数据边",
       "parameter_types": {
         "target_node": "str",
@@ -411,7 +453,7 @@
       "kind": "reduction",
       "classification": "component",
       "source_path": "dsnnml/models/reduction/pod.py",
-      "source_sha256": "48657e17e71099fb8ea7fb4453e7a8bd5ff2320dd769b68c6f8fa6c0d4975052",
+      "source_sha256": "44943d7491aa66924cdc33f9f70cb3067016e04def32e3d53bd62015e446b296",
       "summary_zh": "训练快照中心化/SVD拟合→固定basis投影；field_mean/basis为buffer，不是神经网络层",
       "parameter_types": {
         "component_definition": "PODReducer_definition",
@@ -508,7 +550,7 @@
       "kind": "reconstruction",
       "classification": "component",
       "source_path": "dsnnml/models/reduction/pod.py",
-      "source_sha256": "48657e17e71099fb8ea7fb4453e7a8bd5ff2320dd769b68c6f8fa6c0d4975052",
+      "source_sha256": "44943d7491aa66924cdc33f9f70cb3067016e04def32e3d53bd62015e446b296",
       "summary_zh": "固定POD系数乘basis转置+field_mean；沿用上游坐标，不能另拟合基底",
       "parameter_types": {},
       "design_supported": true,
@@ -570,7 +612,7 @@
       "kind": "reconstruction",
       "classification": "component",
       "source_path": "dsnnml/models/reduction/rbf.py",
-      "source_sha256": "c2067633b09cd605a38d947c545515bf9c0ae5420a147d5c6ce8201c377c0877",
+      "source_sha256": "9d9d6c478896f065fd4f74c8c8a3556baef70ac739df557a671da28a8559ce2c",
       "summary_zh": "坐标/fit样本拟合RBF升维算子→固定线性空间重构；source/target坐标和lift_operator为buffer",
       "parameter_types": {
         "component_definition": "RBFLifter_definition",
@@ -620,7 +662,7 @@
       "kind": "reduction",
       "classification": "component",
       "source_path": "dsnnml/models/reduction/dmd.py",
-      "source_sha256": "d3c18c044b2872c06e98d29356b155715468f252ecacb9ccb96417b0b339d863",
+      "source_sha256": "188ba0d5ee172ccdb4b1747dc4c616087af2cb3bfd7cd3ddc2cc800006dd1466",
       "summary_zh": "相邻快照SVD/低维动力算子→模态/特征值/幅值；按dt解释频率；非卷积/注意力网络",
       "parameter_types": {
         "component_definition": "DMDReducer_definition",
@@ -674,7 +716,7 @@
       "kind": "reduction",
       "classification": "component",
       "source_path": "dsnnml/models/reduction/krylov.py",
-      "source_sha256": "2890fb7c02d5ab967ec0358b238d20667fa529cfb4cfcd160853362ab0c16f71",
+      "source_sha256": "b352ac528957ae6004285f2c54f8650e85f023d57a114551f23b89a9c953f5a4",
       "summary_zh": "LTI状态空间矩阵→Krylov投影→降阶A/B/C/D；不是任意源模型采样器",
       "parameter_types": {
         "component_definition": "KrylovReducer_definition",
@@ -726,7 +768,7 @@
       "kind": "reduction",
       "classification": "component",
       "source_path": "dsnnml/models/reduction/balanced_truncation.py",
-      "source_sha256": "b403f69e9d9d0cb329c7bfae7241b5a5c4ef0de4fb5e4c87b4a1d966a3b5c4f6",
+      "source_sha256": "f42c17e0d88154dcedaced4088f3ced34e28f2c279053a5d320398b680928443",
       "summary_zh": "稳定LTI的Gramian平衡截断；实际输入/稳定性要求仍由算法校验",
       "parameter_types": {
         "component_definition": "BalancedTruncationReducer_definition",
@@ -843,7 +885,7 @@
       "kind": "neural_network",
       "classification": "component",
       "source_path": "dsnnml/models/cnn_field.py",
-      "source_sha256": "f946c8385a72e9eb53cddf565533ee207df400f0142ab194c5ac101977cc95e4",
+      "source_sha256": "36a10dddce56a25e3b63f31117c63d8bc0cb51ea5134b780e9499c79fd842c08",
       "summary_zh": "Conv2d→BatchNorm2d→ReLU重复；GAP→flatten→单Linear；无Dropout",
       "parameter_types": {
         "component_definition": "cnn_definition",
@@ -964,7 +1006,7 @@
       "kind": "neural_network",
       "classification": "component",
       "source_path": "dsnnml/models/drl/sac.py",
-      "source_sha256": "f1adbeea2e1e6b58c57f3f1765a1d1c017f63d809c233ab9074ac0167b5eced3",
+      "source_sha256": "9c18b063c7a4a044b088fd03f74596e0b842e3b18a0ac10962e3c09eedf0ffee",
       "summary_zh": "Actor双Linear/ReLU→mean/log_std；双Critic及目标网络、温度；交付Actor，不是训练超参控制器",
       "parameter_types": {
         "episodes": "int",

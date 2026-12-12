@@ -1,5 +1,7 @@
 # CNN 容量验证操作指南
 
+2026-12-03使用边界：开发/检查使用Python3.8.20，Python3.12仅留存；以下日期、冻结编号和通过数保留原候选含义，不代表当前整仓或目标环境资格。命令仅作操作说明，不自动执行训练、GPU、容量测试、部署或打包；Linux TPE暂停、WIN01待审、FMU暂缓，以[当前推进计划](当前推进计划-20261124.md)和部署实例的能力/预检为准。
+
 更新：2026-09-10。供算法维护和运维执行；外部业务后端不读取这些本地诊断文件。
 
 ## 1. 当前用途
@@ -26,13 +28,13 @@
 默认网格 8、batch 8、单/双槽位各一组、每单 4 epoch，共四张订单：
 
 ```powershell
-.\.venv38\Scripts\python.exe scripts/verify_cnn_capacity.py --output-dir .codex-tmp/cnn-capacity-new
+& .\.venv38\Scripts\python.exe -B scripts/verify_cnn_capacity.py --output-dir .artifact-work/cnn-capacity-new
 ```
 
 GPU 显存与服务生命周期关联采样：
 
 ```powershell
-.\.venv38\Scripts\python.exe scripts/verify_cnn_capacity.py --device cuda:0 --gpu-memory --grid-sizes 8 16 --slots 1 2 --output-dir .codex-tmp/cnn-capacity-gpu-new
+& .\.venv38\Scripts\python.exe -B scripts/verify_cnn_capacity.py --device cuda:0 --gpu-memory --grid-sizes 8 16 --slots 1 2 --output-dir .artifact-work/cnn-capacity-gpu-new
 ```
 
 Linux 使用同一入口，改为该环境的 Python 和全新目录（如 `/tmp/dsnnml-capacity-new`）。

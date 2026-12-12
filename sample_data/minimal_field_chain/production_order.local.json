@@ -114,6 +114,7 @@
         "rows": 12,
         "condition_columns": 4,
         "field_columns": 8,
+        "contract_id": "annulus-field-pairs-v1",
         "synthetic": true
       }
     },
@@ -128,6 +129,7 @@
         "rows": 12,
         "condition_columns": 4,
         "field_columns": 8,
+        "contract_id": "annulus-field-pairs-v1",
         "synthetic": true
       }
     }
@@ -173,7 +175,7 @@
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "onnx",
-  "idempotency_key": "minimal-field-chain-2epoch-20261024-a8098fb4fa828af6",
+  "idempotency_key": "minimal-field-chain-contract-v1-a8098fb4fa828af6",
   "delivery_options": {
     "onnx_simplify": false,
     "fmu_readiness_check": false

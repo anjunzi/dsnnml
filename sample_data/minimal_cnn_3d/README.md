@@ -1,5 +1,7 @@
 # 自定义 Conv3d 最小样例
 
+2026-11-24：本样例已补受控S3输入、最小CPU新训练、显式fresh重训及严格epoch恢复的Windows/Linux、隔离MinIO/网络HTTP验收。上传原`grid_supervised.npz`后只替换`cnn.training_data.uri`为批准的固定对象版本，保留原摘要、元数据和完整组件定义；明确`initialization_policy:"fresh"`，并新增本次唯一`idempotency_key`（本目录原请求没有此字段）。配置、接口顺序和未验范围见[S3输入指南](../../design/S3生产输入接入指南.md)。不支持借S3启用候选、搜索、控制计划或组合；不是GPU/生产资格。
+
 更新：2026-10-24。独立 CNN 内部架构设计，不是组件组合。优先按[总入口](../README.md)生成新目录请求包；检入 JSON 的 file URI 只代表生成位置。
 
 ## 文件、结构与规模

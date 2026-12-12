@@ -52,6 +52,7 @@
       "checksum": "sha256:3eb988123494c14fccab56184b97663814235e8035664035811549aaf8093938",
       "version": "v1",
       "metadata": {
+        "contract_id": "temporal-field-surrogate-v1",
         "samples": 14,
         "condition_columns": 3,
         "coarse_nodes": 4,
@@ -64,7 +65,7 @@
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "onnx",
-  "idempotency_key": "minimal-field-surrogate-3eb988123494c14f",
+  "idempotency_key": "minimal-field-surrogate-contract-v1-3eb988123494c14f",
   "delivery_options": {
     "onnx_simplify": true,
     "fmu_readiness_check": false

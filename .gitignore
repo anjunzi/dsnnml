@@ -11,6 +11,12 @@ htmlcov/
 # Local environments and generated package metadata
 .venv/
 .venv38/
+.venv312/
+.runtime312/
+.runtime38/
+# Root-only historical inputs retained locally, not part of the 3.8 source bundle.
+/requirements-py312.txt
+/requirements-cuda-py312.txt
 *.egg-info/
 build/
 dist/

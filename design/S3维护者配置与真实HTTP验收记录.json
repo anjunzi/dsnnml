@@ -1,0 +1,131 @@
+{
+  "requirement_id": "STOR-02C",
+  "date": "2026-11-23",
+  "status": "selected_windows_linux_and_real_minio_checks_passed",
+  "scope": "maintainer_pinned_config_prepare_check_serve_preset_lstm_cpu_fresh",
+  "identity_scope": "selected_current_worktree_inputs_not_a_full_release_freeze",
+  "files_sha256": {
+    "dsnnml/service/s3_service_config.py": "e5db96b1080ff97d285babeb846d50ad6988358e988f695bbf48d0587511e9ca",
+    "dsnnml/service/s3_production_inputs.py": "a2709ac05e7336a384888137176f0902a93f8e73e4572cd3114c449581e8a334",
+    "dsnnml/service/s3_dataset_materializer.py": "6099164e69e292cf75af0d792fd5a77f64702d7abcfd94c74e55c1d7a28f3590",
+    "dsnnml/service/s3_artifact_store.py": "bb7a30873474c1708b8ac277097d9348d5eebd648d2dbc0d5f2e9ad4e2c2a1de",
+    "dsnnml/service/app.py": "1fd25789524fc039dfeba6acb2c8316d9fe4d965dd2cac5ed8d2399c66ee788d",
+    "dsnnml/service/job_manager.py": "cb46490b64b4cd84f369f64a462d5db546cbd566b9facefaed44477189fe7bd2",
+    "dsnnml/service/order_repository.py": "800b65d2b557faede694049a3fb369ddbb64c5962a06340cda280fbae5f3aebd",
+    "scripts/serve.py": "47f4cbab7b9cf55492d7b823de432fc1713e3ef8ad56689ef158b85bae533cc7",
+    "scripts/s3_inputs.py": "8c1f72a1bc69a045564b113c9e4229aa9b6511caf6f41d91c62ed09290bde9ba",
+    "scripts/s3_production_acceptance.py": "7e2fbd36afe4c1f8ef5e34e3f92a35dc9f85ad4a054f4b01ab6b5c3982f4ed71",
+    "scripts/verify_minio_production_inputs.py": "2dba95524b7c9b0134c541997976f7d69bf053f1a9c9e2f71f0b78bd582ac217",
+    "tests/service/test_s3_service_config.py": "37638503cceb7e4488b2da6245bdefa5bb2041a599bdf4c62b2d5452133c8c9f",
+    "contracts/s3-production-service.schema.json": "3043c321c16748ed3dc8df1b710e5ca7453c40679df47e5e9c72f9aa9c68d7be"
+  },
+  "implementation_changes": [
+    "new_pure_bounded_duplicate_key_rejecting_sha256_config_loader",
+    "new_explicit_prepare_and_readonly_check_cli",
+    "existing_serve_pinned_config_loopback_thread_mode_no_implicit_download",
+    "new_synthetic_production_http_acceptance_and_owned_minio_runner",
+    "maintenance_schema_not_new_business_http_schema",
+    "documentation_plan_status_guides_and_sample_readme_synchronized"
+  ],
+  "test_selection": [
+    "tests/service/test_s3_service_config.py",
+    "tests/service/test_s3_production_inputs.py",
+    "tests/service/test_s3_dataset_materializer.py",
+    "tests/service/test_s3_artifact_store.py",
+    "tests/service/test_s3_https_transport.py",
+    "tests/service/test_s3_lstm_http.py",
+    "tests/service/test_remote_artifact_materializer.py",
+    "tests/contracts/test_object_storage_draft.py",
+    "tests/service/test_tpe_serve_cli.py"
+  ],
+  "results": [
+    {
+      "platform": "windows_python_3.12.16",
+      "passed": 129,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 140.30,
+      "junit": ".artifact-work/s3-config-win-final-20261123.xml",
+      "sha256": "f74d042497db13b82703c4d928d63b524b471cddf36d31c9eb5928b28f6a61f2"
+    },
+    {
+      "platform": "existing_debian_python_3.12.16_container_network_none",
+      "passed": 123,
+      "failed": 0,
+      "skipped": 6,
+      "skip_reason": "Windows_only_enabled_TPE_submission_CLI_argument_mapping_not_search_execution",
+      "seconds": 221.38,
+      "junit": ".artifact-work/runtime-torch215-linux-20261121/s3-config-linux-final-20261123.xml",
+      "sha256": "2f8ce1a9386a1ebc354626c318c2b5e8c0381940ccf25962a2c2933e81edad77"
+    }
+  ],
+  "real_minio": {
+    "report": ".artifact-work/minio-production-http-20261123/acceptance.json",
+    "sha256": "ae96e5741ea59f6509753d256749db5cd68c05a9606407817fba40de8ea61b8e",
+    "http_report": ".artifact-work/minio-production-http-20261123/http/acceptance.json",
+    "http_report_sha256": "4ffb820fc3c5c3c58fc0e309a04b5a5d2a4e098b355de03330f7ad30ff9ab0cc",
+    "image": "sha256:8716ebaf1858c6978b1b830ac24b8a1229c696b424492f147c3b5c8bf5f57736",
+    "passed_checks": 9,
+    "training_epochs": 1,
+    "job_id": "f6689a416980",
+    "s3_transport": "real_TLS_SigV4_SDK_loopback",
+    "http_transport": "in_process_TestClient",
+    "serve_process_smoke": "separate_HTTPS_fixture_no_training",
+    "algorithm_credentials": "one_hour_readonly_GetObjectVersion_STS_no_root",
+    "checks": [
+      "fresh_one_hour_scoped_sessions_no_root_in_algorithm",
+      "real_readonly_session_explicit_prepare_and_check_cli",
+      "wrong_scope_session_refused_despite_valid_local_cache",
+      "real_server_denies_algorithm_write",
+      "original_s3_preflight_no_order_created",
+      "source_mapping_and_run_committed",
+      "one_epoch_cpu_and_onnx_delivery",
+      "unapproved_identity_rejected_without_new_order",
+      "recreated_app_and_client_reuse_original_run"
+    ]
+  },
+  "documentation_checks": {
+    "passed": 24,
+    "deselected": 18,
+    "seconds": 13.38,
+    "junit": ".artifact-work/s3-config-docs-final-20261123.xml",
+    "sha256": "3f0fbba27cba7a665fa3a9af6bea03b6ff7007797f82d814da6684b64a2a0144",
+    "inventory_files": 317,
+    "inventory_errors": 0,
+    "openapi_operations": 134,
+    "openapi_schemas": 249,
+    "openapi_snapshot_check": "passed_unchanged",
+    "targeted_ruff": "passed",
+    "git_diff_check": "passed_existing_line_ending_warnings_only",
+    "initial_attempt": "one_failure_observed_during_document_updates_then_no_progress_interrupted_exit_1_no_completed_junit_no_pass_claim_no_exact_root_cause_claim",
+    "isolated_inventory_schema_recheck": {
+      "passed": 2,
+      "seconds": 2.77,
+      "junit": ".artifact-work/s3-config-docs-targeted-20261123.xml",
+      "sha256": "297012d4b89fc26b98d7cd62efdf5e1dced045ec053c58e8962d69ea933b2eb3"
+    }
+  },
+  "verification_notes": [
+    "overlapping_earlier_rounds_not_summed",
+    "schema_default_kind_doc_alignment_rechecked_separately_after_final_regression_started",
+    "linux_container_stopped_after_only_sleep_process_remained",
+    "real_minio_sandbox_and_synthetic_outputs_retained",
+    "TPE_CLI_parameter_tests_only_Linux_TPE_work_remains_paused"
+  ],
+  "not_qualified": [
+    "S3_retry_retrain_parent_snapshot_checkpoint_inputs",
+    "other_models_compositions_GPU_target_Ubuntu",
+    "independent_network_HTTP_training_restart_end_to_end",
+    "persistent_Run_publication_and_publish_only_compensation",
+    "real_transport_interruption_multipart",
+    "production_storage_service_approval_or_new_delivery_bundle"
+  ],
+  "next": "STOR-03A_same_host_S3_source_strict_retry_retrain_before_other_models_and_persistent_publication",
+  "preserved": ["tasks", "models", "old_two_bundles", "historical_evidence", "all_unrelated_worktree_changes"],
+  "production_approved": false,
+  "remote_recovery_qualified": false,
+  "installation_deployment_packaging_commit_push_performed": false,
+  "linux_tpe_paused": true,
+  "WIN01": "pending_review",
+  "FMU": "deferred"
+}

@@ -1,11 +1,14 @@
 .git
 .venv*
+.runtime312
+.runtime38
 __pycache__
 *.py[cod]
 .pytest_cache
 .ruff_cache
 .codex-tmp
 .artifact-work
+benchmark
 tmp_h[0-9]*_*
 .agents
 .codex

@@ -1,0 +1,120 @@
+{
+  "requirement_id": "STOR-02B",
+  "date": "2026-11-23",
+  "status": "selected_windows_linux_cpu_http_checks_passed",
+  "scope": "maintainer_approved_pre_staged_s3_preset_lstm_cpu_fresh_onnx",
+  "python": "3.12.16",
+  "identity_scope": "selected_current_worktree_inputs_not_a_full_release_freeze",
+  "files_sha256": {
+    "dsnnml/service/s3_production_inputs.py": "a2709ac05e7336a384888137176f0902a93f8e73e4572cd3114c449581e8a334",
+    "dsnnml/service/s3_dataset_materializer.py": "6099164e69e292cf75af0d792fd5a77f64702d7abcfd94c74e55c1d7a28f3590",
+    "dsnnml/service/s3_artifact_store.py": "bb7a30873474c1708b8ac277097d9348d5eebd648d2dbc0d5f2e9ad4e2c2a1de",
+    "dsnnml/service/app.py": "1fd25789524fc039dfeba6acb2c8316d9fe4d965dd2cac5ed8d2399c66ee788d",
+    "dsnnml/service/job_manager.py": "cb46490b64b4cd84f369f64a462d5db546cbd566b9facefaed44477189fe7bd2",
+    "dsnnml/service/order_repository.py": "800b65d2b557faede694049a3fb369ddbb64c5962a06340cda280fbae5f3aebd",
+    "dsnnml/service/retraining.py": "287b4388ed7907662a902dc239edf0ec2d404f8bb606f0dfb2f889dcbd3f5046",
+    "dsnnml/service/schemas.py": "06b5818bb1834f47c2dba5180d3fc281ca40fabaccb7e47afe494a8cba54ae8f",
+    "tests/service/test_s3_production_inputs.py": "4d3748f6b4de3546f405675e60761382615665fe3105dcff96c6ffdda7d63f1d",
+    "tests/service/test_s3_dataset_materializer.py": "2f608641176e7d901352569aa9802bda7987b0645240c6d5d258549d8803c1e6"
+  },
+  "test_selection": [
+    "tests/service/test_s3_production_inputs.py",
+    "tests/service/test_s3_dataset_materializer.py",
+    "tests/service/test_s3_artifact_store.py",
+    "tests/service/test_s3_https_transport.py",
+    "tests/service/test_s3_lstm_http.py",
+    "tests/service/test_remote_artifact_materializer.py",
+    "tests/contracts/test_object_storage_draft.py",
+    "tests/service/test_order_repository.py",
+    "tests/service/test_production_order_preflight.py",
+    "tests/service/test_retraining.py",
+    "tests/service/test_lstm_strict_retry.py::test_explicit_epoch_retry_requires_own_valid_source[valid-ordinary-preset]",
+    "tests/service/test_lstm_strict_retry.py::test_explicit_epoch_retry_requires_own_valid_source[corrupt-ordinary-preset]",
+    "tests/service/test_lstm_strict_retry.py::test_explicit_epoch_retry_requires_own_valid_source[model_nan-ordinary-preset]",
+    "tests/service/test_lstm_strict_retry.py::test_explicit_epoch_retry_requires_own_valid_source[moment_nan-ordinary-preset]"
+  ],
+  "selection_expression": "not cuda",
+  "documentation_checks": {
+    "passed": 23,
+    "seconds": 10.45,
+    "junit": ".artifact-work/s3-bind-docs-20261123.xml",
+    "sha256": "67fb818de24d3a21a695779ff43c8f3dbef1b8f4b70baf4c6c833c39a3c7691e",
+    "inventory_files": 315,
+    "inventory_errors": 0,
+    "targeted_ruff": "passed",
+    "existing_changed_modules_F_E9": "passed",
+    "git_diff_check": "passed_existing_line_ending_warnings_only",
+    "recorded_source_and_junit_hashes_reverified": true,
+    "linux_validation_container_stopped_after_process_check": true
+  },
+  "results": [
+    {
+      "platform": "windows",
+      "passed": 140,
+      "failed": 0,
+      "skipped": 0,
+      "deselected_cuda": 1,
+      "warnings": 7,
+      "seconds": 159.91,
+      "junit": ".artifact-work/s3-bind-win-final-20261123.xml",
+      "sha256": "570a4c1451ebfa764ff868ea2a299372868d9f3f5f4a211809371590d2b26012"
+    },
+    {
+      "platform": "linux_existing_debian_container_network_none",
+      "passed": 140,
+      "failed": 0,
+      "skipped": 0,
+      "deselected_cuda": 1,
+      "warnings": 7,
+      "seconds": 270.24,
+      "junit": ".artifact-work/runtime-torch215-linux-20261121/s3-bind-linux-final-20261123.xml",
+      "sha256": "61bc9564661cbb7dff554fc09625ee598d63b8b12f402645e1243d84f4508ec6"
+    }
+  ],
+  "red_phase_evidence": [
+    ".artifact-work/s3-bind-reuse-red-20261123.xml",
+    ".artifact-work/s3-bind-http-red-20261123.xml"
+  ],
+  "covered": [
+    "readonly_preflight_never_downloads_or_mutates_prepared_copy",
+    "approved_original_s3_reference_materialized_binding_and_initial_run_share_existing_order_transaction",
+    "one_epoch_real_lstm_cpu_http_and_onnx_check",
+    "service_reconstruction_and_same_request_idempotency",
+    "unconfigured_unapproved_missing_tampered_denied_and_missing_version_refused",
+    "private_cache_uri_and_client_binding_injection_refused",
+    "queued_permission_payload_mapping_and_order_changes_rejected_before_runner",
+    "initial_run_sqlite_insert_fault_rolls_back_order_without_deleting_prepared_copy",
+    "different_approved_source_version_conflicts_with_existing_idempotency_key",
+    "cache_relocation_preserves_logical_identity_but_refuses_stored_binding_rewrite",
+    "s3_source_retry_and_retrain_closed",
+    "existing_local_order_retraining_and_selected_strict_lstm_retry_regression"
+  ],
+  "test_limitations": [
+    "S3 HTTPS fixture does not validate real service IAM or signatures",
+    "queued refusal and transaction faults use injected fast runners, not training",
+    "real CPU checks are synthetic and do not establish business accuracy",
+    "seven existing ONNX exporter/deprecation/tracing warnings per platform retained",
+    "no GPU, capacity, target Ubuntu, production or real MinIO new HTTP path qualification"
+  ],
+  "gates": {
+    "s3_http_approved_prestaged_preset_lstm_cpu_fresh": true,
+    "default_s3_enablement": false,
+    "order_initial_run_binding_transaction": true,
+    "http_auto_download": false,
+    "cli_configuration_loader": false,
+    "per_user_authorization_implemented": false,
+    "s3_source_retry_retrain": false,
+    "custom_or_other_models_or_combinations": false,
+    "remote_parent_checkpoint_recovery": false,
+    "real_minio_new_http_path_retested": false,
+    "production_approved": false
+  },
+  "preserved": [
+    "training_behavior_and_strict_local_recovery",
+    "sqlite_schema_and_existing_dirty_worktree_changes",
+    "actual_jobs_models_evidence_and_old_two_bundles",
+    "linux_tpe_pause_win01_pending_fmu_deferred"
+  ],
+  "not_performed": ["dependency_install_or_upgrade", "packaging", "deployment", "commit", "push"],
+  "next": "Qualify the new HTTP path against the isolated real MinIO and provide a maintainer configuration entrypoint, before implementing S3-specific strict retry/retrain and further models."
+}

@@ -2877,7 +2877,7 @@ curl -i -X POST "${BASE_URL}/production-orders" -H "Content-Type: application/js
 
 统一预检完整生产训练订单，不创建订单或启动训练
 
-Aggregate graph, order, device, delivery and local dataset checks.
+Aggregate graph/order checks and local or approved pre-staged S3 inputs.
 
 实现：[dsnnml/service/app.py](../../dsnnml/service/app.py)。
 
@@ -3744,7 +3744,7 @@ The sole handled HTTP error envelope.
 | `resolved_equations` | 是 | array<string> | — | 真正完成变量绑定的规则，不含跳过项 |
 | `training_equations` | 是 | array<string> | — | 原工厂的训练规则列表；严格模式mass_conservation只诊断，普通模式仍列入 |
 | `penalty_enabled` | 是 | boolean | — | 有有效训练规则且权重大于零；只说明损失分支，不授予训练许可 |
-| `parameter_count` | 是 | boolean | const=false | 固定规则不增加可学习参数 |
+| `parameter_count` | 是 | integer | const=0 | 固定规则不增加可学习参数 |
 | `warnings` | 是 | array<string> | — | 原普通工厂的缺变量/未知规则跳过说明，保留原文本；严格模式不允许跳过 |
 | `formulations` | 是 | object | — | 中文真实公式说明及物理边界，SFC实际为相对误差而非log_space |
 | `limitations` | 是 | array<string> | — | 训练/诊断、单位、默认常数、符号分支和非生产许可边界 |
@@ -4321,9 +4321,9 @@ POST /datasets/validate request after external materialization.
 
 | 字段 | 必填 | 类型 | 限制/默认 | 中文说明 / 源码描述 |
 |---|---|---|---|---|
-| `contract_id` | 是 | string | enum=["timeseries-supervised-v1", "field-snapshots-v1", "annulus-field-pairs-v1", "temporal-field-surrogate-v1", "continuous-lti-v1", "rbf-interpolation-v1", "window-anomaly-v1", "window-anomaly-search-v1", "grid-supervised-v1", "same-grid-temporal-v1", "offline-control-v1", "cnn-grid-sequence-v1", "modal-supervision-npz-v1", "pod-continuous-source-v1", "pod-fixed-basis-v1", "pod-projection-trajectory-v1", "pod-identification-basis-v1", "pod-identification-trajectory-v1"] | 数据集文件契约 ID；取值来自 contracts/dataset-contracts.json |
+| `contract_id` | 是 | string | enum=["timeseries-supervised-v1", "field-snapshots-v1", "annulus-field-pairs-v1", "temporal-field-surrogate-v1", "continuous-lti-v1", "rbf-interpolation-v1", "window-anomaly-v1", "window-anomaly-search-v1", "grid-supervised-v1", "same-grid-temporal-v1", "offline-control-v1", "cnn-grid-sequence-v1", "modal-supervision-npz-v1", "pod-continuous-source-v1", "pod-fixed-basis-v1", "pod-projection-trajectory-v1", "pod-identification-basis-v1", "pod-identification-trajectory-v1", "cifar100-train-subset-v1"] | 数据集文件契约 ID；取值来自 contracts/dataset-contracts.json |
 | `artifact` | 是 | object | — | 外部后端已物化的不可变 ArtifactRef；必须含 artifact_id、uri，建议含 format、checksum。uri 只允许本地路径或 file URI |
-| `parameters` | 否 | object | — | 可选训练适配参数；时序可用 input_variables/output_variables/seq_len/stride/train_ratio/val_ratio/test_ratio，场数据可用 columns/component、n_rings/n_sectors/n_vars，FieldSurrogate 可用 seq_len，LTI 可用 component/order，CNN规则网格使用input_variables/output_variables；二维H/W，一维grid_length，三维D/H/W；一维/三维须提供匹配component_definition。window-anomaly-search-v1可传完整Transformer参数及hpo，共享实际候选规划校验；省略hpo仅校验数据并告警，不表示搜索配置有效。CNN→LSTM使用完整graph.metadata.cnn_temporal_data，包含input_variables/target_variables、空间轴、sequence_length和sample_period_seconds。五类专用POD文件只支持sample_period_seconds；轨迹必须提供，源/基底可省略。POD单文件有效不证明整单准入或数值资格。请传实际生产配置；省略窗口或阶次时报告会告警，valid 不代表相应适配已检查 |
+| `parameters` | 否 | object | — | 可选训练适配参数；时序可用 input_variables/output_variables/seq_len/stride/train_ratio/val_ratio/test_ratio，场数据可用 columns/component、n_rings/n_sectors/n_vars，FieldSurrogate 可用 seq_len，LTI 可用 component/order，CNN规则网格使用input_variables/output_variables；二维H/W，一维grid_length，三维D/H/W；一维/三维须提供匹配component_definition。window-anomaly-search-v1可传完整Transformer参数及hpo，共享实际候选规划校验；省略hpo仅校验数据并告警，不表示搜索配置有效。CNN→LSTM使用完整graph.metadata.cnn_temporal_data，包含input_variables/target_variables、空间轴、sequence_length和sample_period_seconds。五类专用POD文件只支持sample_period_seconds；轨迹必须提供，源/基底可省略。POD单文件有效不证明整单准入或数值资格。cifar100-train-subset-v1仅校验文件，不接收训练参数，不授生产资格。请传实际生产配置；省略窗口或阶次时报告会告警，valid 不代表相应适配已检查 |
 
 ### `DatasetValidationResult`
 
@@ -4464,7 +4464,7 @@ POST /datasets/validate request after external materialization.
 | `output_shapes` | 是 | object | — | 各规范残差名及unweighted/weighted均为标量空轴[] |
 | `output_sources` | 是 | object | — | 每个标量输出对应的局部layers[i].output_shape引用 |
 | `residual_names` | 是 | array<string> | — | 原规则归一名称，momentum_smoothness对应momentum_conservation，不重复求和 |
-| `parameter_count` | 是 | boolean | const=false | 固定规则/算子无可学习参数 |
+| `parameter_count` | 是 | integer | const=0 | 固定规则/算子无可学习参数 |
 | `operators_verified` | 是 | boolean | const=false | 静态解释不构造数值算子或核验实际摘要，始终false |
 | `formulations` | 是 | object | — | 真实离散残差的中文含义，不能解读成完整物理方程 |
 | `limitations` | 是 | array<string> | — | 固定范围、训练/候选批量限制及非生产准入边界 |
@@ -4494,7 +4494,7 @@ POST /datasets/validate request after external materialization.
 | `operation` | 是 | string | — | 实际reshape/轴展开/最后时刻选择的说明名称，不可作为执行表达式 |
 | `input_shape` | 是 | array<integer / string> | — | 适配前尺寸 |
 | `output_shape` | 是 | array<integer / string> | — | 适配后尺寸，保持批量/序列/空间/变量轴语义 |
-| `parameter_count` | 是 | boolean | const=false | reshape/选择/detach适配不增加可学习参数 |
+| `parameter_count` | 是 | integer | const=0 | reshape/选择/detach适配不增加可学习参数 |
 | `description_zh` | 是 | string | — | 源码行为与连接位置的中文说明 |
 
 ### `GraphShapeConstraint`
@@ -4507,7 +4507,7 @@ POST /datasets/validate request after external materialization.
 | `component` | 是 | string | const="PINNConstraint" | 训练规则，不是独立推理模型 |
 | `input_shape` | 是 | array<integer / string> | — | 固定场为重建场[B,D]；LSTM为物理单位预测[B,T,K]且另依赖inputs，见calculation |
 | `output_shape` | 是 | array<integer / string> | — | 损失如启用则为标量空轴列表；普通LSTM可禁用，须看calculation.penalty_enabled而非据此认定执行 |
-| `parameter_count` | 是 | boolean | const=false | 固定规则不持有可学习参数 |
+| `parameter_count` | 是 | integer | const=0 | 固定规则不持有可学习参数 |
 | `equations` | 是 | array<string> | — | 原固定规则名称，不转换成任意PDE执行支持 |
 | `weight` | 是 | number | — | 原固定lambda_pde；场图/严格候选须正数，普通LSTM允许0并禁用训练惩罚 |
 | `calculation` | 否 | GraphConstraintCalculation / BlackboxConstraintCalculation / null | — | 按contract区分固定场与黑匣残差；真实逐运算、训练/诊断与权重，不影响原图推理输出 |
@@ -4787,6 +4787,7 @@ GET /jobs/{id} 状态详情。
 | 字段 | 必填 | 类型 | 限制/默认 | 中文说明 / 源码描述 |
 |---|---|---|---|---|
 | `job_id` | 是 | string | — | 算法运行 ID |
+| `publication` | 否 | S3PublicationStatus / null | — | 维护者配置的S3输出交付状态；未启用为null，独立于acceptance精度验收，不返回内部意图或停止证明 |
 | `runtime_observation` | 否 | RunOwnerObservation / null | — | TPE只读本机所有者观察；其它执行合同为null，不写入Run、状态副本或账单 |
 | `status` | 是 | string | — | 运行状态：pending \| running \| canceling \| canceled \| failed \| succeeded |
 | `subject_id` | 否 | string | default="" | 算法报告标识，生产单可能为空 |
@@ -5034,7 +5035,7 @@ Preserve the ordinary order fields; compilation remains separately required.
 | `delivery_options` | 否 | object | — | 仅允许空对象；TPE不接受通用ONNX简化/FMU就绪选项，不静默丢弃这些字段 |
 | `name` | 是 | string | — | 生产单显示名称 |
 | `recipe_snapshot` | 是 | object | — | 提交时冻结的 ModelGraph/配方快照；后续运行不得原地修改 |
-| `data_bindings` | 否 | object | — | 数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。 |
+| `data_bindings` | 否 | object | — | 数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。默认仅本地物化文件；维护者显式配置S3ProductionInputs并提前准备副本后，可接受已登记的精确s3://桶/key?versionId=固定版本引用。S3限定独立预置LSTM/Parquet、CNN/NPZ（预置二维及受控自定义一/二/三维结构）、固定FieldSurrogate/NPZ、预置TransformerAnomalyDetector/window-anomaly-v1 NPZ、预置SACAgent/offline-control-v1环境NPZ，或预置POD→GNN→PODDecoder及可选固定场PINN；CPU/fresh/ONNX，不含候选或搜索。独立ModalTruncationCompensator支持modal-supervision-npz-v1固定基底/快照/互斥切分单NPZ，CPU/fresh/ONNX；按原n_low及受控参数训练高阶系数，不拟合基底或重建全场。S3失败retry沿同宿主可信停止及指定epoch检查点严格恢复，损坏模型/优化器/来源拒绝，不静默从头训练；显式retrain另建fresh订单。独立RBFLifter支持interpolation_data端口的rbf-interpolation-v1五数组float32 NPZ、预置c/ridge/field_variables，CPU/fresh/ONNX；严格retry限同宿主thread执行、完整直接阶段，逐代校验普通停止凭据、固定输入、数值状态、报告及原模型身份，不重新拟合或跳过坏祖先。病态状态即使曾导出成功也可拒绝恢复；显式retrain另建fresh订单。只读检查有尺寸/数组/工作预算；不支持S3自定义RBF、候选、任意组合或搜索。SAC绑定node_id.environment而非training_data；恢复进度为episode，不是epoch，模拟策略不代表真实设备批准。另支持独立预置PODReducer的node_id.snapshots、field-snapshots-v1 Parquet、CPU/fresh/bundle；新拟合、原配置fresh重拟合及已完成直接来源阶段的严格retry。POD恢复只复用完整拟合阶段，不存在epoch；缺失/损坏阶段或停止证明不足拒绝，不回退全局缓存或重新拟合。新建POD纯阶段复用Run如再次交付失败，仅在服务端记录无子进程调用已返回并通过全祖先证据重验时允许再次retry；空进程列表、未返回或旧任务缺凭据均不能放行。独立预置DMDReducer亦支持field-snapshots-v1 Parquet及CPU/fresh/bundle的新拟合、显式fresh和完整阶段严格retry；恢复独立核验复数状态、dt及频率/增长率，指定来源缺失或损坏即拒绝，不重新拟合。连续交付失败须新Run的DMD专属纯复用返回凭据和全祖先重验通过，不复用POD凭据或补造历史记录。独立预置KrylovReducer/ BalancedTruncationReducer支持node_id.lti_system、continuous-lti-v1 NPZ的A/B/C/D矩阵，CPU/fresh/bundle新降阶和显式fresh；稳定连续系统、D=0，Krylov仅单输入。严格阶段retry要求完整原阶段、实际投影、矩阵/报告一致性及停止/祖先凭据；只复用原bundle，缺证旧包拒绝，不补造、不重新降阶。PODProjection另支持source/basis/trajectory三份专用合同NPZ分别固定S3版本，CPU/runtime_policy/bundle；保留坐标、单位、采样周期及轨迹的projection_sha256，不训练，不支持fresh/retrain。内部使用三对象v3绑定；S3投影retry仅复用验证完整的直接阶段，逐代核验专用停止凭据、固定投影包和来源，不自动重建或跳过损坏祖先。PODIdentification支持固定basis及连续编号training_0..N/evaluation_0..M轨迹，共3至32个专用NPZ端口分别固定S3版本；CPU/runtime_policy/bundle，保留角色、组和坐标/时间语义，实际执行为最小二乘辨识，不重新拟合基底、不使用epoch优化器。内部多对象v4绑定；S3 retry仅在直接完成阶段、数值状态、专用停止与逐代Run凭据均通过时复用，不重新辨识、不借其它祖先，保留部分产物；不支持fresh/retrain。显式场组合两个外部端口须绑定同一完整annulus-field-pairs-v1 NPZ引用，不支持独立多文件、派生组件或任意拓扑；服务逐端口保存来源绑定。不接受请求提供endpoint、密钥、size_bytes、storage或内部绑定凭据。预检/提交/执行均复验且不自动下载；缺失/篡改/撤权拒绝。S3来源可经现有retry按同宿主停止证明与检查点严格恢复，Transformer的S3 retry只允许指定来源，不回退全局检查点或从头训练；本地普通任务策略不因此改变。或经retrain按原配置显式fresh重训；不支持远程检查点或跨宿主迁移，202不保证恢复成功。 |
 | `acceptance_criteria` | 否 | array<AcceptanceCriterionSubmit> | — | 验收规则快照：仅接受 v2 规则数组；省略或 [] 表示未申请验收且不可发布。非空时至少一条必选 end_to_end 规则；不接受旧对象或 null |
 | `created_by` | 否 | string | default="" | 外部平台提交人标识；用于审计，不用于算法计算 |
 | `order_id` | 是 | string | minLength=1; maxLength=128; pattern="^[A-Za-z0-9][A-Za-z0-9._-]*$" | 必填稳定生产单ID；TPE不会为重复请求重新随机生成订单身份 |
@@ -5359,7 +5360,7 @@ Read-only aggregate validation of an exact ProductionOrderSubmit body.
 | `delivery_options` | 否 | DeliveryOptions | — | 交付选项，不含训练参数 |
 | `name` | 是 | string | — | 生产单显示名称 |
 | `recipe_snapshot` | 是 | object | — | 提交时冻结的 ModelGraph/配方快照；后续运行不得原地修改 |
-| `data_bindings` | 否 | object | — | 数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。 |
+| `data_bindings` | 否 | object | — | 数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。默认仅本地物化文件；维护者显式配置S3ProductionInputs并提前准备副本后，可接受已登记的精确s3://桶/key?versionId=固定版本引用。S3限定独立预置LSTM/Parquet、CNN/NPZ（预置二维及受控自定义一/二/三维结构）、固定FieldSurrogate/NPZ、预置TransformerAnomalyDetector/window-anomaly-v1 NPZ、预置SACAgent/offline-control-v1环境NPZ，或预置POD→GNN→PODDecoder及可选固定场PINN；CPU/fresh/ONNX，不含候选或搜索。独立ModalTruncationCompensator支持modal-supervision-npz-v1固定基底/快照/互斥切分单NPZ，CPU/fresh/ONNX；按原n_low及受控参数训练高阶系数，不拟合基底或重建全场。S3失败retry沿同宿主可信停止及指定epoch检查点严格恢复，损坏模型/优化器/来源拒绝，不静默从头训练；显式retrain另建fresh订单。独立RBFLifter支持interpolation_data端口的rbf-interpolation-v1五数组float32 NPZ、预置c/ridge/field_variables，CPU/fresh/ONNX；严格retry限同宿主thread执行、完整直接阶段，逐代校验普通停止凭据、固定输入、数值状态、报告及原模型身份，不重新拟合或跳过坏祖先。病态状态即使曾导出成功也可拒绝恢复；显式retrain另建fresh订单。只读检查有尺寸/数组/工作预算；不支持S3自定义RBF、候选、任意组合或搜索。SAC绑定node_id.environment而非training_data；恢复进度为episode，不是epoch，模拟策略不代表真实设备批准。另支持独立预置PODReducer的node_id.snapshots、field-snapshots-v1 Parquet、CPU/fresh/bundle；新拟合、原配置fresh重拟合及已完成直接来源阶段的严格retry。POD恢复只复用完整拟合阶段，不存在epoch；缺失/损坏阶段或停止证明不足拒绝，不回退全局缓存或重新拟合。新建POD纯阶段复用Run如再次交付失败，仅在服务端记录无子进程调用已返回并通过全祖先证据重验时允许再次retry；空进程列表、未返回或旧任务缺凭据均不能放行。独立预置DMDReducer亦支持field-snapshots-v1 Parquet及CPU/fresh/bundle的新拟合、显式fresh和完整阶段严格retry；恢复独立核验复数状态、dt及频率/增长率，指定来源缺失或损坏即拒绝，不重新拟合。连续交付失败须新Run的DMD专属纯复用返回凭据和全祖先重验通过，不复用POD凭据或补造历史记录。独立预置KrylovReducer/ BalancedTruncationReducer支持node_id.lti_system、continuous-lti-v1 NPZ的A/B/C/D矩阵，CPU/fresh/bundle新降阶和显式fresh；稳定连续系统、D=0，Krylov仅单输入。严格阶段retry要求完整原阶段、实际投影、矩阵/报告一致性及停止/祖先凭据；只复用原bundle，缺证旧包拒绝，不补造、不重新降阶。PODProjection另支持source/basis/trajectory三份专用合同NPZ分别固定S3版本，CPU/runtime_policy/bundle；保留坐标、单位、采样周期及轨迹的projection_sha256，不训练，不支持fresh/retrain。内部使用三对象v3绑定；S3投影retry仅复用验证完整的直接阶段，逐代核验专用停止凭据、固定投影包和来源，不自动重建或跳过损坏祖先。PODIdentification支持固定basis及连续编号training_0..N/evaluation_0..M轨迹，共3至32个专用NPZ端口分别固定S3版本；CPU/runtime_policy/bundle，保留角色、组和坐标/时间语义，实际执行为最小二乘辨识，不重新拟合基底、不使用epoch优化器。内部多对象v4绑定；S3 retry仅在直接完成阶段、数值状态、专用停止与逐代Run凭据均通过时复用，不重新辨识、不借其它祖先，保留部分产物；不支持fresh/retrain。显式场组合两个外部端口须绑定同一完整annulus-field-pairs-v1 NPZ引用，不支持独立多文件、派生组件或任意拓扑；服务逐端口保存来源绑定。不接受请求提供endpoint、密钥、size_bytes、storage或内部绑定凭据。预检/提交/执行均复验且不自动下载；缺失/篡改/撤权拒绝。S3来源可经现有retry按同宿主停止证明与检查点严格恢复，Transformer的S3 retry只允许指定来源，不回退全局检查点或从头训练；本地普通任务策略不因此改变。或经retrain按原配置显式fresh重训；不支持远程检查点或跨宿主迁移，202不保证恢复成功。 |
 | `acceptance_criteria` | 否 | array<AcceptanceCriterionSubmit> | — | 验收规则快照：仅接受 v2 规则数组；省略或 [] 表示未申请验收且不可发布。非空时至少一条必选 end_to_end 规则；不接受旧对象或 null |
 | `created_by` | 否 | string | default="" | 外部平台提交人标识；用于审计，不用于算法计算 |
 | `order_id` | 否 | string / null | — | 可选指定生产单 ID；仅允许字母、数字、点、下划线和连字符 |
@@ -5677,6 +5678,25 @@ Omitted configuration fields inherit; supplied objects replace in full.
 | `excluded_scopes` | 是 | array<string> | — | 未提交记录、文件内容、外部平台、其它字段、实时读者及已知字段图之外的依赖；已知图内有界间接声明另列indirect_references |
 | `description_zh` | 是 | string | — | 中文范围说明 |
 
+### `S3PublicationReceipt`
+
+| 字段 | 必填 | 类型 | 限制/默认 | 中文说明 / 源码描述 |
+|---|---|---|---|---|
+| `uri` | 是 | string | — | 输出对象固定版本S3地址，带versionId；不是下载签名或访问凭据 |
+| `size_bytes` | 是 | integer | exclusiveMinimum=0.0 | 固定版本对象的实际字节数 |
+| `checksum` | 是 | string | — | 完整对象SHA-256摘要，格式sha256:加64位小写十六进制 |
+
+### `S3PublicationStatus`
+
+| 字段 | 必填 | 类型 | 限制/默认 | 中文说明 / 源码描述 |
+|---|---|---|---|---|
+| `contract` | 是 | string | — | 固定为s3-service-publication-v1；算法输出存储回执合同 |
+| `qualification` | 是 | string | — | 固定为storage_receipt_only；不代表业务精度通过、模型资产登记或生产批准 |
+| `status` | 是 | string | — | preparing准备意图、pending等待发布结算、succeeded已回读并结算、failed失败、canceled取消；任务排队/运行仍看Run.status |
+| `source_run_id` | 是 | string | — | 最初冻结模型与模型卡的Run；仅发布重试仍引用该来源，不复制或重导出 |
+| `publication_only` | 是 | boolean | — | 是否为新Run仅发布恢复；true不训练、不重导出、不重新生成模型卡 |
+| `objects` | 否 | object | — | 已持久登记的固定版本对象：基础交付含model、model_card、manifest；已支持的场模型与时序组合交付另含inference_metadata推理说明。失败时可为部分回执，不表示整体发布成功 |
+
 ### `SACCandidateParameters`
 
 | 字段 | 必填 | 类型 | 限制/默认 | 中文说明 / 源码描述 |
@@ -5774,7 +5794,7 @@ Root only; no retry request, route or operator enablement is implied.
 | `delivery_options` | 否 | object | — | 仅允许空对象；TPE不接受通用ONNX简化/FMU就绪选项，不静默丢弃这些字段 |
 | `name` | 是 | string | — | 生产单显示名称 |
 | `recipe_snapshot` | 是 | object | — | 提交时冻结的 ModelGraph/配方快照；后续运行不得原地修改 |
-| `data_bindings` | 否 | object | — | 数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。 |
+| `data_bindings` | 否 | object | — | 数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。默认仅本地物化文件；维护者显式配置S3ProductionInputs并提前准备副本后，可接受已登记的精确s3://桶/key?versionId=固定版本引用。S3限定独立预置LSTM/Parquet、CNN/NPZ（预置二维及受控自定义一/二/三维结构）、固定FieldSurrogate/NPZ、预置TransformerAnomalyDetector/window-anomaly-v1 NPZ、预置SACAgent/offline-control-v1环境NPZ，或预置POD→GNN→PODDecoder及可选固定场PINN；CPU/fresh/ONNX，不含候选或搜索。独立ModalTruncationCompensator支持modal-supervision-npz-v1固定基底/快照/互斥切分单NPZ，CPU/fresh/ONNX；按原n_low及受控参数训练高阶系数，不拟合基底或重建全场。S3失败retry沿同宿主可信停止及指定epoch检查点严格恢复，损坏模型/优化器/来源拒绝，不静默从头训练；显式retrain另建fresh订单。独立RBFLifter支持interpolation_data端口的rbf-interpolation-v1五数组float32 NPZ、预置c/ridge/field_variables，CPU/fresh/ONNX；严格retry限同宿主thread执行、完整直接阶段，逐代校验普通停止凭据、固定输入、数值状态、报告及原模型身份，不重新拟合或跳过坏祖先。病态状态即使曾导出成功也可拒绝恢复；显式retrain另建fresh订单。只读检查有尺寸/数组/工作预算；不支持S3自定义RBF、候选、任意组合或搜索。SAC绑定node_id.environment而非training_data；恢复进度为episode，不是epoch，模拟策略不代表真实设备批准。另支持独立预置PODReducer的node_id.snapshots、field-snapshots-v1 Parquet、CPU/fresh/bundle；新拟合、原配置fresh重拟合及已完成直接来源阶段的严格retry。POD恢复只复用完整拟合阶段，不存在epoch；缺失/损坏阶段或停止证明不足拒绝，不回退全局缓存或重新拟合。新建POD纯阶段复用Run如再次交付失败，仅在服务端记录无子进程调用已返回并通过全祖先证据重验时允许再次retry；空进程列表、未返回或旧任务缺凭据均不能放行。独立预置DMDReducer亦支持field-snapshots-v1 Parquet及CPU/fresh/bundle的新拟合、显式fresh和完整阶段严格retry；恢复独立核验复数状态、dt及频率/增长率，指定来源缺失或损坏即拒绝，不重新拟合。连续交付失败须新Run的DMD专属纯复用返回凭据和全祖先重验通过，不复用POD凭据或补造历史记录。独立预置KrylovReducer/ BalancedTruncationReducer支持node_id.lti_system、continuous-lti-v1 NPZ的A/B/C/D矩阵，CPU/fresh/bundle新降阶和显式fresh；稳定连续系统、D=0，Krylov仅单输入。严格阶段retry要求完整原阶段、实际投影、矩阵/报告一致性及停止/祖先凭据；只复用原bundle，缺证旧包拒绝，不补造、不重新降阶。PODProjection另支持source/basis/trajectory三份专用合同NPZ分别固定S3版本，CPU/runtime_policy/bundle；保留坐标、单位、采样周期及轨迹的projection_sha256，不训练，不支持fresh/retrain。内部使用三对象v3绑定；S3投影retry仅复用验证完整的直接阶段，逐代核验专用停止凭据、固定投影包和来源，不自动重建或跳过损坏祖先。PODIdentification支持固定basis及连续编号training_0..N/evaluation_0..M轨迹，共3至32个专用NPZ端口分别固定S3版本；CPU/runtime_policy/bundle，保留角色、组和坐标/时间语义，实际执行为最小二乘辨识，不重新拟合基底、不使用epoch优化器。内部多对象v4绑定；S3 retry仅在直接完成阶段、数值状态、专用停止与逐代Run凭据均通过时复用，不重新辨识、不借其它祖先，保留部分产物；不支持fresh/retrain。显式场组合两个外部端口须绑定同一完整annulus-field-pairs-v1 NPZ引用，不支持独立多文件、派生组件或任意拓扑；服务逐端口保存来源绑定。不接受请求提供endpoint、密钥、size_bytes、storage或内部绑定凭据。预检/提交/执行均复验且不自动下载；缺失/篡改/撤权拒绝。S3来源可经现有retry按同宿主停止证明与检查点严格恢复，Transformer的S3 retry只允许指定来源，不回退全局检查点或从头训练；本地普通任务策略不因此改变。或经retrain按原配置显式fresh重训；不支持远程检查点或跨宿主迁移，202不保证恢复成功。 |
 | `acceptance_criteria` | 否 | array<AcceptanceCriterionSubmit> | — | 验收规则快照：仅接受 v2 规则数组；省略或 [] 表示未申请验收且不可发布。非空时至少一条必选 end_to_end 规则；不接受旧对象或 null |
 | `created_by` | 否 | string | default="" | 外部平台提交人标识；用于审计，不用于算法计算 |
 | `order_id` | 是 | string | minLength=1; maxLength=128; pattern="^[A-Za-z0-9][A-Za-z0-9._-]*$" | 必填稳定生产单ID；TPE不会为重复请求重新随机生成订单身份 |
@@ -6013,7 +6033,7 @@ Reuse order fields, with explicit supported TPE differences.
 | `delivery_options` | 否 | object | — | 仅允许空对象；TPE不接受通用ONNX简化/FMU就绪选项，不静默丢弃这些字段 |
 | `name` | 是 | string | — | 生产单显示名称 |
 | `recipe_snapshot` | 是 | object | — | 提交时冻结的 ModelGraph/配方快照；后续运行不得原地修改 |
-| `data_bindings` | 否 | object | — | 数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。 |
+| `data_bindings` | 否 | object | — | 数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。默认仅本地物化文件；维护者显式配置S3ProductionInputs并提前准备副本后，可接受已登记的精确s3://桶/key?versionId=固定版本引用。S3限定独立预置LSTM/Parquet、CNN/NPZ（预置二维及受控自定义一/二/三维结构）、固定FieldSurrogate/NPZ、预置TransformerAnomalyDetector/window-anomaly-v1 NPZ、预置SACAgent/offline-control-v1环境NPZ，或预置POD→GNN→PODDecoder及可选固定场PINN；CPU/fresh/ONNX，不含候选或搜索。独立ModalTruncationCompensator支持modal-supervision-npz-v1固定基底/快照/互斥切分单NPZ，CPU/fresh/ONNX；按原n_low及受控参数训练高阶系数，不拟合基底或重建全场。S3失败retry沿同宿主可信停止及指定epoch检查点严格恢复，损坏模型/优化器/来源拒绝，不静默从头训练；显式retrain另建fresh订单。独立RBFLifter支持interpolation_data端口的rbf-interpolation-v1五数组float32 NPZ、预置c/ridge/field_variables，CPU/fresh/ONNX；严格retry限同宿主thread执行、完整直接阶段，逐代校验普通停止凭据、固定输入、数值状态、报告及原模型身份，不重新拟合或跳过坏祖先。病态状态即使曾导出成功也可拒绝恢复；显式retrain另建fresh订单。只读检查有尺寸/数组/工作预算；不支持S3自定义RBF、候选、任意组合或搜索。SAC绑定node_id.environment而非training_data；恢复进度为episode，不是epoch，模拟策略不代表真实设备批准。另支持独立预置PODReducer的node_id.snapshots、field-snapshots-v1 Parquet、CPU/fresh/bundle；新拟合、原配置fresh重拟合及已完成直接来源阶段的严格retry。POD恢复只复用完整拟合阶段，不存在epoch；缺失/损坏阶段或停止证明不足拒绝，不回退全局缓存或重新拟合。新建POD纯阶段复用Run如再次交付失败，仅在服务端记录无子进程调用已返回并通过全祖先证据重验时允许再次retry；空进程列表、未返回或旧任务缺凭据均不能放行。独立预置DMDReducer亦支持field-snapshots-v1 Parquet及CPU/fresh/bundle的新拟合、显式fresh和完整阶段严格retry；恢复独立核验复数状态、dt及频率/增长率，指定来源缺失或损坏即拒绝，不重新拟合。连续交付失败须新Run的DMD专属纯复用返回凭据和全祖先重验通过，不复用POD凭据或补造历史记录。独立预置KrylovReducer/ BalancedTruncationReducer支持node_id.lti_system、continuous-lti-v1 NPZ的A/B/C/D矩阵，CPU/fresh/bundle新降阶和显式fresh；稳定连续系统、D=0，Krylov仅单输入。严格阶段retry要求完整原阶段、实际投影、矩阵/报告一致性及停止/祖先凭据；只复用原bundle，缺证旧包拒绝，不补造、不重新降阶。PODProjection另支持source/basis/trajectory三份专用合同NPZ分别固定S3版本，CPU/runtime_policy/bundle；保留坐标、单位、采样周期及轨迹的projection_sha256，不训练，不支持fresh/retrain。内部使用三对象v3绑定；S3投影retry仅复用验证完整的直接阶段，逐代核验专用停止凭据、固定投影包和来源，不自动重建或跳过损坏祖先。PODIdentification支持固定basis及连续编号training_0..N/evaluation_0..M轨迹，共3至32个专用NPZ端口分别固定S3版本；CPU/runtime_policy/bundle，保留角色、组和坐标/时间语义，实际执行为最小二乘辨识，不重新拟合基底、不使用epoch优化器。内部多对象v4绑定；S3 retry仅在直接完成阶段、数值状态、专用停止与逐代Run凭据均通过时复用，不重新辨识、不借其它祖先，保留部分产物；不支持fresh/retrain。显式场组合两个外部端口须绑定同一完整annulus-field-pairs-v1 NPZ引用，不支持独立多文件、派生组件或任意拓扑；服务逐端口保存来源绑定。不接受请求提供endpoint、密钥、size_bytes、storage或内部绑定凭据。预检/提交/执行均复验且不自动下载；缺失/篡改/撤权拒绝。S3来源可经现有retry按同宿主停止证明与检查点严格恢复，Transformer的S3 retry只允许指定来源，不回退全局检查点或从头训练；本地普通任务策略不因此改变。或经retrain按原配置显式fresh重训；不支持远程检查点或跨宿主迁移，202不保证恢复成功。 |
 | `acceptance_criteria` | 否 | array<AcceptanceCriterionSubmit> | — | 验收规则快照：仅接受 v2 规则数组；省略或 [] 表示未申请验收且不可发布。非空时至少一条必选 end_to_end 规则；不接受旧对象或 null |
 | `created_by` | 否 | string | default="" | 外部平台提交人标识；用于审计，不用于算法计算 |
 | `order_id` | 是 | string | minLength=1; maxLength=128; pattern="^[A-Za-z0-9][A-Za-z0-9._-]*$" | 必填稳定生产单ID；TPE不会为重复请求重新随机生成订单身份 |

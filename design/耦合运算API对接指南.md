@@ -131,9 +131,9 @@ curl -i -X POST "${BASE_URL}/coupling/time-align" -H "Content-Type: application/
 
 ```powershell
 # 隔离本地 HTTP 应用验证，不需要启动服务
-& .\.venv38\Scripts\python.exe scripts/verify_coupling_api.py
+& .\.venv38\Scripts\python.exe -B scripts/verify_coupling_api.py
 # 对已启动的服务验证
-& .\.venv38\Scripts\python.exe scripts/verify_coupling_api.py --base-url http://127.0.0.1:8080
+& .\.venv38\Scripts\python.exe -B scripts/verify_coupling_api.py --base-url http://127.0.0.1:8080
 ```
 
 ## 6. 工作分配与部署验收

@@ -1,9 +1,15 @@
 # DSNNML 算法服务
 
+> **2026-12-12：当前源码可用于受控联调，尚未冻结交付。** [交付检查与剩余工作](design/当前推进计划-20261124.md)列出阻断项。原型已对齐18项目录，接入仍以实际能力接口、OpenAPI 和整单预检为准。不要把当前源码替换进旧交付包。
+
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
 本仓库不实现正式前端、业务数据库、用户权限或审批平台。
 
+当前目标为 **Python 3.8.20 / PyTorch 2.4.1 受控兼容基线**，限定离线/受控环境与可信输入，不是联网生产安全基线。[回迁验收记录](design/Python38受控回迁与清理记录.md)区分已验、待验与清理。历史3.12记录及旧两份3.8交付包均保留，**不能与当前源码直接混用**。检查点不兼容仍严格拒绝，不自动重训；Linux TPE暂停，WIN01待审、FMU暂缓。
+
 ## 快速入口
+
+同网格时序、CNN→LSTM及限定场组合已有对象存储发布与严格仅交付恢复。**v1～v8是不同准入范围，不是直接升级号；均由维护者显式配置，默认关闭、限CPU/fresh/ONNX**。v5～v8进一步覆盖限定自定义CNN、保存LSTM/GNN定义及派生POD；不代表任意组合或继承权重。恢复不重训、不上传训练检查点；精确范围见[存储接入方案](design/对象存储接入方案与开发计划.md)，实际安装候选覆盖见[验收表](design/BASE-03b_安装交付一致性.md)。
 
 | 要做什么 | 阅读入口 |
 |---|---|
@@ -12,26 +18,30 @@
 | 后端调用 API、理解请求与响应 | [API 接入总规范](design/API接入总规范.md)、[完整 HTTP 接口与示例](design/api/HTTP_API_REFERENCE.md) |
 | 前端展示参数、状态和错误 | [外部团队任务与验收清单](design/外部团队任务与验收清单.md) |
 | 准备数据、运行最小样例 | [sample_data](sample_data/README.md)、[六类操作流程](sample_data/WORKFLOWS.md) |
-| 查看已完成、未完成和当前验收 | [开发计划](design/算法服务演进计划.md)、[P1 验收记录](design/P1交付收敛与需求复核.md) |
+| 核对算法基准与复现记录 | [benchmark](benchmark/README.md)、[ResNet-18／CIFAR-100 的 Linux CPU HTTP 接入](benchmark/cifar100/README.md)。该目录仅选入说明和忽略规则，不分发基准数据或训练结果；冒烟不等于精度或部署批准 |
+| 接入 MinIO/S3 数据 | [配置、命令与HTTP示例](design/S3生产输入接入指南.md)：限定模型CPU输入及严格恢复；[预置POD→LSTM→PODDecoder同网格时序](design/同网格时序S3接入验收-20261126.md)。默认不开启；输入资格不等于模型输出或生产批准 |
+| 将模型产物写入对象存储 | [独立输出配置、状态及retry示例](design/对象存储接入方案与开发计划.md)：v1单LSTM、v2固定/显式场、v3同网格时序、v4预置CNN/LSTM；v5自定义CNN、v6保存LSTM、v7保存GNN、v8派生POD按限定合同启用。失败仅补发布、不重训；任意组合、微调/GPU及生产未开放 |
+| 查看已完成、未完成和当前验收 | [唯一执行队列](design/当前推进计划-20261124.md)、[当前基线](design/项目当前状态与交付基线.md)、[待确认项](design/未完成开发与待确认清单.md)；[原P1验收](design/P1交付收敛与需求复核.md)保留历史候选身份 |
 
 ## 离线交付
 
-采用“两份交付包、一个算法服务容器”：
+采用已确认的“两份交付包、一个算法服务容器”方案：
 
-- **环境镜像包**：Python 3.8、系统运行库及锁定依赖；CPU/GPU 分版本，依赖不变时复用。
+- **环境镜像包**：Python、系统运行库及锁定依赖；CPU/GPU 分版本。只有运行时身份与依赖均未改变时才能复用。
 - **算法代码资料包**：算法安装包、配置、离线构建入口、Compose、样例及文档；随算法版本更新。
 
-当前交付：环境 **ENV-PY38-LINUX-AMD64-20261113.1**，算法 **REL-0.1.16-20261114.1**，见[版本与摘要登记](deployment/docker/DELIVERY_VERSIONS.json)。原环境包不变，新release已完成本机限定离线验收并封存；源码冻结`e2c3e33`，之后的结果说明外置维护，不回写ZIP。
+保留的历史交付：环境 **ENV-PY38-LINUX-AMD64-20261113.1**，算法 **REL-0.1.16-20261114.1**，见[版本与摘要登记](deployment/docker/DELIVERY_VERSIONS.json)。两包及其冻结源码`e2c3e33`不回写。本次回迁尚未生成新交付包；旧包只能按其随包说明成套使用，不能因为同为3.8就直接判定兼容。
 
 维护者现可先运行环境复用与独立版本检查（[命令和边界](deployment/docker/SPLIT_DELIVERY.md#71-维护者先判定环境能否复用)），通过后验收新候选，再封存新release；静态判定不代替断网运行验收。
+
+2026-12-06：用户已批准D119清单用于隔离CPU验收；Linux Python3.8安装候选的64依赖及限定HTTP/S3/gRPC链已验，**不是生产放行或新交付包**。旧环境复用仍需审查，不能只换release启用S3；默认47／59包不变，目标Ubuntu/GPU另验。见[当前验收覆盖与剩余计划](design/BASE-03b_安装交付一致性.md)和[S3配置命令](deployment/docker/SPLIT_DELIVERY.md#s3离线配置合同d1182026-12-04未制作交付包)。
 
 目标流程：**核验两包 → 导入环境镜像 → 离线构建服务镜像 → Compose 启动 → 健康和样例预检**。
 宿主运行算法不需要 Python，但需要 Docker Engine 与 Compose；GPU 另需宿主驱动及容器 GPU 支持。
 
-同环境仅更release已验：新 CPU/GPU 镜像各两条最小 HTTP 链路、各七项断网 gRPC 通过，见[交付验收记录](deployment/docker/release-only-acceptance-20261114.json)。Linux CPU串行TPE仍为内部验收：监督预算已贯通正常交付及导出／发布失败后的仅交付恢复；已验取消窗口保留完整费用和部分产物，原预算可查不等于可继续执行，取消任务不可失败重试。持续目标按[当前计划](design/算法服务演进计划.md)推进，不设小时任务；其它取消／退出、预算、默认调度、队列及正向HTTP尚未全部闭合，公开Linux入口保持关闭，不回写封存release。
-最新私有增量：[未提交失败／取消接管](design/LinuxTPE未提交失败取消接管验收记录.json)已完成限定验收：新候选8条训练子Run通过，原候选9条根Run按原身份复用并审计；原停止、祖先预算与部分模型保留，不补证或静默重训。下一项是成功导出后的未结算／发布间隙接管。Linux TPE公开入口仍关闭，两包不变，WIN01待审、FMU暂缓。
+历史 Python 3.8 环境仅更 release 的结果见[原交付验收](deployment/docker/release-only-acceptance-20261114.json)，不转计当前候选。Linux TPE 的[最后私有阶段证据](design/LinuxTPE成功导出后退出接管验收记录.json)按原候选保留；自动推进暂停，公开 Linux 入口仍关闭。WIN01待审、FMU暂缓。
 现有 `scripts.offline_delivery` 仍是完整服务镜像联合包流程，不能冒充新两份式工具。
-用户已确认本轮生成两份交付包；目标 Ubuntu/GPU 配置及正式部署批准单独确认。见[快速部署](deployment/docker/QUICKSTART_OFFLINE.md)与[分步规范](deployment/docker/SPLIT_DELIVERY.md)。
+本轮不生成新交付包；完成受控回迁验收后另行决定。目标 Ubuntu/GPU 配置及正式部署批准单独确认。历史两包的操作见[快速部署](deployment/docker/QUICKSTART_OFFLINE.md)与[分步规范](deployment/docker/SPLIT_DELIVERY.md)。
 
 ## 算法与模型
 
@@ -45,7 +55,19 @@
 
 ## 本地检查与开发
 
-使用已有、锁定依赖齐全的 Python 3.8 环境，在仓库根目录执行：
+使用锁定依赖齐全的 Python 3.8.20 环境（Windows入口 `.venv38`），在仓库根目录执行：
+
+Windows先运行 `.\.venv38\Scripts\Activate.ps1`，或直接使用该目录的`python.exe`。Linux使用独立、依赖齐全的3.8环境，不修改WSL系统Python；Windows环境不可供Linux进程使用。
+
+**不要直接使用未核对的系统`python`。** 本机PATH优先指向其它工具/Conda环境，并非本项目的`.venv38`。Windows建议始终显式调用：
+
+```powershell
+.\.venv38\Scripts\python.exe -B -c "import sys; assert sys.version_info[:2] == (3, 8); print(sys.executable, sys.version)"
+.\.venv38\Scripts\python.exe -B -m pip check
+.\.venv38\Scripts\python.exe -B -m scripts.prepare_sample_data --check
+```
+
+下列通用`python`示例均指已核对的3.8解释器。Linux本机两个保留3.8环境及用途见[环境记录](design/Python38受控回迁与清理记录.md)；禁止为获得通过结果临时改用3.12。检查失败应保留回执并修复3.8基线，不升级锁定版本掩盖问题。
 
 ```bash
 # 只读核对仓库样例；不训练、不启动服务
@@ -59,7 +81,7 @@ python scripts/serve.py --host 127.0.0.1 --port 8080 \
   --jobs-dir /absolute/dedicated/jobs --execution-mode process
 ```
 
-依赖基线见 `requirements-py38.txt`、`requirements-cuda-py38.txt` 和 `deployment/docker/` 下锁文件；不要按未锁定最新版本安装。
+CPU 开发依赖见 `requirements-py38.txt`，服务闭包见 `deployment/docker/requirements-*-py38.lock`。S3使用独立固定清单 `deployment/validation/requirements-s3-py38.txt`。`requirements-cuda-py38.txt` 仅为 GPU 候选，不是已验收的完整 GPU 环境；不得和 CPU Torch 锁同时安装。不要按未锁定最新版本安装。
 样例请求中的文件 URI 必须对算法进程可见；容器里的路径与宿主路径不能混用。
 
 ## 职责与安全边界
@@ -68,6 +90,6 @@ python scripts/serve.py --host 127.0.0.1 --port 8080 \
 - 前端使用能力目录与预检结果展示可选项，不自行声明训练、恢复或发布资格。
 - 数据方提供不可变版本、变量／单位、时间／坐标顺序及来源信息；不直接读写算法任务库。
 - 数据和任务目录独立持久化；更新镜像不覆盖旧模型或恢复凭据。普通 Compose 重建不提供跨容器恢复资格。
-- Python 3.8 保留，FMU 暂缓，WIN01 待审；本机通过不等于目标环境或生产批准。
+- 已清理旧Windows 3.12主环境及两份候选；旧Linux容器含测试证据，停止并保留。旧两包和实际数据/模型保留；FMU暂缓、WIN01待审。本机通过不等于目标环境或生产批准。
 
 详细架构及原阶段记录保留在[项目说明与历史记录](项目说明与历史记录.md)。当前结论以能力接口、专题规范和开发计划首节为准，不累加历史候选的通过数。

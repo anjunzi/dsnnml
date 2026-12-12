@@ -1,5 +1,13 @@
 # CNN 候选模型对比评估（0.1.12）
 
+2026-12-06 D161：配对评估最终复核两个评估路径及实际参与样本声明验证的训练路径，防止后续角色读取期间先前路径被保护却仍返回成功。两个评估角色的真实CPU/HTTP故障已验；样本声明训练路径专门故障仍待。结构迁移父验证源码本来已复用共享父制品守卫，继续复用，不重复实现。[跨角色合同](API接入总规范.md#配对评估跨数据角色复核2026-12-06-d161)。
+
+2026-12-06 D160：实际worker的父快照及最终父/候选ONNX、配对NPZ数据与EWC旧训练数据读前读后补维护校验；入口通过后或一个完整epoch后目录变更，候选仍会失败，原父字节及已有进度保留。新增真实文件读完故障也已验，未替换算法执行器。成功CNN-EWC对照与评估原合同回归通过，不改学习计算；结构迁移前置文件、其它专用读者及全程连续协调仍待，不授清理权限。[运行期间响应说明](API接入总规范.md#候选运行期间的读取拒绝与进度保留2026-12-06-d160)。
+
+2026-12-06 D159维护边界补充：两类评估数据和`cnn_ewc.old_training_data`不只是配置预检项；实际提交、排队执行前与普通retry也检查所在目录是否可安全读取。提交拒绝沿用422/`PRODUCTION_ORDER_INVALID`，队列期间变化会在训练前失败，retry预检不合格且提交409；不能自动换键绕过。已验最小CPU同结构CNN-EWC正常训练/评估、旧训练输入拒绝和可恢复来源重试拒绝，保留父模型与原检查点。训练全过程连续读取保护尚未完成，详见[API响应及分工](API接入总规范.md#候选提交与排队输入维护检查2026-12-06-d159)。
+
+2026-12-03使用边界：开发/检查使用Python3.8.20，Python3.12仅留存；以下日期、冻结编号和通过数保留原候选含义，不代表当前整仓或目标环境资格。命令仅作操作说明，不自动执行训练、GPU、容量测试、部署或打包；Linux TPE暂停、WIN01待审、FMU暂缓，以[当前推进计划](当前推进计划-20261124.md)和部署实例的能力/预检为准。
+
 2026-09-23 B4-CNN-2：父候选仍严格同结构、新Adam、冻结父数据归一化。
 省略策略保留全量参数和BN统计更新；可选[cnn_update_policy](CNN指定模块微调接入指南.md)已支持仅头/指定模块及BN冻结。
 结构适配已通过[cnn_transfer](CNN结构适配与部分权重继承指南.md)受控开放，物理轴/网格仍一致；所有策略可使用本文的固定test父子配对评估。
@@ -45,7 +53,8 @@ URI 必须指向算法运行环境可读取的本地文件/已挂载文件，不
 
 复用 `grid-supervised-v1` 六数组 NPZ：`train_grids`、`train_targets`、
 `validation_grids`、`validation_targets`、`test_grids`、`test_targets`。
-网格为 float32 `[N,C,H,W]`，目标为 float32 `[N,K]`，每个分区至少两行；
+网格为float32，一维`[N,C,L]`、二维`[N,C,H,W]`、三维`[N,C,D,H,W]`，目标为float32 `[N,K]`，每个分区至少两行；
+维度与空间轴沿用父模型完整`component_definition`及数据参数，不能跨维度配对，也不能只凭展平元素数相同判定兼容。预置CNN仍为二维。
 沿用现有严格大小、形状、有限值和压缩包检查。评估只读取 test 分区参与指标计算；
 其它分区仅验证结构，不参与拟合。整个解压数组预算为 256 MiB。
 评估前后核对文件 SHA-256；调用期间不得修改文件。
@@ -93,8 +102,8 @@ URI 必须指向算法运行环境可读取的本地文件/已挂载文件，不
 ## 合成数据复现
 
 ```text
-.venv38\Scripts\python.exe scripts\verify_candidate_assessment.py --report .codex-tmp\assessment-cpu.json
-.venv38\Scripts\python.exe scripts\verify_candidate_assessment.py --device cuda:0 --report .codex-tmp\assessment-cuda.json
+& .venv38\Scripts\python.exe -B scripts\verify_candidate_assessment.py --report .artifact-work\assessment-cpu.json
+& .venv38\Scripts\python.exe -B scripts\verify_candidate_assessment.py --device cuda:0 --report .artifact-work\assessment-cuda.json
 ```
 
 脚本在自有临时目录用四个独立种子生成父训练、新训练、旧场景评估、新场景评估数据，

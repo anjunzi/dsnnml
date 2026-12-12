@@ -1,0 +1,6 @@
+{
+  "component": "ResNet18ImageClassifier",
+  "mode": "forward",
+  "parameters": {},
+  "task_dimensions": {"batch": "B"}
+}

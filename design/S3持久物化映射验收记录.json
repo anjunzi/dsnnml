@@ -1,0 +1,80 @@
+{
+  "requirement_id": "STOR-02A",
+  "date": "2026-11-23",
+  "scope": "private_persistent_dataset_materialization_and_existing_local_order_http",
+  "status": "selected_windows_linux_checks_passed",
+  "python_version": "3.12.16",
+  "files_sha256": {
+    "dsnnml/service/s3_dataset_materializer.py": "08a809073d76b4cbec409e0cf2ecc65843c7d25b641e61e7549e578e01dab190",
+    "scripts/s3_lstm_acceptance.py": "dd5c8cd865191d03cf02299557c594c254ad974fdb8ff6b5aa3863bea6137869",
+    "tests/service/test_s3_dataset_materializer.py": "6a048ee4dc36147d8a2028c39b53cd4fa32fc86e411937447b8fba6f2296b74c",
+    "tests/service/test_s3_lstm_http.py": "f806dc8f401a99f646f78d5abc536eb2060bce526f8968691e9013ded24b575e"
+  },
+  "test_selection": [
+    "tests/service/test_s3_dataset_materializer.py",
+    "tests/service/test_s3_artifact_store.py",
+    "tests/service/test_s3_https_transport.py",
+    "tests/service/test_s3_lstm_http.py",
+    "tests/service/test_remote_artifact_materializer.py",
+    "tests/contracts/test_object_storage_draft.py"
+  ],
+  "results": [
+    {
+      "platform": "windows",
+      "passed": 72,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 45.24,
+      "junit": ".artifact-work/s3-map-win-final-20261123.xml",
+      "sha256": "5f17d382d131f798a2c463cba68c7d5fe2036ae97daf5fcc0be0d71c524cbba7"
+    },
+    {
+      "platform": "linux_existing_debian_validation_container_network_none",
+      "passed": 72,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 83.14,
+      "junit": ".artifact-work/runtime-torch215-linux-20261121/s3-map-linux-final-20261123.xml",
+      "sha256": "25fe26e930a1c9379c3a3cba51da63d34db7cb28514cc93dfd16a5e8049b1447"
+    }
+  ],
+  "red_phase_evidence_retained": [
+    ".artifact-work/s3-map-red-20261123.xml",
+    ".artifact-work/s3-map-link-red-20261123.xml",
+    ".artifact-work/s3-map-http-red-20261123.xml"
+  ],
+  "checks": [
+    "stable_source_and_local_reference_after_materializer_reconstruction",
+    "identity_includes_object_version_dataset_version_profile_endpoint_and_size",
+    "local_mapping_size_and_full_sha256_revalidated_on_each_call",
+    "server_fixed_version_get_permission_rechecked_on_cache_hits",
+    "tampered_missing_and_linked_entries_refused_and_preserved",
+    "concurrent_calls_observe_same_complete_entry",
+    "cooperative_cancellation_does_not_commit_incomplete_entry",
+    "minimal_lstm_one_epoch_local_order_http_with_rematerialized_idempotent_replay",
+    "openapi_unchanged_134_operations_249_schemas",
+    "targeted_ruff_passed",
+    "documentation_inventory_313_files_zero_errors",
+    "recorded_source_and_junit_hashes_verified",
+    "git_diff_whitespace_check_passed_existing_line_ending_warnings_only",
+    "linux_validation_container_stopped_after_confirming_no_remaining_test_processes"
+  ],
+  "gates": {
+    "direct_s3_http_input": false,
+    "order_run_source_mapping_transaction": false,
+    "remote_parent_or_checkpoint_recovery": false,
+    "real_minio_new_materializer_retested": false,
+    "power_loss_durability_qualified": false,
+    "target_ubuntu_or_gpu_qualified": false,
+    "multipart_qualified": false,
+    "production_approved": false
+  },
+  "invariants": [
+    "private_cache_requires_maintainer_control_and_separate_caller_authorization",
+    "no_silent_cache_repair_or_retraining",
+    "existing_jobs_models_partial_artifacts_and_old_delivery_bundles_preserved",
+    "linux_tpe_paused_fmu_deferred_win01_pending",
+    "no_dependency_change_installation_packaging_commit_or_push"
+  ],
+  "next": "Bind original source and materialization to production preflight/order/Run transactions before enabling direct S3 HTTP inputs; start with LSTM and retain strict recovery."
+}

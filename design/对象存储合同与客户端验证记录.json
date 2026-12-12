@@ -1,0 +1,478 @@
+{
+  "schema_version": "1.0",
+  "requirement": "STOR-01",
+  "date": "2026-11-21",
+  "status": "contract_and_isolated_sdk_probe_complete_not_production",
+  "scope_zh": "对象存储引用草案及客户端兼容性；不接通算法HTTP，不迁移运行环境",
+  "baseline": {
+    "head": "050e9fe",
+    "branch": "codex/offline-image-acceptance-20261112",
+    "preexisting_dirty_changes_preserved": true,
+    "linux_tpe_goal": "paused",
+    "win01": "pending_review",
+    "fmu": "deferred"
+  },
+  "decisions": {
+    "minio": "独立外部服务",
+    "persistent_state": "算法SQLite、订单/Run、启动停止凭据、祖先及累计预算继续持久保存",
+    "strict_recovery": "来源与停止证明不足拒绝，不补造凭据，不静默重训",
+    "python_upgrade_authorized": true,
+    "production_python_selected": false,
+    "production_environment_changed": false,
+    "production_locks_changed": false,
+    "delivery_packages_changed": false,
+    "public_s3_api_enabled": false
+  },
+  "runtime_results": [
+    {
+      "report": ".artifact-work/object-storage-client-py38-win-20261121.json",
+      "sha256": "aecb16b5e8ded4250dd3a9a9ee93a8765fa5b19a072afb2db1830170a0bb5339",
+      "schema_version": "1.0",
+      "scope": "sdk_loopback_compatibility_only",
+      "python": "3.8.10",
+      "platform": "Windows",
+      "packages": {
+        "boto3": "1.37.38",
+        "botocore": "1.37.38",
+        "s3transfer": "0.11.5",
+        "urllib3": "1.26.20",
+        "jmespath": "1.0.1",
+        "python-dateutil": "2.9.0.post0",
+        "six": "1.17.0"
+      },
+      "checks_passed": [
+        "version_pinned_get_and_response",
+        "missing_version_is_error_no_latest_fallback",
+        "conditional_put_metadata_and_version_receipt",
+        "collision_is_error_no_overwrite",
+        "sigv4_headers_present_not_server_authenticated",
+        "presigned_get_keeps_version_not_logged"
+      ],
+      "real_s3_verified": false,
+      "production_approved": false,
+      "limitations": [
+        "No real MinIO, IAM, TLS, signature verification or persistence",
+        "No multipart, cancellation, recovery, concurrency or algorithm integration",
+        "Old package compatibility is not security support"
+      ],
+      "pip_check": {
+        "exit_code": 0,
+        "result": "No broken requirements found."
+      }
+    },
+    {
+      "report": ".artifact-work/object-storage-client-py38-linux-20261121.json",
+      "sha256": "1bccc292b0459e504e97ceda4addc2ef21002b357772b75db4a0a015ef7562c3",
+      "schema_version": "1.0",
+      "scope": "sdk_loopback_compatibility_only",
+      "python": "3.8.10",
+      "platform": "Linux",
+      "packages": {
+        "boto3": "1.37.38",
+        "botocore": "1.37.38",
+        "s3transfer": "0.11.5",
+        "urllib3": "1.26.20",
+        "jmespath": "1.0.1",
+        "python-dateutil": "2.9.0.post0",
+        "six": "1.17.0"
+      },
+      "checks_passed": [
+        "version_pinned_get_and_response",
+        "missing_version_is_error_no_latest_fallback",
+        "conditional_put_metadata_and_version_receipt",
+        "collision_is_error_no_overwrite",
+        "sigv4_headers_present_not_server_authenticated",
+        "presigned_get_keeps_version_not_logged"
+      ],
+      "real_s3_verified": false,
+      "production_approved": false,
+      "limitations": [
+        "No real MinIO, IAM, TLS, signature verification or persistence",
+        "No multipart, cancellation, recovery, concurrency or algorithm integration",
+        "Old package compatibility is not security support"
+      ],
+      "pip_check": {
+        "exit_code": 0,
+        "result": "No broken requirements found."
+      }
+    },
+    {
+      "report": ".artifact-work/object-storage-client-py312-win-20261121.json",
+      "sha256": "f7c3977ce1db5507fa415a30871c44e8421899be39e02a8321df873ad1dcafb1",
+      "schema_version": "1.0",
+      "scope": "sdk_loopback_compatibility_only",
+      "python": "3.12.14",
+      "platform": "Windows",
+      "packages": {
+        "boto3": "1.44.9",
+        "botocore": "1.44.9",
+        "s3transfer": "0.19.3",
+        "urllib3": "2.8.0",
+        "jmespath": "1.0.1",
+        "python-dateutil": "2.9.0.post0",
+        "six": "1.17.0"
+      },
+      "checks_passed": [
+        "version_pinned_get_and_response",
+        "missing_version_is_error_no_latest_fallback",
+        "conditional_put_metadata_and_version_receipt",
+        "collision_is_error_no_overwrite",
+        "sigv4_headers_present_not_server_authenticated",
+        "presigned_get_keeps_version_not_logged"
+      ],
+      "real_s3_verified": false,
+      "production_approved": false,
+      "limitations": [
+        "No real MinIO, IAM, TLS, signature verification or persistence",
+        "No multipart, cancellation, recovery, concurrency or algorithm integration",
+        "Old package compatibility is not security support"
+      ],
+      "pip_check": {
+        "exit_code": 0,
+        "result": "No broken requirements found."
+      }
+    }
+  ],
+  "source_manifests": [
+    {
+      "path": ".artifact-work/object-storage-wheels-20261121/sources.json",
+      "sha256": "fa7a970a28b387f25b6e93c05741d28cc8252b46793b3f95a330d037fd2a9ed9",
+      "verification": "所有wheel通过官方PyPI元数据SHA-256校验；HTTPS下载后仅离线安装到专用隔离环境",
+      "packages": [
+        {
+          "package": "pip/25.0.1",
+          "metadata_url": "https://pypi.org/pypi/pip/25.0.1/json",
+          "url": "https://files.pythonhosted.org/packages/c9/bc/b7db44f5f39f9d0494071bddae6880eb645970366d0a200022a1a93d57f5/pip-25.0.1-py3-none-any.whl",
+          "filename": "pip-25.0.1-py3-none-any.whl",
+          "sha256": "c46efd13b6aa8279f33f2864459c8ce587ea6a1a59ee20de055868d8f7688f7f",
+          "size_bytes": 1841526,
+          "requires_python": ">=3.8",
+          "requires_dist": null
+        },
+        {
+          "package": "boto3/1.37.38",
+          "metadata_url": "https://pypi.org/pypi/boto3/1.37.38/json",
+          "url": "https://files.pythonhosted.org/packages/d3/87/8189f22ee798177bc7b40afd13f046442c5f91b699e70a950b42ff447e80/boto3-1.37.38-py3-none-any.whl",
+          "filename": "boto3-1.37.38-py3-none-any.whl",
+          "sha256": "b6d42803607148804dff82389757827a24ce9271f0583748853934c86310999f",
+          "size_bytes": 139922,
+          "requires_python": ">=3.8",
+          "requires_dist": [
+            "botocore<1.38.0,>=1.37.38",
+            "jmespath<2.0.0,>=0.7.1",
+            "s3transfer<0.12.0,>=0.11.0",
+            "botocore[crt]<2.0a0,>=1.21.0; extra == \"crt\""
+          ]
+        },
+        {
+          "package": "botocore/1.37.38",
+          "metadata_url": "https://pypi.org/pypi/botocore/1.37.38/json",
+          "url": "https://files.pythonhosted.org/packages/55/1b/93f3504afc7c523dcaa8a8147cfc75421983e30b08d9f93a533929589630/botocore-1.37.38-py3-none-any.whl",
+          "filename": "botocore-1.37.38-py3-none-any.whl",
+          "sha256": "23b4097780e156a4dcaadfc1ed156ce25cb95b6087d010c4bb7f7f5d9bc9d219",
+          "size_bytes": 13499391,
+          "requires_python": ">=3.8",
+          "requires_dist": [
+            "jmespath<2.0.0,>=0.7.1",
+            "python-dateutil<3.0.0,>=2.1",
+            "urllib3<1.27,>=1.25.4; python_version < \"3.10\"",
+            "urllib3!=2.2.0,<3,>=1.25.4; python_version >= \"3.10\"",
+            "awscrt==0.23.8; extra == \"crt\""
+          ]
+        },
+        {
+          "package": "s3transfer/0.11.5",
+          "metadata_url": "https://pypi.org/pypi/s3transfer/0.11.5/json",
+          "url": "https://files.pythonhosted.org/packages/45/39/13402e323666d17850eca87e4cd6ecfcf9fd7809cac9efdcce10272fc29d/s3transfer-0.11.5-py3-none-any.whl",
+          "filename": "s3transfer-0.11.5-py3-none-any.whl",
+          "sha256": "757af0f2ac150d3c75bc4177a32355c3862a98d20447b69a0161812992fe0bd4",
+          "size_bytes": 84782,
+          "requires_python": ">=3.8",
+          "requires_dist": [
+            "botocore<2.0a.0,>=1.37.4",
+            "botocore[crt]<2.0a.0,>=1.37.4; extra == \"crt\""
+          ]
+        },
+        {
+          "package": "jmespath/1.0.1",
+          "metadata_url": "https://pypi.org/pypi/jmespath/1.0.1/json",
+          "url": "https://files.pythonhosted.org/packages/31/b4/b9b800c45527aadd64d5b442f9b932b00648617eb5d63d2c7a6587b7cafc/jmespath-1.0.1-py3-none-any.whl",
+          "filename": "jmespath-1.0.1-py3-none-any.whl",
+          "sha256": "02e2e4cc71b5bcab88332eebf907519190dd9e6e82107fa7f83b1003a6252980",
+          "size_bytes": 20256,
+          "requires_python": ">=3.7",
+          "requires_dist": null
+        },
+        {
+          "package": "urllib3/1.26.20",
+          "metadata_url": "https://pypi.org/pypi/urllib3/1.26.20/json",
+          "url": "https://files.pythonhosted.org/packages/33/cf/8435d5a7159e2a9c83a95896ed596f68cf798005fe107cc655b5c5c14704/urllib3-1.26.20-py2.py3-none-any.whl",
+          "filename": "urllib3-1.26.20-py2.py3-none-any.whl",
+          "sha256": "0ed14ccfbf1c30a9072c7ca157e4319b70d65f623e91e7b32fadb2853431016e",
+          "size_bytes": 144225,
+          "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*,>=2.7",
+          "requires_dist": [
+            "brotlicffi>=0.8.0; ((os_name != \"nt\" or python_version >= \"3\") and platform_python_implementation != \"CPython\") and extra == \"brotli\"",
+            "brotli==1.0.9; (os_name != \"nt\" and python_version < \"3\" and platform_python_implementation == \"CPython\") and extra == \"brotli\"",
+            "brotlipy>=0.6.0; (os_name == \"nt\" and python_version < \"3\") and extra == \"brotli\"",
+            "brotli>=1.0.9; (python_version >= \"3\" and platform_python_implementation == \"CPython\") and extra == \"brotli\"",
+            "pyOpenSSL>=0.14; extra == \"secure\"",
+            "cryptography>=1.3.4; extra == \"secure\"",
+            "idna>=2.0.0; extra == \"secure\"",
+            "certifi; extra == \"secure\"",
+            "urllib3-secure-extra; extra == \"secure\"",
+            "ipaddress; python_version == \"2.7\" and extra == \"secure\"",
+            "PySocks!=1.5.7,<2.0,>=1.5.6; extra == \"socks\""
+          ]
+        },
+        {
+          "package": "python-dateutil/2.9.0.post0",
+          "metadata_url": "https://pypi.org/pypi/python-dateutil/2.9.0.post0/json",
+          "url": "https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+          "filename": "python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+          "sha256": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427",
+          "size_bytes": 229892,
+          "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,>=2.7",
+          "requires_dist": [
+            "six >=1.5"
+          ]
+        },
+        {
+          "package": "six/1.17.0",
+          "metadata_url": "https://pypi.org/pypi/six/1.17.0/json",
+          "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl",
+          "filename": "six-1.17.0-py2.py3-none-any.whl",
+          "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+          "size_bytes": 11050,
+          "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,>=2.7",
+          "requires_dist": null
+        }
+      ]
+    },
+    {
+      "path": ".artifact-work/object-storage-wheels-py312-20261121/sources.json",
+      "sha256": "0d17ac954583a1a19ac9889263abaf8d2cff5efb0c0e4ba3212ee4cd12d02b8e",
+      "verification": "所有wheel通过官方PyPI元数据SHA-256校验；HTTPS下载后仅离线安装到专用隔离环境",
+      "packages": [
+        {
+          "package": "pip/25.0.1",
+          "metadata_url": "https://pypi.org/pypi/pip/25.0.1/json",
+          "url": "https://files.pythonhosted.org/packages/c9/bc/b7db44f5f39f9d0494071bddae6880eb645970366d0a200022a1a93d57f5/pip-25.0.1-py3-none-any.whl",
+          "filename": "pip-25.0.1-py3-none-any.whl",
+          "sha256": "c46efd13b6aa8279f33f2864459c8ce587ea6a1a59ee20de055868d8f7688f7f",
+          "size_bytes": 1841526,
+          "requires_python": ">=3.8",
+          "requires_dist": null
+        },
+        {
+          "package": "boto3/1.44.9",
+          "metadata_url": "https://pypi.org/pypi/boto3/1.44.9/json",
+          "url": "https://files.pythonhosted.org/packages/9e/66/73c8c57119a8acf3688dfbe95c4648e8b3e4d6a7a3783b0619b65d201f02/boto3-1.44.9-py3-none-any.whl",
+          "filename": "boto3-1.44.9-py3-none-any.whl",
+          "sha256": "aff889e8ca6f6006f0b5658b712941471d21e4675d6d48421974a20a5a17a918",
+          "size_bytes": 140157,
+          "requires_python": ">=3.10",
+          "requires_dist": [
+            "botocore<1.45.0,>=1.44.9",
+            "jmespath<2.0.0,>=0.7.1",
+            "s3transfer<0.20.0,>=0.19.0",
+            "botocore[crt]<2.0a0,>=1.21.0; extra == \"crt\""
+          ]
+        },
+        {
+          "package": "botocore/1.44.9",
+          "metadata_url": "https://pypi.org/pypi/botocore/1.44.9/json",
+          "url": "https://files.pythonhosted.org/packages/20/ad/f8143d7a78503c3b67d135589cd1da82d3867ed1f37149e64d6f9bef6cfb/botocore-1.44.9-py3-none-any.whl",
+          "filename": "botocore-1.44.9-py3-none-any.whl",
+          "sha256": "6966752d38514a8e457ea062ea171b2b320c55bad23c8ae4f74f88296e00890d",
+          "size_bytes": 16905925,
+          "requires_python": ">=3.10",
+          "requires_dist": [
+            "jmespath<2.0.0,>=0.7.1",
+            "python-dateutil<3.0.0,>=2.1",
+            "urllib3!=2.2.0,<3,>=1.25.4",
+            "awscrt==0.38.0; extra == \"crt\""
+          ]
+        },
+        {
+          "package": "s3transfer/0.19.3",
+          "metadata_url": "https://pypi.org/pypi/s3transfer/0.19.3/json",
+          "url": "https://files.pythonhosted.org/packages/e2/a4/88f9e10498759121060b8050a1554753dfc04df39bbbcc7aad9ecc8d9440/s3transfer-0.19.3-py3-none-any.whl",
+          "filename": "s3transfer-0.19.3-py3-none-any.whl",
+          "sha256": "24eb7535804306355e31c952a90022bf5b2f9d760f9a11062c7493a217c08553",
+          "size_bytes": 90252,
+          "requires_python": ">=3.10",
+          "requires_dist": [
+            "botocore<2.0a.0,>=1.37.4",
+            "botocore[crt]<2.0a.0,>=1.37.4; extra == \"crt\""
+          ]
+        },
+        {
+          "package": "jmespath/1.0.1",
+          "metadata_url": "https://pypi.org/pypi/jmespath/1.0.1/json",
+          "url": "https://files.pythonhosted.org/packages/31/b4/b9b800c45527aadd64d5b442f9b932b00648617eb5d63d2c7a6587b7cafc/jmespath-1.0.1-py3-none-any.whl",
+          "filename": "jmespath-1.0.1-py3-none-any.whl",
+          "sha256": "02e2e4cc71b5bcab88332eebf907519190dd9e6e82107fa7f83b1003a6252980",
+          "size_bytes": 20256,
+          "requires_python": ">=3.7",
+          "requires_dist": null
+        },
+        {
+          "package": "urllib3/2.8.0",
+          "metadata_url": "https://pypi.org/pypi/urllib3/2.8.0/json",
+          "url": "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl",
+          "filename": "urllib3-2.8.0-py3-none-any.whl",
+          "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+          "size_bytes": 135717,
+          "requires_python": ">=3.10",
+          "requires_dist": [
+            "brotli>=1.2.0; platform_python_implementation == \"CPython\" and extra == \"brotli\"",
+            "brotlicffi>=1.2.0.0; platform_python_implementation != \"CPython\" and extra == \"brotli\"",
+            "h2<5,>=4; extra == \"h2\"",
+            "pysocks!=1.5.7,<2.0,>=1.5.6; extra == \"socks\"",
+            "backports-zstd>=1.0.0; python_version < \"3.14\" and extra == \"zstd\""
+          ]
+        },
+        {
+          "package": "python-dateutil/2.9.0.post0",
+          "metadata_url": "https://pypi.org/pypi/python-dateutil/2.9.0.post0/json",
+          "url": "https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+          "filename": "python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+          "sha256": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427",
+          "size_bytes": 229892,
+          "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,>=2.7",
+          "requires_dist": [
+            "six >=1.5"
+          ]
+        },
+        {
+          "package": "six/1.17.0",
+          "metadata_url": "https://pypi.org/pypi/six/1.17.0/json",
+          "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl",
+          "filename": "six-1.17.0-py2.py3-none-any.whl",
+          "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+          "size_bytes": 11050,
+          "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,>=2.7",
+          "requires_dist": null
+        }
+      ]
+    }
+  ],
+  "contract_tests": [
+    {
+      "report": ".artifact-work/object-storage-contract-red-20261121.xml",
+      "sha256": "654ac0cf5ac3c52f1662fdf54db857de879cde897e06771e60fca5c363da4f57",
+      "result": "1 failed (expected red: draft schema not implemented yet)"
+    },
+    {
+      "report": ".artifact-work/object-storage-contract-green-20261121.xml",
+      "sha256": "ba9bd2f394f292d7a1cd59515ad9c04e885339ecbf2da98e70fbd4157865af23",
+      "result": "1 passed"
+    }
+  ],
+  "expected_rejection": {
+    "runtime": "Windows Python 3.8.10",
+    "command": "pip install --dry-run --no-index --find-links .artifact-work/object-storage-wheels-py312-20261121 boto3==1.44.9",
+    "exit_code": 1,
+    "message": "Package 'boto3' requires a different Python: 3.8.10 not in '>=3.10'",
+    "installed": false
+  },
+  "isolated_environments": [
+    ".artifact-work/object-storage-py38-20261121",
+    ".artifact-work/object-storage-py312-20261121",
+    "Ubuntu WSL:/tmp/dsnnml-object-storage-py38-20261121"
+  ],
+  "security_gate": {
+    "legacy_production_approved": false,
+    "reason": "旧botocore在Python3.8要求urllib3<1.27；本轮1.26.20落入上游已披露漏洞影响区间；未验证实际可利用性，不因SDK探针通过接受风险",
+    "advisories": [
+      "https://github.com/urllib3/urllib3/security/advisories/GHSA-vxq7-64xx-v4gw",
+      "https://github.com/urllib3/urllib3/security/advisories/GHSA-2xpw-w6gg-jr37"
+    ],
+    "modern_candidate": "Python3.12.14及新版SDK只通过局部探针，不等于安全审计、全算法兼容或生产批准"
+  },
+  "setup_failures_preserved_zh": [
+    "最初pip联网受现有代理/索引/TLS配置影响失败；改用官方PyPI HTTPS下载和摘要核验后离线安装，没有关闭TLS校验。",
+    "官方元数据下载曾EOF；按同一版本补齐并核对已有文件摘要。",
+    "WSL初次工具审批超时未执行；重试发现ensurepip缺失，使用已核验pip wheel在专用虚拟环境初始化，未安装系统包。"
+  ],
+  "unverified": [
+    "真实MinIO/S3服务、服务端SigV4验证与TLS/CA/IAM",
+    "真实版本化、分段上传、并发与取消、权限拒绝、配额与损坏回读",
+    "模型发布、数据库提交失败、服务退出、归档检查点与严格恢复",
+    "Python3.12完整算法依赖、Linux新版Python、CPU/GPU/ONNX/gRPC回归",
+    "MinIO发行版许可、正式profile/桶/备份保留策略与目标离线部署"
+  ],
+  "next": "STOR-01/B：隔离候选完整依赖矩阵，固定受维护客户端与存储端后执行真实S3验收；Linux TPE不恢复",
+  "changed_files": [
+    "README.md",
+    "contracts/README.md",
+    "contracts/object-storage-reference.draft.schema.json",
+    "contracts/examples/object-storage-reference.draft.json",
+    "scripts/probe_object_storage_client.py",
+    "tests/contracts/test_object_storage_draft.py",
+    "design/对象存储客户端兼容性调研.md",
+    "design/对象存储接入方案与开发计划.md",
+    "design/对象存储合同与客户端验证记录.json",
+    "design/算法服务演进计划.md",
+    "design/未完成开发与待确认清单.md",
+    "design/项目当前状态与交付基线.md",
+    "design/API接入总规范.md",
+    "design/数据集与数据库对接规范.md",
+    "design/外部团队任务与验收清单.md",
+    "design/文档清单与维护规则.md",
+    "sample_data/WORKFLOWS.md",
+    "deployment/docker/SPLIT_DELIVERY.md"
+  ],
+  "final_document_checks": {
+    "initial": {
+      "size_bytes": 1462,
+      "sha256": "b35aed70afe46290934aa6e66bf3b73e47b7d2408641c7e597921fecadfa54c6",
+      "path": ".artifact-work/object-storage-docs-final-20261121.xml",
+      "result": "4 passed, 1 failed",
+      "reason_zh": "计划中STOR-01与中文连写，需求编号词边界检查未识别；仅补空格，不修改测试或算法",
+      "preserved": true
+    },
+    "final": {
+      "size_bytes": 917,
+      "sha256": "8ec719fd72b73962cf1f5c317466a8d35478087ff48bf6268103fdde49773958",
+      "path": ".artifact-work/object-storage-docs-final-fixed-20261121.xml",
+      "result": "5 passed, 0 failed, 0 skipped",
+      "pytest_seconds": 4.39
+    },
+    "documentation_inventory": {
+      "files": 296,
+      "errors": []
+    },
+    "ruff": "passed for new probe and contract test",
+    "git_diff_check": "passed; existing CRLF conversion warnings retained",
+    "verified_file_identities": [
+      {
+        "size_bytes": 6336,
+        "sha256": "b4948a77069aad4c1fe718d1acfd56a628d8419600685a54cc490f7cb037a0c6",
+        "path": "scripts/probe_object_storage_client.py"
+      },
+      {
+        "size_bytes": 1632,
+        "sha256": "d6021a144f3a7ad173e63f1f34f3c4afa4402f68d8ca64388311608943d40e16",
+        "path": "tests/contracts/test_object_storage_draft.py"
+      },
+      {
+        "size_bytes": 3465,
+        "sha256": "dcf09d72f6d4961ce207bbf092c79dfd2cfb4fd5d4c0b411bddcbd939dffba6b",
+        "path": "contracts/object-storage-reference.draft.schema.json"
+      },
+      {
+        "size_bytes": 624,
+        "sha256": "a70640f02b8415bdff75f0736a8007c65d4ee3411054700c4ef79a514e54624c",
+        "path": "contracts/examples/object-storage-reference.draft.json"
+      },
+      {
+        "size_bytes": 7875,
+        "sha256": "7744acb8bc4256a4f5b6367bfcea405f0dffa445160278580900e741d2c97dbd",
+        "path": "sample_data/minimal_lstm_blackbox/lstm_training_minimal.parquet"
+      }
+    ],
+    "scope_zh": "无训练合同与资料检查；不替代真实对象存储或全算法回归"
+  }
+}

@@ -1,0 +1,663 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-16",
+  "base_commit": "050e9fe",
+  "requirement_id": "OPT-01i",
+  "status": "postexport_closure_replica_stage_qualified_private",
+  "updated_at": "2026-11-21",
+  "public_linux_enabled": false,
+  "included_in_release": false,
+  "scope": "正常监督导出已返回成功、执行终态已提交，原服务在监督费用结算前或后真实退出；补齐失败闭合提交前及状态副本替换前窗口。最终4项子Run CPU/HTTP通过，4项根Run按原候选身份复用并只读核对；不是新候选一次性8项重跑，不是新Run仅交付恢复，不重训旧模型。",
+  "evidence": {
+    "path": ".artifact-work/linux-tpe-export-success-gap-red-20261115.xml",
+    "tests": "1",
+    "failures": "1",
+    "errors": "0",
+    "seconds": "20.080",
+    "sha256": "5f2b96e3edefa2b98c3b1049a0874b69ff5026099da5db4afbc2d23a7d645bde",
+    "failure": "tests/service/test_linux_tpe_selection_supervision.py:258: in test_successful_export_owner_exit_before_settlement_preserves_successful_work\n    assert response.status_code == 200 and response.json()[\"status\"] == \"failed\"\nE   AssertionError: assert (200 == 200 and 'running' == 'failed'\nE    +  where 200 = <Response [200 OK]>.status_code\nE     \nE     - failed\nE     + running)",
+    "candidate": {
+      "source_copy": "/tmp/dsnnml-tpe-export-success-gap-red-1fa3kd9m",
+      "source_manifest_sha256": "28d97e606e5f34a0a4eb5f1254426b371bf6ebea6a4402585b34ab5a71a6a38f",
+      "files": 2012,
+      "bytes": 14911526,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_selection_supervision.py",
+        "-k",
+        "test_successful_export_owner_exit_before_settlement_preserves_successful_work",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-export-success-gap-red-1fa3kd9m/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-export-success-gap-red-20261115.xml",
+        "--tb=short"
+      ],
+      "source_files": {
+        "dsnnml/service/linux_tpe_reconcile.py": "1663dea99477bc8fe69c257ec438e5f7f629b4263b712daaca3f3085904147cb",
+        "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+        "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+        "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+      },
+      "returncode": 1,
+      "unchanged_sources": true,
+      "report_sha256": "5f2b96e3edefa2b98c3b1049a0874b69ff5026099da5db4afbc2d23a7d645bde"
+    }
+  },
+  "observed": "原服务仍活跃时协调不改Run/文件；kill并join原服务后，GET返回running而非预期failed。原响应completed被现有异常中断分支拒绝：training takeover differs from interrupted prepared execution。",
+  "source_evidence": [
+    "linux_tpe_reconcile.reconcile_export_interruption只将failed/canceled识别为返回终态；exported落入owner_lost异常中断校验。",
+    "tpe_root_dispatch.execute_root_delivery已实现正常导出/结算/发布顺序，尚未为成功返回后的owner退出单独闭合。"
+  ],
+  "implementation_plan": [
+    "复用原成功响应、_training_handoff的sealed完整前缀、read_formal和真实owner/guardian停止检查；同时证明发布未开始及无取消请求。",
+    "按原完整export inspector结算并保留phase=exported；新增明确的发布前失败闭合及历史绑定，不将已导出结果改为failed/canceled账单。",
+    "先贯通首个根Run反馈环，再扩展训练子Run、已结算与提交/副本窗口；pending副本或缺证明不允许借通用闭合绕过完整预算校验。",
+    "接入新Run仅交付与全祖先/最新预算，禁止优化器更新；性能优化保留原字节与最终重验，不套用未经证明的缓存，不放宽超时。",
+    "保持公开接口关闭，补齐对应CPU/HTTP、篡改、迟到取消、预算和队列后再开放。"
+  ],
+  "preservation": {
+    "previous_qualified_commit": "050e9fe",
+    "old_evidence_retained": true,
+    "source_models_and_packages_untouched": true,
+    "no_push_install_deploy_repackage": true
+  },
+  "first_root_green": {
+    "path": ".artifact-work/linux-tpe-export-success-gap-green-20261115.xml",
+    "tests": "1",
+    "failures": "0",
+    "errors": "0",
+    "seconds": "25.936",
+    "sha256": "65d65306478fed7209ea5bab350d93190f0a9ff3f40e6e62702c3514d8129bc7",
+    "candidate": {
+      "source_copy": "/tmp/dsnnml-tpe-export-success-gap-green-kycwi_dx",
+      "source_manifest_sha256": "03e495a17aaf393a45cb8760e6177bda77d2594037ca749a3a286539b4fff668",
+      "files": 2013,
+      "bytes": 14923229,
+      "command": [
+        "/tmp/dsnnml-opt01i6b34m-cpu/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/service/test_linux_tpe_selection_supervision.py",
+        "-k",
+        "test_successful_export_owner_exit_before_settlement_preserves_successful_work",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/dsnnml-tpe-export-success-gap-green-kycwi_dx/acceptance-jobs",
+        "--junitxml=/mnt/c/Users/anjun/Desktop/dsnnml/.artifact-work/linux-tpe-export-success-gap-green-20261115.xml",
+        "--tb=short"
+      ],
+      "source_files": {
+        "dsnnml/service/linux_tpe_reconcile.py": "8fe6b38eca4ec0dc94cdfad7784f8c37bd0f45cfa4550eae25c315fee2188b92",
+        "dsnnml/service/tpe_retry_supervision.py": "f59b95a44637213e8d158ed9b2a4b1345ffbdfafcd94236a4adcb40376c54f99",
+        "tests/service/test_linux_tpe_child_takeover.py": "25b184b297bc1eeaf7650a2c1bbfab4b78413828a388d5255ba9bf1d1560e388",
+        "tests/service/test_linux_tpe_preparation_takeover.py": "aa51350be69da41b4d803d219dca982548c495bba8adab6443eb472eab617007"
+      },
+      "returncode": 0,
+      "unchanged_sources": true,
+      "report_sha256": "65d65306478fed7209ea5bab350d93190f0a9ff3f40e6e62702c3514d8129bc7"
+    }
+  },
+  "implementation": {
+    "module": "dsnnml/service/linux_tpe_postexport.py",
+    "semantics": "成功响应与committed terminal、原owner/guardian完整停止前缀、无取消及发布未开始共同绑定；结算仍exported，Run通过独立tpe-postexport-failure-completion闭合failed，原产物不发布或重训。",
+    "reuse": "复用_training_handoff sealed证明、完整export inspector、全祖先事务结算、_close_failure及原请求/响应合同。",
+    "identity": "新模块纳入tpe_search_identity实现摘要；旧来源不迁移或重签，新候选2013份源码/测试。",
+    "pending_replica": "已登记终态修复入口：仅接受实际数据库已提交的failed Run、精确最终快照及闭合时固定的旧状态字节；修复前完整重验export成本、祖先和产物，替换前再次重验。准备历史及当前子任务父子关系读取均补齐该限定绑定，祖先和新建准入仍要求同步副本。4项子Run已复验通过，4项根Run按原候选证据复用；公开接口仍不放行。"
+  },
+  "guarded_matrix": {
+    "candidate": "/tmp/dsnnml-tpe-export-success-gap-guarded-o_pypbdk",
+    "manifest_sha256": "7e3dd15048382928ed0ee6ab95a7dd9b91ddcf34d388cf632d701ef9eaa7a7a9",
+    "report": ".artifact-work/linux-tpe-export-success-gap-guarded-20261115.xml",
+    "status": "passed",
+    "selected": 4,
+    "passed": 4,
+    "failures": 0,
+    "errors": 0,
+    "seconds": "332.476",
+    "report_sha256": "c1f25874c331d21f8a543b11cfabca26a11b6c47b93ca7ca5ba51150a5a3bb72",
+    "unchanged_sources": true,
+    "scope": "根/训练子Run×监督费用未结算/已结算；真实原服务退出，HTTP查询与公开retry拒绝，原成功结果及费用不重复收取；含缺凭据、篡改、取消文件存在、后续发布痕迹、未知进程状态与祖先变化拒绝。",
+    "not_claimed": "当前取消存在探针为损坏请求文件，不能冒充正式迟到取消请求验收；正式请求与提交/副本窗口待下一步。"
+  },
+  "contracts": [
+    {
+      "platform": "Linux",
+      "report": ".artifact-work/export-success-gap-contracts-linux-20261116.xml",
+      "passed": 219,
+      "deselected": 6,
+      "seconds": "37.812",
+      "sha256": "548682ec34fb7e1871f73d707b4134146643db4f0277db5821bd44691331e5bd"
+    },
+    {
+      "platform": "Windows",
+      "report": ".artifact-work/export-success-gap-contracts-win-20261116.xml",
+      "passed": 75,
+      "seconds": "34.918",
+      "sha256": "f17be49b608c2006e557b766bd31bb51e1a14a5711f80a2d3d883b1d0df2176c"
+    }
+  ],
+  "readonly_audit": {
+    "script": ".artifact-work/verify_postexport_candidate_20261116.py",
+    "date": "2026-11-16",
+    "exit_code": 0,
+    "files_verified": 2013,
+    "closed_runs": 4,
+    "root_runs": 2,
+    "child_runs": 2,
+    "all_other_ast_unchanged": true,
+    "source_scope": "相对上一已验候选，仅新增linux_tpe_postexport模块，以及reconcile_export_interruption、inspect_selection_delivery_closure、tpe_search_identity、测试_export_owner和新增测试定义改变。旧候选原字节仍保留。",
+    "artifacts": "逐Run核对model、checkpoint、report、base_card四类制品摘要，原成功响应、completed/exitcode=0停止证明、原terminal摘要、闭合与状态副本一致。",
+    "budgets": [
+      {"case": "test_successful_export_owner_e0", "attempt": 1, "charged_seconds": 12.004310394, "remaining_seconds": 287.99568960600004, "reserved_epochs": 2},
+      {"case": "test_successful_export_owner_e1", "attempt": 2, "charged_seconds": 63.225030829000005, "remaining_seconds": 236.77496917099998, "reserved_epochs": 3},
+      {"case": "test_successful_export_owner_e2", "attempt": 1, "charged_seconds": 12.076544614, "remaining_seconds": 287.923455386, "reserved_epochs": 2},
+      {"case": "test_successful_export_owner_e3", "attempt": 2, "charged_seconds": 63.824853507, "remaining_seconds": 236.175146493, "reserved_epochs": 3}
+    ],
+    "limitations": "本审计不重新训练；结构历史读取不替代验收中已执行的完整export inspector。历史候选通过不冒充当前源码重新运行。"
+  },
+  "replica_progress": {
+    "status": "root_matrix_reused_child_history_fix_qualified",
+    "requirement_id": "OPT-01i",
+    "seams": "原服务真实退出、既有重启协调与HTTP查询/拒绝；闭合事务使用原安全点注入中断，不新增业务API。",
+    "red": {
+      "candidate": "/tmp/dsnnml-tpe-export-success-replica-red-qxfx3plo",
+      "manifest_sha256": "81f8a941c3094f52035e46e9151ebd02836eccbaf2322c2421c0269e9b0237c1",
+      "report": ".artifact-work/linux-tpe-export-success-replica-red-20261115.xml",
+      "failed": 1,
+      "symptom": "HTTP读取到已提交failed，但status.json仍为旧running副本，重启未修复。"
+    },
+    "intermediate_failure": {
+      "candidate": "/tmp/dsnnml-tpe-export-success-replica-green-5d_n_uut",
+      "manifest_sha256": "dddd6b316188dfe580c212bd25083e93f0abe896f147116e56779fb90caf0656",
+      "report": ".artifact-work/linux-tpe-export-success-replica-green-20261115.xml",
+      "failed": 1,
+      "cause": "历史来源读取将仍为running的未提交闭合意图当成已提交闭合；已限定只在实际failed状态读取闭合快照。"
+    },
+    "root_green": {
+      "candidate": "/tmp/dsnnml-tpe-export-success-replica-guard-geqi80d4",
+      "manifest_sha256": "dadee8d20efb9ed9c5e4b073e2adf7a0a4bdd68a7a5a7f31a2b667acbfa6b8b9",
+      "report": ".artifact-work/linux-tpe-export-success-replica-guard-20261115.xml",
+      "passed": 1,
+      "seconds": "31.007",
+      "sha256": "42e7792f33a2c07db310ee7ec3d2af1abf7becaf9ffb600fed555a9fbb0d6e7e",
+      "contracts_report": ".artifact-work/export-success-replica-contracts-linux-20261116.xml",
+      "contracts_passed": 219,
+      "contracts_deselected": 6,
+      "contracts_seconds": "35.665",
+      "contracts_sha256": "caf970c9225d5065068b2966ddcb6997401fc9d996e848b958442bbbf1907607"
+    },
+    "current_matrix": {
+      "candidate": "/tmp/dsnnml-tpe-export-success-closure-matrix-rlqp4x_e",
+      "manifest_sha256": "c1399f7d2cd6c30099479406a988580c55c5d67e698142305dc303c164f674aa",
+      "files": 2013,
+      "report": ".artifact-work/linux-tpe-export-success-closure-matrix-20261115.xml",
+      "selected": 8,
+      "status": "completed_with_child_failures",
+      "passed": 4,
+      "failed": 4,
+      "seconds": "657.857",
+      "report_sha256": "e374a3f1ece2448d758a0423dc5f2f3309146e769e494239f1f85900dc8a9c52",
+      "unchanged_sources": true,
+      "scope": "根/子×已结算/未结算退出4项，加根/子×提交前/状态替换前4项；含正式迟到取消拒绝、缺失/篡改、未知进程、祖先变化，待修复副本下的一致改写账单及最后安全点凭据/模型变化拒绝。"
+    },
+    "actual_reports": [
+      {
+            "path": ".artifact-work/linux-tpe-export-success-replica-red-20261115.xml",
+            "tests": 1,
+            "failures": 1,
+            "errors": 0,
+            "seconds": "23.946",
+            "sha256": "8fed3a8a2cfdc08d181126e0994f9ccc7673b1e66248dde7118c5e7608ebd1b9"
+      },
+      {
+            "path": ".artifact-work/linux-tpe-export-success-replica-green-20261115.xml",
+            "tests": 1,
+            "failures": 1,
+            "errors": 0,
+            "seconds": "21.714",
+            "sha256": "f6b1da9703942135546f2fd5e4cacf39aeb75f0f605d888525d0a5b11cd7d19b"
+      },
+      {
+            "path": ".artifact-work/export-success-closure-contracts-win-20261116.xml",
+            "tests": 75,
+            "failures": 0,
+            "errors": 0,
+            "seconds": "36.119",
+            "sha256": "cf85271000e64702597f99fab9ded4284c250c9f9b4d68927a4d9dadbb88b2eb"
+      },
+      {
+            "path": ".artifact-work/postexport-replica-docs-progress-20261116.xml",
+            "tests": 4,
+            "failures": 0,
+            "errors": 0,
+            "seconds": "2.625",
+            "sha256": "41ea98497ea2dbc8799717b624085cbc8267efd3b7207513e78e5285e1e4113b"
+      }
+],
+    "source_scope_audit": {
+      "files_verified": 2013,
+      "previous_candidate": "/tmp/dsnnml-tpe-export-success-replica-guard-geqi80d4",
+      "current_candidate": "/tmp/dsnnml-tpe-export-success-closure-matrix-rlqp4x_e",
+      "production_identical": true,
+      "changed_files": ["tests/service/test_linux_tpe_selection_supervision.py"],
+      "notes": "逐字节核对两候选和当前工作区；Linux219项合同按首条候选身份复用，不称为强化测试文件下重跑。Windows75项与资料4项为本次实际运行，均通过。"
+    },
+    "observed_child_gap": {
+      "status": "fixed_and_revalidated_with_child_lineage_binding",
+      "fixture": "/tmp/dsnnml-tpe-export-success-closure-matrix-rlqp4x_e/acceptance-jobs/test_successful_export_owner_e1",
+      "readonly_probe_exit_code": 1,
+      "cause": "inspect_retry_preparation_history调用_closed_stage_status，仍只接受已同步副本；完整export重验在训练子Run的准备历史处拒绝，报closed preparation disk lifecycle differs from repository。",
+      "fix": "仅单目标failed且存在专用postexport闭合时，准备历史绑定实际已提交快照、完整祖先与原状态摘要；未提交running意图及其它合同不走此分支。完整导入、费用和最终重验保留。",
+      "next": "before_status_replace-child及其余3项子场景已通过；旧夹具未改、祖先证明未缩减，失败记录保留。本阶段完成后按用户要求暂停。"
+    },
+    "modified_files": [
+      "dsnnml/service/linux_tpe_postexport.py",
+      "dsnnml/service/tpe_delivery_reservation.py",
+      "dsnnml/service/tpe_selection_supervision.py",
+      "dsnnml/service/tpe_manager.py",
+      "dsnnml/service/tpe_retry_preparation_supervision.py",
+      "dsnnml/service/tpe_retry_authority.py",
+      "tests/service/test_linux_tpe_selection_supervision.py"
+    ],
+    "limits": "根Run通过不替代子Run或强化矩阵；正式迟到请求仅验证不被成功导出失败闭合分支吞掉，不等于迟到取消完整闭合已实现。完整历史读取默认仍拒绝未同步副本；内部结构读取的原始快照不构成恢复许可。"
+  },
+  "resumed_20261121": {
+    "previous_start": "2026-11-16修复后启动复验时，工具自动审批因额度未能完成，命令未执行；不计为运行、失败或通过。",
+    "environment": "复核原隔离Python3.8.10、PyTorch2.4.1+cpu及旧候选仍在；无安装升级。",
+    "candidate": "/tmp/dsnnml-tpe-export-success-child-replica-20261121-xnuzgkke",
+    "manifest_sha256": "9731824a56ac164d14c1fcdb5bdbccffc2e5d8cae66263c52051bbfe94aa0ba8",
+    "files": 2013,
+    "bytes": 14933795,
+    "report": ".artifact-work/linux-tpe-export-success-child-replica-20261121-20261115.xml",
+    "report_name_note": "末尾20261115为原分批脚本固定命名后缀，不是本次执行日期；本次实际2026-11-21。",
+    "status": "failed_deeper_child_lineage_replica_binding",
+    "selected": 1,
+    "failed": 1,
+    "seconds": "156.293",
+    "report_sha256": "2fc97e82899a5676eba87bf65802e911ec398e243bb24d736beea6dec83db103",
+    "cause": "准备历史继续调用直接父子关系读取，_inspect_retry_lineage仍拒绝当前子任务尚未同步的旧状态副本；未走到最后安全点注入，因此测试正确失败。",
+    "contracts_report": ".artifact-work/export-success-child-contracts-linux-20261121.xml",
+    "contracts_status": "219_passed_6_deselected",
+    "contracts_seconds": "40.450",
+    "contracts_sha256": "cccb2f211378cbf43c5405559aef5a899a8c7fa28cd13e7297558ea7f6c6b711",
+    "packages": "两份封存包大小与修改时间复核未变；未重新计算大包摘要，不声称本次完整包哈希验收。"
+  },
+  "lineage_fix_20261121": {
+    "candidate": "/tmp/dsnnml-tpe-export-success-child-lineage-20261121-5dwsfmqz",
+    "manifest_sha256": "d97f1ffafabe6246d90edef35c11e809705e325f0264317d9fb5bf6a100daabe",
+    "files": 2013,
+    "bytes": 14935379,
+    "report": ".artifact-work/linux-tpe-export-success-child-lineage-20261121-20261115.xml",
+    "status": "passed",
+    "selected": 1,
+    "passed": 1,
+    "seconds": "282.083",
+    "report_sha256": "28580de41fa7aa9821bc1f1373c02f97c7c45737445290baf1c9b0dc16f8a15d",
+    "unchanged_sources": true,
+    "scope": "仅单目标历史读取中的当前failed子任务可绑定精确postexport快照及原状态摘要；祖先状态、新建准入、向量和多种子均保留原同步要求。",
+    "contracts_report": ".artifact-work/export-success-lineage-contracts-linux-20261121.xml",
+    "contracts_passed": 243,
+    "contracts_deselected": 7,
+    "contracts_seconds": "53.432",
+    "contracts_sha256": "13462e37eb19c183afd29d9913e1bea01aff8d9497b3de8fac3d0d6a69743e22",
+    "windows_contracts": {
+      "report": ".artifact-work/export-success-lineage-contracts-win-20261121.xml",
+      "passed": 99,
+      "deselected": 1,
+      "seconds": "51.926",
+      "sha256": "33d69dcda91f0a52ce8a6cbade3ffb4a9981d60b125abe9e58faaca0d765e26f"
+    }
+  },
+  "final_child_matrix_20261121": {
+    "candidate": "/tmp/dsnnml-tpe-export-success-child-final-20261121-4ulei6ci",
+    "manifest_sha256": "8c96e12a587cf01ddde8ac9a9618acf65fef5bc635eb6a5494a1f62f6253f60c",
+    "files": 2013,
+    "bytes": 14935709,
+    "report": ".artifact-work/linux-tpe-export-success-child-final-20261121-20261115.xml",
+    "status": "passed",
+    "selected": 3,
+    "passed": 3,
+    "failed": 0,
+    "errors": 0,
+    "deselected": 98,
+    "seconds": "576.856",
+    "report_sha256": "fa2009401f9c715fcc757b771dfb3e8502e83a763b294bc2c4138fbd8f4ca057",
+    "returncode": 0,
+    "unchanged_sources": true,
+    "scope": "未结算退出、已结算退出、提交前中断三项子Run；提交前中断追加原选择停止凭据在最后安全点变化时回滚的检查。",
+    "reuse": "与lineage_fix候选所有生产源码字节一致，仅测试增加提交前注入及对应可复用助手参数；已通过状态替换子Run和Linux243/Windows99合同按原候选身份保留，不冒充在新测试文件下重跑。",
+    "source_audit_script": ".artifact-work/verify_postexport_child_stage_20261121.py",
+    "source_audit": "2013份文件与当前工作区一致；相对前次4根通过/4子失败候选，仅两个子任务历史读取函数及两个测试定义改变，其余AST一致。四个旧根通过案例的闭合、原产物和300秒预算已只读核对，不称为新候选数值重验。"
+  },
+  "final_readonly_audit_20261121": {
+    "candidate": "/tmp/dsnnml-tpe-export-success-child-final-20261121-4ulei6ci",
+    "previous": "/tmp/dsnnml-tpe-export-success-closure-matrix-rlqp4x_e",
+    "files_verified": 2013,
+    "manifest_sha256": "8c96e12a587cf01ddde8ac9a9618acf65fef5bc635eb6a5494a1f62f6253f60c",
+    "changed_definitions": {
+      "dsnnml/service/tpe_retry_authority.py": [
+        "_inspect_retry_lineage"
+      ],
+      "dsnnml/service/tpe_retry_preparation_supervision.py": [
+        "inspect_retry_preparation_history"
+      ],
+      "tests/service/test_linux_tpe_selection_supervision.py": [
+        "_check_selected_closure_transaction",
+        "test_successful_export_owner_exit_before_settlement_preserves_successful_work"
+      ]
+    },
+    "all_other_ast_unchanged": true,
+    "first_child_production_identical": true,
+    "first_child_manifest_sha256": "d97f1ffafabe6246d90edef35c11e809705e325f0264317d9fb5bf6a100daabe",
+    "previous_manifest_sha256": "c1399f7d2cd6c30099479406a988580c55c5d67e698142305dc303c164f674aa",
+    "observations": [
+      {
+        "case": "/tmp/dsnnml-tpe-export-success-child-lineage-20261121-5dwsfmqz/acceptance-jobs/test_successful_export_owner_e0",
+        "scope": "current_child",
+        "run_id": "retry-88748f96b75882015280",
+        "charged_seconds": 78.971105771,
+        "remaining_seconds": 221.028894229,
+        "reserved_epochs": 3,
+        "closure_sha256": "d824545522cf1b1bee01e29211eb95701e79f5b60a7dac08bbe827ece974248c",
+        "artifacts": {
+          "base_card": {
+            "path": "tpe-delivery/card.json",
+            "sha256": "3f1d3f17d6fccde595b7dca2ffebba3c9097f7ee87f33945f39f6ae4b25ff9e7"
+          },
+          "checkpoint": {
+            "path": "tpe-delivery/trial-001/cnn/cnn_field.pt",
+            "sha256": "df454eb1778f7973e26e81c663edbaf695d1caeb0bf7dfb190e4d792dd143b50"
+          },
+          "model": {
+            "path": "tpe-delivery/trial-001/onnx/blackbox_step.onnx",
+            "sha256": "9cff092da23d0b8fb30e890886e61363424505cfd1c12483ac721ff28b08cc4b"
+          },
+          "report": {
+            "path": "tpe-delivery/report.json",
+            "sha256": "1f8c41af445d962bc3b7ec5d61b83c5b3309c4fd8c74e7ecc5d963a77490b7e0"
+          }
+        },
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ]
+      },
+      {
+        "case": "/tmp/dsnnml-tpe-export-success-closure-matrix-rlqp4x_e/acceptance-jobs/test_successful_export_owner_e0",
+        "scope": "prior_root",
+        "run_id": "run",
+        "charged_seconds": 12.079212414,
+        "remaining_seconds": 287.920787586,
+        "reserved_epochs": 2,
+        "closure_sha256": "83089cf477e08857e3b03176aac8cdfe8cb8516ebd0f14a40c4e84e31c14d5f3",
+        "artifacts": {
+          "base_card": {
+            "path": "tpe-delivery/card.json",
+            "sha256": "1e16a5e1009d99b9705f4e36377e216de549e059f84203c3e27ef86bb91c638a"
+          },
+          "checkpoint": {
+            "path": "tpe-delivery/trial-001/cnn/cnn_field.pt",
+            "sha256": "ebab83db4f51ef0e4545d9a0f6c3c0aecab98708bddb48ec4b597fea7fa4147d"
+          },
+          "model": {
+            "path": "tpe-delivery/trial-001/onnx/blackbox_step.onnx",
+            "sha256": "9cff092da23d0b8fb30e890886e61363424505cfd1c12483ac721ff28b08cc4b"
+          },
+          "report": {
+            "path": "tpe-delivery/report.json",
+            "sha256": "3fe548ed8530fa0dc0b4503de2c439ca9155da4a813dc0190765922927265fab"
+          }
+        },
+        "ancestor_ids": [
+          "run"
+        ]
+      },
+      {
+        "case": "/tmp/dsnnml-tpe-export-success-closure-matrix-rlqp4x_e/acceptance-jobs/test_successful_export_owner_e2",
+        "scope": "prior_root",
+        "run_id": "run",
+        "charged_seconds": 12.045999307,
+        "remaining_seconds": 287.954000693,
+        "reserved_epochs": 2,
+        "closure_sha256": "bb7f75ee7ec85d9f2a791d1ae31a98fda773ebc23bc2912b6861a0c9d2de1a71",
+        "artifacts": {
+          "base_card": {
+            "path": "tpe-delivery/card.json",
+            "sha256": "06eb590874412bd6cc60b9bf0cb996b917ac6b629bd65816428a06a4ad56ebf8"
+          },
+          "checkpoint": {
+            "path": "tpe-delivery/trial-001/cnn/cnn_field.pt",
+            "sha256": "1093cbef2f339f4ac8599c6135fb658d8ebafb81ff0dbec1b3b162d7ead37641"
+          },
+          "model": {
+            "path": "tpe-delivery/trial-001/onnx/blackbox_step.onnx",
+            "sha256": "9cff092da23d0b8fb30e890886e61363424505cfd1c12483ac721ff28b08cc4b"
+          },
+          "report": {
+            "path": "tpe-delivery/report.json",
+            "sha256": "7f47e7b332c75e4452c91b6557bb865a40965739852f2051a0569d036bc54a40"
+          }
+        },
+        "ancestor_ids": [
+          "run"
+        ]
+      },
+      {
+        "case": "/tmp/dsnnml-tpe-export-success-closure-matrix-rlqp4x_e/acceptance-jobs/test_successful_export_owner_e6",
+        "scope": "prior_root",
+        "run_id": "run",
+        "charged_seconds": 12.339471907,
+        "remaining_seconds": 287.660528093,
+        "reserved_epochs": 2,
+        "closure_sha256": "9c2695a14445dcebcc3216d8e538b1731fa42dbbf39fcb514698a1a231a95055",
+        "artifacts": {
+          "base_card": {
+            "path": "tpe-delivery/card.json",
+            "sha256": "c783bdea86ad1b4613f425879d84b0216eb75479c115264f34a1580e838961ae"
+          },
+          "checkpoint": {
+            "path": "tpe-delivery/trial-001/cnn/cnn_field.pt",
+            "sha256": "718d164e79ca3f883f00ef10a08e7efa8ea82d1139091e3b346e1c3827a064b1"
+          },
+          "model": {
+            "path": "tpe-delivery/trial-001/onnx/blackbox_step.onnx",
+            "sha256": "9cff092da23d0b8fb30e890886e61363424505cfd1c12483ac721ff28b08cc4b"
+          },
+          "report": {
+            "path": "tpe-delivery/report.json",
+            "sha256": "d8955f9ad7c8b2ff4994da4051c9a5168a88671f8fcb6d0068cc535699fb9299"
+          }
+        },
+        "ancestor_ids": [
+          "run"
+        ]
+      },
+      {
+        "case": "/tmp/dsnnml-tpe-export-success-closure-matrix-rlqp4x_e/acceptance-jobs/test_successful_export_owner_e4",
+        "scope": "prior_root",
+        "run_id": "run",
+        "charged_seconds": 12.420676759,
+        "remaining_seconds": 287.579323241,
+        "reserved_epochs": 2,
+        "closure_sha256": "d4a5715ae2a62c22333b4629c07fb28937f917c81a5111caeedd2ecf9af2eb2e",
+        "artifacts": {
+          "base_card": {
+            "path": "tpe-delivery/card.json",
+            "sha256": "b82500c5e624b5804cac3e21eab156b94929f374fb5d29cff322b9201c448cc8"
+          },
+          "checkpoint": {
+            "path": "tpe-delivery/trial-001/cnn/cnn_field.pt",
+            "sha256": "b8133423301c6f401121e4b5f2f38758328be7c597e213e98b79d2383a0f2ee0"
+          },
+          "model": {
+            "path": "tpe-delivery/trial-001/onnx/blackbox_step.onnx",
+            "sha256": "9cff092da23d0b8fb30e890886e61363424505cfd1c12483ac721ff28b08cc4b"
+          },
+          "report": {
+            "path": "tpe-delivery/report.json",
+            "sha256": "24f97eb4a750e1029cf301c282228b569f919b9f9b95c602f03378972b5d9f93"
+          }
+        },
+        "ancestor_ids": [
+          "run"
+        ]
+      },
+      {
+        "case": "/tmp/dsnnml-tpe-export-success-child-final-20261121-4ulei6ci/acceptance-jobs/test_successful_export_owner_e1",
+        "scope": "current_child",
+        "run_id": "retry-88748f96b75882015280",
+        "charged_seconds": 70.617273329,
+        "remaining_seconds": 229.382726671,
+        "reserved_epochs": 3,
+        "closure_sha256": "f76e7483ca3d7ce7d33a481c8565651df4e888f24f3e1cee3d9f74f42829ca80",
+        "artifacts": {
+          "base_card": {
+            "path": "tpe-delivery/card.json",
+            "sha256": "fe2634fffedc0640f187392fff7f078f367ddadf33b987e438dbef82aa7cf01a"
+          },
+          "checkpoint": {
+            "path": "tpe-delivery/trial-001/cnn/cnn_field.pt",
+            "sha256": "4001f8d5bb2b67c1eafc62633b98064c29a8542144e89d3b278eb5b8d5347f87"
+          },
+          "model": {
+            "path": "tpe-delivery/trial-001/onnx/blackbox_step.onnx",
+            "sha256": "9cff092da23d0b8fb30e890886e61363424505cfd1c12483ac721ff28b08cc4b"
+          },
+          "report": {
+            "path": "tpe-delivery/report.json",
+            "sha256": "f0346dbf12dc0861f8508d67dbea2fb2bc52c8926ff0c8dfb0868a509148a7a4"
+          }
+        },
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ]
+      },
+      {
+        "case": "/tmp/dsnnml-tpe-export-success-child-final-20261121-4ulei6ci/acceptance-jobs/test_successful_export_owner_e0",
+        "scope": "current_child",
+        "run_id": "retry-88748f96b75882015280",
+        "charged_seconds": 68.72392582200001,
+        "remaining_seconds": 231.27607417799996,
+        "reserved_epochs": 3,
+        "closure_sha256": "40aa675c0d9b53a48ee9e8fd3cb1a308e42cc509ad67c4de5f94212b74c4b662",
+        "artifacts": {
+          "base_card": {
+            "path": "tpe-delivery/card.json",
+            "sha256": "5af001b451ee2d9640aa3690ca95c7bf7dacb4af45f8405eeb65bd7a954ec10a"
+          },
+          "checkpoint": {
+            "path": "tpe-delivery/trial-001/cnn/cnn_field.pt",
+            "sha256": "c2694db5560bb2cebc99eeaacd1d767500411d7762797711e7de6ba3bac106fe"
+          },
+          "model": {
+            "path": "tpe-delivery/trial-001/onnx/blackbox_step.onnx",
+            "sha256": "9cff092da23d0b8fb30e890886e61363424505cfd1c12483ac721ff28b08cc4b"
+          },
+          "report": {
+            "path": "tpe-delivery/report.json",
+            "sha256": "5f3df61c6ddfd00a297da2cbd3c207e75bba0cf52613e5ee562f10ae1bd23c14"
+          }
+        },
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ]
+      },
+      {
+        "case": "/tmp/dsnnml-tpe-export-success-child-final-20261121-4ulei6ci/acceptance-jobs/test_successful_export_owner_e2",
+        "scope": "current_child",
+        "run_id": "retry-88748f96b75882015280",
+        "charged_seconds": 70.495312627,
+        "remaining_seconds": 229.504687373,
+        "reserved_epochs": 3,
+        "closure_sha256": "a6b9a266a4afc9db597186828aec2010c6bc9f58ac661181c9257d4045909406",
+        "artifacts": {
+          "base_card": {
+            "path": "tpe-delivery/card.json",
+            "sha256": "4f8c0ee00af097200c2d28ad2ba835988d92ccd54cda302e11cccd46a1da1751"
+          },
+          "checkpoint": {
+            "path": "tpe-delivery/trial-001/cnn/cnn_field.pt",
+            "sha256": "cdb07465afd6871efdd4f214118b0b4ea3db57dc750f45ec917707fc119c30a8"
+          },
+          "model": {
+            "path": "tpe-delivery/trial-001/onnx/blackbox_step.onnx",
+            "sha256": "9cff092da23d0b8fb30e890886e61363424505cfd1c12483ac721ff28b08cc4b"
+          },
+          "report": {
+            "path": "tpe-delivery/report.json",
+            "sha256": "bce98090c873e45b1cd7ffba1003ea15e4cc89b83d1c1a142d81b33bfc688314"
+          }
+        },
+        "ancestor_ids": [
+          "run",
+          "retry-88748f96b75882015280"
+        ]
+      }
+    ],
+    "limits": "Prior roots retain original passing candidate; structural/artifact recheck is not a new numerical run.",
+    "date": "2026-11-21",
+    "exit_code": 0,
+    "script": ".artifact-work/verify_postexport_child_stage_20261121.py"
+  },
+  "stage_closeout_20261121": {
+    "requirement_id": "OPT-01i",
+    "result": "成功导出后原服务退出的失败闭合与精确状态副本修复限定完成；非Linux TPE全主线或生产放行。",
+    "cpu_http": "4项子Run在生产字节相同的两候选分别1项和3项通过；4项根Run按原候选身份复用，只读审计不记为数值重跑。",
+    "root_reuse_limit": "本次新加的提交前停止凭据末刻变化注入只在子Run执行；根Run沿用原提交前/状态替换前验收，未声称在新测试定义下重跑。生产差异仅涉及子Run历史读取，审计记录了定义边界。",
+    "contracts": "Linux243通过/7排除，Windows99通过/1排除；排除的数值测试不计通过。Linux批次排除test_restart_repairs_real_delivery、test_real_retry_restart及test_real_candidate_order_bound_failure_and_direct_child的参数化项，Windows排除最后一项；本阶段CPU/HTTP单独记账。",
+    "documentation": {
+      "report": ".artifact-work/postexport-stage-docs-final-20261121.xml",
+      "passed": 4,
+      "failures": 0,
+      "errors": 0,
+      "seconds": "7.408",
+      "sha256": "ff05125cac14e09430635ff635a0769a8a5b0f59e5fe2ab838061d88503c8597",
+      "checks": ["当前文档/本地链接", "计划与待办编号", "目录链接与JSON", "跨平台目录排序"],
+      "catalog_files": 291,
+      "catalog_errors": 0,
+      "scope": "资料测试不执行训练，不把结构/链接通过视为业务效果或接口开放验收。"
+    },
+    "ruff": "本批8份生产Python及1份测试Python通过",
+    "diff_check": "通过；Git提示4份中文文档CRLF在下次写入索引时转为LF，非验收失败，不额外机械改写历史文档。",
+    "warnings": "保留Python3.8的cryptography弃用警告；本批无依赖更新，不宣称长期维护支持。",
+    "production_files": [
+      "dsnnml/service/linux_tpe_postexport.py",
+      "dsnnml/service/linux_tpe_reconcile.py",
+      "dsnnml/service/tpe_cnn_execution.py",
+      "dsnnml/service/tpe_delivery_reservation.py",
+      "dsnnml/service/tpe_manager.py",
+      "dsnnml/service/tpe_retry_authority.py",
+      "dsnnml/service/tpe_retry_preparation_supervision.py",
+      "dsnnml/service/tpe_selection_supervision.py"
+    ],
+    "test_files": ["tests/service/test_linux_tpe_selection_supervision.py"],
+    "documentation_files": [
+      "README.md",
+      "design/API接入总规范.md",
+      "design/CNN自动调参接入指南.md",
+      "design/文档清单与维护规则.md",
+      "design/未完成开发与待确认清单.md",
+      "design/算法服务演进计划.md",
+      "design/项目当前状态与交付基线.md",
+      "design/LinuxTPE成功导出后退出接管验收记录.json",
+      "sample_data/WORKFLOWS.md"
+    ],
+    "preserved": "实际任务、旧模型/检查点、祖先/部分产物、成功和失败验收证据、两份封存包保持；不迁移或重签旧候选。",
+    "git": "本阶段修改保留于工作区，基线050e9fe；本次未提交、推送或重新打包。",
+    "not_validated": ["该新失败来源的新Run仅交付恢复", "正式迟到取消完整闭合", "实际期限与预算耗尽", "发布/收尾退出与准备/导入后续接", "正式登记、队列与正向HTTP", "更深祖先性能、全版本及目标宿主验收"]
+  },
+  "pause_after_current_stage": {
+    "requested_at": "2026-11-21",
+    "scope": "完成成功导出后退出的失败闭合与状态副本修复：剩余根/子验收、发现问题修复、合同/来源审计和文档同步。",
+    "then": "按用户要求将持续目标设为paused；不自动启动新Run仅交付恢复、完整迟到取消等下一阶段，不开放接口，不生成交付包。"
+  },
+  "pending": "本阶段失败闭合与副本修复限定完成，前次4根通过/4子失败及中间失败证据保留。该新来源的新Run仅交付、迟到取消完整闭合、实际期限与预算耗尽、发布/收尾、准备/导入续接、正式登记/队列/正向HTTP仍待，不自动启动。更深链性能及全版本/目标环境验收未由本批覆盖；不称为生产SLA或公开放行。资料收尾后按用户要求暂停持续目标，公开Linux仍关闭。"
+}

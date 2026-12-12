@@ -1,0 +1,54 @@
+{
+  "name": "Synthetic image classifier smoke only",
+  "device": "cpu",
+  "initialization_policy": "fresh",
+  "requested_delivery_format": "onnx",
+  "delivery_options": {
+    "onnx_simplify": false,
+    "fmu_readiness_check": false
+  },
+  "recipe_snapshot": {
+    "graph_id": "synthetic-image-classifier-v1",
+    "name": "Synthetic ResNet18",
+    "training_mode": "staged",
+    "output_node": "image",
+    "edges": [],
+    "nodes": [
+      {
+        "node_id": "image",
+        "component": "ResNet18ImageClassifier",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "predictions"
+        ],
+        "parameters": {
+          "epochs": 1,
+          "batch_size": 32,
+          "lr": 0.01,
+          "seed": 31
+        }
+      }
+    ]
+  },
+  "data_bindings": {
+    "image.training_data": {
+      "artifact_id": "synthetic-image-classifier-v1",
+      "uri": "file:///C:/Users/anjun/Desktop/dsnnml/sample_data/minimal_image_classifier/images.npz",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:a6962522d4a83328bac7c7af6284fb7a14841f6de1093cfbcae5e3e1ebdcc408",
+      "version": "synthetic-1",
+      "metadata": {
+        "contract_id": "cifar100-train-subset-v1",
+        "synthetic": true,
+        "source_provenance_verified": false,
+        "generator": "integer-image-pattern-v1",
+        "source_indices_semantics": "synthetic slots, not official CIFAR provenance"
+      }
+    }
+  }
+}

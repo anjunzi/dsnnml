@@ -2,10 +2,10 @@
 
 此样例生成三个最小合成 NPZ、独立数值检查请求 request.json 和完整生产单预检请求 production-order.json。以下命令只校验，不调用会拟合登记的 `POST /pod-identifications` 或会执行订单的 `POST /production-orders`。
 
-使用项目既有 Python 3.8 环境，从仓库根运行；输出目录必须不存在：
+使用项目现行 Python 3.8.20 环境，从仓库根运行；Windows显式使用`.venv38/Scripts/python.exe`，Linux使用已核对的3.8解释器。输出目录必须不存在，Python3.12仅留存、不用于当前验收：
 
 ```powershell
-python -m examples.pod_identification_preflight.prepare_request --output .artifact-work/pod-inspection-example-01
+& .\.venv38\Scripts\python.exe -B -m examples.pod_identification_preflight.prepare_request --output .artifact-work/pod-inspection-example-01
 $base = 'http://127.0.0.1:8000'
 $request = '.artifact-work/pod-inspection-example-01/request.json'
 $report = Invoke-RestMethod -Method Post -Uri "$base/pod-identifications/validate" -ContentType 'application/json' -InFile $request
@@ -13,6 +13,16 @@ $report | ConvertTo-Json -Depth 100
 ```
 
 该命令不启动服务；连接已由维护者提供的算法服务。请求中的路径是文件在**服务所在主机**的已授权绝对本地路径；远程服务需要外部后端先物化文件、保持版本与摘要，再更新 URI。不能发送调用方电脑的路径指望服务自动下载。
+
+### 五文件与受控 S3 输入
+
+默认仍生成固定基底＋一条训练＋一条验收。可显式生成固定基底＋两条训练＋两条验收（每条三步，数值和来源组分别独立）：
+
+```powershell
+& .\.venv38\Scripts\python.exe -B -m examples.pod_identification_preflight.prepare_request --output .artifact-work/pod-identification-five-01 --trajectories-per-role 2
+```
+
+生成器只写合成数据和请求，不进行辨识。当前S3生产入口已支持专用基底/轨迹NPZ，维护者须逐对象登记、准备固定版本；将生成的`production-order.json`所有引用改为真实S3固定版本URI，完整metadata/业务version/摘要保留，使用CPU/runtime_policy/bundle。实际提交会做最小二乘辨识，但不拟合基底、不使用epoch优化器。独立`/pod-identifications/validate`仍仅接本地物化文件，不直接读S3。S3失败retry已限定接通完整直接阶段复用，需数值状态、专用停止及逐代Run凭据；证据不足或阶段不完整时拒绝，不重新辨识、不借其它祖先；详见[S3接入指南](../../design/S3生产输入接入指南.md)。
 
 请求外壳为 `basis`、`training[]`、`evaluation[]` 和 `sample_period_seconds`，与既有辨识构建请求相同；完整坐标、单位、角色、组和固定摘要已经写入 request.json。本例 n=2、r=1、m=1、p=1，训练及验收各三步，周期 0.25 秒。数据由显式标量算式生成，不使用模型或拟合；不是实际实验或业务资格证据。
 

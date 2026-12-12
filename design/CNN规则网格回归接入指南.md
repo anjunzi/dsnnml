@@ -1,5 +1,7 @@
 # CNN 规则网格回归接入指南
 
+2026-12-03使用边界：开发/检查使用Python3.8.20，Python3.12仅留存；以下日期、冻结编号和通过数保留原候选含义，不代表当前整仓或目标环境资格。命令仅作操作说明，不自动执行训练、GPU、容量测试、部署或打包；Linux TPE暂停、WIN01待审、FMU暂缓，以[当前推进计划](当前推进计划-20261124.md)和部署实例的能力/预检为准。
+
 CNN-ND：自定义组件支持Conv1d/2d/3d，六数组数据与物理展平布局按维度变化，详见[多维接入指南](CNN多维卷积接入指南.md)。
 本页预置CNN和已有二维样例保持原行为。新1D/3D未验证GPU/FMU/生产容量，不因共用执行形状而宣称验收通过。
 
@@ -88,8 +90,10 @@ CNN 接收一张或多通道二维规则网格，例如同一截面上按固定�
 最终指标来自 CPU ONNX Runtime 的实际测试输出，按既有回归定义使用 float64 累积，
 避免较大物理量的误差平方在 float32 内溢出；MAPE 保存为比例，不是百分数数值。
 0.1.7 分批累计 SSE、绝对误差、MAPE、最大误差和目标平方和；R² 用中心矩合并避免大均值下
-`sum(y²)-sum(y)²/N` 的相消误差。汇总 R²/RMSE/MAE/MAPE 仍为逐输出宏平均，最大误差取所有
-输出最大值，相对 L2 按全测试矩阵统一计算，分母仍至少为 1e-12。浮点归约可能有舍入差异。
+`sum(y²)-sum(y)²/N` 的相消误差。对外采用`regression-evaluation-v2`：误差按`per_variable`逐变量展示/验收；
+原始RMSE、MAE、最大误差与整体relative_l2等汇总位于`diagnostics.raw_aggregate`，不作为跨单位综合评分。
+具备逐变量结果时summary中的R²/MAPE为等权宏平均，仍不是业务综合分数；R²/MAPE验收须核对metric_validity。
+R²按1-SSE/SST计算、不加固定epsilon；relative_l2诊断的分母仍至少1e-12。浮点归约可能有舍入差异。
 指标累计失败或期间取消仍保留最终 epoch，重试可以只重新评估/交付，不重复训练。
 
 支持 CPU/CUDA 训练及独立节点进程。0.1.5 起 `training.resume_supported=true`，按完整
@@ -146,11 +150,11 @@ Adam 更新保存一次，且每轮最后一个 batch 必存；省略或 0 保�
 新增训练契约 `cnn-grid-batch-v1`：保存本轮样本排列及排列前后随机状态、已消费行数、
 累计加权训练损失、当前/历史最佳权重、BatchNorm、Adam、CPU/所选 CUDA 随机状态。
 第一轮尚未验证时允许“0 个完整 epoch + 若干完整 batch”，不虚构最佳验证模型。
-支持当前 Run、显式来源和全局索引；重启后可重建索引，新 Run 先保存自己的恢复副本。
+当前Run有效进度与显式失败来源分别核验；显式retry不借全局索引替代来源，新Run先保存自己的恢复副本。普通新订单的既有索引策略不由此改变。
 
 验证中断会重做验证，但不重复已保存的训练更新；导出中断复用最终完整训练状态。
 未保存更新可能重做：间隔 N 最多回退至上一个保存点，不承诺算子中间恢复或断电持久性。
-损坏游标、排列、随机状态、优化器步数或不兼容数据/参数/设备时拒绝恢复并重新训练。
+显式retry遇到损坏游标、排列、随机状态、优化器步数或不兼容数据/参数/设备时拒绝恢复，不自动重新训练；从头训练须用户明确选择fresh/retrain。
 
 启用此策略使用显式排列，与旧 DataLoader 策略隔离，不承诺与 epoch 策略逐位相同；
 保持策略不变时检验“不中断与恢复”的一致性。CUDA batch 策略在训练范围内设置确定性
@@ -173,7 +177,7 @@ cuDNN 卷积、关闭 benchmark，结束/异常后恢复原设置，默认 epoch
    `metadata.contract_id` 和 `metadata.variable_units` 的 ArtifactRef。
 3. 调用 `POST /datasets/validate`，传入实际四项绑定参数；核对摘要，保存完整报告和告警审查证据。
    同时调用 `POST /model-graphs/validate`；`valid=true` 与 `production_ready=true` 都不代表工程精度已通过。
-4. 将 ArtifactRef 绑定到 `<node_id>.training_data`，通过 `POST /production-orders` 提交。
+4. 将ArtifactRef绑定到`<node_id>.training_data`，将同一完整订单交`POST /production-orders/validate`，确认`valid=true`及`submission_ready=true`、处理告警后，按用户意图通过`POST /production-orders`提交。
    可选 `device=cpu|gpu|cuda|cuda:N`，本形状只允许 ONNX 交付，无需 `config_path`。
 5. 使用 SSE 或权威状态快照跟踪 Run；成功后获取 `/card`、`/model`，归档制品并记录血缘。
    `delivery_type=grid_regression_model`，不归类为异常检测器或实时 FMU。
@@ -202,7 +206,7 @@ dynamic:     仅 B 可变；C/H/W/K 固定
   说明规则网格输入和目标向量输出，不显示为稠密场重建。
 - 模型详情展示训练/验证损失、best_epoch、独立测试逐目标指标、实际设备和 ONNX 下载能力。
 - 根据 `resumed_from_epoch/resume_status/resume_source_job_id` 展示实际续训结果。
-  提交重试不等于恢复成功；未命中则展示重新训练。最终推理权重文件不能作为恢复证据。
+  提交重试不等于恢复成功；显式retry来源无效显示恢复失败，不显示或自动发起重新训练。完整batch恢复还须读取resumed_from_batch，0epoch/1batch也是有效恢复。最终推理权重文件不能作为恢复证据。
 - 模拟数据持续标记为演示；空验收标准保持 `not_requested`、不可发布，不自动填宽松阈值。
 
 以上均为接入要求；本仓库不实现或修改外部正式前端、业务后端。
@@ -214,9 +218,9 @@ dynamic:     仅 B 可变；C/H/W/K 固定
 固定随机种子，并由生成器一并产出清单、预检报告和生产单快照。
 
 ```powershell
-.\.venv38\Scripts\python.exe scripts/generate_minimal_cnn_dataset.py
-.\.venv38\Scripts\python.exe scripts/verify_minimal_cnn_dataset.py --transport http --device cpu
-.\.venv38\Scripts\python.exe scripts/verify_minimal_cnn_dataset.py --transport http --device cuda:0
+& .\.venv38\Scripts\python.exe -B scripts/generate_minimal_cnn_dataset.py --output-dir .artifact-work/cnn-guide-data-01
+& .\.venv38\Scripts\python.exe -B scripts/verify_minimal_cnn_dataset.py --request .artifact-work/cnn-guide-data-01/production_order.local.json --transport http --device cpu
+& .\.venv38\Scripts\python.exe -B scripts/verify_minimal_cnn_dataset.py --request .artifact-work/cnn-guide-data-01/production_order.local.json --transport http --device cuda:0
 ```
 
 默认不传 `--transport http` 时走同一 API handler 的进程内客户端和独立节点；
@@ -228,8 +232,8 @@ CUDA 命令需要实例实际具备可用 CUDA。测试精度、耗时和成功�
 可复现 batch 模拟验证（输出目录必须不存在，保留失败证据）：
 
 ```powershell
-.\.venv38\Scripts\python.exe scripts/verify_cnn_batch_recovery.py --output-dir .codex-tmp/cnn-batch-example --device cpu
-.\.venv38\Scripts\python.exe scripts/verify_cnn_batch_recovery.py --output-dir .codex-tmp/cnn-batch-cuda-example --device cuda:0
+& .\.venv38\Scripts\python.exe -B scripts/verify_cnn_batch_recovery.py --output-dir .artifact-work/cnn-batch-example --device cpu
+& .\.venv38\Scripts\python.exe -B scripts/verify_cnn_batch_recovery.py --output-dir .artifact-work/cnn-batch-cuda-example --device cuda:0
 ```
 
 该脚本分别启动不中断、首 batch 后硬退出（预期退出码 73）和恢复的自有训练进程，比较

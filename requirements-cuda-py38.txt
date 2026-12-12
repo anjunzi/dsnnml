@@ -1,5 +1,4 @@
-# Install from a reviewed mirror of the PyTorch CUDA 12.1 wheel index.
-# Public development example:
-#   python -m pip install --index-url https://download.pytorch.org/whl/cu121 \
-#       --requirement requirements-cuda-py38.txt
+# Separate controlled compatibility candidate. Not qualified by CPU acceptance.
+# Do not combine with requirements-py38.txt, which selects CPU Torch.
+# Install only from reviewed PyTorch cu121 wheels and validate host GPU separately.
 torch==2.4.1+cu121

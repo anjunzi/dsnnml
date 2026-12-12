@@ -1,5 +1,11 @@
 # LSTMBlackbox 最小全链路测试数据集
 
+当前补充：受控自定义单LSTM输出的限定CPU/HTTP与排除路径已验，详见[输出方案](../../design/对象存储接入方案与开发计划.md)。合法微调候选和LSTM+PINN组合仍可按原接口本地训练，但不会自动上传；S3输入准入与输出支持分别核对。以下“资格核对中”为前片进度，不覆盖本段；数据文件与旧包均未修改。
+
+2026-11-27自定义结构输出候选：沿用此数据，无需重复生成数据包。先通过`POST /component-definitions/validate`取得规范化完整定义，将其放入`recipe_snapshot.nodes[0].parameters.component_definition`并移除同层hidden_dims/dropout/attention_heads；其余变量、窗口和训练参数保持。设置CPU/fresh/ONNX，维护者独立启用输出配置。请求示例、身份分工及限制见[对象存储方案](../../design/对象存储接入方案与开发计划.md)。目前有最小CPU/模拟S3的发布及准备失败恢复证据，完整资格仍在核对；不等于自定义S3输入、真实MinIO、组合或生产资格，检查点不上传、旧包不重打包。
+
+2026-11-24 S3联调：本数据已用于Windows/Linux协议夹具恢复/重训，以及真实MinIO新训练、网络HTTP恢复/重训、主进程退出、连续多代恢复和排队后会话撤销，不另复制数据集；各项限定范围见[验收记录](../../design/S3严格恢复验收.md)。先上传获得实际版本，维护者按完整ArtifactRef及大小登记配置，再依次执行`scripts.s3_inputs prepare`、`check`和`scripts.serve --s3-config`，所有命令须带受审配置摘要；完整示例见[生产输入指南](../../design/S3生产输入接入指南.md)。新请求设为`fresh`/CPU/ONNX，通过原预检/提交接口执行。默认未启用，不由HTTP或启动自动下载；已有S3订单可严格retry或原配置显式fresh重训，不等于远程检查点恢复。其它模型、目标环境和生产批准仍待。请在自己的目录另存请求，不覆盖本样例或历史任务。
+
 2026-11-10澄清：本样例训练参数统一位于`recipe_snapshot.nodes[].parameters`，默认batch_size=4；不再接受旧`overrides`字段。历史`outputs/minimal-lstm-blackbox-j`包含曾被覆盖为1的运行记录，不应据此判断当前训练配置或推理批大小，也不要覆盖历史文件。当前ONNX状态布局为`[1,batch,hidden_dim]`。新模型卡逐变量展示误差，跨量纲汇总只在`diagnostics.raw_aggregate`供诊断；SFC等小量纲R²不再加入固定epsilon。旧模型卡分数不会自动更新，详见[API接入说明](../../design/API接入总规范.md)。
 
 2026-10-24更新：优先按[统一准备入口](../README.md)复制到新目录并更新本机URI、校验原摘要；不需重新生成数值数据。下述生成器可覆盖同名文件，验证脚本会真实训练。保存的自定义结构、微调和失败恢复需额外对应合同，基础样例不等于这些模式全覆盖。
@@ -32,7 +38,7 @@
 ## 重新生成
 
 ```powershell
-& .\.venv38\Scripts\python.exe scripts\generate_minimal_lstm_dataset.py
+& .\.venv38\Scripts\python.exe -B scripts\generate_minimal_lstm_dataset.py --output-dir .artifact-work\lstm-generated-01
 ```
 
 重新生成后，Parquet 摘要和本地提交请求会一起刷新。
@@ -40,13 +46,13 @@
 ## 一键验证真实全链路
 
 ```powershell
-& .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py --request .artifact-work\lstm-generated-01\production_order.local.json
 ```
 
 CUDA 环境可改为 `--device cuda`（或 `cuda:N`）；脚本会通过设备能力校验并在结果中返回规范化设备：
 
 ```powershell
-& .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py --device cuda
+& .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py --request .artifact-work\lstm-generated-01\production_order.local.json --device cuda
 ```
 
 验证脚本通过真实 FastAPI 接口提交生产单，检查 `LSTMBlackbox` 以 `node_process` 成功执行、
@@ -55,7 +61,7 @@ CUDA 环境可改为 `--device cuda`（或 `cuda:N`）；脚本会通过设备�
 
 ```powershell
 & .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py `
-  --jobs-dir outputs\minimal-lstm-blackbox-jobs
+  --request .artifact-work\lstm-generated-01\production_order.local.json --jobs-dir outputs\minimal-lstm-blackbox-jobs
 ```
 
 PyTorch 导出可变长度 LSTM 时可能输出 batch-size 通用警告；当前交付使用既有单步推理模型契约，
@@ -64,9 +70,13 @@ PyTorch 导出可变长度 LSTM 时可能输出 batch-size 通用警告；当前
 ## 对接已有服务
 
 ```powershell
-$body = Get-Content sample_data\minimal_lstm_blackbox\production_order.local.json -Raw
+$base = 'http://127.0.0.1:8080'
+# 先按总入口生成sample-current-01；路径必须在算法服务主机可读。
+$body = Get-Content .artifact-work\sample-current-01\minimal_lstm_blackbox\production_order.local.json -Raw
+$preview = Invoke-RestMethod -Method Post -Uri "$base/production-orders/validate" -ContentType 'application/json' -Body $body
+if (-not $preview.valid -or -not $preview.submission_ready) { throw '完整订单尚未就绪，请检查预检原因' }
 $result = Invoke-RestMethod -Method Post `
-  -Uri http://127.0.0.1:8080/production-orders `
+  -Uri "$base/production-orders" `
   -ContentType 'application/json' `
   -Body $body
 $result
@@ -81,10 +91,10 @@ $result
 
 ```powershell
 & .\.venv38\Scripts\python.exe scripts\generate_minimal_lstm_dataset.py `
-  --output-dir outputs\lstm-candidate-demo --include-candidate
+  --output-dir .artifact-work\lstm-candidate-demo --include-candidate
 & .\.venv38\Scripts\python.exe scripts\verify_minimal_lstm_dataset.py `
-  --request outputs\lstm-candidate-demo\production_order.local.json `
-  --candidate-request outputs\lstm-candidate-demo\candidate_request.local.json
+  --request .artifact-work\lstm-candidate-demo\production_order.local.json `
+  --candidate-request .artifact-work\lstm-candidate-demo\candidate_request.local.json
 ```
 
 CUDA 验证在第二条命令追加 `--device cuda:0`。生成器额外输出三份分别固定摘要的 27 行合成轨迹：

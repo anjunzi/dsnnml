@@ -1,5 +1,7 @@
 # 预置 Conv2d 最小全链路数据
 
+2026-11-24 S3增量：本目录**原NPZ字节和数据合同不变**，维护者可上传到独立MinIO/S3的固定对象版本，登记完整ArtifactRef/大小并显式准备副本。请求沿用本目录生产单，仅替换`cnn.training_data.uri`为批准的`s3://reviewed-bucket/datasets/cnn.npz?versionId=ACTUAL_VERSION_ID`（示意，须替换），明确`initialization_policy:"fresh"`和本次独立幂等键；不要改写为未带版本的地址，也不向HTTP传凭据。本目录仍是预置二维CPU；自定义一/二/三维已分别完成限定S3验收，不将维度直接改在parameters顶层，也不据此放行组件组合。完整配置、API请求顺序、严格retry/fresh重训及实测边界见[S3输入指南](../../design/S3生产输入接入指南.md)。Windows/Linux及真实MinIO的最小验收不代表模型精度或生产批准。
+
 更新：2026-10-24。先按[总入口](../README.md)生成新目录本机请求包；仓库JSON中的file URI是生成位置，不保证其它机器能直接读取。原NPZ字节与摘要保留。
 
 ## 数据与任务
@@ -31,8 +33,8 @@
 & .\.venv38\Scripts\python.exe scripts\verify_minimal_cnn_dataset.py --request .artifact-work\cnn2d-new\production_order.local.json --transport http --device cpu
 ```
 
-`POST /datasets/validate` 的参数取该CNN节点parameters，contract_id为grid-supervised-v1；成功后检查图的production_ready，
-再按用户意图提交 `POST /production-orders`。提交返回job_id并启动Run，不需要另找一个“开始训练”接口。
+`POST /datasets/validate` 的参数取该CNN节点parameters，contract_id为grid-supervised-v1；图的production_ready只表示图可执行。
+提交同一完整请求给`POST /production-orders/validate`，确认`valid=true`及`submission_ready=true`，处理告警并确认用户意图后再提交 `POST /production-orders`。提交返回job_id并启动Run，不需要另找一个“开始训练”接口。
 具体请求包装与轮询/下载示例见[总入口](../README.md)和[API总规范](../../design/API接入总规范.md)。
 
 ## 恢复与交付边界

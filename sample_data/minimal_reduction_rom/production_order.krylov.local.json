@@ -45,7 +45,8 @@
         "outputs": 1,
         "stable": true,
         "strictly_proper": true,
-        "synthetic": true
+        "synthetic": true,
+        "contract_id": "continuous-lti-v1"
       }
     }
   },
@@ -53,7 +54,7 @@
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "bundle",
-  "idempotency_key": "minimal-krylov-59d55f0805684a39",
+  "idempotency_key": "minimal-krylov-contract-v1-59d55f0805684a39",
   "delivery_options": {
     "onnx_simplify": true,
     "fmu_readiness_check": true

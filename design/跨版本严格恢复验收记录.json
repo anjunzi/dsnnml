@@ -1,0 +1,264 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-22",
+  "documentation_and_default_execution_checks": {
+    "passed": 4,
+    "skipped": 2,
+    "skip_reason": "Cross-runtime tests intentionally require an explicit source interpreter; ordinary test runs do not start migration fixtures.",
+    "junit": ".artifact-work/cross-runtime-docs-default-20261122.xml",
+    "sha256": "a0d2e8c98df2734c8176a1e24464ee720efeb38a5bb4b9ad05bebb8a5cf83622",
+    "document_inventory_count": 302,
+    "document_inventory_errors": 0,
+    "ruff": "passed for three new test modules",
+    "git_diff_check": "passed; pre-existing CRLF normalization notices only"
+  },
+  "verification_environment_final": {
+    "linux_container_stopped": true,
+    "container_state": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/container-stopped.json",
+    "note": "Stopped only the idle validation container after tests; sleep PID1 required Docker stop timeout (exit137, OOMKilled=false). Not an algorithm failure or recovery proof; both venvs and all evidence retained.",
+    "source_version_receipt": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/source-runtime.json",
+    "target_version_receipt": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/target-runtime.json",
+    "real_s3_started": false,
+    "commit_push_or_delivery_packaging": false
+  },
+  "requirement": "STOR-01/B",
+  "status": "bounded_same_host_lstm_cross_runtime_strict_refusal_verified",
+  "production_approved": false,
+  "cross_version_resume_enabled": false,
+  "continuous_goal": "cleared_by_user; get_goal returned null",
+  "linux_tpe_execution": "paused_by_user; not_resumed",
+  "fmu": "deferred",
+  "win01": "pending_review",
+  "matrix": [
+    {
+      "platform": "windows",
+      "source_python_torch": "3.12.14 / 2.15.0+cpu",
+      "target_python_torch": "3.12.14 / 2.15.0+cpu",
+      "outcome": "same_version_restore",
+      "seams": [
+        "Trainer.fit(require_resume=True)",
+        "POST /jobs/{job_id}/retry"
+      ],
+      "reports": [
+        {
+          "path": ".artifact-work/cross-runtime-control-final-20261122.xml",
+          "sha256": "9c535ec558e1d6c2941ce0e3e15507775ad5e524e41fca7cc22ef379b55f3279",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "path": ".artifact-work/cross-runtime-http-control-final-20261122.xml",
+          "sha256": "8a7f0560f70b5be3c5bef061fdc2cfe15973e987677c08ca104052d020e428e5",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    {
+      "platform": "windows",
+      "source_python_torch": "3.12.14 / 2.4.1",
+      "target_python_torch": "3.12.14 / 2.15.0+cpu",
+      "outcome": "strict_refusal",
+      "seams": [
+        "Trainer.fit(require_resume=True)",
+        "POST /jobs/{job_id}/retry"
+      ],
+      "reports": [
+        {
+          "path": ".artifact-work/cross-runtime-py312-final-20261122.xml",
+          "sha256": "aaa6012847b703d309a6294ed95033702041c9cd8e1960631fd3c87e97cfa88f",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "path": ".artifact-work/cross-runtime-http-py312-20261122.xml",
+          "sha256": "690d64e771a3547d0c80dca2c11656c1bbe3cec438c6983c2e2a233635a08769",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    {
+      "platform": "windows",
+      "source_python_torch": "3.8.10 / 2.4.1+cu121 (CPU execution only)",
+      "target_python_torch": "3.12.14 / 2.15.0+cpu",
+      "outcome": "strict_refusal",
+      "seams": [
+        "Trainer.fit(require_resume=True)",
+        "POST /jobs/{job_id}/retry"
+      ],
+      "reports": [
+        {
+          "path": ".artifact-work/cross-runtime-py38-final-20261122.xml",
+          "sha256": "e5fee5a7324874398e0df652e3fd1287f74f0e21907ffa991de06b242e7fb043",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "path": ".artifact-work/cross-runtime-http-py38-20261122.xml",
+          "sha256": "c414e666637bd4432096fef0b85ef53ae1d7e3d0b706755e1cceaa361f27116f",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    {
+      "platform": "linux",
+      "source_python_torch": "3.12.16 / 2.15.0+cpu",
+      "target_python_torch": "3.12.16 / 2.15.0+cpu",
+      "outcome": "same_version_restore",
+      "seams": [
+        "Trainer.fit(require_resume=True)",
+        "POST /jobs/{job_id}/retry"
+      ],
+      "reports": [
+        {
+          "path": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/linux-control-fixed.xml",
+          "sha256": "a158c2f325aed6eef175e15884a5e6b27607f27447332194c5d0b35ae1f45bf6",
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    {
+      "platform": "linux",
+      "source_python_torch": "3.12.16 / 2.4.1+cpu",
+      "target_python_torch": "3.12.16 / 2.15.0+cpu",
+      "outcome": "strict_refusal",
+      "seams": [
+        "Trainer.fit(require_resume=True)",
+        "POST /jobs/{job_id}/retry"
+      ],
+      "reports": [
+        {
+          "path": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/linux-old-new-fixed.xml",
+          "sha256": "6db47a9e4636012c417c5307a294f2b99213c1c7ecfce9faab106055183962dc",
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    }
+  ],
+  "counts": {
+    "windows": 6,
+    "linux": 4,
+    "same_version_success_controls": 4,
+    "cross_version_refusal_checks": 6
+  },
+  "reason": {
+    "source_optimizer_schema": "AdamW PyTorch2.4.1: no decoupled_weight_decay field",
+    "target_optimizer_schema": "AdamW PyTorch2.15.0: decoupled_weight_decay=True",
+    "existing_guard": "dsnnml/training/blackbox_resume.py:_validate_training_state compares optimizer settings strictly",
+    "trainer_error": "required resume rejected: checkpoint_state_invalid",
+    "inference": "Same-Python comparison isolates Torch optimizer schema as an observed cause; this is not proof that Python3.8 checkpoints are generically unreadable in Python3.12.",
+    "no_migration_adapter": true
+  },
+  "http_contract_observed": {
+    "retry_validate": "200 eligible=true with runtime_compatibility and actual_recovery still pending",
+    "retry_submission": "202 accepted; original ordinary source/launch/recorded-process-stop checks preserved",
+    "new_run": "failed at strict checkpoint state validation; no epoch events and no new PT progress/best model",
+    "model_download": "409",
+    "same_idempotency_key": "same target job",
+    "sources": "original synthetic checkpoints byte-identical; no receipt or DB mutation by test"
+  },
+  "safety": [
+    "Owned LSTM tensors only: trainer16 samples/2 minibatches per epoch/3 total epochs; HTTP existing160-row fixture/2 total epochs, CPU only.",
+    "Trainer producers stop via public cancellation at epoch1; HTTP producers reuse real supervised node filesystem boundary then owned service exit74.",
+    "No arbitrary external checkpoint, safe_globals expansion, weights_only=False, missing-field normalization, old task migration or automatic fresh/retrain.",
+    "All runtime pairs run in the same Windows host or same Linux container namespaces. No cross-host/container or power-loss qualification.",
+    "Linux old-source environment was newly created inside existing isolated validation container; existing /opt/candidate, Windows .venv38, earlier candidates and delivery bundles preserved."
+  ],
+  "source_preservation": {
+    "manifest": {
+      "path": ".artifact-work/runtime-py312-source-before-20261121.json",
+      "sha256": "6de33b31aceb61475724ff624cd9cc2b4a5b1a928c1286ffa06e9d0b91386284"
+    },
+    "existing_files_rechecked": 1902,
+    "changed": []
+  },
+  "new_tests": [
+    {
+      "path": "tests/training/runtime_resume_worker.py",
+      "sha256": "434d1493a1ecaf8d0f1234ede12dc4c64d09c7147f9ee01d89541e0ab6ee971a"
+    },
+    {
+      "path": "tests/training/test_cross_runtime_resume.py",
+      "sha256": "9af8942f93d9e5697d47dd9070ecbf444c58db547ab6e95fa77531eb7bf7564b"
+    },
+    {
+      "path": "tests/service/test_cross_runtime_retry.py",
+      "sha256": "489e6523e52e63f68bdf5c26c062188d54c9f61aa81a4eaeddea7af1ab518365"
+    }
+  ],
+  "windows_evidence_reuse": "Final Windows passes precede the test-only POSIX symlink entry fix (resolve->absolute). Windows source paths are regular venv executables and unchanged by this fix; Linux rerun proves the corrected entry. No production source changed.",
+  "http_outcome_receipts": [
+    {
+      "path": ".artifact-work/cross-runtime-http-py38-20261122/test_retry_keeps_stop_authorit0/outcome.json",
+      "sha256": "9b1f5e04bb2c0601ee153a342cc9f843a72de15682a1d847163275564ed41fac"
+    },
+    {
+      "path": ".artifact-work/cross-runtime-http-py312-20261122/test_retry_keeps_stop_authorit0/outcome.json",
+      "sha256": "ad75d1699b863e1d4268c4fbac98bc578433836bc2c38c485a8675d87b2ea4ce"
+    },
+    {
+      "path": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/linux-old-new-fixed/test_owned_epoch_progress_pres0/outcome.json",
+      "sha256": "26d70bffeb22e2c857f2e5232c32c9827b73920e2ac4ffd0d429dff545ea9c4d"
+    },
+    {
+      "path": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/linux-old-new-fixed/test_retry_keeps_stop_authorit0/outcome.json",
+      "sha256": "5b9caadc47096d20ad1fc3829cd4c6b4a175ce501356fe78fd88cd66d7c16f29"
+    }
+  ],
+  "linux_source_setup": {
+    "install": {
+      "path": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/source-install.json",
+      "sha256": "ac057dbabb5889c0706f3294a31df1ed826dfaedc16d6c09f2b089986fc5f941"
+    },
+    "pip_check": {
+      "path": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/source-pip-check.log",
+      "sha256": "672aec65a45bed50e70229c70934a7eebf0462595c459b83023027645d57cccf"
+    },
+    "sources": {
+      "path": ".artifact-work/cross-runtime-linux-wheels-20261122/sources.json",
+      "sha256": "dfdfebac89395b7f9f4ab2b986b7d40919452a87785c600981de8c86079f5d33"
+    },
+    "torch_wheel_sha256": "8800deef0026011d502c0c256cc4b67d002347f63c3a38cd8e45f1f445c61364",
+    "source_url": "https://download-r2.pytorch.org/whl/cpu/torch-2.4.1%2Bcpu-cp312-cp312-linux_x86_64.whl"
+  },
+  "preserved_nonfinal_results": [
+    {
+      "path": ".artifact-work/cross-runtime-py312-probe-20261122.xml",
+      "result": "1 failed",
+      "meaning": "Initial compatibility probe expected restoration; actual existing strict guard rejected the new optimizer schema. Not a production fix or hidden success."
+    },
+    {
+      "path": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/linux-old-new.xml",
+      "result": "2 failed",
+      "meaning": "Test entry resolved venv symlink to base Python without dependencies; fixed only test path selection."
+    },
+    {
+      "path": ".artifact-work/runtime-torch215-linux-20261121/cross-runtime-20261122/linux-control.xml",
+      "result": "2 failed",
+      "meaning": "Same test entry bug; not algorithm incompatibility."
+    }
+  ],
+  "unverified": [
+    "Successful migration of Torch2.4.1 training state to2.15; strict refusal is the verified result, no migration adapter approved or implemented.",
+    "Linux Python3.8->3.12 interpreter pair, other algorithms/combinations, batch-level cross-version recovery, GPU and target Ubuntu.",
+    "Cross-version full optimizer/scheduler/RNG continuation or numerical/bitwise equivalence; rejection occurs before state installation.",
+    "Full dependency security approval, production environment cutover, packaging, real S3 endpoint and algorithm object storage adapter."
+  ],
+  "next": [
+    "Keep current refusal. Decide any explicit migration adapter separately, with optimizer semantics and full numerical validation; do not fill old checkpoint fields automatically.",
+    "Review recommended S3 service/license and isolated test scope before starting a real endpoint; keep pure SDK tests separate from algorithm integration.",
+    "Complete affected-model and dependency-security qualification before adopting a new production environment; old bundle stays frozen."
+  ]
+}

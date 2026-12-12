@@ -1,6 +1,32 @@
 # DSNNML HTTP 训练控制面
 
-离线运行入口见[部署README](../../deployment/docker/README.md)及[两份式交付方案](../../deployment/docker/SPLIT_DELIVERY.md)。新方案把环境镜像和算法资料分发分开，运行仍是一个完整服务容器；拆分工具尚待实现，不改变HTTP合同。数据URI必须使用容器可见路径；Compose重建或换镜像不授予旧Run恢复资格。
+2026-11-28当前入口：[唯一执行队列](../../design/当前推进计划-20261124.md)。已完成的限定存储故障验收和剩余Git范围核对均以该队列为准，本页不复制历史下一步；Python3.8.20唯一执行，3.12仅留存，Linux TPE暂停、WIN01待审、FMU暂缓。以下带日期的进度与授权是历史记录，不扩大本轮权限。
+
+离线运行入口见[部署README](../../deployment/docker/README.md)及[两份式交付方案](../../deployment/docker/SPLIT_DELIVERY.md)。环境镜像和算法资料分发分开，运行仍是一个完整服务容器；拆分工具与环境复用校验已实现，但旧两包不含当前全部源码，本轮不重新打包。数据URI必须使用容器可见路径；Compose重建或换镜像不授予旧Run恢复资格。
+
+2026-12-04 D116现行范围：精确v5～v8已限定接通、默认关闭。v7为预置POD＋保存GNN定义；v8为派生POD定义＋保存GNN定义；均接原PODDecoder，可含既有固定标量场PINN。v8支持固定/自动选阶，定义不是继承权重；请求阶数与实际拟合阶数分开。仅CPU/fresh/ONNX，v2/v4不扩权，维护者提供独立配置/批准摘要/凭据；前后端沿用生产预检/提交/查询/retry，不自行指定存储目标或资格。恢复不训练/重新拟合/导出，不回填旧Run或自动启用服务。配置和HTTP示例见[存储方案](../../design/对象存储接入方案与开发计划.md#当前派生pod输出准入d1162026-12-04)，以下日期化状态仅为历史。
+
+2026-12-04 D113补充：保存GNN保留D97候选已完成四类配方、四类真实失败恢复窗口共16项；不训练恢复、不重复上传，batch1/2/4与原检查点一致。此为旧候选的限定资格，当前主源码11文件差异待验，v7/v8仍关闭；v5/v6现行边界不变，无新增业务接口。下一派生POD真实窗口及各自当前准入，见[存储方案](../../design/对象存储接入方案与开发计划.md#保存gnn四配方真实恢复矩阵d1132026-12-04)。
+
+2026-12-04 D114补充：派生POD保留D101候选五类配方、四类真实失败窗口共20项通过，恢复不训练或重新拟合POD，原始说明v3与交付v8身份保留。当前主源码仍有6文件差异，v7/v8均未开放；下一逐类独立当前候选验收，不新增业务API、不改v5/v6边界。见[实际矩阵](../../design/对象存储接入方案与开发计划.md#派生pod五配方真实恢复矩阵d1142026-12-04)。
+
+## 历史进度与既有接口说明
+
+2026-12-04 D111：保存LSTM四类CNN来源的四类真实存储恢复窗口，已在保留D93候选全部通过（16项）。当前主源码有11文件差异，需受影响回归后才接通v6；不新增业务接口，不因旧候选成功扩大权限。v5保持D110限定接通，v6～v8仍关闭；当前证据见[存储方案](../../design/对象存储接入方案与开发计划.md)。
+
+2026-12-04 D110现行补充：v5自定义Conv1d/2d/3d冻结CNN＋预置LSTM已接通限定输出与仅交付恢复，默认关闭，须维护者提供独立配置及批准摘要。沿用生产预检/提交/任务查询/retry，不新增业务API；v6～v8仍关闭，旧v4不扩权。前后端不能在订单里指定上传目标、凭据或自行声明资格；输入和输出许可独立。准确配置、HTTP流程及实际验收范围见[存储接入方案](../../design/对象存储接入方案与开发计划.md)。以下D102及之前的关闭/待验结论保留历史身份，不覆盖本条。
+
+2026-12-04 D94：真实存储验收命令新增显式`--cnn-saved-lstm`，独立选择v6；可与明确的自定义CNN维度组合，旧v4/v5默认不变。四窗口入口及错误配置前置拒绝已补，四类共享样例CPU/HTTP已验；真实MinIO尚待Docker恢复，主准入仍关闭。没有新增业务HTTP接口或生产启动许可，选择和未验证项见[当前存储方案](../../design/对象存储接入方案与开发计划.md)。
+
+2026-12-04 D93：新独立VAR-03候选接通v6输出范围与原始v3说明、权威CNN来源及保存LSTM定义；CPU/HTTP专项使用最小真实模型和内存存储SDK，结果见[批次记录](../../design/阶段收敛与Git审查清单-20261128.md)。主源码v5/v6正式准入仍关闭；真实MinIO及其失败窗口未完成，不自动安装、部署或更新旧两包。配置未命中的合法本地订单不因此获得上传权限。
+
+2026-12-04 D92：VAR-03已补独立v6维护者输出合同，`variant_scope=cnn_saved_lstm`；配置、意图、Run登记及清单与旧v4/v5分开。准备/连续交付失败后的原事务恢复已用合成文件验收，但真实模型/HTTP及真实S3发布尚待补齐，v5/v6主服务准入仍关闭。无新增业务API，不要把加载配置成功当作上传许可。合同及无凭据示例见[当前存储方案](../../design/对象存储接入方案与开发计划.md)。
+
+2026-12-04 D91：预置二维或自定义Conv1d/2d/3d冻结CNN→已保存LSTM定义的新CPU/fresh/ONNX任务已补原始v3推理说明，保存完整LSTM定义与实际结构，原回执绑定原订单/模型；旧Run不补写。四类来源定向CPU/HTTP和数值检查通过，旧v4仍零上传；独立远端许可/发布恢复和真实S3尚未完成，不能使用旧v4或VAR-02的v5代替授权。字段和样例见[VAR-03接入说明](../../design/对象存储接入方案与开发计划.md)。
+
+2026-12-04 D90：独立候选的真实存储验收入口已补三维度自定义CNN的准备失败、发布服务退出及三代恢复选择，并复用同一组合样例；CPU/HTTP与范围检查通过，真实MinIO故障尚未运行（Docker引擎不可用）。这些是维护者验收参数，不是新增业务API或公开输出资格。v5仍关闭，原恢复准入、预算及停止证明规则不变；详见[当前存储方案](../../design/对象存储接入方案与开发计划.md)。
+
+2026-12-04 D87～D89：自定义Conv1d/2d/3d冻结CNN＋预置LSTM已生成原始v2推理说明；独立v5配置/意图/回执/清单及共享事务已接通。D89独立源码候选完成三维度CPU/HTTP仅交付恢复及二维准备/多代失败、预算/停止证明拒绝；真实MinIO因Docker引擎未运行而尚未执行。主工作区公开提交仍关闭，不能用v5启动正式输出服务；旧v4不扩权。先补真实S3验收再开放准确范围，不回填旧Run、不重新训练恢复任务。字段、Schema和合成示例见[VAR-02接入说明](../../design/对象存储接入方案与开发计划.md)。
 
 当前交付主线（2026-11-12用户确认）：保留Python3.8、FMU继续暂缓，优先离线导入运行；先做进度收敛、文档/样例完善及本机最小真实GPU验收。允许必要的隔离安装更新和审核后的Git提交推送，不自动全量升级依赖、不上传运行数据或镜像到Git。目标Ubuntu/GPU配置待提供，本机结果不等于目标机资格。以下历史“不安装/GPU/推送”约束仅描述当时批次，不覆盖本次授权；不补造旧凭据、不静默重训，WIN01仍待审。
 
@@ -47,7 +73,7 @@ SAFE-01c普通重启中断恢复阻断：`POST /jobs/{id}/retry/validate`以200/
 
 SAFE-02A当前接入：同一语义POST报告改为1.1，scope为feature_source_model_and_optimizer，新增model_identity及完整载荷/最佳权重交付绑定checks。请求仍无正文，训练与恢复门禁不改；原文件接口和清理预演不自动采纳语义通过。中文字段和完整示例见[语义规范](../../design/CNN-LSTM制品保留与安全清理规范.md)。
 
-历史107批新增`POST /jobs/{job_id}/cnn-temporal-semantics/validate`（无请求体）：独立只读核验成功固定CNN→LSTM的特征结构/有限值、描述、实际数据和CNN来源身份，不重算特征、不训练或修改Run；semantics_verified不是完整模型/优化器恢复证明或删除许可。原文件检查接口保持，详见[完整调用/响应/失败边界](../../design/CNN-LSTM制品保留与安全清理规范.md#独立只读语义检查maint-01107批实现限定范围)。新接口仅属当前工作区，不代表103候选或部署已更新。
+`POST /jobs/{job_id}/cnn-temporal-semantics/validate`（无请求体）：SAFE-02A已扩为特征、来源、完整模型/优化器载荷及最佳权重交付绑定的只读检查。D86区分原生产线程条件与单线程观察条件；保留原生产身份，其它源码/运行条件仍严格比较。响应仍为1.1，`semantics_verified`不是实际恢复、特征重算或删除许可。原文件接口不变，详见[完整调用/响应/失败边界](../../design/CNN-LSTM制品保留与安全清理规范.md#独立只读语义检查maint-01107批实现限定范围)。工作区实现不代表旧包或部署已更新。
 
 历史108批该语义接口的Windows检查器复用受控预览监督，收容后才释放读取门，正常完成和超时都要求所属树停止可证明；未知情况返回incomplete/SEMANTICS_FAILED，不发恢复凭据。CPU环境只在新子进程内设置，SDK/服务宿主不修改。当时Linux仅直接子进程限时；SAFE-01b当前工作区已接入独立Linux监督，完成三层后代及语义请求期间主服务退出专项，停止证明不足仍拒绝。连接中断不等于通过，服务恢复后重做只读检查；部分报告不授训练恢复或删除资格。来源/图预检Windows监督由122—124批完成，Linux工作区由SAFE-01a补齐。实际回执见计划首节，不把新代码资格倒填旧冻结包。
 
@@ -199,7 +225,7 @@ POD源算子投影支持`POST /pod-projections`构建登记、查询/下载及�
 新产品流程使用 V4 接口：
 
 1. `GET /capabilities/components`、`GET /capabilities/devices`、`GET /capabilities/dataset-contracts`
-2. `POST /model-graphs/validate`、`POST /datasets/validate`
+2. `POST /model-graphs/validate`、`POST /datasets/validate`后，对同一完整订单调用 `POST /production-orders/validate`；仅当 `valid=true` 且 `submission_ready=true` 才进入提交
 3. `POST /production-orders`
 4. `GET /production-orders`、`GET /production-orders/{order_id}`
 5. `GET /jobs/{job_id}`、`/events`、`/logs`、`/card`、`/model`、`/bundle`
@@ -211,18 +237,13 @@ POD源算子投影支持`POST /pod-projections`构建登记、查询/下载及�
 
 ## 2. 启动
 
-```bash
-pip install -e ".[service]"
-python scripts/serve.py
-python scripts/serve.py --port 9000 --jobs-dir D:/dsnnml_jobs
-python scripts/serve.py --execution-mode process \
-  --cancel-grace-seconds 30 --run-timeout-seconds 21600
-python scripts/serve.py --checkpoint-retention-days 30 \
-  --checkpoint-retention-per-identity 3
+使用已核对、锁定依赖齐全的Python3.8.20环境；Windows为`.venv38`，Linux使用独立已批准3.8解释器，不能复用Windows环境。本说明不授权安装或升级依赖。以下是本地开发服务，会写入指定的新任务目录，不是生产部署或旧Run恢复命令：
+
+```powershell
+.\.venv38\Scripts\python.exe -B scripts/serve.py --host 127.0.0.1 --port 8080 --jobs-dir D:/dsnnml-local-jobs-new --execution-mode process --cancel-grace-seconds 30 --run-timeout-seconds 21600
 ```
 
-生产 Compose 使用 8080 端口且不映射宿主机端口；外部后端加入共享网络后通过
-`http://dsnnml-api:8080` 调用。上述命令用于本地开发，前端和浏览器不得直接访问算法容器。
+原共享网络集成模板与离线单容器模板不能混用：当前两包的`compose.offline.yaml`默认映射`127.0.0.1:${DSNNML_PORT:-8080}:8080`，宿主后端可用回环端口；容器后端须按运维审核的网络配置接入，不把宿主127.0.0.1当容器地址。端口、出站控制及启动步骤见[交付说明](../../deployment/docker/交付说明.md)。前端通过业务后端调用，不直接暴露算法服务。
 
 `jobs_dir` 必须使用持久盘。算法订单与运行状态以内部 `control_plane.sqlite3` 为主存储，
 `status.json/order.json` 为兼容和恢复副本；已有数据库记录不会被陈旧的 `status.json` 覆盖。
@@ -264,6 +285,8 @@ POST /datasets/validate
 POST /model-graphs/validate
   → valid=false：图结构错误
   → valid=true + production_ready=false：结构可保存，但当前不能提交生产
+POST /production-orders/validate
+  → 对同一完整订单核对 valid=true 且 submission_ready=true；否则只展示原因，不提交
 POST /production-orders
   → 202 {order_id, job_id, status}
 GET  /jobs/{job_id}/logs
@@ -862,7 +885,7 @@ API 流程把异常检测 checkpoint 清理延后到 Run 成功持久化之后�
 六成员未压缩合计上限仍为 256 MiB。0.1.6 预检和训练使用分块解压、只读内存映射与分块统计，
 预检使用系统临时目录，训练使用本 Run 临时子目录；需预留原始 NPY 和格式转换副本空间。
 这不是 RSS/显存配额；硬终止可能留下临时目录，按算法任务保留策略处理，平台不得自行删除。
-CNN 执行契约从 2.0 升至 3.0，旧阶段/epoch 状态不复用，升级后允许重训。
+历史CNN执行契约从2.0升至3.0时，旧阶段/epoch状态不兼容。当前显式retry来源不兼容须拒绝；确需重新训练时明确fresh/retrain，不能把升级解释为自动重训许可。
 0.1.7 最终指标逐批累计实际 ONNX 输出，保留 float64、逐输出和宏平均定义；不保留全测试集
 预测/目标副本。训练过程及契约未变，0.1.6 的兼容断点和已完成产物仍可复用，不要求重训。
 指标浮点归约可能存在舍入差异，临界验收值应按用户批准的精度/容差要求解释。
@@ -977,8 +1000,7 @@ Content-Type: application/json
 `uri`、`kind`、`format`、`checksum`、`version`、`metadata`；扩展信息放入 `metadata`。
 除 `metadata` 为对象外，其余字段均为字符串，不自动转换数字/null。所有未由内部边提供的
 `input_ports` 都必须绑定，未知端口（包括节点未声明输入端口）和与内部边冲突的绑定返回
-422。本地路径和 `file://` 可由算法运行时读取并校验 SHA-256；HTTP/S3 等远程 URI 只登记，
-算法服务不会主动下载，须由平台后端物化为授权的本地产物。
+422。本地路径和 `file://` 可由算法运行时读取并校验 SHA-256。普通HTTP远程输入不自动下载；S3仅在维护者独立配置、固定版本/摘要及已接通模型范围下支持显式物化和提交绑定，不能由订单字段自授权限。具体命令、限制与例子见[S3生产输入接入指南](../../design/S3生产输入接入指南.md)；范围以目标服务预检为准，不支持的输入仍须后端物化为授权本地文件。输入权限不授予模型输出或恢复资格。
 
 训练只接受完整模型图，不接收 `config_path`、`shared_defaults_path` 或 `overrides`。
 未知顶层字段明确返回 422，不静默忽略。`GET /jobs` 及运行查询/重试/取消接口保留。
@@ -1046,8 +1068,8 @@ run_start → epoch × N → run_canceled
 ```
 
 `run_start` 的 `resumed_from_epoch/resume_status/resume_source_job_id` 说明是否从来源 Run
-续训。LSTM、GNN 和 FieldSurrogate 的恢复只发生在完整 epoch 边界；数据、配置、上游摘要或超参改变导致执行指纹变化时，
-运行从 epoch 1 重新开始。
+续训。恢复粒度以具体模型合同和本Run的checkpoint配置为准，不能一概写成只有完整epoch。
+已收敛的显式严格retry路径中，来源身份/执行指纹变化必须拒绝，不改查其它Run或自动重训。没有显式来源的新建普通订单仍保留各自既有策略。2026-12-03 D-83两类epoch执行器已统一严格来源拒绝：同网格候选缺来源清单、普通本地异常检测无效来源均不得从头训练；D83～D85已补有效恢复及缺失/损坏清单、NaN载荷HTTP拒绝，本地/全局替代拒绝和准备失败边界，见[当前队列](../../design/当前推进计划-20261124.md)。客户端不得自动fresh。
 
 阶段执行事件会带：
 
@@ -1126,13 +1148,12 @@ epoch 边界的运行中断点恢复。
 
 全局检查点索引保存在 `jobs/checkpoint_index.sqlite3`。服务启动时集中扫描既有阶段清单和
 `checkpoints/in_progress/*-resume.json` 重建索引，节点成功或每个 epoch 完成后增量登记；
-Runner 不逐任务扫描目录。查找顺序固定为当前 Run、直接 `source_job_id`、全局索引。阶段
+Runner 不逐任务扫描目录。以下查找说明限允许全局缓存候选的既有路径，不覆盖显式严格retry：其来源缺失/损坏/身份不符须拒绝，不能回退到其它Run。两类epoch执行器的D-83修复及剩余验收见[当前队列](../../design/当前推进计划-20261124.md)。允许全局候选时，查找顺序为当前Run、直接来源、全局索引。阶段
 候选会原子复制到当前 Run；epoch 候选选择已完成 epoch 最高者，并由当前训练进程受限加载。
 索引只是候选目录，不是可信证明：命中后仍走与直接来源相同的组件/节点/执行指纹、目录
 边界、文件大小和 SHA-256 校验。陈旧、篡改或越界条目会从索引剔除并尝试下一个候选，最终
-无有效候选时正常重算。成功训练会清理临时 epoch 文件及索引条目。当前全局索引覆盖
-POD/DMD/Krylov/BT/GNN 已完成阶段和 LSTM/GNN/FieldSurrogate/Transformer epoch；更多组件和 batch 内
-恢复仍待实现。可选的启动保留清理会始终保留每个精确身份最新的 N 个候选，只删除同时超期且超额的
+无有效候选时是否重算由该路径策略决定；不能套用于显式严格恢复。成功训练按所属组件生命周期清理临时epoch文件及索引条目。当前全局索引登记范围为
+POD/DMD/Krylov/BT/GNN已完成阶段，以及JointTemporalField、LSTM、GNN、FieldSurrogate、Transformer、CNN的epoch状态；可登记不代表具体来源有恢复资格，也不能由这张索引表推断batch恢复支持。可选的启动保留清理会始终保留每个精确身份最新的 N 个候选，只删除同时超期且超额的
 epoch 清单与检查点；清单不可读、身份不匹配或文件名越界时，只丢弃不可信索引，不追随异常路径删除文件。
 执行指纹使用生产单中冻结的
 ArtifactRef 身份，外部后端必须为数据版本提供稳定 `artifact_id/version/checksum`，不得让同一
@@ -1212,9 +1233,10 @@ jobs_dir/
 
 ## 11. 测试
 
-```bash
-python -m pytest -q tests/service
-python -m pytest -q
+全量测试有训练、拟合、子进程、服务退出和文件写入等副作用，不能把`tests/service`或全仓命令当成只读健康检查。执行前核对具体用例与目录，使用Python3.8.20和新合成任务目录；Linux TPE暂停、FMU暂缓、WIN01不重跑正常路径。本批未授权全量运行。只读资料入口检查示例：
+
+```powershell
+.\.venv38\Scripts\python.exe -B -m pytest tests/contracts/test_current_execution_queue.py -q -p no:cacheprovider
 ```
 
 服务应用使用 lifespan 关闭任务线程池。测试和嵌入式调用应使用 `with TestClient(app)`，确保退出

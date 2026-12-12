@@ -47,7 +47,8 @@
           "field_2",
           "field_3"
         ],
-        "synthetic": true
+        "synthetic": true,
+        "contract_id": "field-snapshots-v1"
       }
     }
   },
@@ -55,7 +56,7 @@
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "bundle",
-  "idempotency_key": "minimal-dmd-dt01-840e3186d7f74983",
+  "idempotency_key": "minimal-dmd-dt01-contract-v1-840e3186d7f74983",
   "delivery_options": {
     "onnx_simplify": true,
     "fmu_readiness_check": true

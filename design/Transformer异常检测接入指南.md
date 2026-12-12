@@ -1,5 +1,11 @@
 # Transformer 离线窗口异常检测接入指南
 
+2026-12-03使用边界：开发/检查使用Python3.8.20，Python3.12仅留存；以下日期、冻结编号和通过数保留原候选含义，不代表当前整仓或目标环境资格。命令仅作操作说明，不自动执行训练、GPU、容量测试、部署或打包；Linux TPE暂停、WIN01待审、FMU暂缓，以[当前推进计划](当前推进计划-20261124.md)和部署实例的能力/预检为准。
+
+## 2026-11-24 S3接入增量
+
+预置独立`TransformerAnomalyDetector`现可使用维护者预登记、预物化的固定版本`window-anomaly-v1` S3 NPZ，沿用现有生产API。只开放限定CPU/fresh/ONNX输入，不连带开放S3自定义结构/候选/搜索。显式S3 retry由服务端要求指定有效来源，缺失、损坏、非有限模型/优化器状态、指纹或权限不符均拒绝，不能转用全局检查点或静默从头训练；普通本地恢复策略不变。Windows/Linux各21项及隔离MinIO/独立HTTP已验，完整示例、凭据边界及未验项见[S3生产输入指南](S3生产输入接入指南.md)。以下旧候选和“仅本地数据”按本段限定增量更新，不代表生产环境批准。
+
 当前候选核对（CLOSE237，2026-11-11）：冻结候选为CLOSE192。Windows/Linux原6文件35项CPU范围及预置候选补充10项均通过，共45项/平台；未用自定义候选结果替代预置候选。覆盖新训练、候选冻结归一化/独立校准、配对评估、epoch/batch及连续交付失败恢复；保留普通新单匹配索引策略。模型是双向整窗重构，不是因果预测；合成精度阈值只验接口接线，不证明真实数据全部正常、业务收益或自动发布资格。三个真实CUDA用例未执行，模拟设备目录不授GPU资格；未安装或部署。下方旧候选编号和通过数为历史记录，当前范围/证据取[计划首节](算法服务演进计划.md)及[验收范围](当前版本验收范围.json)，WIN01仍待审。
 
 ## 2026-10-03：显式 CPU 批次恢复
@@ -114,19 +120,18 @@ Docker 模板的 `/tmp` 是 1 GiB 的内存型 tmpfs，预检解压同样占容�
 
 ### 3.1 中断后如何恢复
 
-0.1.3 支持 **完整 epoch 边界**续训，无需新接口或客户端上传检查点：
+默认保存完整epoch；显式配置完整batch时还保存更新后的批进度，无需客户端上传检查点。**下面的兼容索引/回退描述只适用于普通本地epoch既有策略**，不能作为S3显式retry、完整batch、搜索或候选的统一承诺；各路径受其专用严格校验约束，S3指定来源无效必须拒绝，不静默重训：
 
-- `failed` 运行可调用既有 `POST /jobs/{id}/retry`，生成新 Run，优先恢复该失败 Run 的兼容断点。
+- `failed`运行先调用`POST /jobs/{id}/retry/validate`查看资格，再经既有`POST /jobs/{id}/retry`生成新Run；202不等于实际续训成功。普通本地epoch路径仍保留兼容恢复策略，不能宣传所有路径均已统一为严格来源恢复。
 - `canceled` 保持终态，不开放 retry；如需继续，创建同配方、同数据绑定的新生产单，服务可通过
   全局索引查找兼容的未完成训练断点。新生产单不保证必然命中，索引清理或不兼容均会重训。
 - 保存模型、Adam 动量、训练历史、CPU/CUDA 随机状态、DataLoader 随机状态及训练归一化。
   epoch 中途取消只保留上一完整 epoch；最后一轮已保存时，恢复后直接重新校准、评估和导出。
 - 除组件、节点和执行指纹外，还校验完整有效参数与实际 NPZ 字节 SHA-256。参数、数据、设备
-  或检查点状态不兼容时明确回退到第 1 轮；不支持改 `epochs` 后接着训练，也不承诺跨 GPU
+  或检查点状态不兼容时，普通本地epoch路径可能按既有策略回退到第1轮，须明确显示未续训；严格来源路径则拒绝。需要统一收紧普通本地语义时另行确认，不以修改文档冒充实现。不支持改`epochs`后接着训练，也不承诺跨GPU
   硬件或不同库版本逐位一致。CPU↔CUDA 或 CUDA 索引切换不延续旧随机流。
 - 任务摘要、`run_start` 事件和模型卡 `training` 提供 `resumed_from_epoch`、`resume_status`、
-  `resume_source_job_id`。只有 `resumed_from_epoch > 0` 才能向用户显示实际已续训；来源为空
-  表示本轮未恢复。`training.resume_supported=true`，粒度为 `completed_epoch`。
+  `resume_source_job_id`。完整batch模式还须查看`resumed_from_batch`：0epoch/1batch也可表示有效恢复；结合来源和resume_status判断，不能只用epoch>0。默认粒度为completed_epoch，正间隔按完整batch合同展示。
 - API 流程仅在最终 Run 成功状态持久化后删除该 Run 的训练中检查点；阶段清单、验收卡或
   成功状态写入失败仍可用最终 epoch 重新交付。清理失败只记录服务告警，不反转已经提交的
   成功状态。直接函数/SDK 没有外层 Run 管理时，节点成功后清理。
@@ -135,7 +140,7 @@ Docker 模板的 `/tmp` 是 1 GiB 的内存型 tmpfs，预检解压同样占容�
   原始来源 Run 的检查点遵循既有保留策略，不等同于新 Run 的最终模型。
 
 不匹配原因可见 `checkpoint_training_fingerprint_mismatch`、`checkpoint_device_mismatch`
-或 `checkpoint_state_invalid`。这些表示安全重训，不表示旧数据已经用于新模型。
+或 `checkpoint_state_invalid`。这些是校验诊断，不是自动重训许可；须结合具体路径、实际终态与恢复字段展示，不把严格拒绝显示成“安全重训成功”。
 
 ## 4. 最小全链路联调
 
@@ -147,10 +152,10 @@ Docker 模板的 `/tmp` 是 1 GiB 的内存型 tmpfs，预检解压同样占容�
 在项目根目录使用 Python 3.8：
 
 ```powershell
-& .\.venv38\Scripts\python.exe scripts\generate_minimal_anomaly_dataset.py
-& .\.venv38\Scripts\python.exe scripts\verify_minimal_anomaly_dataset.py
-& .\.venv38\Scripts\python.exe scripts\verify_minimal_anomaly_dataset.py --transport http
-& .\.venv38\Scripts\python.exe scripts\verify_minimal_anomaly_dataset.py --transport http --device cuda:0
+& .\.venv38\Scripts\python.exe -B scripts\generate_minimal_anomaly_dataset.py --output-dir .artifact-work/anomaly-guide-data-01
+& .\.venv38\Scripts\python.exe -B scripts\verify_minimal_anomaly_dataset.py --request .artifact-work/anomaly-guide-data-01/production_order.local.json
+& .\.venv38\Scripts\python.exe -B scripts\verify_minimal_anomaly_dataset.py --request .artifact-work/anomaly-guide-data-01/production_order.local.json --transport http
+& .\.venv38\Scripts\python.exe -B scripts\verify_minimal_anomaly_dataset.py --request .artifact-work/anomaly-guide-data-01/production_order.local.json --transport http --device cuda:0
 ```
 
 生成脚本用于换机器后刷新本地 URI、摘要和样例请求。验证脚本默认 in-process（TestClient），

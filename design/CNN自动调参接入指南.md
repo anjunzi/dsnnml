@@ -1,6 +1,8 @@
 # CNN 受控自动调参接入指南
 
-2026-11-16当前增量：[未提交失败／取消接管](LinuxTPE未提交失败取消接管验收记录.json)限定验收通过：新候选8条训练子Run、原身份9条根Run证据及产物已核对。取消保持canceled，未提交账单保留commit_uncertain；原guardian封存摘要、原取消、停止与累计预算均须一致。缺少原摘要或只有raw stop不能取得接管资格，不补证、不静默重训。成功导出后退出间隙仍待下一批，Linux TPE公开入口仍关闭，前后端只按公开status展示。
+2026-12-03使用边界：开发/检查使用Python3.8.20，Python3.12仅留存；以下日期、冻结编号和通过数保留原候选含义，不代表当前整仓或目标环境资格。命令仅作操作说明，不自动执行训练、GPU、容量测试、部署或打包；Linux TPE暂停、WIN01待审、FMU暂缓，以[当前推进计划](当前推进计划-20261124.md)和部署实例的能力/预检为准。
+
+2026-11-21当前增量：[成功导出后退出接管](LinuxTPE成功导出后退出接管验收记录.json)的准备历史／当前子任务父子关系副本缺口已修复，4项子Run CPU／HTTP通过；4项旧根Run按原候选身份复用并核对。修复仅为实际已提交闭合增加精确快照绑定，原状态摘要、祖先、导入和完整费用重验不变；Linux243项／Windows99项合同通过。该新来源的新Run仅交付及正式迟到取消完整闭合仍待，公开Linux TPE继续关闭；本阶段后按用户要求暂停自动推进。
 
 监督选择后导出中协作取消及发布凭据提交前取消均已验，分别见[导出取消](LinuxTPE监督选择后导出取消验收记录.json)和[发布取消](LinuxTPE发布凭据前取消验收记录.json)。发布取消保留已写文件，但模型／模型卡读取仍返回409；两批证据按各自候选区分。服务端提交前重验停止凭据，变化则回滚；合法取消保留全祖先、费用和部分检查点。`GET /jobs/{id}`显示`canceled`；对该来源显式TPE重试返回409 `TPE_RETRY_NOT_AVAILABLE`，不退款、不伪装failed、不静默重训。既有[导出失败恢复](LinuxTPE监督选择后导出失败恢复验收记录.json)保留原候选身份。公开Linux仍未开放（符合来源条件的提交／重试受503门禁），发布其余窗口／阶段间隙取消、退出、预算及默认调度尚待；前后端不增加预算或停止声明字段。下述为此前正常交付候选。
 
@@ -387,7 +389,7 @@ result = evaluate_seeded_candidates(
 同一 Run 只允许创建一次搜索尝试；即使通过内部执行接口重复调用，也不能拿到新预算。
 停止记录必须完整，或具备算法服务生成并重验的受控监督退出证据。缺失/旧版本日志、多个来源尝试、无有效监督证据的硬中断、身份不匹配、检查点损坏或预算耗尽时，
 拒绝续跑，不自动重置预算。若确需重新搜索，由用户明确提交新生产单，而非后端无限自动 retry。
-时间仍是安全点协作预算，不是 OS 硬计量；同一来源可产生独立重试分支，额度不充当跨分支账户总配额。
+时间仍是安全点协作预算，不是OS硬计量；是否允许同源分支由具体搜索合同和事务准入决定，不能用本段通用预算说明绕过唯一后继限制。Linux TPE的同源恢复按页首独立合同，不继承历史普通搜索分支语义，当前公开Linux入口仍关闭；额度也不等于外部账户配额。
 累计耗时范围是 HPO 搜索开始至其 CNN/ONNX 交付结束；不包含排队等待、后续 FMU 封装及平台最终提交。
 上述通用HPO说明不应解释为多种子恢复在ONNX生成时即停止计费：多种子受控Run还需要完成证明及算法内部最终重验，具体边界见本页“多种子恢复的交付与终态”。算法内部终态提交与外部平台最终提交不是同一操作。
 升级服务/训练实现后不迁移旧搜索记录；来源身份不匹配会拒绝恢复，新订单须由用户明确发起。
@@ -399,8 +401,8 @@ result = evaluate_seeded_candidates(
 ## 5. 模拟验证与剩余工作
 
 ```powershell
-.\.venv38\Scripts\python.exe scripts/verify_cnn_hpo.py --output-dir .codex-tmp/hpo-example --device cpu
-.\.venv38\Scripts\python.exe scripts/verify_cnn_hpo.py --output-dir .codex-tmp/hpo-cuda-example --device cuda:0
+& .\.venv38\Scripts\python.exe -B scripts/verify_cnn_hpo.py --output-dir .artifact-work/hpo-example --device cpu
+& .\.venv38\Scripts\python.exe -B scripts/verify_cnn_hpo.py --output-dir .artifact-work/hpo-cuda-example --device cuda:0
 ```
 
 目录必须不存在。脚本生成 24/8/8 个独立模拟网格，搜索两个学习率、各训练 2 轮，

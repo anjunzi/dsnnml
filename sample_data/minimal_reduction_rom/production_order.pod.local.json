@@ -39,6 +39,7 @@
       "checksum": "sha256:840e3186d7f7498390b3d575b759b1b88a09117d54a95dcf96480a7b975ed684",
       "version": "v1",
       "metadata": {
+        "contract_id": "field-snapshots-v1",
         "rows": 12,
         "columns": [
           "field_0",
@@ -54,7 +55,7 @@
   "created_by": "dsnnml-sample-generator",
   "device": "cpu",
   "requested_delivery_format": "bundle",
-  "idempotency_key": "minimal-pod-840e3186d7f74983",
+  "idempotency_key": "minimal-pod-contract-v1-840e3186d7f74983",
   "delivery_options": {
     "onnx_simplify": true,
     "fmu_readiness_check": true

@@ -1,24 +1,4 @@
-# Core
-torch>=2.1.0
-onnx>=1.15.0
-onnxruntime>=1.16.0
-numpy>=1.24.0
-pandas>=2.0.0
-pyarrow>=14.0.0
-pyyaml>=6.0
-scipy>=1.11.0
-
-# Training (optional, install with: pip install -e ".[train]")
-# torchmetrics>=1.2.0
-# optuna>=3.4.0
-# dvc>=3.0.0
-
-# Export/tracking (optional)
-# onnxsim>=0.4.35
-# cryptography>=41
-# mlflow>=2.8.0
-
-# Dev
-pytest>=7.4.0
-pytest-cov>=4.1.0
-ruff>=0.1.0
+# -*- coding: utf-8 -*-
+# Controlled compatibility environment: Python 3.8, explicit CPU dependencies.
+# See README and deployment/validation before preparing offline packages.
+-r requirements-py38.txt

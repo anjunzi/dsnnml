@@ -1611,6 +1611,17 @@
       ]
     },
     {
+      "component": "ResNet18ImageClassifier",
+      "name_zh": "ResNet-18 图片分类（CIFAR-100 基准）",
+      "source": "dsnnml/domain/image_classification.py",
+      "rows": [
+        {"parameter": "epochs", "path": "recipe_snapshot.nodes[目标节点].parameters.epochs", "name_zh": "最大训练轮数", "type": "int", "range": "1–6", "default_value": "1", "recommended_value": "1", "description_zh": "只用验证集选择最佳轮次。", "required": "可选", "display": "新建分类训练", "control": "整数框"},
+        {"parameter": "batch_size", "path": "recipe_snapshot.nodes[目标节点].parameters.batch_size", "name_zh": "训练批大小", "type": "int", "range": "4–64", "default_value": "32", "recommended_value": "32", "description_zh": "CPU训练批量；不限制ONNX推理批量。", "required": "可选", "display": "新建分类训练", "control": "整数框"},
+        {"parameter": "lr", "path": "recipe_snapshot.nodes[目标节点].parameters.lr", "name_zh": "学习率", "type": "float", "range": "0.00001–0.1", "default_value": "0.01", "recommended_value": "0.01", "description_zh": "新建训练使用的学习率。", "required": "可选", "display": "新建分类训练", "control": "数值框"},
+        {"parameter": "seed", "path": "recipe_snapshot.nodes[目标节点].parameters.seed", "name_zh": "随机种子", "type": "int", "range": "0–2147483647", "default_value": "31", "recommended_value": "31", "description_zh": "初始化及训练样本打乱种子。", "required": "可选", "display": "新建分类训练", "control": "整数框"}
+      ]
+    },
+    {
       "component": "CNNFieldEncoder",
       "name_zh": "CNN 规则网格回归",
       "source": "dsnnml/service/cnn_execution.py",
@@ -2181,6 +2192,8 @@
   "acceptance_metrics": [
     {
       "metric": "modal_recovered_energy_fraction",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "gte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2188,6 +2201,8 @@
     },
     {
       "metric": "energy_captured",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "gte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2199,6 +2214,8 @@
     },
     {
       "metric": "f1",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "gte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2210,6 +2227,8 @@
     },
     {
       "metric": "false_positive_rate",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2221,6 +2240,8 @@
     },
     {
       "metric": "fmu_p99_us",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "us",
@@ -2232,6 +2253,8 @@
     },
     {
       "metric": "frequency_relative_error_max",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2243,6 +2266,8 @@
     },
     {
       "metric": "max_output_relative_l2",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2252,6 +2277,8 @@
     },
     {
       "metric": "h2_relative_error",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2263,6 +2290,8 @@
     },
     {
       "metric": "holdout_field_r2",
+      "requires_metric_validity": true,
+      "description_zh": "必须有同一评估报告的metric_validity证据；无效、缺失或仅诊断值不可验收。",
       "operator": "gte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2274,6 +2303,8 @@
     },
     {
       "metric": "mae",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "output_variable",
       "fixed_unit": "",
@@ -2285,6 +2316,8 @@
     },
     {
       "metric": "mape",
+      "requires_metric_validity": true,
+      "description_zh": "必须有同一评估报告的metric_validity证据；无效、缺失或仅诊断值不可验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2297,6 +2330,8 @@
     },
     {
       "metric": "mass_residual",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2308,6 +2343,8 @@
     },
     {
       "metric": "max_abs_error",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "output_variable",
       "fixed_unit": "",
@@ -2319,6 +2356,8 @@
     },
     {
       "metric": "max_error",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "output_variable",
       "fixed_unit": "",
@@ -2330,6 +2369,8 @@
     },
     {
       "metric": "momentum_residual",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2341,6 +2382,8 @@
     },
     {
       "metric": "mse",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "output_variable_squared",
       "fixed_unit": "",
@@ -2352,6 +2395,8 @@
     },
     {
       "metric": "precision",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "gte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2363,6 +2408,8 @@
     },
     {
       "metric": "r2",
+      "requires_metric_validity": true,
+      "description_zh": "必须有同一评估报告的metric_validity证据；无效、缺失或仅诊断值不可验收。",
       "operator": "gte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2375,6 +2422,8 @@
     },
     {
       "metric": "recall",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "gte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2386,6 +2435,8 @@
     },
     {
       "metric": "relative_l2",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2397,6 +2448,8 @@
     },
     {
       "metric": "rmse",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "output_variable",
       "fixed_unit": "",
@@ -2408,6 +2461,8 @@
     },
     {
       "metric": "roc_auc",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "gte",
       "unit_policy": "fixed",
       "fixed_unit": "1",
@@ -2419,6 +2474,8 @@
     },
     {
       "metric": "surrogate_p99_us",
+      "requires_metric_validity": false,
+      "description_zh": "按既有作用域、单位及有限数值规则验收。",
       "operator": "lte",
       "unit_policy": "fixed",
       "fixed_unit": "us",

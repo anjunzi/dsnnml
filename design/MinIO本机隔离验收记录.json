@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-23",
+  "requirement": "STOR-02",
+  "status": "real_minio_synthetic_subset_passed_not_production",
+  "authorization": "Community isolated local synthetic acceptance approved; production must use a separately reviewed maintained service",
+  "source": {
+    "tag": "RELEASE.2025-10-15T17-29-55Z",
+    "commit": "9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a",
+    "archive_sha256": "c0fa910bc7b546291fd0460e26cc965df8d1ef22dd039cb40a257e14f619b26f",
+    "go": "1.24.8",
+    "go_official_archive_sha256": "6842c516ca66c89d648a7f1dbe28e28c47b61b59f8f06633eb2ceb1188e9251d",
+    "binary_sha256": "949211680389b1563b4d0d941f3eaa0efe8a5c7675834e534d32e0f45322dbc2",
+    "build": "local static CGO_ENABLED=0, original readonly go.mod/go.sum, GOMAXPROCS=2 and -p=2; not an official MinIO image"
+  },
+  "sandbox": {
+    "image": "sha256:8716ebaf1858c6978b1b830ac24b8a1229c696b424492f147c3b5c8bf5f57736",
+    "image_size_bytes": 163503168,
+    "container": "dsnnml-minio-acceptance-20261123",
+    "container_id": "595669e98e7b902b41c98d3e361da7ba1fcdee69159f0c7e4affc9022166600a",
+    "volume": "dsnnml-minio-acceptance-data-20261123",
+    "endpoint": "https://127.0.0.1:19443",
+    "user": "65532:65532",
+    "readonly_rootfs": true,
+    "privileged": false,
+    "cap_drop": ["ALL"],
+    "memory_bytes": 805306368,
+    "cpus": 1,
+    "console_published": false,
+    "docker_socket_mounted": false,
+    "algorithm_task_volumes_mounted": false,
+    "egress_blocked": false,
+    "left_running_for_local_integration": true
+  },
+  "actual_results": [
+    {
+      "name": "real SDK and scoped STS permissions",
+      "checks_passed": 10,
+      "report": ".artifact-work/minio-real-sdk-20261123b/acceptance.json",
+      "sha256": "755034c938cfe5f9ee572cc324036faf3df1b8ecb2c49be33037cc51f3196e34",
+      "scope": "versioning, pinned old bytes, conditional publication/readback, two concurrent writers, conflict refusal, missing version, prefix/delete/read-only denial and wrong signature"
+    },
+    {
+      "name": "real MinIO and minimal LSTM through existing local-order HTTP",
+      "training_epochs": 1,
+      "report": ".artifact-work/minio-real-lstm-20261123/acceptance.json",
+      "sha256": "be93984cf06584e0592d8d436745be9391787ed1f88f942d0f12bf818603eb16",
+      "scope": "download exact S3 bytes, preflight, submit, query/model download, native snapshot/ONNX/card/order/source publication, idempotency"
+    },
+    {
+      "name": "owned MinIO container restart persistence",
+      "checks_passed": 4,
+      "report": ".artifact-work/minio-real-restart-20261123/acceptance.json",
+      "sha256": "f365d4a586ece49a56f3b7e22be434d6f67d553a339ba2ae606bbb747af0b5a3",
+      "scope": "same container identity/new start time, original versions and LSTM manifest/all five roles retained, exact size/SHA256/Run binding, no training"
+    },
+    {
+      "name": "Linux isolated regression including synthetic LSTM HTTP",
+      "passed": 91,
+      "seconds": 95.30,
+      "report": ".artifact-work/runtime-torch215-linux-20261121/s3-linux-20261123.xml",
+      "sha256": "c794766fa4b75a45400a64be50444818c33e07304c86d67ccf351a355f18c3ef",
+      "environment": "existing Debian Python3.12.16 validation container, network none, readonly source; stopped after test, not target Ubuntu"
+    }
+  ],
+  "failures_preserved": [
+    "Windows git/Docker Hub connection and Schannel revocation-offline failures; used official URLs via normally verified WSL TLS, no TLS bypass",
+    "First Windows-mounted Go build deliberately stopped after identifying its exact PID; downloads retained; same inputs compiled on isolated WSL temporary filesystem",
+    "First real SDK acceptance stopped on a test-driver boto3-client context-manager TypeError; corrected to closing(), then reran in a NEW test bucket; first bucket/report retained"
+  ],
+  "scripts_sha256": {
+    "scripts/prepare_minio_test.py": "b8f16ad0c641ea7cede57ae3347c3ecb1dea805efe2482c4ac112a9751e87c28",
+    "scripts/verify_minio_sandbox.py": "be8a69d1f1dca58ec4f684edd1525f94cc60dca839ef06ce067e6c84aa4067aa",
+    "scripts/verify_minio_restart.py": "57384cfb1ed938e8622d7c0c07e3e7b93117fe53ed4da3c5e4736afd1f78614a"
+  },
+  "remaining": [
+    "Formal HTTP S3 references, durable source/materialization identity transaction and per-caller authorization",
+    "Algorithm Run publication registration and failure compensation; manifest currently proves storage bytes only",
+    "Remote trusted parents/checkpoints/recovery and all-model qualification",
+    "Real-server upload-response-loss/crash windows, multipart, larger objects, target Ubuntu and maintained production service"
+  ],
+  "gates": {
+    "direct_s3_http_input_enabled": false,
+    "remote_recovery_enabled": false,
+    "production_approved": false,
+    "linux_tpe": "paused",
+    "fmu": "deferred",
+    "win01": "pending_review",
+    "delivery_archives_changed": false,
+    "python_dependencies_installed_or_upgraded": false,
+    "git_commit_or_push": false
+  }
+}

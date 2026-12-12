@@ -1,0 +1,8 @@
+# Local datasets, materialized orders and run evidence are not source files.
+**/raw/
+**/prepared*/
+**/evidence/
+**/runs/
+# The documented validation-first workspace also holds generated protocol,
+# selection/evaluation datasets, local orders and reports outside runs/.
+/*/validation-first-*/

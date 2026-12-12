@@ -1,6 +1,22 @@
 # SAC 自定义组件接入指南
 
+2026-12-06 D157：原持久监督范围仍限已登记的直接进程。预置SAC候选真实诊断已发现两层后代存活但retry预检合格，自定义候选共用此执行路径，不能据旧通过数宣称整树停止。新增版本化树监督及旧失败来源拒绝合同待确认，未修改运行实现；见[当前风险和方案](SAC候选训练接入规划.md#当前开放缺口linux后代停止证明d1572026-12-06)。
+
+2026-12-06 D155：新预置/自定义SAC候选登记持久启动/停止并绑定恢复事务；直接来源和全恢复祖先必须有可验证的原记录。旧无记录、损坏或旧进程未停止均409拒绝，不补造、不静默重训。合法完整进度恢复保持2回合与7次更新；本批Linux93个不同用例通过（新增真实HTTP16）。节点已结束后的服务退出与训练中父退出是不同窗口，后者及受管会话仍待；详见[恢复边界](SAC候选训练接入规划.md)。
+
+2026-12-06 D154：预置与自定义SAC候选的重试不再绕过服务重启拒绝规则；直接来源或恢复祖先停止不可证实时，预检不合格、实际retry返回409/`RECOVERY_STOP_UNVERIFIED`。排队后变化在执行前拒绝，新HTTP8项通过；原受影响回归70项通过（本批Linux共78不同用例）。此批只补负向拒绝，完整持久启动/停止凭据及恢复事务仍待；前端禁止自动降级fresh或更换幂等键重训。见[恢复示例](SAC候选训练接入规划.md)。
+
+2026-12-06 D153：预置/自定义SAC候选实际提交与重试已补维护读取检查，排队后变化在训练前拒绝，检查点清单/载荷读前读后复核；Linux22新HTTP＋95原回归共117不同用例通过。训练行为/结构不改，不代表子进程连续保护、完整维护资格或服务退出恢复验收。后续优先核实特殊重试停止凭据；详见[当前候选边界](SAC候选训练接入规划.md)。D151 Windows11项补验通过，旧待定记录原样保留。
+
+2026-12-06 D152：自定义与预置SAC的父/候选预检已检查维护来源及原/新环境，数值观察和运行环境探测后重验。200响应仍须看`eligible`、`issues`和`submission_status`；受保护目录不可借预检获得提交资格。Linux选定34项通过；实际提交/重试维护协调仍待，预检不训练、不改架构或权重，详见[候选接入边界](SAC候选训练接入规划.md)。D151 Windows新增原进程仍待终态，不属于已通过资格。
+
+2026-12-03使用边界：开发/检查使用Python3.8.20，Python3.12仅留存；以下日期、冻结编号和通过数保留原候选含义，不代表当前整仓或目标环境资格。命令仅作操作说明，不自动执行训练、GPU、容量测试、部署或打包；Linux TPE暂停、WIN01待审、FMU暂缓，以[当前推进计划](当前推进计划-20261124.md)和部署实例的能力/预检为准。
+
+**2026-11-24 S3范围更新：**仅预置SAC的模拟环境NPZ已接入S3，新训练/fresh重训/完整episode严格恢复有Windows/Linux、真实MinIO及HTTP证据；见[S3指南](S3生产输入接入指南.md)。本指南的自定义SAC结构能力仍适用于既有本地数据路径，不能由预置S3验收推断自定义S3已开放；本批另用合法自定义结构验证S3准入明确拒绝。真实控制策略安全和生产批准由外部团队负责。
+
 当前候选核对（CLOSE238，2026-11-11）：**冻结候选仍为CLOSE192**。SAC原12文件105项CPU用例双平台通过，覆盖预置/自定义、fresh、候选父链、完整回合/步、warmup/稀疏尾步/安全终止及交付恢复；每次最多2回合×4步微型模拟，不是真实设备探索或安全认证。实际FMU用例未运行。 本轮不扩大接口或执行准入，不安装部署。下方旧候选与通过数均为历史，不授当前完整版本资格；WIN01待审，当前证据和未完成项见[演进计划首节](算法服务演进计划.md)。
+
+若SAC被用作CNN训练控制策略，还必须满足算法服务端维护者的可信资格清单及固定策略版本/摘要约束；前后端只能引用，不能自行声明合格。该约束不是通用SAC或真实设备安全认证，外部业务批准也不能代替服务端资格校验。
 
 ## 逐层Shape接入（2026-10-24）
 
@@ -8,7 +24,7 @@
 
 前端按call_group分区，不能把networks全部串联；policy持有并执行双头，但只有均值头影响最终动作。parameter_summary区分优化器/目标网络/策略模块/确定性路径，分项重叠不得相加。字段范围、逐层映射、curl及前后端/数据职责见[Shape说明](模型架构设计能力对照.md#sac策略调用与完整网络清单)，完整请求见[策略样例](../examples/api_integration/sac_policy_shape_request.json)和[网络清单样例](../examples/api_integration/sac_networks_shape_request.json)。以下为既有训练/恢复能力，不能由Shape成功推断生产资格。
 
-当前预置CPU/FMU恢复说明（BASE-03ae）：服务管理的预置SAC同样禁用通用完成阶段缓存，必须校验直接失败来源的完整训练状态。最终回合已完成时从该回合恢复并重新导出/构建FMU，不继续优化；FMU是否损坏均不绕过状态校验。原3回合×8步两项本机验收通过，策略字节/历史/更新计数一致。这不扩展自定义或候选FMU，不代表外部宿主认证。
+历史预置CPU/FMU恢复说明（BASE-03ae；当前FMU暂缓）：服务管理的预置SAC禁用通用完成阶段缓存，须校验直接失败来源的完整训练状态。当时最终回合已完成后从该回合恢复并重新导出/构建FMU、不继续优化，原3回合×8步两项本机通过。保留这份历史依据，不授予当前FMU运行、自定义/候选FMU或外部宿主资格。
 
 ## TRAIN-01ag：完整交互步恢复（2026-10-03）
 
@@ -82,7 +98,7 @@ const parameters = {
 };
 ```
 
-完整可执行构造和验收见[HTTP专项](../tests/service/test_sac_designed_training.py)。预置数据仍可复用[最小模拟数据](../sample_data/minimal_sac_simulation/README.md)；不得保留其中固定hidden后再追加定义。GPU/auto、FMU、hidden混用、坏摘要、HPO和incremental请求在准入阶段拒绝，不自动退回预置架构。自定义SAC的fresh按第7节执行，预置hidden路径按TRAIN-01x-2也支持显式CPU fresh/retrain；仍不支持预置候选。
+完整可执行构造和验收见[HTTP专项](../tests/service/test_sac_designed_training.py)。预置数据仍可复用[最小模拟数据](../sample_data/minimal_sac_simulation/README.md)；不得保留其中固定hidden后再追加定义。GPU/auto、FMU、hidden混用、坏摘要、HPO和incremental请求在准入阶段拒绝，不自动退回预置架构。自定义SAC的fresh按第7节执行，预置hidden路径也支持显式CPU fresh/retrain；预置及自定义候选均走专用`sac-candidates/validate`及`sac-candidates`接口，不能把候选字段塞进普通订单。
 
 定义内容或摘要错误按原定义接口返回HTTP 200、valid=false和COMPONENT_DEFINITION_INVALID；规划请求维度类型/范围、未知顶层字段错误为422。未知结构字段、布尔/浮点/字符串层宽、NaN、层数越界均拒绝，不做隐式转换。
 
@@ -145,7 +161,7 @@ const parameters = {
 | 新单失败 | 使用新失败Run的retry，同订单及直接失败来源完整回合恢复；不从configuration_source找检查点，不改变预算，不自动退回fresh |
 | 幂等与来源保护 | 相同幂等键/同请求返回同Run，冲突返回409；不覆盖来源配置、状态、文件或发布记录 |
 
-前端将“重新训练”与“失败续训”分开：前者新订单、从零初始化，后者同单恢复；不得显示微调/继承权重支持。后端透传完整替换对象与幂等键，不注入检查点路径。结果summary和模型卡model_contract保留initialization_policy=fresh、configuration_source；training报告继续使用resumed_from_episode。业务批准与真实控制安全仍在外部完成。
+前端将“重新训练”与“失败续训”分开：前者新订单、从零初始化，后者同单恢复；本节fresh/retrain不是微调/继承权重。受控候选继承走后文专用接口，不能因fresh接口不继承而隐藏已有候选功能。后端透传完整替换对象与幂等键，不注入检查点路径。结果summary和模型卡model_contract保留initialization_policy=fresh、configuration_source；training报告继续使用resumed_from_episode。训练/候选成功均不授予真实控制或生产批准。
 
 专项见[test_sac_retraining.py](../tests/service/test_sac_retraining.py)：每次至多2回合×4步，成功/失败来源fresh均无resume输入，新单故障只续自己的状态，来源检查点保持，幂等/冲突、定义保留、交付及非法配置拒绝。不是GPU、整Run process fresh、容量或业务精度验收。
 
@@ -179,13 +195,13 @@ const parameters = {
 
 ### 8.2 父模型数值预检 HTTP（2026-09-30）
 
-调用既有 `GET /jobs/{id}/candidate-parent-validation`。服务按权威订单识别SAC，不由前端指定算法。自定义SAC普通/fresh成功CPU父需保留原环境、控制语义及阶段制品；缺声明、预置模型或损坏记录拒绝，不自动补造/迁移。
+调用既有 `GET /jobs/{id}/candidate-parent-validation`。服务按权威订单识别SAC，不由前端指定算法。预置及自定义SAC的合格成功CPU父需保留原环境、控制语义及完整选优阶段制品；缺声明、仅有Actor推理文件或损坏记录拒绝，不自动补造/迁移。不同架构类别不能通过候选互相转换。
 
 | 字段 | SAC含义 |
 |---|---|
 | check_scope | sac_parent_numerical；其它模型submission_prerequisites仍是文件层 |
 | eligible | 仅此次父文件、环境与选优权重检查是否通过 |
-| submission_status | 固定not_available，不能提交候选 |
+| submission_status | 此父模型只读检查固定not_available；不代表专用候选提交接口关闭，仍须完整候选请求预检 |
 | parent_eligibility | not_fully_evaluated，不是完整资格 |
 | observed_hashes | 制品/环境/选优内容/语义摘要，不是授权令牌 |
 | pending_checks | 运行兼容、新数据、受理、ONNX运行、质量与来源审批 |
@@ -195,7 +211,7 @@ const parameters = {
 
 候选执行兼容沿用现有内核：PyTorch/NumPy版本及torch_threads须与父上下文相符。1线程只读预检能检查多线程父权重，不代表执行兼容；不自动修改父元数据或训练/恢复规则。正式准入仍需真实Worker重验；新数据须同定义/gamma/tau/A/B、语义一致，三组初态与父数据不重叠。
 
-### 8.3 候选参数与组合预检（公开预检已接通，不可提交训练）
+### 8.3 候选参数与组合预检（预检不训练，提交另走专用接口）
 
 后端准备schema_version=1.0、environment（本地不可变ArtifactRef，含摘要及control_semantics）、parameters。parameters必须显式给全下表五项，省略不自动继承父预算；不可包含gamma/tau/component_definition/hidden/epochs/overrides。
 
@@ -228,7 +244,7 @@ ARCH-05f采用[完整网络权重微调方案A](SAC候选训练接入规划.md)�
 
 ## SAC候选公开提交与失败重试（ARCH-05f-3k）
 
-接受本服务自定义SAC的普通/fresh成功CPU父，以及服务受理并成功交付的候选CPU父。连续代际仍使用同一接口：把上一代成功Run的job_id作为直接父，重新提供环境、预算及幂等键；无需传入incremental、祖先树或权重路径。新初态必须与直接父全部集合隔离，不代表已证明全谱系无重复。提交 `POST /jobs/{parent_job_id}/sac-candidates`，请求为预检请求加必填 `idempotency_key`（1～128字符，无首尾空白及控制字符）：
+接受本服务预置或自定义SAC的合格普通/fresh成功CPU父，以及服务受理并成功交付的候选CPU父。连续代际仍使用同一接口：把上一代成功Run的job_id作为直接父，重新提供环境、预算及幂等键；无需传入incremental、祖先树或权重路径。新初态必须与直接父全部集合隔离，不代表已证明全谱系无重复。提交 `POST /jobs/{parent_job_id}/sac-candidates`，请求为预检请求加必填 `idempotency_key`（1～128字符，无首尾空白及控制字符）：
 
 ```json
 {

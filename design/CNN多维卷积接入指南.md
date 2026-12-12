@@ -1,5 +1,7 @@
 # CNN 一维／二维／三维卷积接入指南
 
+2026-12-03使用边界：开发/检查使用Python3.8.20，Python3.12仅留存；以下日期、冻结编号和通过数保留原候选含义，不代表当前整仓或目标环境资格。命令仅作操作说明，不自动执行训练、GPU、容量测试、部署或打包；Linux TPE暂停、WIN01待审、FMU暂缓，以[当前推进计划](当前推进计划-20261124.md)和部署实例的能力/预检为准。
+
 本批CNN-ND扩展原有算法服务，不新增业务数据库或正式前端。预置CNNFieldEncoder保持Conv2d；
 通过设计自定义组件选择Conv1d/Conv2d/Conv3d，保存后有独立组件ID/版本/摘要，生产节点仍使用component=CNNFieldEncoder。
 省略spatial_dimension的现有定义仍是二维，不自动修改定义摘要或重写已有模型。
@@ -60,7 +62,7 @@ input_variables/output_variables、单位、input_shape、flatten_order，再发
 3. 外部组件库保存独立component_id/component_version及完整定义，保持不可变；算法不写业务库。
 4. 物化六数组数据，固定版本/SHA-256和变量顺序；调用现有数据预检，参数含相同定义和空间轴。
 5. 节点携带component_definition、空间字段、变量名及训练参数；不要再混传channels/kernel_size。
-6. POST /model-graphs/validate后，POST /production-orders提交独立CNN；轮询GET /jobs/{id}。
+6. 图预检后，将同一完整订单交给`POST /production-orders/validate`，确认`valid=true`且`submission_ready=true`并处理告警；按用户执行意图调用`POST /production-orders`提交独立CNN，再轮询`GET /jobs/{id}`。图就绪不等于整单准入。
 7. 成功后通过既有model/card接口交付；按模型卡flatten_order展平原始物理数据，归一化已嵌入ONNX。
 
 capabilities/components.parameter_schema顶层required只有输入/输出变量；空间轴由allOf条件约束，
@@ -100,8 +102,8 @@ NPZ未压缩成员≤256MiB，时序NPZ与缓存沿用更严格预算，特征�
 
 ```powershell
 $env:PYTHONPATH='.'
-.venv38/Scripts/python.exe -B scripts/generate_cnn_nd_samples.py --dimension 1 --output-dir 新的1D样例目录
-.venv38/Scripts/python.exe -B scripts/generate_cnn_nd_samples.py --dimension 3 --output-dir 新的3D样例目录
+& .venv38/Scripts/python.exe -B scripts/generate_cnn_nd_samples.py --dimension 1 --output-dir 新的1D样例目录
+& .venv38/Scripts/python.exe -B scripts/generate_cnn_nd_samples.py --dimension 3 --output-dir 新的3D样例目录
 ```
 
 训练9/验证5/测试5，C=2、K=2；1D长度7，3D形状2×3×4。时序18帧，窗口2，对应6/3/3个合法窗口。

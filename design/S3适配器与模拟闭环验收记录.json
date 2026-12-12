@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-23",
+  "requirement": "STOR-02",
+  "status": "adapter_and_synthetic_lstm_http_subset_passed_real_minio_pending",
+  "scope": "versioned_s3_adapter_and_existing_local_order_http",
+  "environment": {
+    "os": "Windows",
+    "python": "3.12.16",
+    "boto3": "1.44.9",
+    "botocore": "1.44.9",
+    "s3transfer": "0.19.3",
+    "urllib3": "2.8.0",
+    "packages_installed_or_upgraded": false
+  },
+  "code_sha256": {
+    "dsnnml/service/s3_artifact_store.py": "bb7a30873474c1708b8ac277097d9348d5eebd648d2dbc0d5f2e9ad4e2c2a1de",
+    "dsnnml/service/remote_artifact_materializer.py": "af0b0017098329d7bf600b3d544bd68995c02cd0541e7234af3bd51a88e1ddfa",
+    "scripts/s3_lstm_acceptance.py": "5088384a6390a67de81bf3f58c548608eff4456950d283236aa11de166a1a0a5",
+    "scripts/verify_s3_storage.py": "52934cad002549a0abf62898189b21cb601a4f7960eb447d505dd3636f9ce07a"
+  },
+  "actual_results": [
+    {
+      "selection": "S3 adapter, TLS fixture, existing HTTPS/Worker/materializer, object reference draft",
+      "passed": 90,
+      "seconds": 15.99,
+      "report": ".artifact-work/s3-final-win-20261123b.xml",
+      "report_sha256": "75d60a1eb1a07148c17913cf7ba88c7a5cbe45e4e261f58d741deb9eef55789c"
+    },
+    {
+      "selection": "materialize synthetic LSTM input, existing HTTP preflight/submit/query/model, versioned file-set publication",
+      "passed": 1,
+      "seconds": 18.71,
+      "training_epochs": 1,
+      "report": ".artifact-work/s3-lstm-http-20261123b.xml",
+      "report_sha256": "78cfae8eab8c2a88103ffdd19e884ef25ed0022bb93c88b32defee772dc7382c"
+    },
+    {
+      "selection": "scripts.build_api_documentation --check",
+      "operations": 134,
+      "schemas": 249,
+      "changed": false
+    }
+  ],
+  "preserved": ["real jobs and models", "partial artifacts", "old delivery archives", "dirty worktree and index", "strict recovery rules"],
+  "gates": {
+    "direct_s3_http_input_enabled": false,
+    "real_minio_verified": false,
+    "real_iam_verified": false,
+    "server_restart_verified": false,
+    "remote_parent_or_recovery_enabled": false,
+    "production_approved": false,
+    "linux_tpe": "paused",
+    "fmu": "deferred",
+    "win01": "pending_review"
+  },
+  "pending": [
+    "User has authorized an independent Docker MinIO test service; community-isolation versus AIStor-license route still needs confirmation",
+    "Linux new S3 selection not run; existing validation container was busy and not modified",
+    "Real versioned bucket, minimum privilege, authentication, concurrent writes and restart persistence",
+    "Formal HTTP object identity/materialization transaction and durable publication registration",
+    "Remote parent models, checkpoints, full strict recovery and multipart",
+    "New source candidate identity; do not inherit the old P0-1 aggregate fingerprint"
+  ],
+  "historical_attempts": "Expected red tests and sandbox/path/HTTP-fixture failures are not passes; final counts do not add overlapping intermediate selections."
+}

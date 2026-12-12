@@ -1,8 +1,66 @@
 # DSNNML 文件契约
 
+2026-12-04 D118：新增[显式S3 wheelhouse 3.2合同](python-wheelhouse-s3-manifest.schema.json)，仅在维护者显式选择S3时使用；基础3.0、原扩展3.1和47／59包默认配置不变。S3与FMU混用拒绝，Schema有效不等于来源、环境或部署批准；[固定版本与命令说明](../deployment/docker/SPLIT_DELIVERY.md#s3离线配置合同d1182026-12-04未制作交付包)。同时修正图模型原始说明v3的重复`$id`为自身v3地址，数据字段及执行语义不变，旧包不回写。
+
+当前执行基线为Python3.8.20受控兼容环境；下方2026-11-22迁移段为历史，不覆盖现行[开发计划](../design/当前推进计划-20261124.md)。旧两包不回写，不因Schema新增而重打包。
+
+2026-12-04 D116现行状态：精确v5～v8均已接通、默认关闭。v8为派生POD组件定义＋保存GNN组件定义＋原PODDecoder，原始说明v3、意图/清单v8；固定请求阶数或自动选阶与实际拟合阶数分别记录。v7仍只接受预置POD，不给旧合同扩权，公开HTTP字段不变。以下日期化状态保留历史身份，当前见[接入方案](../design/对象存储接入方案与开发计划.md#当前派生pod输出准入d1162026-12-04)。
+
+2026-12-04 D113补充：保存GNN的v7保留候选完成四类配方、四类真实窗口16项；原始说明v2与意图/清单v7身份保持。主源码存在11文件差异，v7/v8仍关闭，不能按配置版本自行放行。当前v5/v6默认关闭的限定准入不变，见[实际矩阵](../design/对象存储接入方案与开发计划.md#保存gnn四配方真实恢复矩阵d1132026-12-04)。
+
+2026-12-04 D114补充：派生POD的保留v8候选完成五类配方×四类真实窗口20项，原始说明v3、意图/清单v8和原预算保持。保存定义中的请求阶数与实际拟合阶数分开；候选成功不自动放行当前服务，v7/v8仍关闭，v5/v6现行资格不变。见[实际矩阵](../design/对象存储接入方案与开发计划.md#派生pod五配方真实恢复矩阵d1142026-12-04)。
+
+## S3输出合同与交付文件速查
+
+2026-12-04 D111补充：保存LSTM的v6独立候选完成四类CNN来源、四类真实失败恢复窗口16项；原始说明v3、意图/清单v6身份保留。主源码受影响回归尚待，v6～v8准入仍关闭，不能按配置版本自行放行。见[实际验收矩阵](../design/对象存储接入方案与开发计划.md#保存lstm四来源真实恢复矩阵d1112026-12-04)。
+
+2026-12-04 D110当前状态：精确v5“自定义Conv1d/2d/3d冻结CNN＋预置LSTM”完成当前候选受影响回归和真实MinIO恢复，主源码已接通，仍默认关闭并要求维护者独立批准配置/摘要/权限；v6～v8尚未开放。公开HTTP不新增字段，原始说明v2不回填旧Run。下方日期化记录为历史，当前验收边界见[存储方案](../design/对象存储接入方案与开发计划.md)。
+
+2026-12-04 D102历史状态：维护者命令已增加独立`--graph-derived-pod`选择v8，五类共享配方/本地CPU验收已补；`sage-automatic`仅限v8，v7预置POD范围不变。配置与选择不符在任务/存储访问前拒绝。真实MinIO四窗口仍待，主v5～v8关闭；完整命令与验收边界见[接入方案](../design/对象存储接入方案与开发计划.md#var-04派生pod真实验收入口与五类样例d1022026-12-04)。下方日期化记录不替代当前资格。
+
+2026-12-04 D101：派生POD独立v8模型候选已完成五类CPU/HTTP发布及无输入仅交付，固定/自动SAGE补准备和连续多代失败恢复；原始说明v3与v8范围绑定。真实MinIO/进程退出窗口尚未完成，主v5～v8仍关闭，不因候选通过就放行。具体范围见[存储方案](../design/对象存储接入方案与开发计划.md#var-04派生pod实际发布候选d1012026-12-04)。
+
+2026-12-04 D100：派生POD固定图新增独立v8维护者配置、意图、Run回执和清单，详见下表。合同/合成事务检查不是模型或真实S3资格；主v5～v8仍关闭。v7预置POD范围不扩展，业务HTTP发布状态仍v1，原始说明v3也不独自授予发布或恢复权限。
+
+2026-12-04 D99：新增[派生POD＋保存GNN原始说明v3](graph-field-inference-metadata-v3.schema.json)，[固定阶数](examples/graph-field-derived-pod-fixed-v3.json)与[自动选阶](examples/graph-field-derived-pod-automatic-v3.json)示例来自本批合成原Run。`pod_definition`是完整保存定义，`pod_configuration`是实际拟合配置，不能把请求`n_modes=null`当作实际阶数；原始基底/均值摘要仍与ONNX、原工作节点回执重验。仅固定CPU/fresh/ONNX组合，不代表远端发布已开放；v7仍排除派生POD，须后续独立输出合同和候选验收。原说明v1/v2不改，不回填旧任务。
+
+2026-12-04 VAR-04：新增[保存GNN原始推理说明v2](graph-field-inference-metadata-v2.schema.json)，示例来自D95合成CPU原执行：[SAGE](examples/graph-field-saved-gnn-sage-v2.json)、[GAT](examples/graph-field-saved-gnn-gat-v2.json)、[双变量SAGE](examples/graph-field-saved-gnn-sage-two-vars-v2.json)。其中Run/订单/摘要是证据示例，不可作为其它模型的回执或直接提交。完整定义/实际结构/ONNX图及实际POD常量共同绑定，Schema不替代原执行回执和语义验证；旧说明v1不变，旧S3 v2不扩大权限。D96独立v7合同及D97模型候选CPU/HTTP已验，D98真实窗口入口及共用四类样例已补并验本地CPU/HTTP；实际S3未完成，派生POD后续处理；不上传检查点、不回填旧Run。见[当前存储方案](../design/对象存储接入方案与开发计划.md)。
+
+以下是维护者的独立输出配置，不是生产订单字段；版本分别限定目标，不应把所有配置升级成最高版本。输入只读配置仍为`s3-production-service-v1`，公开HTTP发布状态仍为`s3-service-publication-v1`。
+
+| 输出配置版本 | 选择目标 | 发布文件 | 无密钥样例 |
+|---|---|---|---|
+| v1 | 预置或受控自定义`LSTMBlackbox`，配置不填component | ONNX、模型卡、清单 | [LSTM](examples/s3-publication-service.json) |
+| v2 | `component=FieldSurrogate` | 上述三项＋原始推理说明 | [固定场](examples/s3-publication-field-service.json) |
+| v2 | `component=GNNTopologyModel` | 上述三项＋原始推理说明 | [显式场](examples/s3-publication-graph-field-service.json) |
+| v3 | `execution_shape=same_grid_temporal_v1` | 上述三项＋原始推理说明 | [同网格时序](examples/s3-publication-temporal-service.json) |
+| v4 | `execution_shape=cnn_temporal_v1` | 上述三项＋原始推理说明 | [冻结CNN→LSTM](examples/s3-publication-cnn-temporal-service.json) |
+| v5（限定接通，默认关闭） | `execution_shape=cnn_temporal_v1`＋`variant_scope=custom_cnn_preset_lstm` | 四角色；原始说明v2 | [自定义CNN＋预置LSTM](examples/s3-publication-cnn-variant-service.json) |
+| v6（限定接通，默认关闭） | `execution_shape=cnn_temporal_v1`＋`variant_scope=cnn_saved_lstm` | 四角色；原始说明v3 | [CNN＋保存LSTM](examples/s3-publication-cnn-saved-lstm-service.json) |
+| v7（限定接通，默认关闭） | `component=GNNTopologyModel`＋`variant_scope=graph_saved_gnn` | 四角色；原始场说明v2 | [预置POD＋保存GNN＋原解码器](examples/s3-publication-saved-gnn-service.json) |
+| v8（限定接通，默认关闭） | `component=GNNTopologyModel`＋`variant_scope=graph_derived_pod` | 四角色；原始场说明v3，当前五项真实补验，旧完整矩阵另行复用 | [派生POD＋保存GNN＋原解码器](examples/s3-publication-derived-pod-service.json) |
+
+每版配置、意图、Run回执和远端清单各有独立Schema。v1文件名不含`-v1`，v2～v8文件名带版本后缀。版本分别限定目标，不能一律升级到最高版本；固定场沿用原目标标识，不新增虚构组件。配置加载成功不等于运行准入、恢复许可或发布批准；公开HTTP发布状态仍v1。检查点、原生推理快照和凭据不属于发布文件。v7不含派生POD或候选/HPO/GPU，其历史合成事务不是模型/HTTP/真实S3资格。
+
+`contracts/`、本页及样例随源码release资料选择进入交付，不是运行时必须从仓库读取的文件；安装wheel所需的数据合同目录为`dsnnml/domain/dataset-contracts.json`，由`pyproject.toml`声明且须与公开数据目录一致。**wheel不等于完整接入资料包**，资料不得因运行时不用而省略。真实环境需替换样例的`.invalid`地址，由维护者审核配置摘要和独立权限，不能直接作为前端参数。
+
+2026-11-28 B-07只做文件选择/打包声明与合同检查：新增7项覆盖五个样例加载、冻结意图、跨版本拒绝和资源选择；没有构建wheel、压缩包或镜像，也未验证安装后的资源。详细证据见[Git审查记录](../design/阶段收敛与Git审查清单-20261128.md#p0-2补充b-07逐版本合同与交付资源2026-11-28)。
+
+CNN→LSTM限定发布已接通：独立[v4配置](s3-publication-service-v4.schema.json)、[意图](s3-publication-intent-v4.schema.json)、[Run回执](s3-run-publication-v4.schema.json)、[清单](s3-run-manifest-v4.schema.json)和[无密钥样例](examples/s3-publication-cnn-temporal-service.json)。`execution_shape=cnn_temporal_v1`与旧v3同网格组合分开，不新增虚构component。[原始推理说明v1](cnn-temporal-inference-metadata-v1.schema.json)、原工作节点回执及严格准备/多代仅交付恢复已验；CPU/HTTP与真实隔离MinIO/独立HTTP均通过限定验收，非生产批准。仅维护者显式v4配置启用，限定预置冻结CNN/预置LSTM、CPU/fresh/ONNX、默认关闭；原生快照/检查点不是发布角色，旧合同/样例保持，旧Run不补造说明。
+
+2026-11-28：同网格时序四角色发布及严格仅发布恢复已接通，维护者显式v3配置才启用，预置CPU/fresh/ONNX、默认关闭。[配置](s3-publication-service-v3.schema.json)、[意图](s3-publication-intent-v3.schema.json)、[Run回执](s3-run-publication-v3.schema.json)、[远端清单](s3-run-manifest-v3.schema.json)和[无密钥样例](examples/s3-publication-temporal-service.json)以`execution_shape`区分固定组合，不能填`component`伪装单LSTM。[原始推理说明v1](temporal-field-inference-metadata-v1.schema.json)绑定原模型/订单/采样/基底，并须原执行回执；Schema通过不是授权。CPU/HTTP及本机隔离MinIO输出与独立HTTP仅发布恢复已验，不是生产批准；v1/v2文件不改，公开HTTP状态合同仍v1，不与远端清单版本混淆。
+
+STOR-02C新增[维护者S3输入配置Schema](s3-production-service.schema.json)：配合固定配置摘要、显式prepare、只读check和现有serve启动参数；**不是HTTP请求**，不包含密钥，不授恢复许可。命令与范围见[生产输入指南](../design/S3生产输入接入指南.md)。下方对象引用草案仍非正式HTTP格式，不能混用。
+
+历史运行时迁移（2026-11-22，已停用）：当时wheelhouse基础/可选合同为`2.0/2.1`、CPython3.12/cp312；部署预检报告为`2.0`，检查项`python_3_12`。原清单、预检回执与环境ID仅保留作历史证据，不能作为现行3.8准入。现行基础`3.0`/扩展`3.1`及cp38见下方“Python 3.8 wheelhouse 清单”；不改旧清单冒充新合同。详见[历史迁移记录](../design/Python312正式迁移与清理记录.md)。
+
+对象存储新增[引用Schema草案](object-storage-reference.draft.schema.json)与[合成示例](examples/object-storage-reference.draft.json)，仅供合同评审，**不是当前HTTP请求**，不可直接替换ArtifactRef。示例对象未上传；字段、身份、外部职责与接通顺序见[方案](../design/对象存储接入方案与开发计划.md)。
+
+2026-11-24：现有ArtifactRef可在维护者显式配置、提前物化后，通过原生产接口提交固定S3引用；限定预置LSTM/CPU/ONNX。它**不是采用上述草案结构**，请求不能增加size_bytes/storage/endpoint或内部绑定字段。原对象与本地映射随订单/Run事务保存；同宿主严格retry及原配置显式fresh重训已接通，精确验收边界见[正式接入方式](../design/S3生产输入接入指南.md)。存储清单本身仍不构成父模型可信清单或恢复凭据。
+
 ## 当前查阅入口（2026-10-28）
 
-通用数据目录当前18类，以 [dataset-contracts.json](dataset-contracts.json)及服务能力发现为准；含五类POD单文件检查，整单和数值准入仍独立核验。在线观测合同只用于各自端点。业务DatasetVersion、生产ArtifactRef、内部节点执行/恢复合同不可混用。五类POD的完整请求/文件及外部版本记录见[生成样例](../examples/pod_dataset_preflight/README.md)。
+2026-11-28核对：通用数据目录当前19类，以 [dataset-contracts.json](dataset-contracts.json)及服务能力发现为准；`cifar100-train-subset-v1` 只读文件预检不授整单资格；唯一消费者 `ResNet18ImageClassifier` 通过独立整单预检支持 Linux CPU fresh 本地基准训练，见 [CIFAR 接入说明](../benchmark/cifar100/README.md)。含五类POD单文件检查，整单和数值准入仍独立核验。在线观测合同只用于各自端点。业务DatasetVersion、生产ArtifactRef、内部节点执行/恢复合同不可混用。五类POD的完整请求/文件及外部版本记录见[生成样例](../examples/pod_dataset_preflight/README.md)。
 完整HTTP字段合同见 [OpenAPI快照](../design/api/openapi.json)、[API总规范](../design/API接入总规范.md)，外部数据库与物化要求见 [数据规范](../design/数据集与数据库对接规范.md)。下面目录数量和“尚未并入”的日期段落仅为历史演进记录。
 
 2026-10-08 BASE-02s：通用目录现为13类，DatasetVersion已补window-anomaly-search-v1。它是四组窗口加test_labels的五数组NPZ，validation独立用于候选选优，不与四数组window-anomaly-v1混用。外部版本记录见[示例](examples/dataset-version.window-anomaly-search-v1.json)，实际合成数据、预检告警及重建命令见[五数组样例](../examples/transformer_search/README.md)。Schema通过不代表HPO运行准入、训练成功或业务正常性证明；以下早期数量属于历史时点。
@@ -105,7 +163,7 @@ OpenAPI YAML，避免它与实际路由漂移。
 | 契约 | 生产者 | 主要消费者 | 用途 |
 |---|---|---|---|
 | `dataset-version.schema.json` | 外部平台数据服务 | 外部后端、数据工程、DSNNML 接入适配 | 约束平台长期保存的不可变数据集版本；不含运行时本地路径 |
-| `dataset-contract-catalog.schema.json` / `dataset-contracts.json` | DSNNML 算法团队 | 外部后端、前端、数据工程、测试 | 发布当前18类文件用途的规则；五类POD通用校验仅单文件，不证明整单准入 |
+| `dataset-contract-catalog.schema.json` / `dataset-contracts.json` | DSNNML 算法团队 | 外部后端、前端、数据工程、测试 | 发布当前19类文件用途的规则；图像基准仅文件预检，五类POD通用校验仅单文件，不证明整单准入 |
 | `dataset-validation-report.schema.json` | `POST /datasets/validate` | 外部后端、数据工程、测试 | 固化校验器版本、时间、实际文件摘要、分类 findings、观察形状和汇总；示例位于 `examples/` |
 | `model-card.schema.json` | `ModelReportGenerator` | 后端模型登记、前端详情页 | 描述模型身份、结构、训练、评估和产物 |
 | `training-event.schema.json` | `TrainingLogger` | 后端日志采集、前端训练进度 | 约束 `events.jsonl` 每一行的公共字段及事件必需字段 |
@@ -121,7 +179,7 @@ OpenAPI YAML，避免它与实际路由漂移。
 | `remote-isolation-adapter-response.schema.json` | 部署隔离查询程序 | R4.4 安全恢复协调器 | 返回严格绑定 Worker 的未隔离结果或可审计隔离证据 |
 | `docker-worker-isolation-config.schema.json` | Ubuntu/Docker 宿主机运维 | `dsnnml-docker-isolation` | 限定 Docker 绝对路径、受保护标签、Worker ID 标签和停止/命令超时；不是容器内配置 |
 | `deployment-preflight-config.schema.json` | Ubuntu/Docker 部署运维 | `dsnnml-deployment-preflight` | 声明 Docker/Compose、隔离配置、集成网络、运行 UID/GID 和本地数据目录 |
-| `deployment-preflight-report.schema.json` | `dsnnml-deployment-preflight` | 算法、运维、测试 | v1.1 固化 11 项只读检查并区分原生 Linux 生产预检与 WSL 非生产预验证；明确 remote 未注册且 D5/D6 仍待目标环境 |
+| `deployment-preflight-report.schema.json` | `dsnnml-deployment-preflight` | 算法、运维、测试 | 当前v3.0、Python3.8：固化11项只读检查，区分原生Linux生产预检与WSL非生产预验证；明确remote未注册且D5/D6仍待目标环境。旧1.1/2.0回执仅作历史，不自动获当前资格 |
 | `remote-fault-gate-report.schema.json` | `dsnnml-remote-fault-gate` | 算法测试、部署运维 | 固化本地 D1–D4 断网、隔离、错误证据和控制面重启演练结果；明确 D5/D6 仍待目标环境 |
 | `remote-production-evidence-record.schema.json` | `dsnnml-remote-evidence-record` | 算法、部署运维、测试 | 固化单份目标机证据的环境、代码版本、场景、种类、时间、工具来源、观察值和附件摘要；禁止 remote 已注册的记录 |
 | `remote-production-evidence-plan.schema.json` | 部署运维与算法复核人 | `dsnnml-remote-evidence-manifest` | 记录目标环境、代码版本、职责分离和三个场景的实际时间窗；不允许手填场景结论或哈希 |
@@ -132,7 +190,7 @@ OpenAPI YAML，避免它与实际路由漂移。
 
 - JSON Schema 采用 Draft 2020-12。
 - `dataset-version.schema.json` 描述平台长期业务记录，其中 `artifact.object_uri` 由平台保存；
-  生产单仍使用 ArtifactRef 的运行时本地 `uri`。两者不得混用。八个可用 `contract_id` 及文件
+  生产单仍使用 ArtifactRef 的运行时 `uri`（本地或维护者已批准并物化的固定S3引用）。两者不得混用。当前19个 `contract_id` 及文件
   内容规则以 `dataset-contracts.json` 为准，完整解释和数据库建议见
   [数据集与数据库对接规范](../design/数据集与数据库对接规范.md)。
 - 运行时可通过 `GET /capabilities/dataset-contracts` 读取同一目录，并在平台完成本地只读物化后
@@ -276,11 +334,31 @@ Job 的 `succeeded` 终态，但 `publishable=false`，外部平台不得登记�
 
 ## 验证
 
-`tests/contracts/test_file_contracts.py` 通过真实生产代码生成五类契约对象，再按本目录中的 Schema
-校验。测试使用仓库内的最小 Schema 校验器，不给 Python 3.8 生产依赖增加
-`jsonschema` 包。
+`tests/contracts/test_file_contracts.py` 通过生产对象生成器及微型夹具检查文件合同，使用已有
+`jsonschema` 的 `Draft202012Validator`，不再维护遗漏关键字的简化校验器。引用仅解析本目录
+注册的Schema，不从网络获取；缺少格式实现或引用无法解析时明确失败，不能静默算通过。
+这不是训练、远端存储或生产资格验收。
+
+日期时间/URI格式另需[测试专用固定依赖](../tests/contracts/requirements-format-py38.txt)。
+2026-12-02已获准在独立目录准备两个纯Python wheel，经PyPI发布元数据与SHA-256核对，
+仅测试启动时加载；未安装到`.venv38`/Linux环境，未修改生产锁或旧两包。
+`rfc3339-validator==0.1.4`复用现有`six==1.17.0`，`rfc3986-validator==0.1.1`无附加依赖；
+缺包先准备，不用跳过格式断言。格式合法也不授予URI读取、提交或恢复权限。
+
+维护者可在获准联网后，用已核对的Python3.8.20下载到**新的测试专用目录**（不安装）：
+
+```powershell
+.\.venv38\Scripts\python.exe -B -m pip download --only-binary=:all: --no-deps --require-hashes --index-url https://pypi.org/simple -r tests/contracts/requirements-format-py38.txt --dest .artifact-work/schema-format-wheels-new
+```
+
+核验固定摘要后，在测试进程内将两份wheel的绝对路径放入`sys.path`，再导入`pytest/jsonschema`；
+不要修改全局`PYTHONPATH`、生产依赖锁或将该目录加入服务启动路径。本批可复现的独立启动记录
+为`.artifact-work/check-d46-full-20261202.py`，原始wheel和来源记录保存在
+`.artifact-work/schema-format-py38-20261202/`；这些本机证据不是已交付的运行依赖包。
 
 ## Python 3.8 wheelhouse 清单
+
+**2026-12-04现行合同为基础`3.0`、原扩展`3.1`、显式S3扩展`3.2`，均为CPython3.8/cp38。** 基础47包、grpc＋optuna为59包不变；显式S3新增5项固定依赖，S3与FMU混用拒绝、FMU仍暂缓。准备与校验必须选择相同功能并持有独立批准的清单摘要，Schema有效或合成测试通过不等于批准安装。下方1.0/1.1为历史说明，禁止仅改旧清单版本号绕过门禁。实际范围见[S3离线配置](../deployment/docker/SPLIT_DELIVERY.md#s3离线配置合同d1182026-12-04未制作交付包)。
 
 新增`python-wheelhouse-profiles-manifest.schema.json`对应显式可选功能的v1.1；原v1.0文件和47包约束不变。v1.1增加`inputs.features`（grpc/fmu/optuna的规范化非空集合）与`inputs.feature_locks`（固定逻辑路径和SHA256），完整文件集合按基础与所选锁合并重算，拒绝版本覆盖。调用方必须独立指定同一组功能，工具不信任清单自报选择。Schema只约束结构；锁/文件摘要、依赖版本/marker/extras、RECORD及批准来源由工具与维护流程分别验证。离线shell和Docker已接同一显式选择及固定锁安装，所有安装禁止重新解析依赖；命令编排已验不等于实际安装或生产批准。示例见[部署说明](../deployment/docker/README.md#可选运行包的准备与只读校验工具已接通非安装说明)。
 
