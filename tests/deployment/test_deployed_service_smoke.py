@@ -34,10 +34,27 @@ def test_all_checked_in_sample_artifact_hashes_match():
     request_paths = sorted(
         (ROOT / "sample_data").glob("minimal_*/production_order*.json")
     )
-    assert len(request_paths) == 16
-    assert {"minimal_cnn_1d", "minimal_cnn_3d", "minimal_modal_compensation"} <= {
-        path.parent.name for path in request_paths
+    # Shipped templates only; the two generated POD requests are not repository files.
+    expected = {
+        "minimal_cnn_1d/production_order.json",
+        "minimal_cnn_3d/production_order.json",
+        "minimal_cnn_field/production_order.local.json",
+        "minimal_field_chain/production_order.local.json",
+        "minimal_field_surrogate/production_order.local.json",
+        "minimal_image_classifier/production_order.json",
+        "minimal_joint_temporal/production_order.local.json",
+        "minimal_lstm_blackbox/production_order.local.json",
+        "minimal_modal_compensation/production_order.local.json",
+        "minimal_rbf_reconstruction/production_order.local.json",
+        "minimal_reduction_rom/production_order.balanced_truncation.local.json",
+        "minimal_reduction_rom/production_order.dmd.local.json",
+        "minimal_reduction_rom/production_order.krylov.local.json",
+        "minimal_reduction_rom/production_order.pod.local.json",
+        "minimal_sac_simulation/production_order.local.json",
+        "minimal_same_grid_temporal/production_order.local.json",
+        "minimal_transformer_anomaly/production_order.local.json",
     }
+    assert {path.relative_to(ROOT / "sample_data").as_posix() for path in request_paths} == expected
     for request_path in request_paths:
         original = request_path.read_bytes()
         payload = load_request(request_path, Path("/opt/dsnnml/sample_data"))
