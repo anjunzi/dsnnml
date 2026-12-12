@@ -15,7 +15,7 @@ def test_relocated_pack_keeps_source_workflows_and_digests(tmp_path):
     target = tmp_path / 'relocated'
     relocated = prepare(target, source=source)
     assert relocated['source_dependent_workflows'] == original['source_dependent_workflows']
-    assert len(relocated['samples']) == 23
+    assert len(relocated['samples']) == 24
     for sample in relocated['samples']:
         body = json.loads((target / sample['file']).read_text('utf-8'))
         artifacts = body['data_bindings'].values() if sample['kind'] == 'production_order' else [body['artifact']]

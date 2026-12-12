@@ -3,19 +3,19 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+import re
 import socketserver
 import subprocess
-import re
 import sys
 import time
 import uuid
+from pathlib import Path
 
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.exceptions import InvalidSignature
 
-from dsnnml.service.maintainer_protocol import CONTRACT, atomic, canonical, digest, read, receive, request
+from dsnnml.service.maintainer_protocol import CONTRACT, atomic, canonical, read, receive, request
 from dsnnml.service.sensitivity_owner_lock import AnalysisOwnerLock
 
 
@@ -27,7 +27,7 @@ def write_new(path, value):
         os.fsync(stream.fileno())
 
 
-def initialize(root, jobs):
+def initialize(root, jobs, *, maintenance=False):
     root, jobs = Path(root).absolute(), Path(jobs).absolute()
     if root.resolve() != root or jobs.resolve() != jobs or root == jobs or root in jobs.parents or jobs in root.parents:
         raise ValueError("control and task storage must be separate non-redirected directories")
@@ -58,10 +58,15 @@ def initialize(root, jobs):
     store_id = uuid.uuid4().hex
     pin = hashlib.sha256(pub).hexdigest()
     marker = dict(contract="maintainer-planned-store-v1", store_id=store_id, public_key_sha256=pin)
+    extra = {}
+    if maintenance:
+        from scripts import maintainer_maintenance
+        marker["maintenance_contract"] = maintainer_maintenance.CONTRACT
+        extra["maintenance"] = maintainer_maintenance.initialize(jobs)
     write_new(jobs / ".maintainer-store.json", marker)
     os.chmod(str(jobs / ".maintainer-store.json"), 0o644)
     write_new(private / "state.json", dict(contract="maintainer-planned-stop-v1", store_id=store_id,
-        jobs=str(jobs), state="unregistered", generation=0, sequence=0, receipts={}, target=None, launch=None))
+        jobs=str(jobs), state="unregistered", generation=0, sequence=0, receipts={}, target=None, launch=None, **extra))
     return dict(state="unregistered", store_id=store_id, public_key_sha256=pin,
                 public_directory=str(public), recovery_authorized=False)
 
@@ -81,8 +86,13 @@ def load(root):
     marker = read(jobs / ".maintainer-store.json")
     public = Ed25519PrivateKey.from_private_bytes((private / "signing-key").read_bytes()).public_key().public_bytes(
         serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    if (marker != dict(contract="maintainer-planned-store-v1", store_id=state["store_id"],
-                       public_key_sha256=hashlib.sha256(public).hexdigest())
+    expected_marker = dict(contract="maintainer-planned-store-v1", store_id=state["store_id"],
+                           public_key_sha256=hashlib.sha256(public).hexdigest())
+    if "maintenance" in state:
+        from scripts import maintainer_maintenance
+        maintainer_maintenance.contract(state)
+        expected_marker["maintenance_contract"] = maintainer_maintenance.CONTRACT
+    if (marker != expected_marker
             or (root / "public/verification-key").read_bytes() != public):
         raise ValueError("task store identity changed")
     return root, state, marker
@@ -98,7 +108,7 @@ def store_lock(state):
 
 
 def enroll(root, state, container):
-    from scripts.maintainer_container import inspect, identity, verify
+    from scripts.maintainer_container import identity, inspect, verify
     if state["state"] != "unregistered":
         raise ValueError("store already enrolled")
     value = inspect(container)
@@ -116,14 +126,21 @@ def enroll(root, state, container):
 
 def start(root, state):
     from scripts.maintainer_container import docker, process_identity, verify
+    from scripts.maintainer_maintenance import (
+        record_service,
+        require_start_allowed,
+        reserve_service,
+    )
     if state["state"] not in {"enrolled", "stopped"} or state["generation"] >= 64:
         raise ValueError("planned start unavailable; no adoption of uncertain state")
+    require_start_allowed(state)
     verify(state, root, running=False)
     lock = store_lock(state)
     lock.close()
     bootstrap_path = Path(state["jobs"]) / ".maintainer-start.json"
     previous = read(bootstrap_path) if bootstrap_path.exists() else None
     state.update(state="starting", generation=state["generation"] + 1)
+    reserve_service(state)
     save(root, state)  # Failure below remains closed, never implicitly adopted.
     docker("start", state["target"]["container_id"])
     bootstrap = None
@@ -153,15 +170,17 @@ def start(root, state):
         raise ValueError("service has not acquired exclusive task-store ownership")
     state.update(state="active", launch=dict(store_id=state["store_id"], generation=state["generation"],
         target=state["target"], bootstrap=bootstrap, started_at=value["State"]["StartedAt"]))
+    record_service(state, "active")
     save(root, state)
 
 
 def stop(root, state):
-    from scripts.maintainer_container import docker, verify
-    from dsnnml.service.maintainer_session import proof_binding
-    from dsnnml.service.order_repository import ReadOnlyRunRepository
     import sqlite3
     from contextlib import closing
+
+    from dsnnml.service.maintainer_session import proof_binding
+    from dsnnml.service.order_repository import ReadOnlyRunRepository
+    from scripts.maintainer_container import docker, verify
 
     if state["state"] not in {"active", "revoked", "starting", "stopping"}:
         raise ValueError("no planned active service to stop")
@@ -195,6 +214,9 @@ def stop(root, state):
                 if record["run"].get("maintainer_launch") == launch:
                     state["receipts"][run_id] = dict(launch=launch, binding=proof_binding(record))
         state["state"] = "revoked" if revoked else "stopped"
+        if eligible:
+            from scripts.maintainer_maintenance import record_service
+            record_service(state, "stopped")
         save(root, state)
     finally:
         lock.close()
@@ -271,7 +293,9 @@ def main(argv=None):
     command = sub.add_parser("init")
     command.add_argument("--root", type=Path, required=True)
     command.add_argument("--jobs", type=Path, required=True)
-    for name in ("daemon", "status", "enroll", "start", "stop", "revoke"):
+    command.add_argument("--maintenance", action="store_true", help="Fresh synthetic maintenance enrollment; no isolation permission")
+    for name in ("daemon", "status", "enroll", "start", "stop", "revoke",
+                 "maintenance-status", "maintenance-begin", "maintenance-end"):
         command = sub.add_parser(name)
         command.add_argument("--root", type=Path, required=True)
         if name == "enroll":
@@ -279,10 +303,14 @@ def main(argv=None):
         if name == "stop":
             command.add_argument("--checkpoint-stop", action="store_true",
                 help="Explicitly terminate the registered instance; uncommitted progress is lost, complete checkpoints retained")
+        if name in {"maintenance-begin", "maintenance-end"}:
+            command.add_argument("--request-id", required=True)
+        if name == "maintenance-end":
+            command.add_argument("--generation", type=int, required=True)
     args = parser.parse_args(argv)
     try:
         if args.action == "init":
-            result = initialize(args.root, args.jobs)
+            result = initialize(args.root, args.jobs, maintenance=args.maintenance)
         elif args.action == "daemon":
             return daemon(args.root)
         elif args.action == "status":
@@ -297,7 +325,14 @@ def main(argv=None):
             lock = AnalysisOwnerLock(root / "private/operation.lock")
             try:
                 _, state, _ = load(root)
-                if args.action == "enroll":
+                if args.action.startswith("maintenance-"):
+                    from scripts.maintainer_maintenance import report, transition
+                    if args.action == "maintenance-status":
+                        result = report(state)
+                    else:
+                        result = transition(root, state, args.request_id,
+                                            generation=args.generation if args.action == "maintenance-end" else None)
+                elif args.action == "enroll":
                     enroll(root, state, args.container)
                 elif args.action == "start":
                     start(root, state)
@@ -308,7 +343,8 @@ def main(argv=None):
                 else:
                     state["state"] = "revoked"
                     save(root, state)
-                result = dict(state=state["state"], generation=state["generation"], recovery_authorized=False)
+                if not args.action.startswith("maintenance-"):
+                    result = dict(state=state["state"], generation=state["generation"], recovery_authorized=False)
             finally:
                 lock.close()
         print(json.dumps(result))

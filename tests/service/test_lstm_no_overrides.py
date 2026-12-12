@@ -5,11 +5,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
-from dsnnml.service.blackbox_execution import execute_graph_native_blackbox
+from dsnnml.service.blackbox_execution import (
+    build_graph_native_blackbox_config,
+    execute_graph_native_blackbox,
+)
 from dsnnml.training.builder import build_parquet_config
 from dsnnml.training.parquet_data import make_parquet_loaders
-from tests.service.test_blackbox_execution import _profile, _bindings
-from dsnnml.service.blackbox_execution import build_graph_native_blackbox_config
+from tests.service.test_blackbox_execution import _bindings, _profile
 from tests.service.test_lstm_snapshot_api import _request
 
 

@@ -5,6 +5,7 @@ import onnxruntime as ort
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.training.modal_data import prepare_modal_partitions
 from dsnnml.training.modal_training import fit_modal_compensator
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
@@ -77,7 +78,7 @@ def test_two_epoch_interruption_matches_continuous(tmp_path, monkeypatch):
     assert all(torch.equal(value, actual.state_dict()[key]) for key, value in expected.state_dict().items())
     path = tmp_path / "trained-modal.onnx"
     actual.eval()
-    torch.onnx.export(actual, (torch.ones(1, 1),), str(path), input_names=["a_low"], output_names=["a_high"],
+    torchscript_export(actual, (torch.ones(1, 1),), str(path), input_names=["a_low"], output_names=["a_high"],
                       dynamic_axes={"a_low": {0: "batch"}, "a_high": {0: "batch"}}, opset_version=18, dynamo=False)
     options = ort.SessionOptions()
     options.intra_op_num_threads = options.inter_op_num_threads = 1

@@ -1,3 +1,4 @@
+from dsnnml.export.torchscript import torchscript_export
 import zipfile
 
 import pytest
@@ -9,7 +10,7 @@ from dsnnml.fmu.packaging import available, build_verified_fmu
 @pytest.mark.skipif(not available(), reason="optional real FMU build tools")
 def test_real_fmu_native_load_and_parity(tmp_path):
     model = torch.nn.Linear(2, 1).eval()
-    torch.onnx.export(model, torch.zeros(1, 2), str(tmp_path / "model.onnx"),
+    torchscript_export(model, torch.zeros(1, 2), str(tmp_path / "model.onnx"),
         input_names=["x"], output_names=["y"], dynamic_axes={"x": {0: "batch"}, "y": {0: "batch"}})
     report = build_verified_fmu(tmp_path / "model.onnx", tmp_path / "model.fmu")
     assert report["native_load_and_steps"] == "passed"

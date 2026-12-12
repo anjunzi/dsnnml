@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.anomaly_candidate_assessment import compare_anomaly_models
 from dsnnml.service.anomaly_candidate_data import open_anomaly_candidate_data
 
@@ -31,7 +32,7 @@ def _model(path, threshold, *, width=8, wrong_name=False):
             score = windows.square().mean(dim=1)
             return torch.stack((score, (score > threshold).to(score.dtype)), dim=1)
     name = "wrong" if wrong_name else "windows"
-    torch.onnx.export(Detector().eval(), torch.zeros(1, width), str(path), input_names=[name],
+    torchscript_export(Detector().eval(), torch.zeros(1, width), str(path), input_names=[name],
                       output_names=["anomaly_results"], dynamic_axes={name: {0: "batch"}, "anomaly_results": {0: "batch"}})
     return path.read_bytes()
 

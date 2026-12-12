@@ -2,22 +2,21 @@
 
 import json
 import os
-from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import time
-import sqlite3
 from concurrent.futures import Future
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
-from tests.service.test_service import _production_request
-from tests.service.test_pod_service_exit_lifecycle import _await
-from tests.service.test_service import _wait_terminal
 from dsnnml.service.order_repository import ProductionOrderRepository
+from tests.service.test_pod_service_exit_lifecycle import _await
+from tests.service.test_service import _production_request, _wait_terminal
 
 
 def _held(context):

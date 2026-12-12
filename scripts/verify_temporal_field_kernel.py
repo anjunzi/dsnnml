@@ -1,5 +1,4 @@
 """Synthetic same-grid POD/LSTM/decoder kernel evidence, NOT a jobs API test."""
-
 import argparse
 import hashlib
 import json
@@ -11,6 +10,8 @@ import numpy as np
 import onnx
 import onnxruntime as ort
 import torch
+
+from dsnnml.export.torchscript import torchscript_export
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -74,7 +75,7 @@ def verify(directory, *, device="cpu"):
         report["best_epoch"] = restored.best_epoch
         width = restored.model.sequence_length * restored.model.field_dim
         exported = directory / "next-field.onnx"
-        torch.onnx.export(restored.model, torch.zeros(1, width), str(exported), opset_version=17,
+        torchscript_export(restored.model, torch.zeros(1, width), str(exported), opset_version=17,
                           input_names=["history"], output_names=["next_field"],
                           dynamic_axes={"history": {0: "batch"}, "next_field": {0: "batch"}})
         onnx.checker.check_model(onnx.load(str(exported)))

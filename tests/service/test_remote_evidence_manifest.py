@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import typing as _typing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,11 +22,11 @@ def _write(path: Path, payload) -> Path:
     return path
 
 
-def _inputs(tmp_path: Path, *, failed: tuple[str, str] | None = None):
+def _inputs(tmp_path: Path, *, failed: _typing.Union[_typing.Tuple[str, str], None] = None):
     preflight = _write(
         tmp_path / "preflight.json",
         {
-            "schema_version": "1.1",
+            "schema_version": "3.0",
             "observed_at": "2026-08-10T00:00:00Z",
             "passed": True,
             "remote_executor_registered": False,
@@ -34,7 +35,7 @@ def _inputs(tmp_path: Path, *, failed: tuple[str, str] | None = None):
                 "system": "Linux",
                 "os_id": "ubuntu",
                 "os_version_id": "24.04",
-                "python_version": "3.8.10",
+                "python_version": "3.8.20",
                 "kernel_release": "6.8.0-generic",
                 "environment_kind": "native_linux",
             },
@@ -110,7 +111,7 @@ def _inputs(tmp_path: Path, *, failed: tuple[str, str] | None = None):
     return preflight, fault_gate, plan, plan_path, records
 
 
-def _build(tmp_path: Path, failed: tuple[str, str] | None = None):
+def _build(tmp_path: Path, failed: _typing.Union[_typing.Tuple[str, str], None] = None):
     preflight, fault_gate, plan, _, records = _inputs(tmp_path, failed=failed)
     return build_target_evidence_manifest(
         bundle_dir=tmp_path,

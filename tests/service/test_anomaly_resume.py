@@ -156,7 +156,7 @@ def test_cancel_after_final_epoch_resumes_calibration_without_retraining(tmp_pat
 
 
 @pytest.mark.parametrize("change", ["parameters", "dataset"])
-def test_mismatched_training_fingerprint_restarts_cleanly(tmp_path, change):
+def test_explicit_mismatched_training_fingerprint_is_rejected(tmp_path, change):
     data = _data(tmp_path / "windows.npz")
     source = _context(tmp_path / "interrupted", data)
     _interrupted(source)
@@ -166,30 +166,24 @@ def test_mismatched_training_fingerprint_restarts_cleanly(tmp_path, change):
             values = {name: bundle[name] for name in bundle.files}
         values["train_windows"][0, 0, 0] += 3
         np.savez_compressed(data, **values)
-    expected = execute_transformer_anomaly(
-        _context(tmp_path / "fresh", data, parameters=parameters)
-    )
-    resumed = execute_transformer_anomaly(
-        _context(tmp_path / "resumed", data, source="interrupted", parameters=parameters)
-    )
-    assert resumed.outputs["summary"]["resumed_from_epoch"] == 0
-    assert resumed.outputs["summary"]["resume_status"] == "checkpoint_training_fingerprint_mismatch"
-    _assert_same_training(expected, resumed)
+    with pytest.raises(ValueError, match="explicit resume rejected: checkpoint_training_fingerprint_mismatch"):
+        execute_transformer_anomaly(
+            _context(tmp_path / "resumed", data, source="interrupted", parameters=parameters)
+        )
+    assert not (tmp_path / "resumed/events.jsonl").exists()
+    assert _store(source).manifest_path.exists()
 
 
-def test_invalid_optimizer_or_rng_state_discards_partial_restore(tmp_path):
+def test_explicit_invalid_rng_state_is_rejected(tmp_path):
     data = _data(tmp_path / "windows.npz")
-    expected = execute_transformer_anomaly(_context(tmp_path / "complete", data))
     source = _context(tmp_path / "interrupted", data)
     payload = _interrupted(source)
     payload["data_loader_generator_state"] = torch.ones(3, dtype=torch.uint8)
     _store(source).save(payload, completed_epoch=1)
-    resumed = execute_transformer_anomaly(
-        _context(tmp_path / "resumed", data, source="interrupted")
-    )
-    assert resumed.outputs["summary"]["resumed_from_epoch"] == 0
-    assert resumed.outputs["summary"]["resume_status"] == "checkpoint_state_invalid"
-    _assert_same_training(expected, resumed)
+    with pytest.raises(ValueError, match="explicit resume rejected: checkpoint_state_invalid"):
+        execute_transformer_anomaly(_context(tmp_path / "resumed", data, source="interrupted"))
+    assert not (tmp_path / "resumed/events.jsonl").exists()
+    assert _store(source).manifest_path.exists()
 
 
 def test_resume_source_cannot_escape_the_run_directory(tmp_path):
@@ -201,20 +195,17 @@ def test_resume_source_cannot_escape_the_run_directory(tmp_path):
 
 
 @pytest.mark.parametrize("device_type,device_index", [("cuda", 0), ("cpu", 1)])
-def test_resume_restarts_when_training_device_identity_differs(tmp_path, device_type, device_index):
+def test_explicit_resume_rejects_training_device_identity_mismatch(tmp_path, device_type, device_index):
     data = _data(tmp_path / "windows.npz")
-    expected = execute_transformer_anomaly(_context(tmp_path / "complete", data))
     source = _context(tmp_path / "interrupted", data)
     payload = _interrupted(source)
     payload["training_device_type"] = device_type
     payload["training_device_index"] = device_index
     _store(source).save(payload, completed_epoch=1)
-    resumed = execute_transformer_anomaly(
-        _context(tmp_path / "resumed", data, source="interrupted")
-    )
-    assert resumed.outputs["summary"]["resumed_from_epoch"] == 0
-    assert resumed.outputs["summary"]["resume_status"] == "checkpoint_device_mismatch"
-    _assert_same_training(expected, resumed)
+    with pytest.raises(ValueError, match="explicit resume rejected: checkpoint_device_mismatch"):
+        execute_transformer_anomaly(_context(tmp_path / "resumed", data, source="interrupted"))
+    assert not (tmp_path / "resumed/events.jsonl").exists()
+    assert _store(source).manifest_path.exists()
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA hardware")

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import os
+import typing as _typing
 from pathlib import Path
 from threading import Event
 
@@ -15,8 +15,8 @@ from fastapi.testclient import TestClient
 from dsnnml.service.app import create_app
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.runner import DefaultJobRunner, build_production_node_runner_registry
-from tests.service.test_cnn_api import _dataset, _request, _wait
 from tests.service.checkpoint_storage_fault import supervised_storage_fault_runner
+from tests.service.test_cnn_api import _dataset, _request, _wait
 
 
 def _inline_runner() -> DefaultJobRunner:
@@ -37,7 +37,7 @@ def _run_start(client: TestClient, run_id: str) -> dict:
     return next(event for event in response.json() if event["event"] == "run_start")
 
 
-def _epoch_manifests(jobs: Path, run_id: str) -> list[Path]:
+def _epoch_manifests(jobs: Path, run_id: str) -> _typing.List[Path]:
     return list((jobs / run_id / "checkpoints" / "in_progress").glob("*-resume.json"))
 
 

@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from dsnnml._paths import plain_path
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.cnn_geometry import AXIS_FIELDS
 from dsnnml.service.app import create_app
@@ -99,7 +100,7 @@ def test_one_bounded_file_read_and_no_generic_checksum_pass(tmp_path, monkeypatc
     reads = []
     original = Path.open
     def track(path, *args, **kwargs):
-        if path == target:
+        if plain_path(path) == target:
             reads.append(args[0] if args else kwargs.get("mode", "r"))
         return original(path, *args, **kwargs)
     monkeypatch.setattr(Path, "open", track)
@@ -122,11 +123,11 @@ def test_oversized_file_rejected_before_open_without_large_allocation(tmp_path, 
     original_stat, original_open = Path.stat, Path.open
     def oversized(path, *args, **kwargs):
         actual = original_stat(path, *args, **kwargs)
-        if path == target:
+        if plain_path(path) == target:
             return SimpleNamespace(st_mode=actual.st_mode, st_size=64 * 1024 * 1024 + 1)
         return actual
     def unopened(path, *args, **kwargs):
-        if path == target:
+        if plain_path(path) == target:
             pytest.fail("oversized dataset was opened")
         return original_open(path, *args, **kwargs)
     monkeypatch.setattr(Path, "stat", oversized)

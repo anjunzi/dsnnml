@@ -133,12 +133,12 @@ def test_cnn_checkpoint_cleanup_failure_cannot_reverse_committed_success(
     cleared_after_success = []
     real_clear = RunCheckpointStore.clear
 
-    def fail_cleanup(store):
+    def fail_cleanup(store, *, access_guard=None):
         if store.component == "CNNFieldEncoder":
             info = ProductionOrderRepository(jobs).get_run(store.run_id)
             cleared_after_success.append(info["status"])
             raise OSError("injected CNN checkpoint cleanup failure")
-        return real_clear(store)
+        return real_clear(store, access_guard=access_guard)
 
     monkeypatch.setattr(RunCheckpointStore, "clear", fail_cleanup)
     app = create_app(jobs_dir=jobs, runner=_inline_runner())

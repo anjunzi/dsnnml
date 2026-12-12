@@ -6,7 +6,6 @@ arbitrary ONNX support, dependency installation or production deployment.
 
 import builtins
 import copy
-import hashlib
 import json
 import os
 from functools import partial
@@ -25,6 +24,7 @@ from dsnnml.service.node_execution_backend import (
 from dsnnml.service.node_runner import FunctionNodeRunner, NodeRunnerRegistry
 from dsnnml.service.node_worker import NodeProcessExecutor
 from dsnnml.service.runner import DefaultJobRunner, build_production_node_runner
+from tests.service.owned_process_support import _preserved_files
 from tests.service.test_cnn_api import _wait
 from tests.service.test_onnx_import_order import order_for
 from tests.service.test_onnx_initialization_store import create_registration
@@ -91,17 +91,6 @@ def _runner(marker, window):
 @pytest.fixture(scope="module")
 def registration(tmp_path_factory, request):
     return create_registration(tmp_path_factory.mktemp("hard-import"), request.param)
-
-
-def _preserved_files(root):
-    # Retained source checkpoints and partial delivery are never rewritten by retry.
-    directories = [root / "checkpoints", root / "cnn", root / "onnx", *root.glob(".cnn-delivery-*")]
-    paths = [path for directory in directories if directory.is_dir()
-             for path in directory.rglob("*") if path.is_file()]
-    if (root / "card.json").is_file():
-        paths.append(root / "card.json")
-    return {path.relative_to(root).as_posix(): hashlib.sha256(io_path(path).read_bytes()).hexdigest()
-            for path in paths}
 
 
 def _model_state(raw):

@@ -120,6 +120,44 @@ def _result(materialized: MaterializedRemoteTask, payload: bytes = b"model"):
     return result
 
 
+def test_versioned_publication_keeps_fixed_version_in_result(tmp_path):
+    class VersionedStore(MemoryArtifactStore):
+        def publish_file(self, source, destination_uri, *, checksum):
+            super().publish_file(source, destination_uri, checksum=checksum)
+            return destination_uri + "?versionId=fixed-v1"
+
+    task = _task()
+    store = VersionedStore({task.request.envelope.inputs["snapshots"].uri: b"npz-input"})
+    materializer = _materializer(tmp_path, store)
+    local = materializer.materialize(task)
+    result = materializer.publish_result(local, _result(local))
+    assert result.output_artifacts["coefficients"].uri.endswith("?versionId=fixed-v1")
+    assert local.task == task
+
+
+@pytest.mark.parametrize("returned", [
+    "s3://other/changed?versionId=v1", "s3://outputs/wrong?versionId=v1",
+    "suffix-null", "suffix-empty",
+])
+def test_invalid_versioned_publication_never_becomes_result(tmp_path, returned):
+    class InvalidVersionStore(MemoryArtifactStore):
+        def publish_file(self, source, destination_uri, *, checksum):
+            super().publish_file(source, destination_uri, checksum=checksum)
+            if returned == "suffix-null":
+                return destination_uri + "?versionId=null"
+            if returned == "suffix-empty":
+                return destination_uri + "?versionId="
+            return returned
+
+    task = _task()
+    store = InvalidVersionStore({task.request.envelope.inputs["snapshots"].uri: b"npz-input"})
+    materializer = _materializer(tmp_path, store)
+    local = materializer.materialize(task)
+    with pytest.raises(RemoteMaterializationError, match="publication failed"):
+        materializer.publish_result(local, _result(local))
+    assert local.workspace.is_dir()
+
+
 def test_materialize_rewrites_remote_inputs_into_isolated_workspace(tmp_path):
     payload = b"npz-input"
     task = _task(payload)

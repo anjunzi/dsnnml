@@ -7,16 +7,13 @@ from fastapi.testclient import TestClient
 
 from dsnnml.domain.lstm_architecture import validate_lstm_definition
 from dsnnml.service.app import create_app
+from tests.domain.lstm_sample import cnn_temporal_parameters
 from tests.domain.test_cnn_temporal_shapes import request
-from tests.domain.test_lstm_architecture import draft
 
 
 def custom_request():
     body = request()
-    definition = draft()
-    definition["architecture"].update(hidden_dims=[4, 3], dropout=.2)
-    pinned = validate_lstm_definition(definition, require_digest=False)
-    body["graph"]["nodes"][1]["parameters"] = {"component_definition": pinned, "epochs": 2}
+    body["graph"]["nodes"][1]["parameters"] = cnn_temporal_parameters()
     return body
 
 

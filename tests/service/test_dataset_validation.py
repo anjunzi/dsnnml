@@ -96,7 +96,7 @@ def test_contract_registry_and_validator_dispatch_are_kept_in_sync():
 
     catalog = json.loads((ROOT / "contracts/dataset-contracts.json").read_text(encoding="utf-8"))
     published = [item["contract_id"] for item in catalog["contracts"]]
-    special_dispatch = {"cnn-grid-sequence-v1", "modal-supervision-npz-v1"}
+    special_dispatch = {"cnn-grid-sequence-v1", "modal-supervision-npz-v1", "cifar100-train-subset-v1"}
     from dsnnml.service.pod_dataset_validation import POD_DATASET_CONTRACTS
     special_dispatch.update(POD_DATASET_CONTRACTS)
     assert len(CONTRACT_IDS) == len(set(CONTRACT_IDS))

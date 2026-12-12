@@ -1,5 +1,4 @@
 """Tiny actual CPU ONNX reproduction, mapped rows and fail-closed evidence."""
-
 import copy
 import hashlib
 
@@ -7,6 +6,7 @@ import numpy as np
 import pytest
 
 from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.online_cnn_mapping import verify_mapping_report, verify_numeric_mapping
 from tests.service.test_candidate_assessment import artifact, model
 from tests.service.test_cnn_sample_provenance import manifest
@@ -121,7 +121,7 @@ def test_nd_cpu_numeric_mapping_uses_existing_spatial_axes(tmp_path, dimension, 
         layer.weight.zero_()
         layer.bias.fill_(1)
     path = tmp_path / "model.onnx"
-    torch.onnx.export(layer, torch.zeros(1, width), str(path), input_names=["grids"], output_names=["predictions"],
+    torchscript_export(layer, torch.zeros(1, width), str(path), input_names=["grids"], output_names=["predictions"],
         dynamic_axes={"grids": {0: "batch"}, "predictions": {0: "batch"}})
     checksum = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
     request["observation"]["model"]["checksum"] = checksum

@@ -68,6 +68,12 @@ def test_every_shipped_graph_has_conservative_node_declarations(tmp_path, path):
         recovery = response["training_capabilities"]["recovery"]
         assert {node["node_id"] for node in recovery["nodes"]} == {node["node_id"] for node in graph["nodes"]}
         assert recovery["checkpoint_eligibility"] == "not_evaluated"
+        if response["execution_shape"] == "image_classification_v1":
+            assert recovery["stage_reuse"] == "unsupported"
+            assert recovery["possible_outcomes"] == ["recovery_rejected"]
+            assert len(recovery["nodes"]) == 1
+            assert recovery["nodes"][0]["internal_progress_status"] == "unsupported"
+            assert recovery["nodes"][0]["granularities"] == []
         for node in recovery["nodes"]:
             if response["execution_shape"] == "same_grid_temporal_v1" and node["component"] == "LSTMBlackbox":
                 assert node["internal_progress_status"] == "conditional"

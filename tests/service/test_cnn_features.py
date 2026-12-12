@@ -1,5 +1,4 @@
 """Tiny CPU feature seam, ONNX parity and readonly public validation."""
-
 import copy
 
 import numpy as np
@@ -9,6 +8,7 @@ import torch
 from fastapi.testclient import TestClient
 
 from dsnnml.domain.cnn_architecture import validate_cnn_definition
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.cnn_designed import build_cnn_model
 from dsnnml.models.cnn_features import FrozenCNNFeatures
 from dsnnml.service.app import create_app
@@ -71,7 +71,7 @@ def test_owned_frozen_features_match_encode_and_onnx_without_touching_source(tmp
         scale.mul_(2)
     assert torch.equal(encoder(flat), expected)  # No references to source state/statistics.
     path = tmp_path / "features.onnx"
-    torch.onnx.export(encoder, flat[:1].detach(), str(path), input_names=["grids"], output_names=["features"],
+    torchscript_export(encoder, flat[:1].detach(), str(path), input_names=["grids"], output_names=["features"],
                       dynamic_axes={"grids": {0: "batch"}, "features": {0: "batch"}}, opset_version=17)
     session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
     for count in (1, 3, 5):

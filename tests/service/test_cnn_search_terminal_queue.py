@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
 from tests.service.test_cnn_api import _wait
-from tests.service.test_cnn_search_exit_authority import owned_failure  # noqa: F401
+from tests.service.test_cnn_search_exit_authority import owned_failure as owned_failure
 
 pytestmark = pytest.mark.skipif(os.name != 'nt', reason='existing owned Windows HPO receipt contract')
 

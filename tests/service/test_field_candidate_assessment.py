@@ -1,11 +1,11 @@
 """Real small CPU ONNX paired evaluation; no GPU or HTTP admission."""
-
 import hashlib
 
 import numpy as np
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.field_surrogate import FieldSurrogateStepWrapper
 from dsnnml.service.field_candidate_assessment import compare_field_models
 from tests.service.test_field_snapshot import fitted  # noqa: F401
@@ -17,7 +17,7 @@ def evaluation(tmp_path, fitted):  # noqa: F811
     wrapper = FieldSurrogateStepWrapper(model).eval()
     destination = tmp_path / "field.onnx"
     with torch.random.fork_rng(devices=[]):
-        torch.onnx.export(wrapper, wrapper.dummy_inputs(), str(destination), input_names=wrapper.input_names(),
+        torchscript_export(wrapper, wrapper.dummy_inputs(), str(destination), input_names=wrapper.input_names(),
                           output_names=wrapper.output_names(), opset_version=18, dynamo=False)
     data = tmp_path / "data.npz"
     np.savez(data, **arrays)

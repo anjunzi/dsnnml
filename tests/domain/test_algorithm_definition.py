@@ -8,14 +8,9 @@ from dsnnml.domain.algorithm_definition import (
     algorithm_definition_schema,
     validate_algorithm_definition,
 )
+from tests.domain.algorithm_sample import CONFIGS as CONFIGS
+from tests.domain.algorithm_sample import draft
 
-CONFIGS = {
-    "PODReducer": {"n_modes": None, "energy_threshold": .99},
-    "DMDReducer": {"n_modes": None, "energy_threshold": .99, "dt": 1.0},
-    "KrylovReducer": {"order": 2, "expansion_point": 0},
-    "BalancedTruncationReducer": {"order": 2},
-    "RBFLifter": {"c": None, "ridge": .000001},
-}
 DIMENSIONS = {
     "PODReducer": {"samples": 6, "features": 4},
     "DMDReducer": {"samples": 6, "features": 4},
@@ -23,12 +18,6 @@ DIMENSIONS = {
     "BalancedTruncationReducer": {"states": 4, "inputs": 2, "outputs": 2},
     "RBFLifter": {"source_points": 4, "target_points": 8, "coordinate_dim": 2, "fit_samples": 6},
 }
-
-
-def draft(component):
-    return {"schema_version": "1.0", "component_id": "custom:example", "component_version": "1",
-            "display_name": "配置示例", "base_component": component,
-            "configuration": dict(CONFIGS[component], contract=CONTRACTS[component])}
 
 
 @pytest.mark.parametrize("component", CONTRACTS)

@@ -214,12 +214,24 @@ def test_graph_specific_declarations_for_all_shipped_orders(tmp_path, path):
             assert "physics_rules_and_weight" in operations["fine_tune"]["frozen_fields"]
         if is_temporal:
             assert {"coefficient_normalization", "sampling_interval", "point_order"} <= set(operations["fine_tune"]["frozen_fields"])
-        assert operations["retrain"]["status"] == "conditional"
-        # These are request fields, not graph/runtime/policy admission grants.
-        for operation in ("new_training", "retrain"):
-            assert "training_control" in operations[operation]["editable_fields"]
-            assert "仅受控独立CNN" in " ".join(operations[operation]["requirements_zh"])
-        assert "training_control" in operations["retry"]["frozen_fields"]
+        if components == {"ResNet18ImageClassifier"}:
+            for operation in ("retry", "retrain", "fine_tune"):
+                assert operations[operation]["status"] == "unsupported"
+                assert operations[operation]["endpoint"] is None
+                assert operations[operation]["editable_fields"] == []
+            assert set(operations["new_training"]["editable_fields"]) == {
+                "name", "recipe_snapshot", "data_bindings", "created_by", "order_id", "idempotency_key",
+            }
+            assert set(operations["new_training"]["frozen_fields"]) == {
+                "device", "initialization_policy", "requested_delivery_format", "delivery_options",
+            }
+        else:
+            assert operations["retrain"]["status"] == "conditional"
+            # These are request fields, not graph/runtime/policy admission grants.
+            for operation in ("new_training", "retrain"):
+                assert "training_control" in operations[operation]["editable_fields"]
+                assert "仅受控独立CNN" in " ".join(operations[operation]["requirements_zh"])
+            assert "training_control" in operations["retry"]["frozen_fields"]
         assert client.get("/jobs").json()["jobs"] == []
 
 

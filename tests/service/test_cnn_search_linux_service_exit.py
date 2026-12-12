@@ -1,7 +1,5 @@
 """Real owned service death with a surviving Linux search guardian."""
 import json
-import os
-from pathlib import Path
 import subprocess
 import sys
 

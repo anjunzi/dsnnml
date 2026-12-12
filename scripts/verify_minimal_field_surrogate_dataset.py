@@ -2,6 +2,7 @@
 """Run the fixed FieldSurrogate sample through the real HTTP production chain."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import json
@@ -24,7 +25,7 @@ DEFAULT_REQUEST = (
 )
 
 
-def _wait_terminal(client: TestClient, job_id: str, timeout: float) -> dict[str, Any]:
+def _wait_terminal(client: TestClient, job_id: str, timeout: float) -> _typing.Dict[str, Any]:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         response = client.get(f"/jobs/{job_id}")
@@ -38,7 +39,7 @@ def _wait_terminal(client: TestClient, job_id: str, timeout: float) -> dict[str,
 
 def verify(
     request_path: Path, jobs_dir: Path, timeout: float, device: str = "cpu"
-) -> dict[str, Any]:
+) -> _typing.Dict[str, Any]:
     request = json.loads(request_path.read_text(encoding="utf-8"))
     request["device"] = device
     request["idempotency_key"] = f"minimal-field-surrogate-{device.replace(':', '-')}"

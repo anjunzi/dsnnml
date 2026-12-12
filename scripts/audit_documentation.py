@@ -18,11 +18,11 @@ SUFFIXES = {".md", ".html", ".json", ".xlsx", ".js"}
 
 def documents():
     paths = set(ROOT.glob("*.md"))
-    for folder in ("design", "contracts", "deployment", "examples", "sample_data"):
+    for folder in ("design", "contracts", "deployment", "examples", "sample_data", "benchmark"):
         for path in (ROOT / folder).rglob("*"):
             if path.is_file() and path.suffix.lower() in SUFFIXES:
                 # Example data/reports/orders are contracts/fixtures, not extra prose manuals.
-                if folder in {"sample_data", "examples", "deployment"} and path.suffix != ".md":
+                if folder in {"sample_data", "examples", "deployment", "benchmark"} and path.suffix != ".md":
                     continue
                 paths.add(path)
     paths.update((ROOT / "dsnnml").rglob("README.md"))
@@ -68,6 +68,9 @@ def audit(paths):
 
 def role(path):
     relative = path.relative_to(ROOT).as_posix()
+    if relative in {"CODEX_RECONCILIATION.md", "design/BASE-03b_安装交付一致性.md",
+                    "design/阶段收敛与Git审查清单-20261128.md"}:
+        return "候选/需求证据台账", "按原候选保留；下一步只见当前推进计划，不转计生产资格"
     if "历史" in path.stem or "20260909" in path.stem:
         return "历史证据", "保留；不作为当前接入开关或完成状态"
     if path.suffix == ".xlsx":
@@ -80,6 +83,8 @@ def role(path):
         return "机器合同/样例", "校验JSON；与读取器、Schema和实际预检配套"
     if relative.startswith("deployment/"):
         return "维护者部署指南", "不等于本轮已部署或已冻结"
+    if relative.startswith("benchmark/"):
+        return "模型效果基准说明", "明确数据来源、切分与可复现验收，不替代领域实测"
     if relative.startswith(("sample_data/", "examples/")):
         return "最小样例说明", "验链路，不保证业务精度；执行前核对副作用"
     if "计划" in path.stem or "待确认" in path.stem or "台账" in path.stem:
@@ -94,10 +99,10 @@ def render(paths):
              "1. 对外接入先读 [API接入总规范](API接入总规范.md) 与 [团队任务清单](外部团队任务与验收清单.md)。",
              "2. 当前部署的能力目录、OpenAPI 和真实预检决定可用范围；工作区生成快照不能代表已部署版本。",
              "3. 单模型/固定组合/数据/恢复的精确语义查对应专题；历史批次中的未开放或通过不能覆盖新状态。",
-             "4. 当前开发状态见 [基线](项目当前状态与交付基线.md)、[待办](未完成开发与待确认清单.md)、[计划](算法服务演进计划.md)。",
+             "4. 当前顺序只见 [唯一执行队列](当前推进计划-20261124.md)；[基线](项目当前状态与交付基线.md)、[待办](未完成开发与待确认清单.md)、[演进台账](算法服务演进计划.md)区分摘要与历史，不另建队列。",
              "5. 原型、WBS与历史快照保留设计依据，不作为当前全部完成或生产批准的证明。", "",
              "## 检查范围与限制", "",
-             "覆盖根目录 Markdown、design 全部 Markdown/HTML/JS/JSON/XLSX、contracts 文本合同，以及 deployment/examples/sample_data/dsnnml 下相关 README。",
+             "覆盖根目录 Markdown、design 全部 Markdown/HTML/JS/JSON/XLSX、contracts 文本合同，以及 deployment/examples/sample_data/benchmark 下 Markdown 和 dsnnml 下 README。",
              "不扫描虚拟环境、运行产物、下载交接包；不执行原型JS、不跟踪远程链接、不声称完成全部HTML浏览器或工作簿视觉验收。",
              "检查本地链接目标及JSON语法，不能替代全部正文语义、锚点、算法全链或部署验收。", "",
              "## 维护规则", "",

@@ -1,9 +1,10 @@
 # tests/inference/test_grpc_server.py
 """gRPC 推理服务集成测试（Phase 4：真 server + 真 client 端到端）。"""
-
 import numpy as np
 import pytest
 import torch
+
+from dsnnml.export.torchscript import torchscript_export
 
 grpc = pytest.importorskip("grpc")
 ort = pytest.importorskip("onnxruntime")
@@ -25,11 +26,11 @@ def server_stub(tmp_path_factory):
                              input_mean=[0.0] * 4, input_std=[1.0] * 4,
                              output_mean=[0.0] * 2, output_std=[1.0] * 2)
     w = ONNXStepWrapper(LSTMBlackbox(cfg).eval())
-    torch.onnx.export(w, w.dummy_inputs(), str(d / "step.onnx"),
+    torchscript_export(w, w.dummy_inputs(), str(d / "step.onnx"),
                       input_names=w.input_names(), output_names=w.output_names(),
                       opset_version=18, dynamo=False)
     net = torch.nn.Linear(3, 5).eval()
-    torch.onnx.export(net, (torch.randn(1, 3),), str(d / "recon.onnx"),
+    torchscript_export(net, (torch.randn(1, 3),), str(d / "recon.onnx"),
                       input_names=["cond"], output_names=["field"],
                       dynamic_axes={"cond": {0: "b"}, "field": {0: "b"}},
                       opset_version=18, dynamo=False)

@@ -2,17 +2,20 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import typing as _typing
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
 import pytest
 
 from dsnnml.service.order_repository import (
     OrderConflictError,
     ProductionOrderRepository,
+    ReadOnlyRunRepository,
 )
 
 
-def _order(order_id: str = "po-001") -> dict[str, object]:
+def _order(order_id: str = "po-001") -> _typing.Dict[str, object]:
     return {
         "order_id": order_id,
         "name": "组合代理模型",
@@ -22,13 +25,76 @@ def _order(order_id: str = "po-001") -> dict[str, object]:
 
 def _fingerprint(
     repository: ProductionOrderRepository,
-    order: dict[str, object],
+    order: _typing.Dict[str, object],
 ) -> str:
     return repository.request_fingerprint(
         order,
         device="cpu",
         delivery_options={},
     )
+
+
+@pytest.mark.parametrize("operation", ["read", "reserve", "rollback"])
+def test_order_operations_release_connections_without_garbage_collection(tmp_path, monkeypatch, operation):
+    repository = ProductionOrderRepository(tmp_path)
+    connect = sqlite3.connect
+    opened = []
+
+    def observe(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+        # Keep the actual SQLite connections alive so GC cannot mask a missing close.
+        opened.append(connection)
+        return connection
+
+    if operation == "rollback":
+        with closing(connect(repository.db_path)) as connection, connection:
+            connection.execute(
+                "CREATE TRIGGER fail_run BEFORE INSERT ON training_runs "
+                "BEGIN SELECT RAISE(ABORT, 'test rejected run'); END"
+            )
+    order = _order()
+    initial = {"job_id": "job-owned", "order_id": order["order_id"], "status": "pending"}
+    request = dict(order=order, job_id=initial["job_id"], initial_run=initial,
+                   request_fingerprint=_fingerprint(repository, order), idempotency_key="owned")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", observe)
+        try:
+            if operation == "read":
+                assert repository.list_runs() == []
+            elif operation == "reserve":
+                assert repository.reserve(**request)[1] is False
+                assert repository.get_run(initial["job_id"]) == initial
+            else:
+                with pytest.raises(sqlite3.IntegrityError, match="test rejected run"):
+                    repository.reserve(**request)
+                assert repository.list() == repository.list_runs() == []
+            assert opened
+            for connection in opened:
+                with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+                    connection.execute("SELECT 1")
+        finally:
+            for connection in opened:
+                connection.close()
+
+
+def test_run_readers_see_committed_state_during_another_write(tmp_path):
+    repository = ProductionOrderRepository(tmp_path)
+    observer = ReadOnlyRunRepository(repository.db_path)
+    order = _order()
+    initial = {"job_id": "job-owned", "order_id": order["order_id"], "status": "pending"}
+    repository.reserve(order=order, job_id=initial["job_id"], initial_run=initial,
+                       request_fingerprint=_fingerprint(repository, order), idempotency_key=None)
+    updated = {**initial, "status": "running"}
+    with closing(sqlite3.connect(repository.db_path)) as writer, writer:
+        writer.execute("BEGIN IMMEDIATE")
+        writer.execute("UPDATE training_runs SET status_json = ? WHERE job_id = ?",
+                       (json.dumps(updated), initial["job_id"]))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [pool.submit(reader.get_run_with_order, initial["job_id"])
+                       for reader in (repository, observer)]
+            assert [result.result(timeout=5) for result in results] == [{"run": initial, "order": order}] * 2
+    assert observer.get_run_with_order(initial["job_id"]) == {"run": updated, "order": order}
 
 
 def test_sqlite_schema_and_run_roundtrip(tmp_path):

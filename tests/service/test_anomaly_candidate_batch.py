@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
 from tests.service import test_anomaly_candidate_api as candidates
+from tests.service.ordinary_failure_boundary import runner as failure_runner
 from tests.service.test_anomaly_api import _request, _wait
 from tests.service.test_anomaly_resume_api import _inline_runner
 from tests.service.test_transformer_designed_chain import request as designed_request
@@ -26,32 +27,27 @@ def test_candidate_restores_own_first_batch_not_parent_or_other_candidate(tmp_pa
 
     monkeypatch.setattr(candidates, "_request", parent_request)
     jobs = tmp_path / "jobs"
-    with TestClient(create_app(jobs_dir=jobs, runner=_inline_runner())) as client:
+    with TestClient(create_app(jobs_dir=jobs)) as client:
         parent = candidates._parent(client, tmp_path)
         parent_files = candidates._hashes(jobs / parent)
         body = candidates._body(tmp_path)
         body["batch_size"] = 5
-        real_replace = os.replace
 
-        def fail(source, destination, *args, **kwargs):
-            target = Path(destination)
-            if target.parent.name == "in_progress" and target.name.endswith("-resume.json"):
-                manifest = json.loads(Path(source).read_text(encoding="utf-8"))
-                if manifest["completed_epoch"] == 0 and manifest.get("completed_batches") == 2:
-                    raise OSError("candidate batch pointer outage")
-            return real_replace(source, destination, *args, **kwargs)
-
-        with monkeypatch.context() as patch:
-            patch.setattr(os, "replace", fail)
-            submitted = client.post(f"/jobs/{parent}/candidates", json=body)
-            assert submitted.status_code == 202, submitted.text
-            source = submitted.json()["job_id"]
-            failed = _wait(client, source)
-            assert failed["status"] == "failed", failed
-            assert "candidate batch pointer outage" in failed["error"]
-        source_files = candidates._hashes(jobs / source)
+    # Reopening the service requires durable stop evidence from a real worker;
+    # an in-process failure is not a substitute for that supervised source.
+    with TestClient(create_app(jobs_dir=jobs, runner=failure_runner("batch"))) as client:
+        submitted = client.post(f"/jobs/{parent}/candidates", json=body)
+        assert submitted.status_code == 202, submitted.text
+        source = submitted.json()["job_id"]
+        failed = _wait(client, source)
+        assert failed["status"] == "failed", failed
+        assert "batch pointer outage" in failed["error"]
+    source_files = candidates._hashes(jobs / source)
 
     with TestClient(create_app(jobs_dir=jobs)) as client:
+        admission = client.post(f"/jobs/{source}/retry/validate", json={})
+        assert admission.status_code == 200 and admission.json()["eligible"], admission.text
+        assert "ordinary_recorded_processes_stopped" in admission.json()["checked"]
         preview = client.post(f"/jobs/{parent}/candidates/validate", json=body)
         assert preview.status_code == 200 and preview.json()["eligible"], preview.text
         fresh_response = client.post(f"/jobs/{parent}/candidates", json=body)
@@ -151,7 +147,7 @@ def test_candidate_batch_cancellation_and_corrupt_progress(tmp_path, monkeypatch
             target = response.json()["job_id"]
             failed = _wait(client, target)
             assert failed["status"] == "failed", failed
-            assert "batch recovery requires valid direct progress" in failed["error"]
+            assert "anomaly explicit resume rejected: checkpoint_size_mismatch" in failed["error"]
             assert client.get(f"/jobs/{target}/model").status_code == 409
             assert candidates._hashes(jobs / source) == source_files
         client.app.state.manager.shutdown(wait=True)

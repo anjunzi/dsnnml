@@ -2,6 +2,7 @@
 """Generate tiny physical-value grids for CNNFieldEncoder full-chain smoke tests."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import hashlib
@@ -26,7 +27,7 @@ VARIABLE_UNITS = {
 }
 
 
-def _write_json(path: Path, value: dict[str, Any]) -> None:
+def _write_json(path: Path, value: _typing.Dict[str, Any]) -> None:
     path.write_text(
         json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
@@ -44,7 +45,7 @@ def _grids(rng, count: int, grid_size: int = 8) -> np.ndarray:
 
 
 def generate(output_dir: Path, seed: int = 42, *, grid_size: int = 8, batch_size: int = 8,
-             checkpoint_interval_batches: int = 0) -> dict[str, Path]:
+             checkpoint_interval_batches: int = 0) -> _typing.Dict[str, Path]:
     """Create independently drawn 24 train, 8 validation and 8 holdout grid/target pairs."""
     if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
         raise ValueError("seed must be an integer in [0, 2**32)")

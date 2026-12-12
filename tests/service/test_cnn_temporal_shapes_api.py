@@ -33,5 +33,6 @@ def test_shape_http_never_reads_source_or_creates_run(tmp_path, monkeypatch, dim
         body.pop("source_models")
         missing = client.post("/model-graphs/infer-shapes", json=body).json()
         assert not missing["valid"] and missing["error_items"][0]["location"]["field"] == "source_models"
-        assert client.get("/jobs").json()["jobs"] == client.get("/production-orders").json()["orders"] == []
+        # Compare the Shape call before independent list queries open SQLite WAL readers.
         assert before == {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+        assert client.get("/jobs").json()["jobs"] == client.get("/production-orders").json()["orders"] == []

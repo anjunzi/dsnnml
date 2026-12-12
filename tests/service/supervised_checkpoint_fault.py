@@ -30,7 +30,10 @@ def _run(context, control):
             if (manifest["completed_epoch"], manifest.get("completed_batches", 0)) == (
                     spec.get("epoch", 0), spec.get("batches", 1)):
                 original(source, destination, *args, **kwargs)
-                raise OSError(spec["message"])
+                # Some epoch trainers intentionally tolerate ordinary I/O errors.
+                # Explicit fatal injection exercises their supervised failure path.
+                error = AssertionError if spec.get("fatal") else OSError
+                raise error(spec["message"])
         if owned and spec.get("mode") == "native" and target.name in spec["names"]:
             raise OSError(spec["message"])
         return original(source, destination, *args, **kwargs)

@@ -8,6 +8,7 @@ identical to production code and tests.
 """
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import copy
@@ -45,7 +46,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _array_manifest(value: np.ndarray, description: str) -> dict[str, Any]:
+def _array_manifest(value: np.ndarray, description: str) -> _typing.Dict[str, Any]:
     return {
         "shape": list(value.shape),
         "dtype": str(value.dtype),
@@ -55,7 +56,7 @@ def _array_manifest(value: np.ndarray, description: str) -> dict[str, Any]:
     }
 
 
-def generate(output_dir: Path, samples: int, seed: int, noise: float, *, include_candidate: bool = False) -> dict[str, Path]:
+def generate(output_dir: Path, samples: int, seed: int, noise: float, *, include_candidate: bool = False) -> _typing.Dict[str, Path]:
     if type(samples) is not int or samples < 7:
         raise ValueError(
             "samples must be at least 7 so the 0.70/0.15/0.15 split retains "
@@ -169,6 +170,7 @@ def generate(output_dir: Path, samples: int, seed: int, noise: float, *, include
             "rows": samples,
             "condition_columns": 4,
             "field_columns": 8,
+            "contract_id": "annulus-field-pairs-v1",
             "synthetic": True,
         },
     }
@@ -184,7 +186,7 @@ def generate(output_dir: Path, samples: int, seed: int, noise: float, *, include
         "device": "cpu",
         "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
         "requested_delivery_format": "onnx",
-        "idempotency_key": "minimal-field-chain-" + checksum[:16],
+        "idempotency_key": "minimal-field-chain-contract-v1-" + checksum[:16],
     }
     request_path.write_text(
         json.dumps(request, ensure_ascii=False, indent=2) + "\n",

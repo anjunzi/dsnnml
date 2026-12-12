@@ -1,7 +1,6 @@
 """Terminate only an owned child after SQLite commit, before memory commit."""
 
 import multiprocessing
-from threading import Event
 
 import grpc
 import pytest
@@ -9,34 +8,10 @@ import pytest
 from dsnnml.inference import InferenceEngine
 from dsnnml.inference import inference_pb2 as pb
 from dsnnml.inference import inference_pb2_grpc as rpc
-from dsnnml.inference.grpc_server import create_server
 from dsnnml.inference.transition_store import TransitionCheckpointStore
 from tests.inference.test_registry_grpc_restart import running
 from tests.inference.test_session_switch import register
-
-
-def _serve_at_commit(models, transitions, signal):
-    engine = InferenceEngine(registry_dir=models)
-    original = TransitionCheckpointStore.save
-
-    def save(self, identity, payload, **kwargs):
-        revision = original(self, identity, payload, **kwargs)
-        if payload.get("next_step") == 1:
-            signal.send(("committed", identity))
-            # The parent terminates this test child while both in-memory tracks
-            # are still at step zero and no response has been constructed.
-            assert Event().wait(30), "test parent did not terminate committed child"
-        return revision
-
-    TransitionCheckpointStore.save = save
-    server = create_server(engine, host="127.0.0.1", port=0, transition_dir=transitions)
-    server.start()
-    try:
-        signal.send(("ready", server._port))
-        signal.recv()
-    finally:
-        server.stop(0).wait(5)
-        signal.close()
+from tests.inference.transition_fault_support import _serve_at_commit
 
 
 def test_committed_record_survives_child_exit_before_state_and_response(tmp_path):

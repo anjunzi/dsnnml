@@ -11,7 +11,12 @@ from typing import Dict, Iterable, List, Tuple
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.build_release_bundle import FIXED_ZIP_TIME, collect_files, validate_output_path
+from scripts.build_release_bundle import (
+    FIXED_ZIP_TIME,
+    collect_files,
+    validate_output_path,
+    validate_source_root,
+)
 
 
 def _sha256(data: bytes) -> str:
@@ -41,7 +46,7 @@ def _wheelhouse_files(wheelhouse: Path) -> List[Path]:
 def build_windows_bundle(
     root: Path, wheelhouse: Path, base_image_archive: Path, output: Path
 ) -> Dict[str, object]:
-    root = root.resolve()
+    root = validate_source_root(root)
     wheelhouse = wheelhouse.resolve()
     base_image_archive = base_image_archive.resolve()
     output = output.resolve()

@@ -6,8 +6,12 @@ from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
 from dsnnml.service.node_runner import (
-    FunctionNodeRunner, NodeExecutionEnvelope, NodeExecutionRequest, NodeExecutionResult,
-    NodeRunnerRegistry, NodeRuntimeResources,
+    FunctionNodeRunner,
+    NodeExecutionEnvelope,
+    NodeExecutionRequest,
+    NodeExecutionResult,
+    NodeRunnerRegistry,
+    NodeRuntimeResources,
 )
 from tests.service.test_current_training_contract import request
 
@@ -18,13 +22,13 @@ VALUES = [{"epochs": 2}, {}, None, [], False, 0, ""]
 @pytest.mark.parametrize("component", ["cnn", "anomaly", "search", "modal"])
 def test_direct_executors_reject_before_data_or_training(tmp_path, value, component):
     if component == "cnn":
-        from tests.service.test_cnn_execution import _context
         from dsnnml.service.cnn_execution import execute_cnn_field as execute
+        from tests.service.test_cnn_execution import _context
         context = _context(tmp_path / "run")
         message = "overrides"
     elif component == "anomaly":
-        from tests.service.test_anomaly_execution import _context
         from dsnnml.service.anomaly_execution import execute_transformer_anomaly as execute
+        from tests.service.test_anomaly_execution import _context
         context = _context(tmp_path / "run")
         message = "overrides"
     elif component == "search":

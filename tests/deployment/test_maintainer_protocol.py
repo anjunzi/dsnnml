@@ -1,14 +1,13 @@
 """Faults at the external signed Unix-socket boundary; no Run credentials forged."""
 import hashlib
-import json
 import socket
 import sys
 import threading
 
+import pytest
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.exceptions import InvalidSignature
-import pytest
 
 from dsnnml.service.maintainer_protocol import CONTRACT, canonical, decode, receive, request
 
@@ -36,6 +35,7 @@ def test_challenge_bound_reply_never_accepts_stale_or_changed_envelope(tmp_path,
             try:
                 connection, _ = server.accept()
                 with connection:
+                    connection.settimeout(2.0)  # Listener timeout is not inherited by accepted sockets.
                     query = receive(connection, 4096)
                     payload = dict(contract=CONTRACT, challenge=query["challenge"], recovery_authorized=False)
                     if fault == "replay":

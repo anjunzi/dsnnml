@@ -67,7 +67,7 @@ def test_three_candidate_nodes_deliver_frozen_origin_and_paired_onnx(tmp_path, v
     assert summary["resumed_from_epoch"] == 0
     assert summary["candidate_assessment"]["observation_unit"] == "next_field_target"
     assert not summary["incremental"]["auto_publish"]
-    card = json.loads((tmp_path / "candidate/card.json").read_text())
+    card = json.loads((tmp_path / "candidate/card.json").read_text(encoding="utf-8"))
     assert card["normalization"]["fit_split"] == "parent_train"
     assert card["training"]["resume_supported"] is True
     assert card["training"]["training_evidence"]["frozen_parent"]["pod_source_identity"] == valid_payload["source_identity"]

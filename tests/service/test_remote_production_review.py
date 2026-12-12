@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import typing as _typing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from dsnnml.service.remote_production_review_cli import main
 from tests.service.test_remote_evidence_manifest import _inputs, _write
 
 
-def _seal(tmp_path: Path, *, failed: tuple[str, str] | None = None):
+def _seal(tmp_path: Path, *, failed: _typing.Union[_typing.Tuple[str, str], None] = None):
     preflight, fault_gate, plan, _, records = _inputs(tmp_path, failed=failed)
     manifest_output = tmp_path / "target-evidence.json"
     gate_output = tmp_path / "production-gate.json"

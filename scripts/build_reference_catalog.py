@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "dsnnml/domain/component_registry.py"
 OUTPUT = ROOT / "design/prototype/component-catalog.js"
 DESIGN = {
+    "ResNet18ImageClassifier": ("resnet_image.py", [], "固定 ResNet-18：RGB 32×32 → 四组残差块 → 全局平均池化 → 100类 logits；仅 Linux CPU 本地训练，不支持架构派生"),
     "ModalTruncationCompensator": ("transition_layer.py", [], "固定POD低阶系数→三层前馈网络→高阶系数；独立CPU补偿，不是全场重建，不支持架构派生"),
     "PODIdentification": ("reduction/pod_identification.py", [], "固定基底与训练轨迹→离散仿射最小二乘辨识；独立轨迹验收，不支持架构派生"),
     "PODProjection": ("reduction/pod_projection.py", [], "连续源算子与固定POD基底→仿射投影及固定周期推进；无拟合，不支持架构派生"),
@@ -41,9 +42,28 @@ def literal(fields, name, default):
     return ast.literal_eval(fields[name]) if name in fields else default
 
 
+def registry_tree():
+    """Resolve only the two imported string constants, never execute registry code."""
+    tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+    image = ast.parse(SOURCE.with_name("image_classification.py").read_text(encoding="utf-8"))
+    constants = {target.id: node.value for node in image.body if isinstance(node, ast.Assign)
+                 for target in node.targets if isinstance(target, ast.Name)
+                 and target.id in {"COMPONENT", "SHAPE"} and isinstance(node.value, ast.Constant)
+                 and isinstance(node.value.value, str)}
+    aliases = {alias.asname or alias.name: constants[alias.name] for node in tree.body
+               if isinstance(node, ast.ImportFrom) and node.module == "dsnnml.domain.image_classification"
+               and not node.level for alias in node.names if alias.name in constants}
+
+    class ResolveImageNames(ast.NodeTransformer):
+        def visit_Name(self, node):
+            return aliases.get(node.id, node) if isinstance(node.ctx, ast.Load) else node
+
+    return ResolveImageNames().visit(tree)
+
+
 def build():
     items = []
-    for call in ast.walk(ast.parse(SOURCE.read_text(encoding="utf-8"))):
+    for call in ast.walk(registry_tree()):
         if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id != "ComponentCapability":
             continue
         fields = kw(call)
@@ -68,7 +88,8 @@ def build():
                       "classification": "template" if name in ("FieldSurrogate", "JointTemporalField") else "component",
                       "source_path": source_path, "source_sha256": hashlib.sha256((ROOT / source_path).read_bytes()).hexdigest(),
                       "summary_zh": summary, "parameter_types": types,
-                      "design_supported": name not in ("ModalTruncationCompensator", "PODIdentification", "PODProjection"),
+                      "design_supported": name not in ("ResNet18ImageClassifier", "ModalTruncationCompensator",
+                                                       "PODIdentification", "PODProjection"),
                       "design_fields": [key for key in editable if key in types],
                       "design_defaults": {key: defaults[key] for key in editable if key in defaults and key in types},
                       "contracts": contracts, "runtime_validation": "not_run"})

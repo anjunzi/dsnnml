@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import typing as _typing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -63,11 +64,11 @@ def _write(path: Path, payload) -> Path:
     return path
 
 
-def _bundle(tmp_path: Path, *, failed_scenario: str | None = None):
+def _bundle(tmp_path: Path, *, failed_scenario: _typing.Union[str, None] = None):
     preflight = _write(
         tmp_path / "preflight.json",
         {
-            "schema_version": "1.1",
+            "schema_version": "3.0",
             "observed_at": "2026-08-10T00:00:00Z",
             "passed": True,
             "remote_executor_registered": False,
@@ -76,7 +77,7 @@ def _bundle(tmp_path: Path, *, failed_scenario: str | None = None):
                 "system": "Linux",
                 "os_id": "ubuntu",
                 "os_version_id": "24.04",
-                "python_version": "3.8.10",
+                "python_version": "3.8.20",
                 "kernel_release": "6.8.0-generic",
                 "environment_kind": "native_linux",
             },
@@ -331,6 +332,26 @@ def test_source_report_unknown_field_is_rejected(tmp_path: Path):
     _write(paths[0], preflight)
 
     with pytest.raises(ValueError, match="unknown or missing"):
+        _build(paths)
+
+
+@pytest.mark.parametrize("field,value,expected", [
+    ("schema_version", "1.1", "requires schema_version 3.0"),
+    ("python_version", "3.12.16", "not from Python 3.8"),
+    ("python_version", "3.11.10", "not from Python 3.8"),
+    ("python_version", "3.13.0", "not from Python 3.8"),
+])
+def test_foreign_runtime_preflight_is_rejected(tmp_path: Path, field, value, expected):
+    paths = _bundle(tmp_path)
+    preflight = json.loads(paths[0].read_text(encoding="utf-8"))
+    target = preflight if field == "schema_version" else preflight["host"]
+    target[field] = value
+    _write(paths[0], preflight)
+    # Rebind the synthetic manifest: rejection must be semantic, not a stale hash.
+    manifest = json.loads(paths[2].read_text(encoding="utf-8"))
+    manifest["preflight_report_sha256"] = _sha(paths[0])
+    _write(paths[2], manifest)
+    with pytest.raises(ValueError, match=expected):
         _build(paths)
 
 

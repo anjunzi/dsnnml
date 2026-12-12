@@ -133,10 +133,15 @@ def test_worktree_evidence_is_separate_and_linux_unknown_is_not_zero_passed():
     # Local evidence availability is checked separately; CI need not own private artifacts.
 
 
-def test_eight_current_leads_share_worktree_summary_and_next_steps():
+def test_eight_historical_leads_preserve_same_frozen_summary_and_next_steps():
     paragraphs = []
     for relative in LEADS:
         content = (ROOT / relative).read_text(encoding="utf-8")
+        if relative == "README.md":
+            # The short current README deliberately links its historical text.
+            # Keep verifying the original record, not resurrecting old next-steps.
+            assert "项目说明与历史记录.md" in content
+            content = (ROOT / "项目说明与历史记录.md").read_text(encoding="utf-8")
         summary = next(line for line in content.splitlines() if line.startswith("冻结包与工作区状态"))
         following = next(line for line in content.splitlines() if line.startswith("下一步：保留WIN01待审"))
         registered = next(line for line in content.splitlines() if line.startswith("已登记：CLOSE192"))

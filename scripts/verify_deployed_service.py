@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import time
+import typing as _typing
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -99,7 +100,7 @@ def validate_model_card(card: Any, job_id: str, graph_id: str) -> None:
         raise RuntimeError("model card does not confirm a ready downloadable ONNX artifact")
 
 
-def load_request(request_path: Path, data_root: Path) -> dict[str, Any]:
+def load_request(request_path: Path, data_root: Path) -> _typing.Dict[str, Any]:
     """Load a sample order and remap its artifacts to the container data root."""
     payload = json.loads(request_path.read_text(encoding="utf-8"))
     bindings = payload.get("data_bindings")
@@ -172,7 +173,7 @@ class ServiceClient:
 
 def wait_terminal(
     client: ServiceClient, job_id: str, timeout: float, poll_interval: float
-) -> dict[str, Any]:
+) -> _typing.Dict[str, Any]:
     validate_wait_limits(timeout, poll_interval)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -191,7 +192,7 @@ def verify_order(
     expected_components: Sequence[str],
     timeout: float,
     poll_interval: float,
-) -> dict[str, Any]:
+) -> _typing.Dict[str, Any]:
     validate_wait_limits(timeout, poll_interval)
     payload = load_request(request_path, data_root)
     graph = client.request(
@@ -267,7 +268,7 @@ def verify_deployed_service(
     data_root: Path,
     timeout: float,
     poll_interval: float,
-) -> dict[str, Any]:
+) -> _typing.Dict[str, Any]:
     validate_wait_limits(timeout, poll_interval)
     client = ServiceClient(base_url)
     health = client.request("GET", "/health")
@@ -315,7 +316,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: _typing.Union[Sequence[str], None] = None) -> int:
     args = build_parser().parse_args(argv)
     validate_wait_limits(args.timeout, args.poll_interval)
     result = verify_deployed_service(

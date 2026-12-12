@@ -14,7 +14,8 @@ from fastapi.testclient import TestClient
 from dsnnml.service.app import create_app
 from dsnnml.service.cnn_temporal_source import load_cnn_temporal_source
 from dsnnml.service.cnn_temporal_source_validation import _validate, cnn_temporal_source_report
-from scripts.generate_cnn_temporal_sample import generate, sample_parameters
+from scripts.generate_cnn_temporal_sample import sample_parameters
+from tests.service.cnn_publication_support import body
 from tests.service.test_cnn_api import _request, _wait
 from tests.service.test_cnn_design import apply_definition
 from tests.service.test_cnn_resume import _data
@@ -63,10 +64,6 @@ def source(tmp_path, trained_source):
             return item
         path.write_text(json.dumps(relocate(value)), encoding="utf-8")
     return target
-
-
-def body(tmp_path):
-    return json.loads(generate(tmp_path / "temporal").read_text(encoding="utf-8"))
 
 
 def files(root):
@@ -235,7 +232,7 @@ def test_invalid_payload_rejected_even_when_file_hashes_are_refreshed(source, tm
 @pytest.mark.parametrize("fault", ["timeout", "exit", "missing", "invalid", "busy", "large"])
 def test_preview_supervisor_fails_closed_and_releases_slot(tmp_path, monkeypatch, fault):
     import dsnnml.service.cnn_temporal_source_validation as module
-    request = {"artifact": {}, "parameters": {}}
+    request = {"artifact": {"artifact_id": "synthetic-supervision-input"}, "parameters": {}}
     original_popen = subprocess.Popen
     def worker_command(args):
         if "dsnnml.service.cnn_temporal_source_validation" in args:
@@ -290,7 +287,8 @@ def test_actual_timeout_joins_child_and_removes_temporary_report(tmp_path, monke
     monkeypatch.setattr(module.subprocess, "Popen", popen)
     monkeypatch.setattr(module.tempfile, "TemporaryDirectory", lambda **kwargs: original_tempdir(dir=tmp_path, **kwargs))
     monkeypatch.setattr(module, "TIMEOUT_SECONDS", .001)
-    result = cnn_temporal_source_report(tmp_path / "source", {"artifact": {}, "parameters": {}})
+    result = cnn_temporal_source_report(tmp_path / "source",
+        {"artifact": {"artifact_id": "synthetic-supervision-input"}, "parameters": {}})
     assert result["error_items"][0]["code"] == "CNN_TEMPORAL_SOURCE_TIMEOUT"
     assert len(processes) == 1 and processes[0].poll() is not None
     assert list(tmp_path.iterdir()) == []

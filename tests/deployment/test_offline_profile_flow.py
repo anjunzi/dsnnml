@@ -1,13 +1,13 @@
 """Real shell and verification gates; pip/native installation steps are recorded only."""
 
-import json
 import hashlib
+import json
 import os
 import re
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -29,6 +29,7 @@ def offline_flow(tmp_path):
         "deployment/docker/requirements-grpc-py38.lock",
         "deployment/docker/requirements-fmu-py38.lock",
         "deployment/docker/requirements-optuna-py38.lock",
+        "deployment/docker/requirements-s3-py38.lock",
         "dsnnml/service/wheelhouse.py", "dsnnml/service/wheelhouse_profiles.py",
         "dsnnml/service/wheelhouse_verify_cli.py", "dsnnml/service/wheel_archive.py",
         "dsnnml/service/wheel_dependencies.py",
@@ -81,8 +82,10 @@ raise SystemExit("unexpected Python invocation")
                                                        expected=expected, features=features)
         path = output / wheelhouse.MANIFEST_NAME
         if fault == "dependency-conflict":
-            target = output / "grpcio_tools-1.70.0-py3-none-any.whl"
-            write_wheel(target, "grpcio-tools", "1.70.0", requires_dist=["protobuf>=99"])
+            distribution, version, dependency = ("botocore", "1.37.38", "urllib3>=2") if "s3" in features else (
+                "grpcio-tools", "1.70.0", "protobuf>=99")
+            target = output / (distribution.replace("-", "_") + "-" + version + "-py3-none-any.whl")
+            write_wheel(target, distribution, version, requires_dist=[dependency])
             for item in manifest["files"]:
                 if item["filename"] == target.name:
                     item.update(sha256=wheelhouse.file_sha256(target), size_bytes=target.stat().st_size)
@@ -90,12 +93,22 @@ raise SystemExit("unexpected Python invocation")
             for item in manifest["files"]:
                 digest.update((item["sha256"] + "  " + item["filename"] + "\n").encode())
             manifest["aggregate_sha256"] = "sha256:" + digest.hexdigest()
+        if fault == "downgrade":
+            manifest["schema_version"] = "3.1"
+        if fault == "version":
+            next(item for item in manifest["files"] if item["distribution"] == "boto3")["version"] = "1.37.37"
         wheelhouse.write_new_manifest(path, manifest)
         reviewed = wheelhouse.file_sha256(path)
         if fault == "manifest-bytes":
             path.write_bytes(path.read_bytes() + b" ")
+        wheel_name = "boto3-1.37.38-py3-none-any.whl" if "s3" in features else "grpcio-1.70.0-py3-none-any.whl"
         if fault == "wheel-bytes":
-            (output / "grpcio-1.70.0-py3-none-any.whl").write_bytes(b"corrupt")
+            (output / wheel_name).write_bytes(b"corrupt")
+        if fault == "missing-wheel":
+            (output / wheel_name).unlink()
+        if fault == "lock-bytes":
+            feature_lock = lock.with_name("requirements-s3-py38.lock")
+            feature_lock.write_bytes(feature_lock.read_bytes() + b"\n# changed identity\n")
         args = [arg for feature in features for arg in ("--feature", feature)] if extra_args is None else extra_args
         if fault == "install-failure":
             environment["DSNNML_TEST_INSTALL_FAIL"] = "grpc"
@@ -120,7 +133,8 @@ raise SystemExit("unexpected Python invocation")
     return run
 
 
-@pytest.mark.parametrize("features", [[], ["grpc"], ["fmu"], ["optuna"],
+@pytest.mark.parametrize("features", [["s3"], ["grpc", "s3"], ["optuna", "s3"], ["grpc", "optuna", "s3"],
+    [], ["grpc"], ["fmu"], ["optuna"],
     ["grpc", "fmu"], ["optuna", "grpc"], ["fmu", "optuna"], ["optuna", "grpc", "fmu"]])
 def test_offline_shell_installs_only_the_explicit_profile_locks(offline_flow, features):
     result, calls = offline_flow(features)
@@ -139,7 +153,7 @@ def test_offline_shell_installs_only_the_explicit_profile_locks(offline_flow, fe
 
 
 @pytest.mark.parametrize("args", [
-    ["--feature", "unknown"], ["--feature", "grpc", "--feature", "grpc"],
+    ["--feature", "unknown"], ["--feature", "s3"], ["--feature", "grpc", "--feature", "grpc"],
     ["--manifest", "unreviewed.json"], ["--lock-file", "other.lock"],
     ["--expected-manifest-sha256", "sha256:" + "0" * 64], ["--feature"],
     ["--feature", "../../outside"], [],
@@ -163,7 +177,8 @@ def test_offline_gates_prevent_runtime_install_on_invalid_delivery(offline_flow,
         assert installs == []
 
 
-@pytest.mark.parametrize("features", [[], ["grpc"], ["fmu"], ["optuna"],
+@pytest.mark.parametrize("features", [["s3"], ["grpc", "s3"], ["optuna", "s3"], ["grpc", "optuna", "s3"],
+    [], ["grpc"], ["fmu"], ["optuna"],
     ["grpc", "fmu"], ["optuna", "grpc"], ["fmu", "optuna"], ["optuna", "grpc", "fmu"]])
 def test_offline_docker_threads_selection_through_gates_and_installation(offline_flow, features):
     result, calls = offline_flow(features, mode="docker")
@@ -175,7 +190,7 @@ def test_offline_docker_threads_selection_through_gates_and_installation(offline
         ["requirements-service-py38.lock"] + ["requirements-" + feature + "-py38.lock" for feature in features])
 
 
-@pytest.mark.parametrize("values", [[], ["unknown"], ["grpc", "grpc"], ["../grpc"],
+@pytest.mark.parametrize("values", [[], ["unknown"], ["s3"], ["grpc", "grpc"], ["../grpc"],
     ["--manifest", "unreviewed"], ["grpc;", "exit", "0"], ["$(touch", "outside)"], ["*"]])
 def test_offline_docker_rejects_unapproved_selection_before_pip(offline_flow, values):
     result, calls = offline_flow(["grpc"], extra_args=values, mode="docker")
@@ -199,3 +214,25 @@ def test_installation_never_expands_the_verified_dependency_set(offline_flow, mo
     installs = [call for call in calls if call[:3] == ["-m", "pip", "install"]]
     assert installs
     assert all("--no-index" in call and "--no-deps" in call for call in installs)
+
+
+@pytest.mark.parametrize("mode", ["shell", "docker"])
+@pytest.mark.parametrize("fault", ["manifest-bytes", "wheel-bytes", "missing-wheel", "lock-bytes", "version", "downgrade", "dependency-conflict"])
+def test_s3_command_flow_refuses_invalid_candidates_before_runtime_install(offline_flow, mode, fault):
+    result, calls = offline_flow(["s3"], fault=fault, mode=mode)
+    assert result.returncode != 0
+    installs = [call for call in calls if call[:3] == ["-m", "pip", "install"]]
+    if fault == "dependency-conflict":
+        assert "dependency version conflict" in result.stderr
+        assert len(installs) == 1 and "packaging==26.2" in installs[0]
+    else:
+        assert installs == []
+
+
+@pytest.mark.parametrize("mode", ["shell", "docker"])
+@pytest.mark.parametrize("selected", [[], ["grpc"], ["s3", "s3"], ["fmu", "s3"]])
+def test_s3_selection_is_required_and_fmu_is_not_admitted(offline_flow, mode, selected):
+    args = selected if mode == "docker" else [value for item in selected for value in ("--feature", item)]
+    result, calls = offline_flow(["s3"], extra_args=args, mode=mode)
+    assert result.returncode != 0
+    assert not any(call[:2] == ["-m", "pip"] for call in calls)

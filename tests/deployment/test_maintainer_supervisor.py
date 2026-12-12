@@ -1,9 +1,9 @@
 """Maintainer commands are the test surface; no training or image building."""
 import json
-from pathlib import Path
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 

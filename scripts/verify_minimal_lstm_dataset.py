@@ -2,6 +2,7 @@
 """Run the generated minimal LSTMBlackbox dataset through the real HTTP chain."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import hashlib
@@ -26,7 +27,7 @@ DEFAULT_REQUEST = (
 )
 
 
-def _wait_terminal(client: TestClient, job_id: str, timeout: float) -> dict[str, Any]:
+def _wait_terminal(client: TestClient, job_id: str, timeout: float) -> _typing.Dict[str, Any]:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         response = client.get(f"/jobs/{job_id}")
@@ -46,8 +47,8 @@ def verify(
     jobs_dir: Path,
     timeout: float,
     device: str = "cpu",
-    candidate_request: Path | None = None,
-) -> dict[str, Any]:
+    candidate_request: _typing.Union[Path, None] = None,
+) -> _typing.Dict[str, Any]:
     request = json.loads(request_path.read_text(encoding="utf-8"))
     request["device"] = device
     request["idempotency_key"] = request["idempotency_key"] + "-" + device.replace(":", "-")

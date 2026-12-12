@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import stat
 import zipfile
 from pathlib import Path
 from typing import Dict, Iterable, List
@@ -33,6 +34,18 @@ ROOT_DIRS = (
     "scripts",
     "tests",
 )
+# Only reviewed text, never recurse through local datasets or Run evidence.
+BENCHMARK_FILES = (
+    "benchmark/.gitignore",
+    "benchmark/README.md",
+    "benchmark/annulus-field/README.md",
+    "benchmark/cifar100/README.md",
+    "benchmark/etth1/README.md",
+    "benchmark/pdebench-cnn/README.md",
+    "benchmark/sac-linear/README.md",
+    "benchmark/skab/README.md",
+    "benchmark/swat-a1/README.md",
+)
 EXCLUDED_PARTS = {
     "__pycache__",
     ".pytest_cache",
@@ -40,6 +53,8 @@ EXCLUDED_PARTS = {
     ".git",
     ".venv",
     ".venv38",
+    ".venv312",
+    ".runtime312",
 }
 FIXED_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 
@@ -49,18 +64,73 @@ def _sha256(data: bytes) -> str:
 
 
 def collect_files(root: Path) -> List[Path]:
-    files = [root / name for name in ROOT_FILES]
-    for directory in ROOT_DIRS:
-        files.extend(path for path in (root / directory).rglob("*") if path.is_file())
+    root = validate_source_root(root)
     selected = []
-    for path in files:
+
+    def visit(path):
         relative = path.relative_to(root)
-        if not path.is_file() or EXCLUDED_PARTS.intersection(relative.parts):
-            continue
+        if EXCLUDED_PARTS.intersection(relative.parts):
+            return  # Existing cache/environment exclusions are not release inputs.
+        mode = _source_mode(path)
+        if mode is None:
+            return
+        if sensitive(relative):
+            raise ValueError("sensitive/runtime file in source allowlist: " + relative.as_posix())
+        if stat.S_ISDIR(mode):
+            for child in sorted(path.iterdir()):
+                visit(child)
+            return
+        if not stat.S_ISREG(mode):
+            raise ValueError("source input must be a regular file: " + relative.as_posix())
         if path.suffix in {".pyc", ".pyo"}:
-            continue
+            return
         selected.append(path)
+
+    for name in ROOT_FILES + ROOT_DIRS:
+        visit(root / name)
+    for name in BENCHMARK_FILES:
+        path = root / name
+        # Validate ancestors from the outside in, before touching the child.
+        for parent in reversed(Path(name).parents):
+            if parent.parts:
+                mode = _source_mode(root / parent)
+                if mode is not None and not stat.S_ISDIR(mode):
+                    raise ValueError("benchmark guide requires plain directories")
+        mode = _source_mode(path)
+        if mode is not None:
+            if not stat.S_ISREG(mode):
+                raise ValueError("benchmark guide must be a regular file: " + name)
+            selected.append(path)
     return sorted(set(selected), key=lambda item: item.relative_to(root).as_posix())
+
+
+def sensitive(path: Path) -> bool:
+    """Shared offline/source policy; path screening is not content approval."""
+    parts = [part.casefold() for part in path.parts]
+    return (any(part in {"outputs", "jobs", "checkpoints", ".git", ".aws", ".ssh",
+                        ".codex", ".agents", ".claude", "signing-key", "supervisor.sock"}
+                or part.startswith(".maintainer-")
+                or (part.startswith(".env") and part != ".env.example") for part in parts)
+            or path.suffix.lower() in {".pem", ".key", ".p12", ".pfx", ".db", ".sqlite", ".sqlite3", ".pt", ".pth", ".log"})
+
+
+def _source_mode(path: Path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 1024:
+        raise ValueError("symlink/reparse point refused in source input: " + str(path))
+    return info.st_mode
+
+
+def validate_source_root(root: Path) -> Path:
+    root = Path(root).absolute()
+    for path in [root] + list(root.parents):
+        mode = _source_mode(path)
+        if mode is None or not stat.S_ISDIR(mode):
+            raise ValueError("source root requires existing plain directories")
+    return root
 
 
 def _zip_info(name: str) -> zipfile.ZipInfo:
@@ -76,7 +146,7 @@ def validate_output_path(root: Path, output: Path) -> None:
     output = output.resolve()
     # Reject future input paths too, not just already-existing collected files.
     # Otherwise the first build silently adds its own archive to the source tree.
-    if (output in {root / name for name in ROOT_FILES}
+    if (output in {root / name for name in ROOT_FILES + BENCHMARK_FILES}
             or any(output == root / name or root / name in output.parents for name in ROOT_DIRS)):
         raise ValueError("output archive must be outside release input paths")
 
@@ -111,7 +181,7 @@ def _validate_reference_catalog(payloads) -> None:
 
 
 def build_bundle(root: Path, output: Path) -> Dict[str, object]:
-    root = root.resolve()
+    root = validate_source_root(root)
     output = output.resolve()
     validate_output_path(root, output)
     files = collect_files(root)

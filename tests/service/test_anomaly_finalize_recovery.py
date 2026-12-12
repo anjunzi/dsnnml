@@ -167,12 +167,12 @@ def test_checkpoint_cleanup_failure_cannot_reverse_committed_success(tmp_path, m
     cleared_after_success = []
     real_clear = RunCheckpointStore.clear
 
-    def fail_cleanup(store):
+    def fail_cleanup(store, *, access_guard=None):
         if store.component == "TransformerAnomalyDetector":
             info = ProductionOrderRepository(jobs).get_run(store.run_id)
             cleared_after_success.append(info["status"])
             raise OSError("injected checkpoint cleanup failure")
-        return real_clear(store)
+        return real_clear(store, access_guard=access_guard)
 
     monkeypatch.setattr(RunCheckpointStore, "clear", fail_cleanup)
     app = create_app(jobs_dir=jobs, runner=_inline_runner())
@@ -234,7 +234,15 @@ def test_delivery_only_retry_persists_its_own_epoch_before_another_finalization_
         assert not _epoch_manifests(jobs, final_id)
         assert len(_epoch_manifests(jobs, source_id)) == 1
         assert len(_epoch_manifests(jobs, middle_id)) == 1
-        assert CheckpointIndex(jobs).epoch_count() == 2
+        # Strict retries keep direct progress but do not register global fallback
+        # pointers. Only the original ordinary Run is indexed in this session.
+        assert CheckpointIndex(jobs).epoch_count() == 1
+        assert not [
+            item
+            for item in client.get(f"/jobs/{final_id}/events").json()
+            if item["event"] == "epoch"
+        ]
+        assert client.get(f"/jobs/{final_id}/model").status_code == 200
 
 
 def test_success_cleanup_leaves_other_component_epochs_untouched(tmp_path, monkeypatch):

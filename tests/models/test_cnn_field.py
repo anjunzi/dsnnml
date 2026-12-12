@@ -3,11 +3,11 @@
 
 验证：特征向量/回归输出形状、空间场回归可学习（R²>0.9）、ONNX 友好、多通道。
 """
-
 import numpy as np
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.cnn_field import CNNFieldConfig, CNNFieldEncoder
 
 
@@ -79,7 +79,7 @@ class TestONNXFriendly:
         import onnx  # noqa: F401
         m = CNNFieldEncoder(_cfg(channels=(8, 16, 16), n_out=2)).eval()
         path = tmp_path / "cnn.onnx"
-        torch.onnx.export(m, (torch.randn(1, 1, 8, 8),), str(path),
+        torchscript_export(m, (torch.randn(1, 1, 8, 8),), str(path),
                           input_names=["field"], output_names=["out"],
                           dynamic_axes={"field": {0: "b"}, "out": {0: "b"}},
                           opset_version=18, dynamo=False)

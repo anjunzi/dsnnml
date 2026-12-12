@@ -11,7 +11,8 @@ import pytest
 from scripts import environment_reuse as reuse
 from scripts import split_delivery as split
 from scripts.split_delivery_verify import checksum_text, inventory, sha, verify_package
-from tests.deployment.test_split_delivery import environment, cli as verify_cli
+from tests.deployment.test_split_delivery import cli as verify_cli
+from tests.deployment.test_split_delivery import environment
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -45,6 +46,9 @@ def case(tmp_path):
     for path in (ROOT / "deployment/docker").iterdir():
         if path.name.startswith("requirements") and path.suffix == ".lock" or path.name.startswith("Dockerfile.runtime") or path.name == "Dockerfile.application":
             shutil.copyfile(path, source / "deployment/docker" / path.name)
+    (source / "deployment/validation").mkdir()
+    shutil.copyfile(ROOT / "deployment/validation/requirements-s3-py38.txt",
+                    source / "deployment/validation/requirements-s3-py38.txt")
     result = split.seal(baseline, "dsnnml_release", environment_sha256=pin,
                         environment_images={k: v["image_id"] for k, v in runtime["images"].items()},
                         source_commit="a" * 40)
@@ -91,6 +95,73 @@ def test_software_version_alone_does_not_require_new_environment(case):
     path.write_text(path.read_text(encoding="utf-8").replace('"0.1.16"', '"0.1.17"'), encoding="utf-8")
     case["version"] = "REL-0.1.17-20261114.1"
     assert reuse.check(**case)["reusable"]
+
+
+def test_independent_s3_lock_change_requires_environment_review(case):
+    """Declared extras alone do not bind their separately pinned dependencies."""
+    name = "deployment/validation/requirements-s3-py38.txt"
+    path = case["source"] / name
+    path.write_text(path.read_text(encoding="utf-8").replace("jmespath==1.0.1", "jmespath==1.0.0"), encoding="utf-8")
+    before = inventory(case["environment"])
+    result = run_cli(case)
+    assert result.returncode == 2, result.stdout + result.stderr
+    report = json.loads(result.stdout)
+    assert report["reusable"] is False
+    assert "runtime_input:" + name in report["differences"]
+    assert inventory(case["environment"]) == before
+
+
+def test_s3_offline_lock_changes_require_review_without_mutating_environment(case):
+    name = "deployment/docker/requirements-s3-py38.lock"
+    path = case["source"] / name
+    path.write_text(path.read_text(encoding="utf-8").replace("jmespath==1.0.1", "jmespath==1.0.0"), encoding="utf-8")
+    before = inventory(case["environment"])
+    report = reuse.check(**case)
+    assert report["reusable"] is False and report["decision"] == "review_required"
+    assert "runtime_input:" + name in report["differences"]
+    assert inventory(case["environment"]) == before
+
+
+def test_release_selection_keeps_s3_contract_and_lock_without_creating_an_archive():
+    from scripts.build_release_bundle import collect_files
+
+    names = {path.relative_to(ROOT).as_posix() for path in collect_files(ROOT)}
+    assert {"deployment/docker/requirements-s3-py38.lock",
+            "contracts/python-wheelhouse-s3-manifest.schema.json"} <= names
+
+
+@pytest.mark.parametrize("change", ["new_profile", "removed_profile", "retained_python312"])
+def test_independent_profile_inventory_is_scoped_and_fail_closed(case, change):
+    root = case["source"] / "deployment/validation"
+    name = "deployment/validation/requirements-s3-py38.txt"
+    if change == "removed_profile":
+        (case["source"] / name).unlink()  # Only this test's synthetic candidate.
+    else:
+        name = "deployment/validation/requirements-" + (
+            "extra-py38.txt" if change == "new_profile" else "s3-py312.txt")
+        (case["source"] / name).write_text("synthetic-dependency==1.0\n", encoding="utf-8")
+    assert root.is_dir()
+    result = run_cli(case)
+    report = json.loads(result.stdout)
+    assert result.returncode == (0 if change == "retained_python312" else 2), report
+    if change == "retained_python312":
+        assert report["reusable"] and name not in report["runtime_inputs"]
+    else:
+        assert report["reusable"] is False
+        assert "runtime_input:" + name in report["differences"]
+
+
+def test_python312_environment_identity_cannot_be_reused_by_python38(case):
+    registry = reuse.read_json(case["catalog"])
+    registry["environment"]["delivery_version"] = "ENV-PY312-LINUX-AMD64-20261122.1"
+    registry["release"]["requires_environment_version"] = registry["environment"]["delivery_version"]
+    write(case["catalog"], registry)
+    case["catalog_pin"] = sha(case["catalog"])
+    result = run_cli(case)
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["reusable"] is False
+    assert "unsupported environment version" in report["error"]
 
 
 def test_package_and_module_versions_must_agree(case):
@@ -197,7 +268,7 @@ def test_wheel_dependency_metadata_must_match_baseline(tmp_path):
     def wheel(path, version, dep):
         with zipfile.ZipFile(path, "w") as output:
             output.writestr("dsnnml-" + version + ".dist-info/METADATA",
-                "Name: dsnnml\nVersion: " + version + "\nRequires-Python: >=3.8\nRequires-Dist: " + dep + "\n")
+                "Name: dsnnml\nVersion: " + version + "\nRequires-Python: >=3.12\nRequires-Dist: " + dep + "\n")
     base, new = tmp_path / "wheel/base.whl", tmp_path / "new.whl"
     wheel(base, "0.1.16", "numpy>=1.24")
     wheel(new, "0.1.17", "numpy>=1.24")
@@ -240,7 +311,7 @@ def test_release_builder_carries_gate_and_preserves_partial_failures(case, tmp_p
         with zipfile.ZipFile(path, "x") as archive:
             archive.writestr("dsnnml/__init__.py", payload)
             archive.writestr("dsnnml-0.1.16.dist-info/METADATA",
-                "Name: dsnnml\nVersion: 0.1.16\nRequires-Python: >=3.8\nRequires-Dist: " + dep + "\n")
+                "Name: dsnnml\nVersion: 0.1.16\nRequires-Python: >=3.12\nRequires-Dist: " + dep + "\n")
     (case["baseline"] / "wheel").mkdir()
     wheel(case["baseline"] / "wheel/base.whl", (case["baseline"] / "source/dsnnml/__init__.py").read_bytes())
     registry = reuse.read_json(case["catalog"])

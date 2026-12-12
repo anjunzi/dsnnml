@@ -9,13 +9,7 @@ from dsnnml.domain.lstm_architecture import (
     lstm_definition_schema,
     validate_lstm_definition,
 )
-
-
-def draft():
-    return {"schema_version": "1.0", "component_id": "custom:lstm-small",
-            "component_version": "1", "display_name": "小型时序组件",
-            "base_component": "LSTMBlackbox", "architecture": {
-                "contract": "lstm-stacked-v1", "hidden_dims": [8, 4], "dropout": 0}}
+from tests.domain.lstm_sample import draft
 
 
 def test_identity_owned_and_canonical():

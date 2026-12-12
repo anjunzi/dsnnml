@@ -1,4 +1,5 @@
 """A canceled or failed build must not publish or replace an FMU."""
+from dsnnml.export.torchscript import torchscript_export
 
 import numpy as np
 import pytest
@@ -11,7 +12,7 @@ pytestmark = pytest.mark.skipif(not available(), reason="optional real FMU build
 
 
 def model(path):
-    torch.onnx.export(torch.nn.Linear(2, 1).eval(), torch.zeros(1, 2), str(path),
+    torchscript_export(torch.nn.Linear(2, 1).eval(), torch.zeros(1, 2), str(path),
                       input_names=["x"], output_names=["y"])
 
 

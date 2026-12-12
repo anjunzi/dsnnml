@@ -5,17 +5,22 @@ Preparation hashes inputs; it does not confer runtime or production qualificatio
 import argparse
 import hashlib
 import json
-import os
-from pathlib import Path, PurePosixPath
 import re
 import shutil
 import stat
 import subprocess
 import tarfile
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path, PurePosixPath
 
-from scripts.build_release_bundle import build_bundle, collect_files, validate_output_path
+from scripts.build_release_bundle import (
+    build_bundle,
+    collect_files,
+    sensitive,
+    validate_output_path,
+    validate_source_root,
+)
 from scripts.verify_wheelhouse_bootstrap import _profiles
 
 
@@ -73,13 +78,6 @@ def inventory(root):
     return result
 
 
-def sensitive(path):
-    return (any(p in {"outputs", "jobs", "checkpoints", ".git", ".aws", ".codex", ".agents"}
-                or p in {"signing-key", "supervisor.sock"} or p.startswith(".maintainer-")
-                or (p.startswith(".env") and p != ".env.example") for p in path.parts)
-            or path.suffix.lower() in {".pem", ".key", ".p12", ".pfx", ".db", ".sqlite", ".sqlite3", ".pt", ".pth", ".log"})
-
-
 def git_identity(root):
     def git(*args):
         return subprocess.check_output(["git", "-c", "safe.directory=" + root.as_posix(), *args],
@@ -132,6 +130,9 @@ def sample_payload(archive):
 def config_inputs(config, source):
     if set(config) != {"schema_version", "python_base", "cpu", "cuda", "samples"} or config["schema_version"] != "1.0":
         raise ValueError("unsupported delivery configuration")
+    cudnn_version = config["cuda"].get("cudnn_version")
+    if type(cudnn_version) is not int or not 0 < cudnn_version <= 99999999:
+        raise ValueError("cuda.cudnn_version requires a reviewed positive integer runtime version (1..99999999)")
     base = config["python_base"]
     if set(base) != {"reference", "image_id"} or not re.fullmatch(r"sha256:[0-9a-f]{64}", base["image_id"]):
         raise ValueError("base image identity required")
@@ -190,7 +191,7 @@ def config_inputs(config, source):
 
 
 def prepare(root, config_path, config_sha256, output, allow_uncommitted=False):
-    root, output = Path(root).resolve(), Path(output).absolute()
+    root, output = validate_source_root(root), Path(output).absolute()
     validate_output_path(root, output)
     if output.exists():
         raise ValueError("output already exists; use a fresh directory")
@@ -284,6 +285,7 @@ def build(delivery, expected, dry_run=False):
         "--build-arg", "DSNNML_CPU_IMAGE=" + tags["cpu"],
         "--build-arg", "CUDA_MANIFEST_SHA256=" + config["cuda"]["manifest_sha256"],
         "--build-arg", "CUDA_LOCK_SHA256=" + config["cuda"]["lock_sha256"],
+        "--build-arg", "CUDNN_VERSION=" + str(config["cuda"]["cudnn_version"]),
         "-f", str(context / "deployment/docker/Dockerfile.gpu.offline"), "-t", tags["gpu"], str(context)]]
     if dry_run:
         return dict(executed=False, commands=commands, tags=tags, production_approved=False)
@@ -365,7 +367,7 @@ def import_delivery(package, expected, output):
 
 
 def runtime_receipts(plan, built, receipts):
-    from scripts.run_offline_image_acceptance import GRPC, GPU, stop_selections
+    from scripts.run_offline_image_acceptance import GPU, GRPC, stop_selections
     required = {("cpu", "grpc"), ("gpu", "grpc"), ("cpu", "cpu-stop"),
                 ("gpu", "gpu-stop"), ("gpu", "gpu"), ("cpu", "linux-fence")}
     identities = {v["image_id"]: k for k, v in built["images"].items()}

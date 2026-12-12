@@ -31,9 +31,10 @@ def test_http_without_model_or_device_or_order(tmp_path, monkeypatch, mode):
         assert result["valid"] and result["shape_status"] == "data_dependent"
         assert result["nodes"][0]["call"] is None
         assert result["nodes"][0]["internal_calls"]["lstm"]["parameter_count"] is None
+        # Compare the Shape call before independent list queries open SQLite WAL readers.
+        assert before == {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
         assert client.get("/jobs").json()["jobs"] == []
         assert client.get("/production-orders").json()["orders"] == []
-        assert before == {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
 
 
 def test_error_location_and_adapter_schema(tmp_path):

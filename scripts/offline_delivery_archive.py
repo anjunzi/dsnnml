@@ -1,9 +1,9 @@
 """Verify OCI docker-save bytes and exact tag roots without a Docker daemon."""
 import hashlib
 import json
-from pathlib import PurePosixPath
 import re
 import tarfile
+from pathlib import PurePosixPath
 
 
 def verify_archive(path, images):

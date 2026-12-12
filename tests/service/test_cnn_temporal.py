@@ -1,5 +1,4 @@
 """Tiny CPU compute-path proof, not production/recovery acceptance."""
-
 import copy
 import json
 
@@ -9,6 +8,7 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.cnn_features import FrozenCNNFeatures
 from dsnnml.models.cnn_temporal import FrozenCNNLSTM
 from dsnnml.service.app import create_app
@@ -61,7 +61,7 @@ def test_minimal_train_only_lstm_and_complete_physical_onnx_parity(tmp_path, cus
     cached.sum().backward()
     assert features.grad is None
     path = tmp_path / "cnn_lstm.onnx"
-    torch.onnx.export(network, histories[:1], str(path), input_names=["grid_history"], output_names=["next_targets"],
+    torchscript_export(network, histories[:1], str(path), input_names=["grid_history"], output_names=["next_targets"],
         dynamic_axes={"grid_history": {0: "batch"}, "next_targets": {0: "batch"}}, opset_version=17)
     session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
     for count in (1, 2, 3):

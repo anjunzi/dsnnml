@@ -194,6 +194,9 @@ def test_pre_snapshot_completed_contract_is_not_reused(tmp_path, monkeypatch):
     from tests.service.test_anomaly_cache_version import _job_context
 
     body = request(tmp_path)
+    # This direct runner fixture bypasses HTTP order creation, but its real
+    # decoder still requires the original synthetic order identity.
+    body["order_id"] = "synthetic-old-graph-contract"
     runner = inline_runner()
     workspace = tmp_path / "run"
     first = _job_context(workspace, body)

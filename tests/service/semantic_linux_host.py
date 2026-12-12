@@ -2,10 +2,10 @@
 
 import json
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -14,6 +14,7 @@ def main():
     from scripts.grpc_process_policy import configure_standalone_linux_grpc
     configure_standalone_linux_grpc()
     import uvicorn
+
     from dsnnml.service.app import create_app
     from tests.service.semantic_process_boundary import chain_command, worker_command
 

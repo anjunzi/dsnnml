@@ -9,14 +9,17 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
+from dsnnml.service import ordinary_process_authority as ordinary
 from dsnnml.service.app import create_app
-from dsnnml.service.node_execution_backend import NodeExecutionBackendRegistry, NodeProcessExecutionBackend
+from dsnnml.service.node_execution_backend import (
+    NodeExecutionBackendRegistry,
+    NodeProcessExecutionBackend,
+)
 from dsnnml.service.order_repository import ProductionOrderRepository
 from dsnnml.service.runner import DefaultJobRunner
-from dsnnml.service import ordinary_process_authority as ordinary
 from tests.service.test_cnn_api import _dataset, _request, _wait
-from tests.service.test_onnx_service_exit import _registry
 from tests.service.test_onnx_import_hard_exit import _preserved_files
+from tests.service.test_onnx_service_exit import _registry
 from tests.service.test_restart_stop_fence_api import _storage_fault
 
 

@@ -7,13 +7,12 @@ from fastapi.testclient import TestClient
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.app import create_app
-from dsnnml.service.node_worker import NodeProcessExecutor
-from dsnnml.training.resume_checkpoint import RunCheckpointStore
+from tests.service.sac_candidate_fault import install as candidate_fault
 from tests.service.supervised_checkpoint_fault import configure
 from tests.service.supervised_checkpoint_fault import runner as supervised_runner
 from tests.service.test_cnn_temporal_source import files
 from tests.service.test_sac_simulation import wait
-from tests.service.test_sac_step_api import body, fail_first_step
+from tests.service.test_sac_step_api import body
 
 
 def terminal(client, job):
@@ -60,18 +59,16 @@ def test_first_step_reopen_matches_continuous(tmp_path, monkeypatch, family, can
         url, value, parent = submission(client, tmp_path, family, candidate)
         parent_before = files(jobs / parent) if parent else None
         with monkeypatch.context() as patch:
+            configure(control, mode="batch", message="test SAC first step committed")
             if candidate:
-                # SAC candidates have their separate owner/dispatch lifecycle;
-                # retain its internal fault seam rather than borrowing ordinary authority.
-                patch.setattr(NodeProcessExecutor, "execute", inline)
-                patch.setattr(RunCheckpointStore, "save", fail_first_step(RunCheckpointStore.save))
-            else:
-                configure(control, mode="batch", message="test SAC first step committed")
+                armed = candidate_fault(patch, jobs, control)
             response = client.post(url, json=value)
             assert response.status_code == 202, response.text
             source = response.json()["job_id"]
             failed = terminal(client, source)
             assert failed["status"] == "failed" and "first step committed" in failed["error"], failed
+            if candidate:
+                assert source in armed
         source_before = files(jobs / source)
     with TestClient(create_app(jobs_dir=jobs)) as client:
         if candidate:

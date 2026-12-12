@@ -5,6 +5,7 @@ FMUEmulator 单元测试
 注意：这些测试需要 ONNX step model 文件存在。
 测试通过临时目录中的 fixture 创建真实 ONNX 文件。
 """
+from dsnnml.export.torchscript import torchscript_export
 
 
 import pytest
@@ -193,7 +194,7 @@ def surrogate_onnx_path(tmp_path_factory) -> str:
         def forward(self, cond):
             return self.lin(cond)
 
-    torch.onnx.export(
+    torchscript_export(
         _Recon().eval(), (torch.zeros(1, _COND_DIM),), str(path),
         input_names=["cond"], output_names=["field"],
         dynamic_axes={"cond": {0: "batch"}, "field": {0: "batch"}},

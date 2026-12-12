@@ -2,6 +2,7 @@
 """Generate a minimal dataset for the fixed POD+LSTM+RBF FieldSurrogate."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import hashlib
@@ -29,7 +30,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _array_manifest(value: np.ndarray, description: str) -> dict[str, Any]:
+def _array_manifest(value: np.ndarray, description: str) -> _typing.Dict[str, Any]:
     return {
         "shape": list(value.shape),
         "dtype": str(value.dtype),
@@ -53,7 +54,7 @@ def _field(conditions: np.ndarray, coordinates: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(values, dtype=np.float32)
 
 
-def generate(output_dir: Path, samples: int, seed: int) -> dict[str, Path]:
+def generate(output_dir: Path, samples: int, seed: int) -> _typing.Dict[str, Path]:
     if type(samples) is not int or samples < 14:
         raise ValueError(
             "samples must be at least 14 so the 0.70/0.15/0.15 temporal split "
@@ -157,6 +158,7 @@ def generate(output_dir: Path, samples: int, seed: int) -> dict[str, Path]:
         "checksum": "sha256:" + checksum,
         "version": "v1",
         "metadata": {
+            "contract_id": "temporal-field-surrogate-v1",
             "samples": samples,
             "condition_columns": conditions.shape[1],
             "coarse_nodes": coarse_coords.shape[0],
@@ -173,7 +175,7 @@ def generate(output_dir: Path, samples: int, seed: int) -> dict[str, Path]:
         "device": "cpu",
         "delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
         "requested_delivery_format": "onnx",
-        "idempotency_key": "minimal-field-surrogate-" + checksum[:16],
+        "idempotency_key": "minimal-field-surrogate-contract-v1-" + checksum[:16],
     }
     request_path.write_text(
         json.dumps(request, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

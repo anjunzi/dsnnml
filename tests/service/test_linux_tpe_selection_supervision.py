@@ -169,7 +169,7 @@ def _selected_export_uncommitted_cancellation(context):
     return _selected_export_uncommitted(context, "canceled")
 
 
-def _export_owner(directory, kind, outcome="interrupted", reason_style=None, terminal_kind="exported"):
+def _export_owner(directory, kind, outcome="interrupted", reason_style=None, terminal_kind="exported", settle_success=False):
     from dsnnml.domain.cancellation import CancellationRequested
     from dsnnml.service import tpe_root_dispatch as dispatch
     from dsnnml.service.node_worker import NodeWorkerError
@@ -200,7 +200,8 @@ def _export_owner(directory, kind, outcome="interrupted", reason_style=None, ter
     owner = TPEExportStopRecorder(repo, request, order, reserved)
     (jobs / "export-run.json").write_text(json.dumps(root.name))
     worker = {"interrupted": _selected_export_pause, "failed": _selected_export_failure,
-              "canceled": _selected_export_cancellation, "commit_uncertain": _selected_export_uncommitted}[outcome]
+              "canceled": _selected_export_cancellation, "commit_uncertain": _selected_export_uncommitted,
+              "exported": _selected_export}[outcome]
     if outcome == "commit_uncertain":
         worker = {"exported": _selected_export_uncommitted, "failed": _selected_export_uncommitted_failure,
                   "canceled": _selected_export_uncommitted_cancellation}[terminal_kind]
@@ -211,10 +212,191 @@ def _export_owner(directory, kind, outcome="interrupted", reason_style=None, ter
     try:
         dispatch._execute(request, worker, owner, budget["remaining_seconds"], None)
     except (CancellationRequested, NodeWorkerError):
-        if outcome == "interrupted":
+        if outcome in {"interrupted", "exported"}:
             raise
         assert owner.recorded and "tpe_export_settlement" not in repo.get_run(root.name)
         _wait(request)  # Original response and guardian stop exist; owner not settled yet.
+    else:
+        assert outcome == "exported" and owner.recorded
+        assert repo.get_run(root.name)["tpe_delivery_reservation"]["phase"] == "exported"
+        assert "tpe_export_settlement" not in repo.get_run(root.name)
+        if settle_success:
+            from dsnnml.service.tpe_export_supervision import settle_export_supervision
+
+            settle_export_supervision(repo, request, order)
+        _wait(request)  # Successful worker returned; original service is not yet settled.
+
+
+@pytest.mark.parametrize("kind", ["root", "child"])
+@pytest.mark.parametrize("settled", [False, True])
+def test_successful_export_owner_exit_before_settlement_preserves_successful_work(
+        tmp_path, monkeypatch, kind, settled, window="owner_exit"):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from dsnnml.service.app import create_app
+    from dsnnml.service.order_repository import ProductionOrderRepository
+    from dsnnml.service.tpe_export_supervision import inspect_export_settlement
+    from dsnnml.service.tpe_manager import reconcile_unstarted
+    from dsnnml.service.tpe_selection_supervision import _request_for
+    from tests.service.test_cnn_progress_inspection import _files
+
+    owner = multiprocessing.get_context("spawn").Process(target=_export_owner,
+        args=(str(tmp_path), kind, "exported", None, "exported", settled))
+    owner.start()
+    try:
+        _await(lambda: (tmp_path / "export-run.json").exists(), limit=120)
+        root = tmp_path / json.loads((tmp_path / "export-run.json").read_text())
+        _await(lambda: (root / "worker-ready").exists(), limit=120)
+        repo = ProductionOrderRepository(tmp_path)
+        before, files = repo.get_run_with_order(root.name), _files(root)
+        assert before["run"]["tpe_delivery_reservation"]["phase"] == "exported"
+        assert ("tpe_export_settlement" in before["run"]) == settled
+        source = tmp_path / before["run"]["source_job_id"] if kind == "child" else None
+        ancestor = (repo.get_run_with_order(source.name), _files(source)) if source is not None else None
+        assert json.loads((root / "tpe-delivery/terminal.json").read_text())["phase"] == "exported"
+        manager = SimpleNamespace(jobs_dir=tmp_path, _orders=repo)
+        reconcile_unstarted(manager, before["run"])
+        assert repo.get_run_with_order(root.name) == before and _files(root) == files
+        owner.kill()
+        owner.join(5)
+        assert owner.exitcode is not None
+        from dsnnml.service.tpe_cancellation import request_tpe_cancellation
+
+        # Exercise an actual maintainer-bound late request, not only a malformed
+        # file. This branch must not silently reinterpret a successful export.
+        # Remove only this isolated test injection, retaining its returned proof.
+        cancel_path = root / "cancel-request.json"
+        try:
+            cancellation = request_tpe_cancellation(repo, tmp_path, root.name, reason="late after successful export")
+            assert not cancellation["reused"]
+            assert json.loads(cancel_path.read_text()) == cancellation["request"]
+            state, requested = repo.get_run_with_order(root.name), _files(root)
+            reconcile_unstarted(manager, state["run"])
+            assert repo.get_run_with_order(root.name) == state and _files(root) == requested
+        finally:
+            cancel_path.unlink()
+        intent = None
+        if window != "owner_exit":
+            from dsnnml.domain.cancellation import CancellationRequested
+            from dsnnml.service.linux_tpe_postexport import close_postexport_gap
+            from dsnnml.service.tpe_export_supervision import settle_export_supervision
+            from tests.service.test_tpe_queue import _StopAt
+
+            settle_export_supervision(repo, _request_for(root, before["order"]), before["order"])
+            with pytest.raises(CancellationRequested):
+                close_postexport_gap(repo, tmp_path, root.name, error="original owner stopped after export",
+                                     cancellation_token=_StopAt("tpe_failure_" + window))
+            assert repo.get_run(root.name)["status"] == ("failed" if window == "before_status_replace" else "running")
+            assert (root / "status.json").read_bytes() == files["status.json"]
+            intent = (root / "tpe-postexport-failure-completion/entry.json").read_bytes()
+            if window == "before_commit":
+                _check_selected_closure_transaction(repo, root, "original owner stopped after export",
+                                                    close_failure=close_postexport_gap)
+            if window == "before_status_replace":
+                from dsnnml.service.linux_tpe_postexport import inspect_closed_postexport_gap
+
+                state, pending = repo.get_run_with_order(root.name), _files(root)
+                with pytest.raises(ValueError, match="committed lifecycle"):
+                    inspect_closed_postexport_gap(repo, tmp_path, root.name)
+                assert repo.get_run_with_order(root.name) == state and _files(root) == pending
+        receipt = json.loads((root / "tpe-export-supervised-exit.json").read_text())
+        stage = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"]
+        terminal = json.loads((root / "tpe-delivery/terminal.json").read_text())
+        faults = [(stage / "recorded.json", None), (stage / "response.json", b"{}"),
+                  (root / "tpe-export-supervised-exit.json", b"{}"),
+                  (root / "tpe-delivery/terminal.json", b"{}"),
+                  (root / terminal["artifacts"]["model"]["path"], b"changed original exported model"),
+                  (root / "tpe-selection-export-budget.json", b"{}")]
+        if window == "before_status_replace":
+            faults.extend((root / "tpe-postexport-failure-completion" / name, b"{}")
+                          for name in ("entry.json", "run.json", "status.pending.json"))
+            faults.append((root / "status.json", b"{}"))
+        for path, damage in faults:
+            raw = path.read_bytes()
+            try:
+                if damage is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(damage)
+                state, damaged = repo.get_run_with_order(root.name), _files(root)
+                reconcile_unstarted(manager, state["run"])
+                assert repo.get_run_with_order(root.name) == state and _files(root) == damaged
+            finally:
+                path.write_bytes(raw)
+        for extra in (root / "cancel-request.json", root / "tpe-publication-supervision-start.json",
+                      root / ".linux-tpe-stages/unrecognized-stage"):
+            try:
+                extra.write_bytes(b"{}")
+                state, damaged = repo.get_run_with_order(root.name), _files(root)
+                reconcile_unstarted(manager, state["run"])
+                assert repo.get_run_with_order(root.name) == state and _files(root) == damaged
+            finally:
+                extra.unlink()
+        from dsnnml.service import linux_tpe_reconcile as reconciliation
+
+        for observed in ("running", "unknown"):
+            with monkeypatch.context() as patch:
+                patch.setattr(reconciliation, "observe_pod_process", lambda *args, **kwargs: {"status": observed})
+                state, damaged = repo.get_run_with_order(root.name), _files(root)
+                reconcile_unstarted(manager, state["run"])
+                assert repo.get_run_with_order(root.name) == state and _files(root) == damaged
+        if source is not None:
+            try:
+                repo.upsert_run({**ancestor[0]["run"], "changed_test_ancestor": True})
+                state, damaged = repo.get_run_with_order(root.name), _files(root)
+                reconcile_unstarted(manager, state["run"])
+                assert repo.get_run_with_order(root.name) == state and _files(root) == damaged
+            finally:
+                with repo._connect() as connection:
+                    repo._upsert_run(connection, ancestor[0]["run"])
+        if window == "before_status_replace":
+            _check_export_replica_refusals(repo, root, postexport=True)
+        app = create_app(jobs_dir=tmp_path, tpe_data_roots=[tmp_path], tpe_submission_enabled=True)
+        with TestClient(app) as client:
+            response = client.get("/jobs/" + root.name)
+            assert response.status_code == 200 and response.json()["status"] == "failed"
+            response = client.post("/cnn/tpe/jobs/" + root.name + "/retry",
+                                   json={"idempotency_key": "exported-owner-restart"})
+            assert response.status_code == 503
+            assert response.json()["error"]["code"] == "TPE_RUNTIME_UNAVAILABLE"
+            assert not app.state.manager._futures
+        final = repo.get_run(root.name)
+        from dsnnml.service.tpe_journal import _bytes
+
+        assert (root / "status.json").read_bytes() == _bytes(final)
+        if intent is not None:
+            assert (root / "tpe-postexport-failure-completion/entry.json").read_bytes() == intent
+        bill = final["tpe_export_settlement"]
+        assert bill["phase"] == bill["terminal_phase"] == "exported"
+        assert bill["settlement_performed"] and not bill["publication_authorized"]
+        assert bill["reserved_epochs"] == (2 if kind == "root" else 3)
+        if settled:
+            assert bill == before["run"]["tpe_export_settlement"]
+        assert bill["charged_seconds"] + bill["remaining_seconds"] == pytest.approx(300)
+        assert bill["charged_seconds"] > before["run"]["tpe_selection_settlement"]["charged_seconds"]
+        assert not any(key in final for key in ("tpe_publication", "tpe_publication_settlement", "tpe_completion"))
+        proof = inspect_export_settlement(repo, _request_for(root, before["order"]), before["order"])
+        assert {**proof, "settlement_performed": True} == bill
+        after = _files(root)
+        assert all(after[name] == raw for name, raw in files.items() if name != "status.json")
+        reconcile_unstarted(manager, final)
+        assert repo.get_run(root.name) == final and _files(root) == after
+        if source is not None:
+            assert (repo.get_run_with_order(source.name), _files(source)) == ancestor
+    finally:
+        if owner.is_alive():
+            owner.kill()
+            owner.join(5)
+        owner.close()
+
+
+@pytest.mark.parametrize("kind", ["root", "child"])
+@pytest.mark.parametrize("window", ["before_commit", "before_status_replace"])
+def test_successful_export_owner_exit_repairs_own_closure(tmp_path, monkeypatch, kind, window):
+    test_successful_export_owner_exit_before_settlement_preserves_successful_work(
+        tmp_path, monkeypatch, kind, False, window)
 
 
 @pytest.mark.parametrize("kind", ["root", "child"])
@@ -556,7 +738,7 @@ def _check_uncommitted_observation_required(repo, root):
             path.write_bytes(raw)
 
 
-def _check_export_replica_refusals(repo, root):
+def _check_export_replica_refusals(repo, root, *, postexport=False):
     """Consistently rewritten closure metadata is not original stop accounting."""
     import copy
     import hashlib
@@ -573,7 +755,14 @@ def _check_export_replica_refusals(repo, root):
 
     before, files = repo.get_run_with_order(root.name), _files(root)
     canceled = before["run"]["status"] == "canceled"
+    close = close_delivery_cancellation if canceled else close_delivery_failure
     directory = root / ("tpe-delivery-cancellation-completion" if canceled else "tpe-delivery-failure-completion")
+    if postexport:
+        from dsnnml.service.linux_tpe_postexport import close_postexport_gap
+
+        assert not canceled
+        close = close_postexport_gap
+        directory = root / "tpe-postexport-failure-completion"
     paths = [directory / name for name in ("entry.json", "run.json", "status.pending.json")]
     raw = [path.read_bytes() for path in paths]
     entry = json.loads(raw[0])
@@ -604,7 +793,7 @@ def _check_export_replica_refusals(repo, root):
     receipt = json.loads((root / "tpe-export-supervised-exit.json").read_text())
     marker = root / ".linux-tpe-stages" / receipt["stopped"]["linux"]["binding_sha256"] / "recorded.json"
     targets = [marker]
-    if (before["run"]["tpe_export_settlement"]["phase"] == "commit_uncertain"
+    if ((postexport or before["run"]["tpe_export_settlement"]["phase"] == "commit_uncertain")
             and before["run"]["tpe_export_settlement"]["artifacts"]):
         targets.append(root / before["run"]["tpe_export_settlement"]["artifacts"]["model"]["path"])
     for target in targets:
@@ -617,7 +806,6 @@ def _check_export_replica_refusals(repo, root):
 
         try:
             with pytest.raises((ValueError, KeyError)):
-                close = close_delivery_cancellation if canceled else close_delivery_failure
                 close(repo, root.parent, root.name, **{"reason" if canceled else "error": before["run"]["error"]},
                       cancellation_token=ChangeAtReplace())
             assert _files(root) == {**files, target.relative_to(root).as_posix(): b"{}"}
@@ -1318,7 +1506,7 @@ def _check_selected_publication_gap_cancellation(repo, request, order, budget, b
     assert repo.get_run_with_order(root.name) == original and _files(root) == files
 
 
-def _check_selected_closure_transaction(repo, root, reason, *, canceled=False, close_cancellation=None):
+def _check_selected_closure_transaction(repo, root, reason, *, canceled=False, close_cancellation=None, close_failure=None):
     from dsnnml.service.tpe_failure_completion import (
         close_delivery_cancellation,
         close_delivery_failure,
@@ -1343,7 +1531,8 @@ def _check_selected_closure_transaction(repo, root, reason, *, canceled=False, c
                 close = close_cancellation or close_delivery_cancellation
                 close(repo, root.parent, root.name, reason=reason, cancellation_token=token)
             else:
-                close_delivery_failure(repo, root.parent, root.name, error=reason, cancellation_token=token)
+                (close_failure or close_delivery_failure)(repo, root.parent, root.name,
+                                                          error=reason, cancellation_token=token)
         assert token.changed
         assert receipt.read_bytes() == b"{}"  # No silent evidence repair.
         assert repo.get_run_with_order(root.name) == before

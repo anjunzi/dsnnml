@@ -46,6 +46,14 @@ def parent_job(client, root, **kwargs):
     job = response.json()["job_id"]
     result = _wait_terminal(client, job)
     assert result["status"] == "succeeded", result.get("error")
+    # Success is published before deferred cleanup of this parent's progress.
+    # Settle this test-owned task before hashing all parent files; do not
+    # exclude checkpoints from the preservation assertion.
+    manager = client.app.state.manager
+    with manager._lock:
+        future = manager._futures.get(job)
+    if future is not None:
+        future.result(timeout=10)
     return job
 
 

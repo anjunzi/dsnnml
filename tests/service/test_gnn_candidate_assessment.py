@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.gnn_candidate_assessment import compare_gnn_models
 
 PARAMETERS = {"condition_variables": ["position", "angle"], "field_variables": ["pressure", "temperature"],
@@ -28,7 +29,7 @@ def model(path, target, *, input_width=2, output_width=8, dynamic=True, dtype=to
     with torch.no_grad():
         layer.weight.zero_()
         layer.bias.copy_(torch.tensor([target * (1 if index % 2 == 0 else 10) for index in range(output_width)]))
-    torch.onnx.export(layer, torch.zeros(1, input_width, dtype=dtype), str(path), input_names=["conditions"], output_names=["fields"],
+    torchscript_export(layer, torch.zeros(1, input_width, dtype=dtype), str(path), input_names=["conditions"], output_names=["fields"],
                       dynamic_axes={"conditions": {0: "batch"}, "fields": {0: "batch"}} if dynamic else None)
     return path.read_bytes()
 

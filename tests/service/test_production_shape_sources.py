@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dsnnml.domain.model_graph import ModelGraph
+from dsnnml.inference.storage_scope import require_independent_path
 from dsnnml.service.app import create_app
 from dsnnml.service.production_shape_sources import production_shape_sources
 from tests.service.test_cnn_temporal_graph import recipe
@@ -101,8 +102,9 @@ def test_cross_observation_mismatches_do_not_supply_source_models(tmp_path, monk
         preview["report"]["source"].pop("checkpoint_sha256")
     else:
         preview["report"]["source"].pop("structure")
-    monkeypatch.setattr(cnn_temporal_source_validation, "cnn_temporal_source_report", lambda *args: preview)
-    manager = SimpleNamespace(get=lambda _: {}, order_path=lambda _: tmp_path / "owned" / "order.json")
+    monkeypatch.setattr(cnn_temporal_source_validation, "cnn_temporal_source_report", lambda *args, **kwargs: preview)
+    manager = SimpleNamespace(get=lambda _: {}, order_path=lambda _: tmp_path / "owned" / "order.json",
+                              validate_storage_read=require_independent_path)
     result = production_shape_sources(manager, graph, bindings, reports)
     assert result["source_models"] == {}
     assert result["evidence"][0]["status"] == "warning"
@@ -120,12 +122,13 @@ def test_source_observations_are_refreshed_and_returned_structure_is_owned(tmp_p
     original = copy.deepcopy((graph.to_dict(), bindings, reports, preview))
     calls = []
 
-    def inspect(*args):
+    def inspect(*args, **kwargs):
         calls.append(args)
         return preview
 
     monkeypatch.setattr(cnn_temporal_source_validation, "cnn_temporal_source_report", inspect)
-    manager = SimpleNamespace(get=lambda _: {}, order_path=lambda _: tmp_path / "owned" / "order.json")
+    manager = SimpleNamespace(get=lambda _: {}, order_path=lambda _: tmp_path / "owned" / "order.json",
+                              validate_storage_read=require_independent_path)
     first = production_shape_sources(manager, graph, bindings, reports)
     assert first["evidence"][0]["status"] == "passed"
     assert first["evidence"][0]["weights_verified"] and first["evidence"][0]["dataset_rechecked"]
@@ -149,11 +152,12 @@ def test_source_limits_remain_visible_no_retry_or_dispatch(tmp_path, monkeypatch
 
     graph, bindings, reports, _ = case()
     calls = []
-    def fail(*args):
+    def fail(*args, **kwargs):
         calls.append(1)
         return cnn_temporal_source_validation._failure(code)
     monkeypatch.setattr(cnn_temporal_source_validation, "cnn_temporal_source_report", fail)
-    manager = SimpleNamespace(get=lambda _: {}, order_path=lambda _: tmp_path / "owned" / "order.json")
+    manager = SimpleNamespace(get=lambda _: {}, order_path=lambda _: tmp_path / "owned" / "order.json",
+                              validate_storage_read=require_independent_path)
     result = production_shape_sources(manager, graph, bindings, reports)
     assert result["source_models"] == {} and calls == [1]
     assert result["evidence"][0]["error_codes"] == [code]

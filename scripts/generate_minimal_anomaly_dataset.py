@@ -2,6 +2,7 @@
 """Generate independent synthetic windows for TransformerAnomalyDetector smoke tests."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import hashlib
@@ -25,7 +26,7 @@ SEQ_LEN = 8
 SENSORS = ["sensor_1", "sensor_2", "sensor_3"]
 
 
-def _write_json(path: Path, value: dict[str, Any]) -> None:
+def _write_json(path: Path, value: _typing.Dict[str, Any]) -> None:
     path.write_text(
         json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
@@ -52,7 +53,7 @@ def _arrays(rng, shift=0.0):
     return arrays
 
 
-def generate(output_dir: Path, seed: int = 42, *, include_candidate: bool = False) -> dict[str, Path]:
+def generate(output_dir: Path, seed: int = 42, *, include_candidate: bool = False) -> _typing.Dict[str, Path]:
     """Create 16 normal training, 8 normal calibration and 8 mixed test windows."""
     if type(seed) is not int or seed < 0:
         raise ValueError("seed must be a nonnegative integer")

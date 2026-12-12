@@ -2,6 +2,7 @@
 """Verify the offline Transformer sample in-process or through isolated loopback HTTP."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import hashlib
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from dsnnml.domain.artifacts import ArtifactRef
+from dsnnml.training.anomaly_metrics import binary_anomaly_report
 from scripts._smoke_http import smoke_client as _smoke_client
 
 DEFAULT_REQUEST = (
@@ -44,7 +46,7 @@ def _wait_terminal(client, job_id, timeout):
 def verify(
     request_path: Path, jobs_dir: Path, timeout: float, device: str = "cpu", *,
     transport: str = "in-process",
-    candidate_request: Path | None = None,
+    candidate_request: _typing.Union[Path, None] = None,
 ) -> dict:
     if transport not in {"in-process", "http"}:
         raise ValueError("transport must be in-process or http")
@@ -85,12 +87,25 @@ def verify(
         source = ArtifactRef.from_value(artifact).local_path()
         with np.load(source, allow_pickle=False) as archive:
             windows = archive["test_windows"].astype(np.float32)
+            labels = archive["test_labels"].astype(np.int64)
+            normal = archive["calibration_windows"].astype(np.float32)
         session = ort.InferenceSession(model.content, providers=["CPUExecutionProvider"])
         output = session.run(None, {"windows": windows.reshape(len(windows), -1)})[0]
         if output.shape != (len(windows), 2) or not np.isfinite(output).all():
             raise RuntimeError("invalid detector output")
-        if not np.array_equal(output[:, 1], output[:, 0] > card["extra"]["calibration"]["threshold"]):
+        calibration = card["extra"]["calibration"]
+        threshold = calibration["threshold"]
+        if not np.array_equal(output[:, 1], output[:, 0] > threshold):
             raise RuntimeError("ONNX threshold/flag mismatch")
+        normal_scores = session.run(None, {"windows": normal.reshape(len(normal), -1)})[0][:, 0]
+        expected = float(np.float32(np.quantile(normal_scores, calibration["quantile"])))
+        if (calibration["source"] != "calibration_windows_only" or calibration["sample_count"] != len(normal)
+                or not math.isclose(threshold, expected, rel_tol=1e-4, abs_tol=1e-5)):
+            raise RuntimeError("card threshold does not match the calibration-only quantile")
+        observed = binary_anomaly_report(output[:, 0], labels, threshold)
+        if any(not math.isclose(value, card["evaluation"]["summary"][key], abs_tol=1e-12)
+               for key, value in observed["metrics"].items()):
+            raise RuntimeError("ONNX held-out metrics do not match the model card")
         result = {
             **transport_info,
             "order_id": reference["order_id"], "job_id": job_id, "status": info["status"],
@@ -100,9 +115,11 @@ def verify(
             "delivery_type": capability["delivery_type"],
             "split_sizes": card["training"]["split_sizes"],
             "metrics": card["evaluation"]["summary"],
+            "threshold": threshold, "confusion_matrix": observed["confusion_matrix"],
             "acceptance_status": info["acceptance_status"],
             "onnx_bytes": len(model.content),
-            "scope": "synthetic smoke only; not engineering accuracy acceptance",
+            "scope": ("synthetic smoke only" if artifact.get("metadata", {}).get("synthetic") is True
+                      else "offline benchmark; provenance not verified") + "; not engineering accuracy acceptance",
         }
         if candidate_request is not None:
             body = json.loads(candidate_request.read_text(encoding="utf-8"))
@@ -143,6 +160,7 @@ def main() -> None:
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--candidate-request", type=Path)
+    parser.add_argument("--report", type=Path, help="write a new JSON evidence file without overwriting")
     parser.add_argument(
         "--transport", choices=("in-process", "http"), default="in-process",
         help="http starts a dedicated loopback-only uvicorn server and uses real TCP",
@@ -159,7 +177,11 @@ def main() -> None:
             args.request.resolve(), args.jobs_dir.resolve(), args.timeout, args.device,
             transport=args.transport, candidate_request=args.candidate_request,
         )
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    rendered = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
+    if args.report is not None:
+        with args.report.open("x", encoding="utf-8") as stream:
+            stream.write(rendered + "\n")
+    print(rendered)
 
 
 if __name__ == "__main__":

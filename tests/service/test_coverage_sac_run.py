@@ -74,7 +74,7 @@ def test_requested_digest_must_match_preview_before_coverage(monkeypatch):
     class Repository:
         def get_run_with_order(self, job_id):
             return {}
-    monkeypatch.setattr(coverage_sac_run, "sac_parent_preview", lambda *a: {"environment_sha256": "a" * 64})
+    monkeypatch.setattr(coverage_sac_run, "sac_parent_preview", lambda *a, **k: {"environment_sha256": "a" * 64})
     with pytest.raises(ValueError, match="environment"):
         coverage_sac_run.evaluate_sac_run_coverage(Repository(), "unused", "job", environment_sha256="b" * 64,
             member="train_initial_states", columns=[0], row_start=0, row_stop=1, parameters={})

@@ -2,6 +2,7 @@
 """Generate shared minimal inputs and four orders for reduction and ROM smoke tests."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import hashlib
@@ -40,7 +41,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _write_json(path: Path, value: dict[str, Any]) -> None:
+def _write_json(path: Path, value: _typing.Dict[str, Any]) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -62,7 +63,7 @@ def _snapshot_frame(rows: int) -> pd.DataFrame:
     )
 
 
-def _stable_lti(states: int, seed: int) -> dict[str, np.ndarray]:
+def _stable_lti(states: int, seed: int) -> _typing.Dict[str, np.ndarray]:
     if states < 5:
         raise ValueError("LTI states must be at least 5 so order=4 is a true reduction")
     rng = np.random.default_rng(seed)
@@ -77,8 +78,8 @@ def _stable_lti(states: int, seed: int) -> dict[str, np.ndarray]:
 
 
 def _artifact(
-    *, dataset_id: str, path: Path, format_name: str, checksum: str, metadata: dict[str, Any]
-) -> dict[str, Any]:
+    *, dataset_id: str, path: Path, format_name: str, checksum: str, metadata: _typing.Dict[str, Any]
+) -> _typing.Dict[str, Any]:
     return {
         "artifact_id": dataset_id,
         "uri": path.resolve().as_uri(),
@@ -95,9 +96,9 @@ def _request(
     key: str,
     component: str,
     recipe_name: str,
-    artifact: dict[str, Any],
+    artifact: _typing.Dict[str, Any],
     checksum: str,
-) -> dict[str, Any]:
+) -> _typing.Dict[str, Any]:
     recipe = yaml.safe_load((RECIPE_DIR / recipe_name).read_text(encoding="utf-8"))
     node = recipe["nodes"][0]
     if component in {"PODReducer", "DMDReducer"}:
@@ -115,6 +116,10 @@ def _request(
             }
         )
         input_port = "lti_system"
+    if component in {"PODReducer", "DMDReducer"}:
+        artifact = {**artifact, "metadata": {**artifact["metadata"], "contract_id": "field-snapshots-v1"}}
+    else:
+        artifact = {**artifact, "metadata": {**artifact["metadata"], "contract_id": "continuous-lti-v1"}}
     return {
         "name": f"Minimal {component} smoke test",
         "recipe_snapshot": recipe,
@@ -123,11 +128,11 @@ def _request(
         "created_by": "dsnnml-sample-generator",
         "device": "cpu",
         "requested_delivery_format": "bundle",
-        "idempotency_key": f"minimal-{key}-{checksum[:16]}",
+        "idempotency_key": f"minimal-{key}-contract-v1-{checksum[:16]}",
     }
 
 
-def generate(output_dir: Path, snapshot_rows: int, states: int, seed: int) -> dict[str, Path]:
+def generate(output_dir: Path, snapshot_rows: int, states: int, seed: int) -> _typing.Dict[str, Path]:
     # Validate the complete request before overwriting either shared input.
     if type(snapshot_rows) is not int or snapshot_rows < 6:
         raise ValueError("snapshot rows must be at least 6 for DMD train/holdout fitting")
@@ -166,7 +171,7 @@ def generate(output_dir: Path, snapshot_rows: int, states: int, seed: int) -> di
             "strictly_proper": bool(np.allclose(matrices["D"], 0.0)),
         },
     )
-    requests: dict[str, Path] = {}
+    requests: _typing.Dict[str, Path] = {}
     for key, (recipe_name, component) in REDUCTION_RECIPES.items():
         path = output_dir / f"production_order.{key}.local.json"
         _write_json(

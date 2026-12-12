@@ -202,6 +202,15 @@ def _production_request(**changes):
 
 def _fake_runner(ctx: JobContext) -> dict:
     """秒级写出与真实 runner 同形状的产物。"""
+    from dsnnml.training.metric_validity import build_validity, variable_evidence
+
+    # Synthetic fixture metadata, not a real numerical acceptance result. The
+    # current metric contract deliberately rejects a bare finite r2 scalar.
+    evaluation = {
+        "summary": {"r2": 0.91},
+        "per_variable": {"thrust": {"r2": 0.91}},
+        "metric_validity": build_validity({"thrust": variable_evidence(4, 0, False, True)}),
+    }
     ctx.events_path.parent.mkdir(parents=True, exist_ok=True)
     lines = [
         {"event": "run_start", "job_id": ctx.job_id, "epochs": 2},
@@ -213,7 +222,7 @@ def _fake_runner(ctx: JobContext) -> dict:
         for ln in lines:
             f.write(json.dumps(ln, ensure_ascii=False) + "\n")
     ctx.card_path.write_text(
-        json.dumps({"job_id": ctx.job_id, "schema_version": "1.0", "r2": 0.91}),
+        json.dumps({"job_id": ctx.job_id, "schema_version": "1.0", "r2": 0.91, "evaluation": evaluation}),
         encoding="utf-8",
     )
     return {"best_epoch": 2, "best_val_loss": 0.3, "r2": 0.91}
@@ -1281,13 +1290,14 @@ class TestIsolatedRunner:
             cancel_grace_seconds=0.15,
             run_timeout_seconds=None,
         )
-        job = manager.submit_production_order(
-            order={"order_id": "direct-order", **_production_request()}
-        )[0]
-        _wait_path(jobs_dir / job["job_id"] / "process-started")
-
-        started = time.monotonic()
-        manager.shutdown(wait=True)
+        try:
+            job = manager.submit_production_order(
+                order={"order_id": "direct-order", **_production_request()}
+            )[0]
+            _wait_path(jobs_dir / job["job_id"] / "process-started")
+        finally:
+            started = time.monotonic()
+            manager.shutdown(wait=True)
         elapsed = time.monotonic() - started
         detail = manager.get(job["job_id"])
 
@@ -1793,7 +1803,10 @@ class TestOrphanRecovery:
         jobs_dir = tmp_path / "jobs"
         self._seed_status(jobs_dir, "done01", JobStatus.SUCCEEDED)
         mgr = JobManager(jobs_dir=jobs_dir, runner=lambda ctx: {})
-        assert mgr.get("done01")["status"] == JobStatus.SUCCEEDED
+        try:
+            assert mgr.get("done01")["status"] == JobStatus.SUCCEEDED
+        finally:
+            mgr.shutdown()
 
     def test_manifest_failure_does_not_block_orphan_recovery(self, tmp_path, monkeypatch):
         jobs_dir = tmp_path / "jobs"

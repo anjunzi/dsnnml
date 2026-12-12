@@ -1,7 +1,7 @@
 """SAFE-01b: actual semantics and owned detached three-level descendants."""
 
-import os
 import json
+import os
 import subprocess
 import sys
 import time
@@ -109,6 +109,7 @@ def test_service_main_exit_stops_semantic_chain_without_reusable_proof(live_chai
     # A fresh service instance re-observes authority and computes a new report;
     # the abandoned report/nonce is never offered as a recovery receipt.
     from fastapi.testclient import TestClient
+
     from dsnnml.service.app import create_app
     with TestClient(create_app(jobs_dir=root.parent)) as restarted:
         assert restarted.post(endpoint).json() == baseline.json()

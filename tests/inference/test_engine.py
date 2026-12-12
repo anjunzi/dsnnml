@@ -1,10 +1,10 @@
 # tests/inference/test_engine.py
 """推理引擎单测（Phase 4：模型仓/会话/有状态 step/无状态 predict/统计/防御）。"""
-
 import numpy as np
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.inference import EngineError, InferenceEngine
 
 ort = pytest.importorskip("onnxruntime")
@@ -20,7 +20,7 @@ def stateful_onnx(tmp_path_factory):
                              output_mean=[0.0] * 2, output_std=[1.0] * 2)
     w = ONNXStepWrapper(LSTMBlackbox(cfg).eval())
     path = tmp_path_factory.mktemp("onnx") / "step.onnx"
-    torch.onnx.export(w, w.dummy_inputs(), str(path),
+    torchscript_export(w, w.dummy_inputs(), str(path),
                       input_names=w.input_names(), output_names=w.output_names(),
                       opset_version=18, dynamo=False)
     return str(path)
@@ -32,7 +32,7 @@ def stateless_onnx(tmp_path_factory):
     net = torch.nn.Sequential(torch.nn.Linear(3, 16), torch.nn.ReLU(),
                               torch.nn.Linear(16, 5)).eval()
     path = tmp_path_factory.mktemp("onnx") / "recon.onnx"
-    torch.onnx.export(net, (torch.randn(1, 3),), str(path),
+    torchscript_export(net, (torch.randn(1, 3),), str(path),
                       input_names=["cond"], output_names=["field"],
                       dynamic_axes={"cond": {0: "b"}, "field": {0: "b"}},
                       opset_version=18, dynamo=False)
@@ -128,7 +128,7 @@ class TestDynamicAxes:
         w = ONNXStepWrapper(LSTMBlackbox(cfg).eval())
         path = tmp_path / "dyn.onnx"
         dyn = {n: {0: "batch"} for n in w.input_names() + w.output_names()}
-        torch.onnx.export(w, w.dummy_inputs(), str(path),
+        torchscript_export(w, w.dummy_inputs(), str(path),
                           input_names=w.input_names(), output_names=w.output_names(),
                           dynamic_axes=dyn, opset_version=18, dynamo=False)
         eng = InferenceEngine()

@@ -9,7 +9,8 @@ from dsnnml.service.app import create_app
 from tests.service.test_cnn_api import _wait
 from tests.service.test_cnn_temporal_api import request_body as request_body
 from tests.service.test_cnn_temporal_component_api import custom_request
-from tests.service.test_cnn_temporal_source import files, trained_source as trained_source
+from tests.service.test_cnn_temporal_source import files
+from tests.service.test_cnn_temporal_source import trained_source as trained_source
 
 
 @pytest.mark.parametrize("interval", [0, 1])

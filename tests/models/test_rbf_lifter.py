@@ -4,13 +4,13 @@
 合成已知光滑场，验证：粗源点→稠密目标网格的升维误差小、批时序、纯 matmul 等价于
 torch、LOOCV 选 c、防御性校验。
 """
-
 import math
 
 import numpy as np
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.reduction import RBFLifter
 
 
@@ -93,7 +93,7 @@ class TestONNXFriendly:
         lifter.eval()
         dummy = torch.randn(1, src.shape[0])
         path = tmp_path / "rbf.onnx"
-        torch.onnx.export(
+        torchscript_export(
             lifter, (dummy,), str(path),
             input_names=["f_source"], output_names=["f_target"],
             dynamic_axes={"f_source": {0: "b"}, "f_target": {0: "b"}},

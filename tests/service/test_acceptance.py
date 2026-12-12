@@ -2,8 +2,6 @@ import math
 
 import pytest
 
-from dsnnml.training.metric_validity import build_validity, variable_evidence
-
 from dsnnml.service.acceptance import (
     AcceptanceCriteriaError,
     acceptance_metric_catalog,
@@ -11,6 +9,7 @@ from dsnnml.service.acceptance import (
     normalize_acceptance_criteria,
     variable_units_from_bindings,
 )
+from dsnnml.training.metric_validity import build_validity, variable_evidence
 
 
 def rule(metric="r2", threshold=0.9, operator="gte", **changes):

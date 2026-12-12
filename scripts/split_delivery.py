@@ -8,7 +8,8 @@ from pathlib import Path
 
 from scripts import offline_delivery as old
 from scripts.audit_wheel_identity import audit
-from scripts.environment_reuse import check as check_reuse, source_contract, verify_wheel_reuse
+from scripts.environment_reuse import check as check_reuse
+from scripts.environment_reuse import source_contract, verify_wheel_reuse
 from scripts.split_delivery_verify import (
     checksum_text,
     inventory,

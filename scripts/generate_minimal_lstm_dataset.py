@@ -2,6 +2,7 @@
 """Generate the minimal practical Parquet dataset for LSTMBlackbox."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import hashlib
@@ -39,7 +40,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _column_manifest(frame: pd.DataFrame, name: str, role: str) -> dict[str, Any]:
+def _column_manifest(frame: pd.DataFrame, name: str, role: str) -> _typing.Dict[str, Any]:
     series = frame[name]
     return {
         "role": role,
@@ -50,7 +51,7 @@ def _column_manifest(frame: pd.DataFrame, name: str, role: str) -> dict[str, Any
     }
 
 
-def generate(output_dir: Path, rows: int, seed: int, segments: int, *, include_candidate: bool = False) -> dict[str, Path]:
+def generate(output_dir: Path, rows: int, seed: int, segments: int, *, include_candidate: bool = False) -> _typing.Dict[str, Path]:
     if type(rows) is not int or rows < 27:
         raise ValueError(
             "rows must be at least 27 so seq_len=4 produces train, validation "

@@ -1,9 +1,9 @@
 # tests/models/test_pod_reducer.py
 """PODReducer 单元测试：拟合/正交性/能量选模/重建精度/ONNX 友好。"""
-
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.reduction import PODReducer
 
 
@@ -127,7 +127,7 @@ class TestONNXFriendly:
             y_torch = model(x)
 
         path = tmp_path / "pod.onnx"
-        torch.onnx.export(
+        torchscript_export(
             model, (x,), str(path),
             input_names=["field"], output_names=["recon"],
             dynamic_axes={"field": {0: "batch"}, "recon": {0: "batch"}},

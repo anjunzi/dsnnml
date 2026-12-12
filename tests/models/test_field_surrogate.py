@@ -4,12 +4,11 @@
 骨架验证：装配（fit POD/RBF + 搭 LSTM）、系数空间前馈、全链重建、FMU 逐步、ONNX 一致、
 维度校验、系数空间可学习。精度达标待真实 CFD 数据。
 """
-
-
 import numpy as np
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.field_surrogate import (
     FieldSurrogate,
     FieldSurrogateConfig,
@@ -129,7 +128,7 @@ class TestStepWrapper:
         wrapper = FieldSurrogateStepWrapper(model).eval()
         dummies = wrapper.dummy_inputs()
         path = tmp_path / "field_step.onnx"
-        torch.onnx.export(
+        torchscript_export(
             wrapper, dummies, str(path),
             input_names=wrapper.input_names(), output_names=wrapper.output_names(),
             opset_version=18, dynamo=False,
@@ -162,7 +161,7 @@ class TestONNXFriendly:
         dummy = torch.randn(1, 20, 3)
         path = tmp_path / "field.onnx"
         recon = _Recon(model).eval()                  # eval：关 dropout，导出推理图
-        torch.onnx.export(
+        torchscript_export(
             recon, (dummy,), str(path),
             input_names=["cond"], output_names=["field"],
             dynamic_axes={"cond": {0: "b", 1: "t"}, "field": {0: "b", 1: "t"}},
@@ -258,7 +257,7 @@ class TestMultiVarChannels:
         wrapper = FieldSurrogateStepWrapper(model).eval()
         dummies = wrapper.dummy_inputs()
         path = tmp_path / "fs_mv.onnx"
-        torch.onnx.export(wrapper, dummies, str(path),
+        torchscript_export(wrapper, dummies, str(path),
                           input_names=wrapper.input_names(), output_names=wrapper.output_names(),
                           opset_version=18, dynamo=False)
         sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])

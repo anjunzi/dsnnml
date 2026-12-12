@@ -9,8 +9,14 @@ from fastapi.testclient import TestClient
 from dsnnml.service.app import create_app
 from tests.service.test_cnn_api import _dataset, _request, _wait
 from tests.service.test_cnn_design import apply_definition
+from tests.service.test_cnn_resume import (
+    _context,
+    _data,
+    _interrupted,
+    _reject_without_updates,
+    _store,
+)
 from tests.service.test_cnn_resume_api import _inline_runner
-from tests.service.test_cnn_resume import _context, _data, _interrupted, _reject_without_updates, _store
 
 
 def _files(root):

@@ -13,7 +13,7 @@ def test_source_cancellation_prevents_report_return(monkeypatch, tmp_path, phase
     class Canceled(Exception):
         pass
 
-    def read(*args):
+    def read(*args, **kwargs):
         reads.append(True)
         return {}, b"snapshot", b"data", {"dataset_sha256": "a" * 64, "snapshot_sha256": "b" * 64}
 

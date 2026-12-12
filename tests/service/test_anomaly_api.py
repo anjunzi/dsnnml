@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import typing as _typing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -49,7 +50,7 @@ def _recipe() -> dict:
     }
 
 
-def _dataset(path: Path) -> dict[str, np.ndarray]:
+def _dataset(path: Path) -> _typing.Dict[str, np.ndarray]:
     rng = np.random.default_rng(57)
     physical_mean = np.asarray([10.0, 300.0, -7.0], dtype=np.float32)
     physical_scale = np.asarray([2.0, 10.0, 0.25], dtype=np.float32)

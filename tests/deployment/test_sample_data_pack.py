@@ -50,7 +50,7 @@ def test_prepared_operations_are_portable_and_never_grant_parent_or_stop_authori
 
 def test_all_samples_cover_current_dataset_contracts():
     entries = collect()
-    assert sum(x["kind"] == "production_order" for x in entries) == 16
+    assert sum(x["kind"] == "production_order" for x in entries) == 17
     assert sum(x["kind"] == "dataset_preflight" for x in entries) == 4
     expected = json.loads((ROOT / "contracts/dataset-contracts.json").read_text(encoding="utf-8"))
     assert {c["request"]["contract_id"] for x in entries for c in x["checks"]} == {
@@ -69,7 +69,7 @@ def test_prepared_pack_real_readonly_http_and_no_source_changes(tmp_path):
     report = prepare(target)
     assert not report["training_executed"]
     entries = collect(target)
-    assert sum(x["kind"] == "production_order" for x in entries) == 18
+    assert sum(x["kind"] == "production_order" for x in entries) == 19
     assert sum(x["kind"] == "dataset_preflight" for x in entries) == 5
     assert {node for item in report["samples"] for node in item["components"]} == {
         item.component for item in component_catalog() if item.status == "production"}

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import typing as _typing
 from pathlib import Path
 
 import pytest
@@ -54,7 +55,7 @@ def _profile() -> GraphExecutionProfile:
     )
 
 
-def _training_input() -> dict[str, ArtifactRef]:
+def _training_input() -> _typing.Dict[str, ArtifactRef]:
     return {"training_data": ArtifactRef.from_value({"artifact_id": "dataset", "version": "v1"})}
 
 

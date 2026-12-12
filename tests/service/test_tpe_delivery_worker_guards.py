@@ -1,4 +1,5 @@
 """Spawn-facing guards must not import unrelated HTTP/test fixture graphs."""
+from dsnnml.export.torchscript import torchscript_export
 import os
 import base64
 import pickle
@@ -61,7 +62,7 @@ def test_delivery_guards_preserve_forbidden_updates_and_export(monkeypatch):
                     assert torch.onnx.export is original[2]
                 else:
                     with pytest.raises(AssertionError, match='preparation export'):
-                        torch.onnx.export()
+                        torchscript_export()
                 return context
 
             monkeypatch.setattr(guards.dispatch, target, check)

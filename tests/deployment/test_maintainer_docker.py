@@ -6,15 +6,15 @@ DSNNML_MAINTAINER_IMAGE. Container/network/task directories are fixture-owned.
 import hashlib
 import json
 import os
-from pathlib import Path
-import subprocess
 import shutil
+import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
-from tests.deployment.test_maintainer_supervisor import command, ROOT
+from tests.deployment.test_maintainer_supervisor import ROOT, command
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux" or os.environ.get("DSNNML_MAINTAINER_DOCKER_TEST") != "1",
                                 reason="explicit isolated Docker acceptance required")

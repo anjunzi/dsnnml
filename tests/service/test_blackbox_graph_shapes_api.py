@@ -37,8 +37,9 @@ def test_blackbox_shape_readonly_http(tmp_path, monkeypatch, custom, batch):
         assert calc["penalty_enabled"] and calc["training_output_shapes"]["weighted"] == []
         if batch == "B":
             assert calc["layer_conditions"] and any(layer["output_dtype"] == "int64" for layer in calc["layers"])
-        assert client.get("/jobs").json()["jobs"] == client.get("/production-orders").json()["orders"] == []
+        # Compare the Shape call before independent list queries open SQLite WAL readers.
         assert before == {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+        assert client.get("/jobs").json()["jobs"] == client.get("/production-orders").json()["orders"] == []
 
 
 def test_blackbox_contract_errors_and_complete_example(tmp_path):

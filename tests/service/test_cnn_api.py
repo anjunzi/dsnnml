@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import time
+import typing as _typing
 from pathlib import Path
 
 import numpy as np
@@ -12,41 +12,11 @@ from fastapi.testclient import TestClient
 
 from dsnnml.inference import InferenceEngine
 from dsnnml.service.app import create_app
+from tests.service.cnn_publication_support import _recipe, _request
+from tests.service.http_acceptance_support import wait_for_job as _wait
 
 
-def _recipe() -> dict:
-    return {
-        "graph_id": "cnn-grid-regression-v1",
-        "name": "Synthetic supervised grid regression",
-        "nodes": [
-            {
-                "node_id": "cnn",
-                "component": "CNNFieldEncoder",
-                "kind": "neural_network",
-                "trainable": True,
-                "input_ports": ["training_data"],
-                "output_ports": ["predictions"],
-                "parameters": {
-                    "input_variables": ["pressure_grid", "temperature_grid"],
-                    "output_variables": ["pressure_mean", "temperature_mean"],
-                    "grid_height": 4,
-                    "grid_width": 5,
-                    "channels": [4, 8],
-                    "kernel_size": 3,
-                    "epochs": 2,
-                    "batch_size": 3,
-                    "lr": 0.001,
-                    "seed": 42,
-                },
-            }
-        ],
-        "edges": [],
-        "output_node": "cnn",
-        "training_mode": "staged",
-    }
-
-
-def _dataset(path: Path) -> dict[str, np.ndarray]:
+def _dataset(path: Path) -> _typing.Dict[str, np.ndarray]:
     rng = np.random.default_rng(118)
     arrays = {}
     for split, count in (("train", 10), ("validation", 4), ("test", 4)):
@@ -60,41 +30,6 @@ def _dataset(path: Path) -> dict[str, np.ndarray]:
         arrays[split + "_targets"] = grids.mean(axis=(2, 3))
     np.savez_compressed(path, **arrays)
     return arrays
-
-
-def _request(path: Path) -> dict:
-    return {
-        "name": "CNN API integration",
-        "recipe_snapshot": _recipe(),
-        "data_bindings": {
-            "cnn.training_data": {
-                "artifact_id": "cnn-api-dataset-v1",
-                "uri": path.as_uri(),
-                "format": "npz",
-                "kind": "dataset",
-                "version": "synthetic-1",
-                "metadata": {
-                    "contract_id": "grid-supervised-v1",
-                    "dataset_version": "synthetic-1",
-                    "variable_units": {"pressure_mean": "Pa", "temperature_mean": "K"},
-                },
-            }
-        },
-        "requested_delivery_format": "onnx",
-        "device": "cpu",
-    }
-
-
-def _wait(client, job_id: str, timeout: float = 90) -> dict:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        response = client.get(f"/jobs/{job_id}")
-        assert response.status_code == 200, response.text
-        info = response.json()
-        if info["status"] in {"succeeded", "failed", "canceled"}:
-            return info
-        time.sleep(0.05)
-    raise TimeoutError(job_id)
 
 
 def test_cnn_api_exports_physical_predictions_and_scoped_acceptance(tmp_path):

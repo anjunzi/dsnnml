@@ -4,12 +4,47 @@ import shutil
 import subprocess
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
+from scripts.audit_documentation import local_targets
 from scripts.build_release_bundle import build_bundle, collect_files
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_offline_source_selection_contains_local_guide_targets():
+    files = set(collect_files(ROOT))
+    selected = files | {parent for path in files for parent in path.parents}
+    missing = []
+    for path in sorted(files):
+        if path.suffix not in {".md", ".html"}:
+            continue
+        for link in local_targets(path, path.read_text(encoding="utf-8-sig")):
+            link = link.strip().strip("<>")
+            if link.startswith(("#", "/", "http:", "https:", "mailto:", "javascript:", "data:", "file:")):
+                continue
+            name = unquote(link.split("#", 1)[0].split("?", 1)[0])
+            if name and (path.parent / name).resolve() not in selected:
+                missing.append((path.relative_to(ROOT).as_posix(), link))
+    assert not missing, missing
+
+
+def test_benchmark_selection_is_an_exact_document_list(tmp_path):
+    root = tmp_path / "source"
+    allowed = {"benchmark/README.md", "benchmark/.gitignore", "benchmark/skab/README.md"}
+    for name in allowed | {"benchmark/raw/data.csv", "benchmark/skab/runs/report.json",
+                           "benchmark/x/README.md", "benchmark/skab/evidence/README.md"}:
+        path = root / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text("synthetic", encoding="utf-8")
+    assert {p.relative_to(root).as_posix() for p in collect_files(root)} == allowed
+    disguised = root / "benchmark/cifar100/README.md"
+    disguised.mkdir(parents=True)
+    (disguised / "result.txt").write_text("private", encoding="utf-8")
+    with pytest.raises(ValueError, match="regular file"):
+        collect_files(root)
 
 
 @pytest.mark.parametrize("fault", [None, "model_digest", "registry_digest", "missing_source"])
@@ -141,7 +176,10 @@ def test_release_includes_every_tracked_source_file():
          "ls-files", "-z"],
         capture_output=True, check=True, timeout=30,
     )
-    tracked = set(filter(None, result.stdout.decode("utf-8").split("\0")))
+    # An approved working-tree deletion/rename is not an input to a new release.
+    # Still require every tracked file that remains present, plus explicit inputs.
+    tracked = {name for name in result.stdout.decode("utf-8").split("\0")
+               if name and (ROOT / name).is_file()}
     selected = {path.relative_to(ROOT).as_posix() for path in collect_files(ROOT)}
     assert tracked, "Git checkout must have tracked sources"
     assert not tracked - selected, "tracked files omitted from release: " + repr(sorted(tracked - selected))
@@ -217,5 +255,5 @@ def test_release_bundle_is_deterministic_and_excludes_local_state(tmp_path):
     assert not any(
         forbidden in name.split("/")
         for name in names
-        for forbidden in (".git", ".venv", ".venv38", "outputs", "__pycache__")
+        for forbidden in (".git", ".venv", ".venv38", ".venv312", ".runtime312", "outputs", "__pycache__")
     )

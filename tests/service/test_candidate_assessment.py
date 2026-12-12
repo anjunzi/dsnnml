@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.app import create_app
 from dsnnml.service.candidate_assessment import compare_models
 from tests.service.test_cnn_api import _dataset, _request, _wait
@@ -18,7 +19,7 @@ def model(path, bias):
     with torch.no_grad():
         layer.weight.zero_()
         layer.bias.fill_(bias)
-    torch.onnx.export(layer, torch.zeros(1, 4), str(path), input_names=["grids"], output_names=["predictions"],
+    torchscript_export(layer, torch.zeros(1, 4), str(path), input_names=["grids"], output_names=["predictions"],
                       dynamic_axes={"grids": {0: "batch"}, "predictions": {0: "batch"}})
     return path.read_bytes()
 

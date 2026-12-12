@@ -114,7 +114,7 @@ def _snapshot(
         system=system,
         os_id=os_id,
         os_version_id="22.04",
-        python_version="3.8.10",
+        python_version="3.8.20",
         kernel_release=kernel_release,
         directories=directories,
         docker_server=available,
@@ -132,6 +132,18 @@ def _report(config, snapshot):
     )
 
 
+@pytest.mark.parametrize("version", ["3.12.16", "3.11.10", "3.13.0"])
+def test_other_python_lines_fail_the_current_preflight(tmp_path, version):
+    from dataclasses import replace
+
+    config = _config(tmp_path)
+    report = _report(config, replace(_snapshot(config), python_version=version))
+    payload = report.to_dict()
+    assert payload["passed"] is False
+    check = next(item for item in payload["checks"] if item["check_id"] == "python_3_8")
+    assert check["passed"] is False
+
+
 def test_happy_snapshot_passes_all_read_only_checks(tmp_path: Path):
     config = _config(tmp_path)
 
@@ -140,13 +152,28 @@ def test_happy_snapshot_passes_all_read_only_checks(tmp_path: Path):
     assert report.passed is True
     assert len(report.checks) == 11
     assert report.to_dict()["remote_executor_registered"] is False
-    assert report.to_dict()["schema_version"] == "1.1"
+    assert report.to_dict()["schema_version"] == "3.0"
     assert report.to_dict()["scope"] == "ubuntu_docker_read_only_preflight"
     assert report.to_dict()["host"]["environment_kind"] == "native_linux"
     assert report.to_dict()["target_environment_pending"] == [
         "D5_certificate_rotation_and_revocation",
         "D6_alert_delivery_and_recovery",
     ]
+
+
+@pytest.mark.parametrize("kernel_release", ["6.8.0-generic", "6.6.0-microsoft-standard-WSL2"])
+def test_emitted_report_matches_current_json_contract(tmp_path, kernel_release):
+    import jsonschema
+
+    config = _config(tmp_path)
+    payload = _report(config, _snapshot(config, kernel_release=kernel_release)).to_dict()
+    schema = json.loads((Path(__file__).parents[2] / "contracts/deployment-preflight-report.schema.json").read_text("utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+    validator.check_schema(schema)
+    validator.validate(payload)
+    # A historical Python 3.12 report cannot silently acquire the current contract.
+    historical = dict(payload, schema_version="2.0")
+    assert not validator.is_valid(historical)
 
 
 def test_host_probe_expands_remote_profile_only_for_static_render(

@@ -1,24 +1,32 @@
 """HTTP recovery with real owned workers and storage/queue failure boundaries."""
 
+import json
 from concurrent.futures import Future
 from copy import deepcopy
 from functools import partial
-import json
 
-import pytest
 import torch
 from fastapi.testclient import TestClient
 
-from dsnnml.service import cnn_temporal_execution, ordinary_process_authority as ordinary
+from dsnnml.service import cnn_temporal_execution
+from dsnnml.service import ordinary_process_authority as ordinary
 from dsnnml.service.app import create_app
-from dsnnml.service.node_execution_backend import InlineNodeExecutionBackend, NodeProcessExecutionBackend
+from dsnnml.service.node_execution_backend import (
+    InlineNodeExecutionBackend,
+    NodeProcessExecutionBackend,
+)
 from dsnnml.service.node_runner import FunctionNodeRunner, NodeRunnerRegistry
 from dsnnml.service.order_repository import ProductionOrderRepository
 from dsnnml.service.runner import DefaultJobRunner
 from tests.service.test_cnn_api import _wait
 from tests.service.test_cnn_temporal_api import request_body as request_body
-from tests.service.test_cnn_temporal_component_recovery import _fail_at_progress, _failure_backend, saved_parameters
-from tests.service.test_cnn_temporal_source import files, trained_source as trained_source
+from tests.service.test_cnn_temporal_component_recovery import (
+    _fail_at_progress,
+    _failure_backend,
+    saved_parameters,
+)
+from tests.service.test_cnn_temporal_source import files
+from tests.service.test_cnn_temporal_source import trained_source as trained_source
 from tests.service.test_restart_stop_fence_api import _storage_fault
 
 
@@ -84,11 +92,17 @@ def test_recorded_source_faults_and_multigeneration_completed_delivery(trained_s
         node = next(iter(processes))
         faults = []
         for key in (ordinary.FIELD, ordinary.REQUIRED):
-            value = deepcopy(saved); value.pop(key); faults.append(value)
+            value = deepcopy(saved)
+            value.pop(key)
+            faults.append(value)
         for key, replacement in [('binding', '0' * 64), ('processes', {}), ('returned', False)]:
-            value = deepcopy(saved); value[ordinary.FIELD][key] = replacement; faults.append(value)
+            value = deepcopy(saved)
+            value[ordinary.FIELD][key] = replacement
+            faults.append(value)
         for key, replacement in [('request_sha256', 'invalid'), ('state', 'intent'), ('node_id', 'foreign')]:
-            value = deepcopy(saved); value[ordinary.FIELD]['processes'][node][key] = replacement; faults.append(value)
+            value = deepcopy(saved)
+            value[ordinary.FIELD]['processes'][node][key] = replacement
+            faults.append(value)
         for value in faults:
             # Deliberate corruption of this test's fresh SQLite record only.
             _storage_fault(jobs, source, lambda run: (run.clear(), run.update(value)))

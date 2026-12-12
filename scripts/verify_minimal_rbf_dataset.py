@@ -2,6 +2,7 @@
 """Run the standalone RBFLifter sample through the real HTTP chain."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import json
@@ -24,7 +25,7 @@ DEFAULT_REQUEST = (
 )
 
 
-def _wait(client: TestClient, job_id: str, timeout: float) -> dict[str, Any]:
+def _wait(client: TestClient, job_id: str, timeout: float) -> _typing.Dict[str, Any]:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         response = client.get(f"/jobs/{job_id}")
@@ -36,7 +37,7 @@ def _wait(client: TestClient, job_id: str, timeout: float) -> dict[str, Any]:
     raise TimeoutError(job_id)
 
 
-def verify(request_path: Path, jobs_dir: Path, timeout: float) -> dict[str, Any]:
+def verify(request_path: Path, jobs_dir: Path, timeout: float) -> _typing.Dict[str, Any]:
     request = json.loads(request_path.read_text(encoding="utf-8"))
     app = create_app(jobs_dir=jobs_dir, max_workers=1)
     with TestClient(app) as client:

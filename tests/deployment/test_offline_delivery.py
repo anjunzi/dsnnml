@@ -2,12 +2,12 @@
 import hashlib
 import io
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tarfile
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -69,7 +69,7 @@ def inputs(tmp_path):
     config = tmp_path / "config.json"
     write(config, dict(schema_version="1.0", python_base=dict(reference="python:3.8.20-slim-bookworm", image_id="sha256:" + "1"*64),
         cpu=dict(directory=str(cpu), manifest_sha256=digest(cpu / "wheelhouse-manifest.json")),
-        cuda=dict(directory=str(cuda), manifest_sha256=digest(cuda / "verification.json"), lock_sha256=digest(cuda / "requirements-cuda.lock")),
+        cuda=dict(directory=str(cuda), manifest_sha256=digest(cuda / "verification.json"), lock_sha256=digest(cuda / "requirements-cuda.lock"), cudnn_version=90100),
         samples=dict(archive=str(sample), sha256=digest(sample))))
     return root, config
 

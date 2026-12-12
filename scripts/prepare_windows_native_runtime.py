@@ -1,7 +1,9 @@
-"""Explicit, reversible preparation of a stopped, dedicated Windows py38 venv.
+"""Explicit Windows Python 3.8 native-runtime preparation, not service startup.
 
 Only two reviewed wheel-bundled runtimes are eligible. Never downloads, copies,
 deletes or modifies system DLLs. A prepared environment still needs acceptance.
+Reused only for these exact reviewed DLLs; never retarget their hashes blindly.
+Local preparation does not close WIN01 or grant production qualification.
 """
 
 import argparse

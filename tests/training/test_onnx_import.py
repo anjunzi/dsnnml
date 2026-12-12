@@ -1,11 +1,11 @@
 """Structural import checks only: synthetic protobufs, no execution or training."""
-
 import hashlib
 
 import onnx
 import pytest
 from onnx import TensorProto, helper
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.training.onnx_import import OnnxImportError, inspect_model_bytes, read_model_bytes
 
 
@@ -170,7 +170,7 @@ def test_existing_cnn_export_is_inspectable_without_training(tmp_path):
     path = tmp_path / "untrained-cnn.onnx"
     with torch.random.fork_rng(devices=[]):
         network = CNNFieldEncoder(CNNFieldConfig(in_channels=2, channels=[4], n_outputs=2)).eval()
-        torch.onnx.export(network, torch.zeros(1, 2, 4, 5), str(path), opset_version=17,
+        torchscript_export(network, torch.zeros(1, 2, 4, 5), str(path), opset_version=17,
             input_names=["grids"], output_names=["predictions"],
             dynamic_axes={"grids": {0: "batch"}, "predictions": {0: "batch"}})
     result = inspect_model_bytes(read_model_bytes(path))

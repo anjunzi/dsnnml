@@ -21,6 +21,8 @@ def test_rom_http_no_runtime_work(tmp_path, monkeypatch, component, mode, design
 
     with TestClient(create_app(jobs_dir=tmp_path / "jobs", runner=forbidden)) as client:
         for target, name in ((torch.nn.Module, "__init__"), (KrylovReducer, "reduce"),
+                             (KrylovReducer, "reduce_with_projection"),
+                             (BalancedTruncationReducer, "reduce_with_projection"),
                              (BalancedTruncationReducer, "reduce"), (StateSpaceModel, "transfer_function"),
                              (ComputeDeviceRuntime, "catalog"), (ComputeDeviceRuntime, "resolve")):
             monkeypatch.setattr(target, name, forbidden)

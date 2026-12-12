@@ -1,5 +1,4 @@
 """Minimal inherited Joint inference artifacts; not HTTP candidate admission."""
-
 from copy import deepcopy
 from dataclasses import replace
 
@@ -8,6 +7,7 @@ import onnx  # noqa: F401 -- keep the known Windows native import order
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.joint_snapshot import validate_joint_snapshot
 from dsnnml.training.joint_candidate import fit_joint_candidate
 from dsnnml.training.joint_candidate_artifact import save_joint_candidate
@@ -224,7 +224,7 @@ def test_reloaded_candidate_onnx_matches_native(artifact_case, tmp_path):
     fit = load_temporal_field_model(path, sha256=digest, node_id="joint", execution_fingerprint=FP)
     output = tmp_path / "candidate.onnx"
     width = fit.model.sequence_length * fit.model.field_dim
-    torch.onnx.export(fit.model, torch.zeros(1, width), str(output), opset_version=17,
+    torchscript_export(fit.model, torch.zeros(1, width), str(output), opset_version=17,
         input_names=["history"], output_names=["next_field"],
         dynamic_axes={"history": {0: "batch"}, "next_field": {0: "batch"}})
     onnx.checker.check_model(onnx.load(str(output)))

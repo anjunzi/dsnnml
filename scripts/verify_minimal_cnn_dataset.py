@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -54,6 +55,10 @@ def verify(
             or capability.get("delivery_type") != "grid_regression_model"
         ):
             raise RuntimeError(f"unexpected graph validation: {validation.json()}")
+        order_preflight = client.post("/production-orders/validate", json=request)
+        order_preflight.raise_for_status()
+        if not order_preflight.json()["submission_ready"]:
+            raise RuntimeError(f"production preflight failed: {order_preflight.json()}")
         submit = client.post("/production-orders", json=request)
         submit.raise_for_status()
         reference = submit.json()
@@ -86,6 +91,7 @@ def verify(
         with np.load(source, allow_pickle=False) as archive:
             grids = archive["test_grids"].astype(np.float32)
             targets = archive["test_targets"].astype(np.float32)
+            train_mean = archive["train_targets"].mean(axis=0, dtype=np.float64)
         session = ort.InferenceSession(model.content, providers=["CPUExecutionProvider"])
         input_name = session.get_inputs()[0].name
         flat = grids.reshape(len(grids), -1)
@@ -94,11 +100,17 @@ def verify(
             raise RuntimeError("invalid CNN regression output")
         single = session.run(None, {input_name: flat[:1]})[0]
         np.testing.assert_allclose(single, predictions[:1], rtol=1e-5, atol=1e-5)
+        comparison = {}
         for index, variable in enumerate(card["output_variables"]):
             expected_rmse = float(np.sqrt(np.mean((predictions[:, index] - targets[:, index]) ** 2)))
             actual_rmse = card["evaluation"]["per_variable"][variable]["rmse"]
             if not math.isclose(expected_rmse, actual_rmse, rel_tol=1e-5, abs_tol=1e-5):
                 raise RuntimeError(f"ONNX/model-card RMSE mismatch for {variable}")
+            actual = targets[:, index].astype(np.float64)
+            error = predictions[:, index].astype(np.float64) - actual
+            baseline = train_mean[index] - actual
+            comparison[variable] = dict(cnn_mae=float(np.abs(error).mean()), cnn_rmse=expected_rmse,
+                train_mean_mae=float(np.abs(baseline).mean()), train_mean_rmse=float(np.sqrt(np.square(baseline).mean())))
         return {
             **transport_info,
             "order_id": reference["order_id"], "job_id": job_id, "status": info["status"],
@@ -110,7 +122,10 @@ def verify(
             "input_grid_shape": list(grids.shape[1:]), "output_count": int(targets.shape[1]),
             "metrics": card["evaluation"]["summary"],
             "acceptance_status": info["acceptance_status"], "onnx_bytes": len(model.content),
-            "scope": "synthetic smoke only; not engineering accuracy acceptance",
+            "comparison_vs_train_mean": comparison, "onnx_sha256": hashlib.sha256(model.content).hexdigest(),
+            "dataset_checksum": artifact["checksum"],
+            "scope": ("synthetic smoke only" if artifact["metadata"].get("synthetic") is True
+                      else "offline grid regression benchmark") + "; not engineering accuracy acceptance",
         }
 
 
@@ -120,6 +135,7 @@ def main() -> None:
     parser.add_argument("--jobs-dir", type=Path)
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--report", type=Path, help="write a new JSON evidence file without overwriting")
     parser.add_argument(
         "--transport", choices=("in-process", "http"), default="in-process",
         help="http starts an owned loopback-only service using real TCP",
@@ -136,7 +152,11 @@ def main() -> None:
             args.request.resolve(), args.jobs_dir.resolve(), args.timeout, args.device,
             transport=args.transport,
         )
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    rendered = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
+    if args.report is not None:
+        with args.report.open("x", encoding="utf-8") as stream:
+            stream.write(rendered + "\n")
+    print(rendered)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 """Run the generated minimal field dataset through the real HTTP production chain."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import hashlib
@@ -29,7 +30,7 @@ DEFAULT_REQUEST = (
 )
 
 
-def _wait_terminal(client, job_id: str, timeout: float) -> dict[str, Any]:
+def _wait_terminal(client, job_id: str, timeout: float) -> _typing.Dict[str, Any]:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         response = client.get(f"/jobs/{job_id}")
@@ -44,8 +45,8 @@ def _wait_terminal(client, job_id: str, timeout: float) -> dict[str, Any]:
 
 def verify(
     request_path: Path, jobs_dir: Path, timeout: float, device: str = "cpu", *,
-    transport: str = "in-process", candidate_request: Path | None = None,
-) -> dict[str, Any]:
+    transport: str = "in-process", candidate_request: _typing.Union[Path, None] = None,
+) -> _typing.Dict[str, Any]:
     if transport not in {"in-process", "http"} or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("valid transport and finite positive timeout are required")
     request = json.loads(request_path.read_text(encoding="utf-8"))

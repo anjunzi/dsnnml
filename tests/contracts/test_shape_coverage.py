@@ -29,6 +29,7 @@ MODEL_COMPONENTS = {
     "CNNFieldEncoder", "LSTMBlackbox", "TransformerAnomalyDetector", "GNNTopologyModel",
     "SACAgent", "PODReducer", "PODDecoder", "DMDReducer", "RBFLifter", "KrylovReducer",
     "BalancedTruncationReducer", "ModalTruncationCompensator", "PODProjection", "PODIdentification",
+    "ResNet18ImageClassifier",
 }
 GRAPH_ONLY_COMPONENTS = {"FieldSurrogate", "JointTemporalField", "PINNConstraint"}
 
@@ -43,8 +44,13 @@ def forbidden(*args, **kwargs):
 
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
-    with TestClient(create_app(jobs_dir=tmp_path_factory.mktemp("shape-coverage") / "jobs", runner=forbidden)) as value:
-        yield value
+    # Image preflight requires the default isolated manager. Keep that identity
+    # while separately forbidding both submission and numerical execution.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("dsnnml.service.job_manager.JobManager.submit_production_order", forbidden)
+        patch.setattr("dsnnml.service.runner.DefaultJobRunner.__call__", forbidden)
+        with TestClient(create_app(jobs_dir=tmp_path_factory.mktemp("shape-coverage") / "jobs")) as value:
+            yield value
 
 
 @pytest.fixture(scope="module")
@@ -75,7 +81,13 @@ def test_current_execution_types_are_covered_by_real_orders_or_explicit_frozen_s
     graph = ModelGraph.from_dict(frozen["graph"])
     profile = GraphExecutionProfile.compile(graph, ExecutionPlanner.build(graph))
     assert profile.shape is ExecutionShape.CNN_TEMPORAL
-    assert shapes | {profile.shape.value} == {item.value for item in ExecutionShape}
+    # Official CIFAR data is intentionally kept under benchmark, outside synthetic sample_data.
+    from scripts.verify_cifar100_production import order_for
+
+    image = ModelGraph.from_dict(order_for(ROOT, "sha256:" + "a" * 64)["recipe_snapshot"])
+    image_profile = GraphExecutionProfile.compile(image, ExecutionPlanner.build(image))
+    assert image_profile.shape is ExecutionShape.IMAGE_CLASSIFICATION
+    assert shapes | {profile.shape.value, image_profile.shape.value} == {item.value for item in ExecutionShape}
 
 
 def test_all_shipped_designs_run_without_numeric_libraries_or_artifact_access():

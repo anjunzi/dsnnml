@@ -12,6 +12,7 @@ from dsnnml.domain.cancellation import CancellationRequested
 from dsnnml.service.node_runner import (
     NodeExecutionContext,
     NodeExecutionEnvelope,
+    NodeExecutionError,
     NodeExecutionResult,
 )
 from dsnnml.service.runner import (
@@ -110,7 +111,7 @@ def test_same_run_with_legacy_anomaly_stage_reexecutes_current_training_contract
     assert current_stage["cache_validation"]["reason"] == "manifest_mismatch:execution_fingerprint"
 
 
-def test_field_surrogate_does_not_resume_an_epoch_from_the_unversioned_loss_contract(tmp_path):
+def test_field_surrogate_rejects_explicit_epoch_from_unversioned_loss_contract(tmp_path):
     data_path = _field_dataset(tmp_path / "fields.npz")
     request = json.loads(
         (ROOT / "sample_data/minimal_field_surrogate/production_order.local.json").read_text(
@@ -156,13 +157,17 @@ def test_field_surrogate_does_not_resume_an_epoch_from_the_unversioned_loss_cont
     legacy_store.save(payload, completed_epoch=1)
     target = _job_context(tmp_path / "target", request)
     target.extra["run_resume_sources"] = [(source.job_id, source.job_dir)]
+    preserved = {path: path.read_bytes() for path in source.job_dir.rglob("*") if path.is_file()}
 
-    summary = runner(target)
+    # An explicit source is strict under the current FieldSurrogate contract.
+    # Old identities must not silently turn a retry into fresh training.
+    with pytest.raises(NodeExecutionError, match="FieldSurrogate resume rejected: execution_fingerprint_mismatch"):
+        runner(target)
 
-    assert summary["resumed_from_epoch"] == 0
-    assert summary["resume_source_job_id"] == ""
-    assert summary["resume_status"] == "execution_fingerprint_mismatch"
-    card = json.loads(target.card_path.read_text(encoding="utf-8"))
-    assert card["training"]["resumed_from_epoch"] == 0
+    assert not target.card_path.exists() and not target.model_path.exists()
+    events = target.events_path.read_text(encoding="utf-8").splitlines() if target.events_path.exists() else []
+    assert not any(json.loads(line).get("event") == "epoch" for line in events)
+    assert {path: path.read_bytes() for path in source.job_dir.rglob("*") if path.is_file()} == preserved
     new_manifest = StageManifestStore(target.job_dir / "stages").list()[0]
     assert new_manifest["execution_fingerprint"] != legacy_fingerprint
+    assert new_manifest["status"] == "failed"

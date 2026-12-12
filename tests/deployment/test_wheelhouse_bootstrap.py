@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import typing as _typing
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ import pytest
 from scripts import verify_wheelhouse_bootstrap as bootstrap
 
 
-def _manifest(tmp_path: Path, lock_file: Path) -> tuple[Path, Path]:
+def _manifest(tmp_path: Path, lock_file: Path) -> _typing.Tuple[Path, Path]:
     wheelhouse = tmp_path / "wheelhouse"
     wheelhouse.mkdir()
     files = []
@@ -29,7 +30,7 @@ def _manifest(tmp_path: Path, lock_file: Path) -> tuple[Path, Path]:
         )
         aggregate.update(f"{digest}  {filename}\n".encode())
     manifest = {
-        "schema_version": "1.0",
+        "schema_version": "3.0",
         "generated_at": "2026-08-12T00:00:00+00:00",
         "complete": True,
         "target": {

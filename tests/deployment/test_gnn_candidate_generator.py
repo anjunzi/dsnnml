@@ -16,6 +16,10 @@ def test_generator_preserves_pinn_example_and_pins_new_candidate_data(tmp_path):
     paths = generate(tmp_path, 12, 23, .01, include_candidate=True)
     ordinary = json.loads(paths["request"].read_text(encoding="utf-8"))
     parent = json.loads(paths["candidate_parent_request"].read_text(encoding="utf-8"))
+    assert ordinary["idempotency_key"].startswith("minimal-field-chain-contract-v1-")
+    assert len(ordinary["data_bindings"]) == 2
+    assert all(ref["metadata"]["contract_id"] == "annulus-field-pairs-v1"
+               for ref in ordinary["data_bindings"].values())
     assert any(node["component"] == "PINNConstraint" for node in ordinary["recipe_snapshot"]["nodes"])
     _, network, _ = field_candidate_nodes(ModelGraph.from_dict(parent["recipe_snapshot"]))
     assert "batch_size" not in network.parameters and "seed" not in network.parameters

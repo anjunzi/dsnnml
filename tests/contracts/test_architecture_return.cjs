@@ -35,7 +35,7 @@ check('save-only and cancel do not alter the original draft', () => {
   const saved = api.save(edit, '[8]', '1', false);
   assert.deepEqual(saved.draft, base.draft);
   assert.ok(saved.versions.demo_arch_2);
-  assert.equal(Object.keys(base.versions).length, 15);
+  assert.equal(Object.keys(base.versions).length, 16);
 });
 check('invalid or partial input fails without mutation', () => {
   for (const [channels, kernel] of [['[16,', '3'], ['[]', '3'], ['[true]', '3'], ['[0]', '3'], ['[1.5]', '3'],
@@ -59,9 +59,10 @@ check('conflicting draft, node, source and binding cannot be overwritten', () =>
 });
 check('repeated versions retain lineage and duplicate save fails', () => {
   let state = api.initial();
+  const initialVersionCount = Object.keys(state.versions).length;
   for (let n = 2; n <= 4; n++) state = api.save(api.begin(state), '[8]', '3', true);
   assert.equal(state.versions.demo_arch_4.sourceVersion, 'demo_arch_3');
-  assert.equal(Object.keys(state.versions).length, 18);
+  assert.equal(Object.keys(state.versions).length, initialVersionCount + 3);
   assert.throws(() => api.save(state, '[8]', '3', true), /会话/);
   const edit = api.begin(state); edit.nextVersion = 1;
   assert.throws(() => api.save(edit, '[8]', '3', true), /ID冲突/);
@@ -157,7 +158,8 @@ check('library UI supports derived component selection and combination reuse', (
   assert.equal(el('arch-demo-name').value, '组件A（派生）');
 });
 check('all 12 component configurations derive without changing source definitions', () => {
-  assert.equal(api.catalog.items.length,17);
+  assert.equal(api.catalog.items.length,18);
+  assert.equal(api.definition('ResNet18ImageClassifier').design_supported,false);
   assert.equal(api.catalog.items.filter(x=>x.classification==='template').length,2);
   const state = api.initial();
   for (const component of Object.values(state.components)) {
@@ -170,7 +172,7 @@ check('all 12 component configurations derive without changing source definition
     const text = spec.id === 'CNNFieldEncoder' ? JSON.stringify(spec.design_defaults.channels) : JSON.stringify(spec.design_defaults);
     const saved = api.save(api.begin(state,component.id),text,'3',false,'派生'+spec.id);
     assert.deepEqual(saved.components[component.id],component);
-    assert.equal(Object.keys(saved.components).length,16);
+    assert.equal(Object.keys(saved.components).length,17);
     assert.equal(saved.versions.demo_arch_2.executable,false);
     assert.deepEqual(saved.draft,state.draft);
   }

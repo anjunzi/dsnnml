@@ -1,12 +1,13 @@
 """Export-only CPU regression: no training, five-step nonzero-state parity."""
+from pathlib import Path
+
 import numpy as np
 import onnx
 import onnxruntime as ort
 import pytest
 import torch
-from pathlib import Path
 
-from dsnnml.export.onnx_exporter import ONNXExporter, ONNXExportConfig
+from dsnnml.export.onnx_exporter import ONNXExportConfig, ONNXExporter
 from dsnnml.export.step_wrapper import ONNXStepWrapper
 from dsnnml.models.lstm_blackbox import LSTMBlackbox, LSTMBlackboxConfig
 

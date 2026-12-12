@@ -107,7 +107,8 @@ def test_current_sample_and_plan_do_not_repeat_completed_delivery_todos():
     for name in ("算法服务演进计划", "未完成开发与待确认清单", "项目当前状态与交付基线"):
         text = (ROOT / "design" / (name + ".md")).read_text(encoding="utf-8")
         current = text.split("<details>", 1)[0]
-        assert "2026-11-14" in current and "DELIVERY_VERSIONS.json" in current
+        assert "2026-11-25" in current and "Python38受控回迁与清理记录.md" in current
+        assert "R38-P0-1" in current and "当前推进计划-20261124.md" in current
         assert "WIN01" in current and "FMU" in current
-        assert "release" in current and "环境" in current
+        assert "封存" in current and "环境" in current
         assert "P1当前剩余：" not in current

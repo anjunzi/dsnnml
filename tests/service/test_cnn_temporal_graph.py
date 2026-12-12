@@ -16,21 +16,10 @@ from dsnnml.domain.execution import GraphExecutionProfile
 from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
 from dsnnml.service.app import create_app
 from dsnnml.service.cnn_temporal_source_validation import _validate
+from tests.service.cnn_publication_support import recipe
 from tests.service.test_cnn_temporal_source import body, files
 from tests.service.test_cnn_temporal_source import source as source
 from tests.service.test_cnn_temporal_source import trained_source as trained_source
-
-
-def recipe(job_id, identity, parameters):
-    return {"graph_id": "cnn-temporal-demo", "name": "冻结CNN到LSTM", "training_mode": "staged", "output_node": "lstm",
-        "nodes": [
-            {"node_id": "cnn", "component": "CNNFieldEncoder", "kind": "neural_network", "trainable": False,
-             "input_ports": ["training_data"], "output_ports": ["features"],
-             "parameters": {"source_job_id": job_id, "expected_source_identity": identity}},
-            {"node_id": "lstm", "component": "LSTMBlackbox", "kind": "neural_network", "trainable": True,
-             "input_ports": ["features"], "output_ports": ["predictions"], "parameters": {}}],
-        "edges": [{"source_node": "cnn", "source_port": "features", "target_node": "lstm", "target_port": "features"}],
-        "metadata": {"cnn_temporal_data": copy.deepcopy(parameters)}}
 
 
 @pytest.fixture

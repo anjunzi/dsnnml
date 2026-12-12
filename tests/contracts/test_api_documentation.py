@@ -43,6 +43,28 @@ def test_api_snapshot_and_reference_match_current_registered_app(current_api):
     assert "/capabilities/cnn-tpe-multi" in spec["paths"]
 
 
+def test_zero_parameter_counts_remain_integer_not_boolean(current_api):
+    spec, _ = current_api
+    schemas = spec["components"]["schemas"]
+    for name in ("GraphShapeAdapter", "BlackboxConstraintCalculation",
+                 "GraphConstraintCalculation", "GraphShapeConstraint"):
+        field = schemas[name]["properties"]["parameter_count"]
+        assert field["type"] == "integer"
+        assert type(field["const"]) is int and field["const"] == 0
+    flag = schemas["GraphConstraintCalculation"]["properties"]["operators_verified"]
+    assert flag["type"] == "boolean" and flag["const"] is False
+
+
+def test_publication_objects_document_optional_inference_metadata_and_partial_receipts(current_api):
+    spec, _ = current_api
+    schema = spec["components"]["schemas"]["S3PublicationStatus"]
+    description = schema["properties"]["objects"]["description"]
+    for role in ("model", "model_card", "manifest", "inference_metadata"):
+        assert role in description
+    for boundary in ("基础", "场", "时序", "部分回执", "不表示整体发布成功"):
+        assert boundary in description
+
+
 def test_each_operation_has_request_template_and_source(current_api):
     spec, sources = current_api
     guide = (OUTPUT / "HTTP_API_REFERENCE.md").read_text(encoding="utf-8")

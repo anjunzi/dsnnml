@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import typing as _typing
 from pathlib import Path
 
 import numpy as np
@@ -42,7 +43,7 @@ def _write_npz(path: Path, *, field_dim: int = 8) -> Path:
     return path
 
 
-def _bindings(profile, snapshots: Path, conditions: Path | None = None):
+def _bindings(profile, snapshots: Path, conditions: _typing.Union[Path, None] = None):
     conditions = conditions or snapshots
     return ArtifactBindingSet.from_raw(
         profile.graph,

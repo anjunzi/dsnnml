@@ -16,6 +16,15 @@ from dsnnml.domain.model_graph import (
 _ROOT = Path(__file__).parent.parent.parent
 
 
+def test_graph_validation_error_supports_runtime_type_inspection():
+    from typing import Iterable, get_type_hints
+
+    assert get_type_hints(GraphValidationError.__init__)["issues"] == Iterable[str]
+    error = GraphValidationError(message for message in ("missing node", "invalid edge"))
+    assert error.issues == ["missing node", "invalid edge"]
+    assert str(error) == "missing node; invalid edge"
+
+
 def _field_surrogate_graph() -> ModelGraph:
     return ModelGraph(
         graph_id="field-surrogate-v1",

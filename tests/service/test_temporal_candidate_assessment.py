@@ -3,6 +3,7 @@ import io
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.service.temporal_candidate_assessment import compare_temporal_models
 from dsnnml.service.temporal_snapshot import validate_temporal_snapshot
 from dsnnml.training.temporal_field_training import evaluate_temporal_field
@@ -13,7 +14,7 @@ from tests.training.test_temporal_field_training import dataset
 
 def export(model, *, input_name="history"):
     stream = io.BytesIO()
-    torch.onnx.export(model, torch.zeros(1, 9), stream, opset_version=17,
+    torchscript_export(model, torch.zeros(1, 9), stream, opset_version=17, dynamo=False,
                       input_names=[input_name], output_names=["next_field"],
                       dynamic_axes={input_name: {0: "batch"}, "next_field": {0: "batch"}})
     return stream.getvalue()

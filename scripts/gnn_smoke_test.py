@@ -24,7 +24,10 @@ from __future__ import annotations
 import logging
 import sys
 import time
+import typing as _typing
 from pathlib import Path
+
+from dsnnml.export.torchscript import torchscript_export
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -47,7 +50,7 @@ def run_gnn_smoke_test(
     from dsnnml.models.reduction import PODReducer
     from dsnnml.training.distortion_data import synth_cond_field
 
-    results: dict[str, bool] = {}
+    results: _typing.Dict[str, bool] = {}
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     sep = "=" * 60
@@ -144,7 +147,7 @@ def run_gnn_smoke_test(
         x = c_ho[:1].contiguous()
         with torch.no_grad():
             y_torch = wrap(x)
-        torch.onnx.export(
+        torchscript_export(
             wrap, (x,), str(onnx_path),
             input_names=["cond"], output_names=["field"],
             dynamic_axes={"cond": {0: "batch"}, "field": {0: "batch"}},
@@ -189,7 +192,7 @@ def run_gnn_smoke_test(
     return _print_summary(results)
 
 
-def _print_summary(results: dict[str, bool]) -> bool:
+def _print_summary(results: _typing.Dict[str, bool]) -> bool:
     all_passed = all(results.values())
     sep = "=" * 60
     logger.info("")

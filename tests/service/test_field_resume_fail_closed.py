@@ -455,6 +455,7 @@ def test_earlier_best_weights_survive_resume_and_completed_training(tmp_path, ep
 def test_http_three_generations_continue_each_epoch_once_and_keep_sources(tmp_path):
     import yaml
     from fastapi.testclient import TestClient
+
     from dsnnml.service.app import create_app
     from tests.service.test_field_candidate_api import _wait_terminal, files
 

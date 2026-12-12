@@ -6,6 +6,7 @@ import os
 
 import pytest
 
+from dsnnml._paths import io_path
 from dsnnml.service.checkpoint_index import CheckpointIndex
 from dsnnml.service.job_manager import JobManager
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
@@ -13,8 +14,6 @@ from dsnnml.training.resume_checkpoint import RunCheckpointStore
 
 @pytest.mark.parametrize("root_length", [245, 280])
 def test_long_root_checkpoint_index_opens_and_reopens_without_changing_identity(tmp_path, root_length):
-    from dsnnml._paths import io_path
-
     root = tmp_path / ("x" * max(1, root_length - len(str(tmp_path)) - 1))
     assert len(str(root / "checkpoint_index.sqlite3")) > 260
     index = CheckpointIndex(root)
@@ -164,8 +163,8 @@ def _epoch_store(jobs_root, run_id, epoch, *, fingerprint="f" * 64):
     )
     checkpoint = store.save({"value": epoch}, completed_epoch=epoch)
     old_timestamp = 946684800
-    os.utime(store.manifest_path, (old_timestamp, old_timestamp))
-    os.utime(checkpoint, (old_timestamp, old_timestamp))
+    os.utime(io_path(store.manifest_path), (old_timestamp, old_timestamp))
+    os.utime(io_path(checkpoint), (old_timestamp, old_timestamp))
     return store, checkpoint
 
 
@@ -180,7 +179,7 @@ def test_epoch_retention_removes_only_old_overflow_and_keeps_protected(tmp_path)
             run_id,
             epoch,
         )
-    reclaimed_size = checkpoints[2].stat().st_size + checkpoints[3].stat().st_size
+    reclaimed_size = io_path(checkpoints[2]).stat().st_size + io_path(checkpoints[3]).stat().st_size
     index = CheckpointIndex(jobs_root)
 
     report = index.prune_epochs(
@@ -197,11 +196,11 @@ def test_epoch_retention_removes_only_old_overflow_and_keeps_protected(tmp_path)
         "bytes_reclaimed": reclaimed_size,
     }
     assert index.epoch_count() == 3
-    assert stores[1].manifest_path.exists()
-    assert stores[4].manifest_path.exists()
-    assert stores[5].manifest_path.exists()
-    assert not stores[2].manifest_path.exists()
-    assert not stores[3].manifest_path.exists()
+    assert io_path(stores[1].manifest_path).exists()
+    assert io_path(stores[4].manifest_path).exists()
+    assert io_path(stores[5].manifest_path).exists()
+    assert not io_path(stores[2].manifest_path).exists()
+    assert not io_path(stores[3].manifest_path).exists()
 
 
 def test_epoch_retention_does_not_delete_through_unsafe_manifest(tmp_path):
@@ -225,7 +224,7 @@ def test_epoch_retention_does_not_delete_through_unsafe_manifest(tmp_path):
     assert report.manifests_removed == 0
     assert report.checkpoint_files_removed == 0
     assert external.read_bytes() == b"must remain"
-    assert checkpoint.exists()
+    assert io_path(checkpoint).exists()
     assert unsafe.manifest_path.exists()
 
 
@@ -313,6 +312,6 @@ def test_missing_manifest_discards_only_index_row_and_preserves_artifacts(tmp_pa
     before = {p: p.read_bytes() for p in (jobs_root / "source").rglob("*") if p.is_file()}
     assert query(**identity) == []
     assert count() == 0
-    assert checkpoint.is_file() and backup.is_file()
+    assert io_path(checkpoint).is_file() and io_path(backup).is_file()
     assert before == {p: p.read_bytes() for p in (jobs_root / "source").rglob("*") if p.is_file()}
     assert query(**identity) == []

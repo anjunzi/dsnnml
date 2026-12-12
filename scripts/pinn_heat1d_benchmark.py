@@ -28,6 +28,7 @@ import argparse
 import logging
 import math
 import sys
+import typing as _typing
 from pathlib import Path
 
 import torch
@@ -56,7 +57,7 @@ class HeatPINN(nn.Module):
     def __init__(self, hidden: int = 64, layers: int = 4):
         super().__init__()
         dims = [2] + [hidden] * layers + [1]
-        seq: list[nn.Module] = []
+        seq: _typing.List[nn.Module] = []
         for i in range(len(dims) - 1):
             seq.append(nn.Linear(dims[i], dims[i + 1]))
             if i < len(dims) - 2:

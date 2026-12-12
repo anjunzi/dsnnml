@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import typing as _typing
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from dsnnml.service.remote_evidence_record import (
 from dsnnml.service.remote_evidence_record_cli import main
 
 
-def _arguments(tmp_path: Path, output: Path) -> list[str]:
+def _arguments(tmp_path: Path, output: Path) -> _typing.List[str]:
     observations = tmp_path / "observations.json"
     observations.write_text(
         json.dumps({"expected": "accepted", "observed": "accepted"}),

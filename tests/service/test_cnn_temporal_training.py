@@ -14,12 +14,11 @@ from dsnnml.service.cnn_temporal_stage import prepare_cnn_temporal_stage
 from dsnnml.service.cnn_temporal_training import run_cnn_temporal_training
 from dsnnml.training.cnn_temporal_training import fit_cnn_temporal, training_parameters
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
+from tests.service.cnn_publication_support import OPTIONS
 from tests.service.test_cnn_temporal_source import files
 from tests.service.test_cnn_temporal_source import source as source
 from tests.service.test_cnn_temporal_source import trained_source as trained_source
 from tests.service.test_cnn_temporal_stage import case as case
-
-OPTIONS = {"epochs": 3, "batch_size": 2, "lr": .001, "seed": 31, "hidden_dims": [4, 3], "dropout": .2}
 
 
 @pytest.fixture(autouse=True)

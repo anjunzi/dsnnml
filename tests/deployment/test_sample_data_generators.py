@@ -55,6 +55,8 @@ def test_fixed_field_surrogate_generator_writes_complete_reproducible_contract(t
         assert payload["dense_fields"].shape == (14, 9)
     assert manifest["checksum"] == _sha256(paths["dataset"])
     assert manifest["contract_id"] == "temporal-field-surrogate-v1"
+    assert request["data_bindings"]["surrogate.training_data"]["metadata"]["contract_id"] == manifest["contract_id"]
+    assert request["idempotency_key"].startswith("minimal-field-surrogate-contract-v1-")
     assert request["recipe_snapshot"]["nodes"][0]["component"] == "FieldSurrogate"
     assert request["data_bindings"]["surrogate.training_data"]["checksum"] == (
         manifest["checksum"]
@@ -91,6 +93,12 @@ def test_reduction_rom_generator_shares_two_inputs_across_four_valid_orders(tmp_
         request = json.loads(paths["request_" + key].read_text(encoding="utf-8"))
         _validate_order_contract(request)
         components.add(request["recipe_snapshot"]["nodes"][0]["component"])
+        if key in {"pod", "dmd"}:
+            assert request["data_bindings"]["reducer.snapshots"]["metadata"]["contract_id"] == "field-snapshots-v1"
+            assert request["idempotency_key"].startswith(f"minimal-{key}-contract-v1-")
+        else:
+            assert request["data_bindings"]["reducer.lti_system"]["metadata"]["contract_id"] == "continuous-lti-v1"
+            assert request["idempotency_key"].startswith(f"minimal-{key}-contract-v1-")
         checksums.update(
             binding["checksum"] for binding in request["data_bindings"].values()
         )

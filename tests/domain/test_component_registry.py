@@ -14,7 +14,7 @@ def test_catalog_has_one_versioned_parameter_definition():
     catalog = _catalog()
 
     assert COMPONENT_CATALOG_SCHEMA_VERSION == "2.0"
-    assert len(catalog) == 17
+    assert len(catalog) == 18
     assert {"PODIdentification", "PODProjection"} <= set(catalog)
     pod = catalog["PODReducer"]
     assert all("parameters" not in item for item in catalog.values())
@@ -29,6 +29,26 @@ def test_catalog_has_one_versioned_parameter_definition():
         "description_zh": "保留的降维模态数量；null 表示按累计能量阈值自动选择，显式指定时须满足数据可用秩等限制。",
     }
     assert pod["default_parameters"]["energy_threshold"] == 0.99
+
+
+def test_image_catalog_exposes_only_fixed_classification_parameters():
+    image = _catalog()["ResNet18ImageClassifier"]
+    assert image["export_formats"] == ["onnx"]
+    properties = image["parameter_schema"]["properties"]
+    assert set(properties) == {"epochs", "batch_size", "lr", "seed"}
+    for name, expected in {
+        "epochs": ("integer", 1, 6, 1),
+        "batch_size": ("integer", 4, 64, 32),
+        "lr": ("number", 1e-5, 0.1, 0.01),
+        "seed": ("integer", 0, 2147483647, 31),
+    }.items():
+        assert tuple(properties[name][key] for key in ("type", "minimum", "maximum", "default")) == expected
+        assert properties[name]["description_zh"]
+    assert len(image["node_contracts"]) == 1
+    contract = image["node_contracts"][0]
+    assert contract["execution_shapes"] == ["image_classification_v1"]
+    assert contract["input_ports"][0]["artifact_formats"] == ["npz"]
+    assert contract["output_ports"][0]["artifact_formats"] == ["onnx"]
 
 
 def test_pod_reducer_declares_context_specific_ports_instead_of_one_global_pair():

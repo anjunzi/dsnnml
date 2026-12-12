@@ -3,13 +3,13 @@
 Docker daemon/host administrators are trusted. This is not remote attestation,
 nor proof about processes outside the enrolled private PID namespace.
 """
+import http.client
 import json
 import os
-import http.client
-from pathlib import Path
 import re
-import subprocess
 import socket
+import subprocess
+from pathlib import Path
 
 from dsnnml.service.maintainer_protocol import digest
 
@@ -104,7 +104,7 @@ def identity(value, root, jobs, *, audit_mounts=True):
                 host=host())
 
 
-def exclusive(target, jobs):
+def exclusive(target, jobs, *, include_readers=False):
     ids = docker("ps", "--no-trunc", "--format", "{{.ID}}").splitlines()
     if len(ids) > 128:
         raise ValueError("too many containers for bounded task-store observation")
@@ -112,7 +112,7 @@ def exclusive(target, jobs):
         if identifier == target["container_id"]:
             continue
         for mount in inspect(identifier)["Mounts"]:
-            if not mount.get("RW"):
+            if not include_readers and not mount.get("RW"):
                 continue
             source, task = Path(mount["Source"]), Path(jobs)
             if not source.is_absolute():

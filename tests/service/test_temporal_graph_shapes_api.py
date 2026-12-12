@@ -29,9 +29,10 @@ def test_readonly_shapes_and_original_job_state(tmp_path, monkeypatch, joint, de
         assert result["input_shapes"] == {"history": [2, 18]}
         assert result["execution_shape"] == ("joint_temporal_v1" if joint else "same_grid_temporal_v1")
         assert not result["dispatch_authorized"]
+        # Compare the Shape call before independent list queries open SQLite WAL readers.
+        assert before == {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
         assert client.get("/jobs").json()["jobs"] == []
         assert client.get("/production-orders").json()["orders"] == []
-        assert before == {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
         body["mode"] = "step"
         result = client.post("/model-graphs/infer-shapes", json=body).json()
         assert not result["valid"] and result["error_items"][0]["location"]["field"] == "mode"

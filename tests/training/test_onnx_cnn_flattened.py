@@ -1,5 +1,4 @@
 """Explicit flat channel-first source contract, never implicit graph conversion."""
-
 import math
 from pathlib import Path
 
@@ -10,6 +9,7 @@ import torch
 from onnx import helper, numpy_helper
 
 from dsnnml.domain.cnn_geometry import AXIS_FIELDS
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.training.onnx_cnn_equivalence import verify_initial_equivalence
 from dsnnml.training.onnx_cnn_mapping import map_cnn_weights
 from dsnnml.training.onnx_import import OnnxImportError
@@ -31,7 +31,7 @@ def flattened_source(tmp_path, dimension=2, batch_norm=False, spatial_shape=None
 
     model = FlatSource().eval()
     path = tmp_path / "flattened.onnx"
-    torch.onnx.export(model, torch.zeros(1, 2 * math.prod(spatial_shape)), str(path), opset_version=17,
+    torchscript_export(model, torch.zeros(1, 2 * math.prod(spatial_shape)), str(path), opset_version=17,
         do_constant_folding=False, input_names=["grids"], output_names=["predictions"],
         dynamic_axes={"grids": {0: "batch"}, "predictions": {0: "batch"}})
     return parameters, source, path.read_bytes()

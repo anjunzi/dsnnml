@@ -1,5 +1,4 @@
 """Approved CNN weight mapping, CPU construction/export only; no optimizer or fit."""
-
 import copy
 
 import onnx
@@ -9,6 +8,7 @@ from onnx import helper
 
 from dsnnml.domain.cnn_architecture import validate_cnn_definition
 from dsnnml.domain.cnn_geometry import AXIS_FIELDS
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.cnn_designed import build_cnn_model
 from dsnnml.training.onnx_cnn_mapping import map_cnn_weights
 from dsnnml.training.onnx_import import OnnxImportError
@@ -34,7 +34,7 @@ def export(tmp_path, parameters, *, initialize=None):
         if initialize is not None:
             initialize(network)
         path = tmp_path / "input.onnx"
-        torch.onnx.export(network, torch.zeros(1, 2, *([4] * dimension)), str(path), opset_version=17,
+        torchscript_export(network, torch.zeros(1, 2, *([4] * dimension)), str(path), opset_version=17, dynamo=False,
             do_constant_folding=False, input_names=["grids"], output_names=["predictions"],
             dynamic_axes={"grids": {0: "batch"}, "predictions": {0: "batch"}})
     return network, path.read_bytes()

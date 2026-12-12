@@ -21,6 +21,7 @@ from dsnnml.service.node_worker import NodeProcessExecutor
 from dsnnml.service.order_repository import ReadOnlyRunRepository
 from dsnnml.service.pod_process_ownership import inspect_pod_ownership
 from dsnnml.service.runner import DefaultJobRunner, build_production_node_runner
+from tests.service.owned_process_support import _await, _observe_node
 from tests.service.test_cnn_api import _wait
 from tests.service.test_pod_identification_order import order as identification_order
 from tests.service.test_pod_projection_order import order as projection_order
@@ -66,45 +67,6 @@ def _service(root, force_containment, mode, component):
                 os._exit(74)
             time.sleep(.05)
         raise RuntimeError("test service exit gate was not released")
-
-
-def _await(predicate, timeout):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(.05)
-    return bool(predicate())
-
-
-def _observe_node(pid):
-    """Read-only process observation pinned to a handle or Linux start identity."""
-    if os.name == "nt":
-        import ctypes
-        from ctypes import wintypes
-
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.OpenProcess.restype = wintypes.HANDLE
-        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE only
-        assert handle, "test child must be alive before parent exit"
-        def running():
-            result = kernel.WaitForSingleObject(wintypes.HANDLE(handle), 0)
-            assert result in (0, 258), result
-            return result == 258
-        return running, lambda: kernel.CloseHandle(wintypes.HANDLE(handle))
-    path = Path("/proc") / str(pid) / "stat"
-    def identity():
-        try:
-            fields = path.read_text().rsplit(") ", 1)[1].split()
-            return fields[0], fields[19]
-        except (FileNotFoundError, ProcessLookupError):
-            return None
-    original = identity()
-    assert original and original[0] != "Z"
-    def running():
-        current = identity()
-        return current is not None and current[1] == original[1] and current[0] != "Z"
-    return running, lambda: None
 
 
 @pytest.mark.skipif(os.name != "nt" and not sys.platform.startswith("linux"), reason="Windows/Linux containment")

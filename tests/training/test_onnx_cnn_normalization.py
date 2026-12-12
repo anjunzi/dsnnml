@@ -1,10 +1,10 @@
 """Explicit constant wrapper mapping; no registration, optimizer or training."""
-
 import numpy as np
 import onnx
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.cnn_designed import build_cnn_model
 from dsnnml.training.onnx_cnn_equivalence import verify_initial_equivalence
 from dsnnml.training.onnx_cnn_mapping import map_cnn_weights
@@ -34,7 +34,7 @@ def normalized_source(tmp_path, dimension=2, batch_norm=False, initialize=None):
         if initialize is not None:
             initialize(model.regressor)
         path = tmp_path / "normalized.onnx"
-        torch.onnx.export(model, torch.zeros(1, 2, *([4] * dimension)), str(path), opset_version=17,
+        torchscript_export(model, torch.zeros(1, 2, *([4] * dimension)), str(path), opset_version=17,
             do_constant_folding=False, input_names=["grids"], output_names=["predictions"],
             dynamic_axes={"grids": {0: "batch"}, "predictions": {0: "batch"}})
     return parameters, model, path.read_bytes()

@@ -6,8 +6,8 @@ The raw protocol and README remain in the separately verified source tree.
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def digest(path):
@@ -40,8 +40,9 @@ def main():
     parser.add_argument("--manifest-sha256", required=True)
     parser.add_argument("--torch-version", required=True)
     args = parser.parse_args()
-    import dsnnml
     import torch
+
+    import dsnnml
     installed = Path(dsnnml.__file__).parent
     if (not str(installed).startswith("/usr/local/lib/python3.8/site-packages/")
             or sys.version_info[:3] != (3, 8, 20) or torch.__version__ != args.torch_version):

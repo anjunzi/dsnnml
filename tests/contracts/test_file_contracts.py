@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
+import typing as _typing
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import torch
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError
+from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.acceptance import evaluate_acceptance
@@ -33,7 +37,7 @@ CONTRACTS = Path(__file__).parents[2] / "contracts"
 ROOT = Path(__file__).parents[2]
 
 
-def _load_schema(name: str) -> dict[str, Any]:
+def _load_schema(name: str) -> _typing.Dict[str, Any]:
     return json.loads((CONTRACTS / name).read_text(encoding="utf-8"))
 
 
@@ -45,77 +49,40 @@ def _matches(schema: Any, value: Any) -> bool:
     return True
 
 
+@lru_cache(maxsize=1)
+def _local_contract_registry():
+    resources = {}
+    for filename in sorted(CONTRACTS.glob("*.schema.json")):
+        schema = json.loads(filename.read_text("utf-8"))
+        resource = Resource.from_contents(schema, default_specification=DRAFT202012)
+        resources[filename.name] = resource
+        if "$id" in schema:
+            assert schema["$id"] not in resources, "duplicate local schema identity"
+            resources[schema["$id"]] = resource
+    # No retrieve callback: unresolved references cannot cause a network fetch.
+    return Registry().with_resources(resources.items())
+
+
+class _ContractFormatChecker(FormatChecker):
+    def check(self, instance, format):
+        if format not in self.checkers:
+            raise RuntimeError("contract format validator is unavailable: " + format)
+        return super().check(instance, format)
+
+
 def _validate(schema: Any, value: Any, path: str = "$") -> None:
-    if isinstance(schema, bool):
-        assert schema, f"{path}: value is forbidden by schema"
-        return
-    assert isinstance(schema, dict), f"{path}: invalid schema node"
-    expected = schema.get("type")
-    if expected is not None:
-        names = [expected] if isinstance(expected, str) else expected
-        checks = {
-            "object": lambda item: isinstance(item, dict),
-            "array": lambda item: isinstance(item, list),
-            "string": lambda item: isinstance(item, str),
-            "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
-            "number": lambda item: isinstance(item, (int, float)) and not isinstance(item, bool),
-            "boolean": lambda item: isinstance(item, bool),
-            "null": lambda item: item is None,
-        }
-        assert any(checks[name](value) for name in names), (
-            f"{path}: expected {names}, got {type(value).__name__}"
-        )
+    """Validate the complete local contract; preserve callers' assertion API.
 
-    if "const" in schema:
-        assert value == schema["const"], f"{path}: expected {schema['const']!r}"
-    if "enum" in schema:
-        assert value in schema["enum"], f"{path}: unexpected value {value!r}"
-
-    if isinstance(value, str):
-        if "minLength" in schema:
-            assert len(value) >= schema["minLength"], f"{path}: string is too short"
-        if "maxLength" in schema:
-            assert len(value) <= schema["maxLength"], f"{path}: string is too long"
-        if "pattern" in schema:
-            assert re.search(schema["pattern"], value), f"{path}: pattern mismatch"
-
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        if "minimum" in schema:
-            assert value >= schema["minimum"], f"{path}: value is below minimum"
-        if "maximum" in schema:
-            assert value <= schema["maximum"], f"{path}: value is above maximum"
-
-    if isinstance(value, dict):
-        missing = set(schema.get("required", ())) - set(value)
-        assert not missing, f"{path}: missing required fields {sorted(missing)}"
-        for name, child_schema in schema.get("properties", {}).items():
-            if name in value:
-                _validate(child_schema, value[name], f"{path}.{name}")
-
-        if schema.get("additionalProperties") is False:
-            extra = set(value) - set(schema.get("properties", {}))
-            assert not extra, f"{path}: unexpected fields {sorted(extra)}"
-
-    if isinstance(value, list):
-        if "minItems" in schema:
-            assert len(value) >= schema["minItems"], f"{path}: too few items"
-        if "maxItems" in schema:
-            assert len(value) <= schema["maxItems"], f"{path}: too many items"
-        prefix = schema.get("prefixItems", ())
-        for index, child_schema in enumerate(prefix):
-            if index < len(value):
-                _validate(child_schema, value[index], f"{path}[{index}]")
-        if "items" in schema:
-            for index, item in enumerate(value[len(prefix) :], len(prefix)):
-                _validate(schema["items"], item, f"{path}[{index}]")
-
-    if "if" in schema:
-        if _matches(schema["if"], value):
-            _validate(schema.get("then", {}), value, path)
-        elif "else" in schema:
-            _validate(schema["else"], value, path)
-    for branch in schema.get("allOf", ()):
-        _validate(branch, value, path)
+    A local-only registry prevents remote schema retrieval. Schema mistakes and
+    unresolved references or missing format support are test configuration
+    errors, not valid instances. Never silently skip optional format checks.
+    """
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema, format_checker=_ContractFormatChecker(), registry=_local_contract_registry())
+    try:
+        validator.validate(value)
+    except ValidationError as error:
+        raise AssertionError(f"{path}{error.json_path[1:]}: {error.message}") from error
 
 
 def test_dataset_contract_catalog_and_examples_match_public_contracts():
@@ -164,7 +131,8 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
     # POD examples materialize immutable bytes in a fresh directory; the HTTP
     # and exchange-schema test covers all five generated examples separately.
     from dsnnml.service.pod_dataset_validation import POD_DATASET_CONTRACTS
-    catalog_ids = set(expected) | set(POD_DATASET_CONTRACTS)
+    image_contract = "cifar100-train-subset-v1"
+    catalog_ids = set(expected) | set(POD_DATASET_CONTRACTS) | {image_contract}
     assert len(rows) == len({row["contract_id"] for row in rows}) == len(catalog_ids)
     assert {row["contract_id"] for row in rows} == catalog_ids
     modal = next(row for row in rows if row["contract_id"] == "modal-supervision-npz-v1")
@@ -177,6 +145,12 @@ def test_dataset_contract_catalog_and_examples_match_public_contracts():
 
     version_schema = _load_schema("dataset-version.schema.json")
     assert set(version_schema["properties"]["contract_id"]["enum"]) == catalog_ids
+    # The official data is prepared under benchmark, not required for an offline contract regression.
+    image_example = json.loads((CONTRACTS / "examples" / f"dataset-version.{image_contract}.json").read_text(encoding="utf-8"))
+    _validate(version_schema, image_example)
+    assert image_example["contract_id"] == image_contract
+    image_example["artifact"]["format"] = "parquet"
+    assert not _matches(version_schema, image_example)
     for contract_id, (format_name, sample_path) in expected.items():
         example_path = CONTRACTS / "examples" / f"dataset-version.{contract_id}.json"
         example = json.loads(example_path.read_text(encoding="utf-8"))

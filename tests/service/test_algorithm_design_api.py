@@ -76,6 +76,8 @@ def test_design_never_fits_algorithms(client, monkeypatch):
         raise AssertionError("read-only design must not fit/reduce")
 
     for model, method in ((PODReducer, "fit"), (DMDReducer, "fit"), (RBFLifter, "fit"),
+                          (KrylovReducer, "reduce_with_projection"),
+                          (BalancedTruncationReducer, "reduce_with_projection"),
                           (KrylovReducer, "reduce"), (BalancedTruncationReducer, "reduce")):
         monkeypatch.setattr(model, method, forbidden)
     for component in CONTRACTS:

@@ -1,10 +1,10 @@
 """Test-only PID-1 service; gates actual CNN work after a committed checkpoint."""
 import json
 import os
-from pathlib import Path
-from functools import partial
 import sys
 import time
+from functools import partial
+from pathlib import Path
 
 from dsnnml._paths import plain_path
 from dsnnml.service.maintainer_session import MaintainerSession
@@ -49,8 +49,12 @@ def main(pin, mode, window):
     session = MaintainerSession("/jobs", "/maintainer", pin)
     try:
         import uvicorn
+
         from dsnnml.service.app import create_app
-        from dsnnml.service.node_execution_backend import NodeExecutionBackendRegistry, NodeProcessExecutionBackend
+        from dsnnml.service.node_execution_backend import (
+            NodeExecutionBackendRegistry,
+            NodeProcessExecutionBackend,
+        )
         from dsnnml.service.runner import DefaultJobRunner
         backends = NodeExecutionBackendRegistry()
         backends.register(NodeProcessExecutionBackend(partial(registry, window=window)))

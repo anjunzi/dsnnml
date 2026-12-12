@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 import torch
 
+from dsnnml._paths import io_path
 from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
 from dsnnml.models.lstm_blackbox import LSTMBlackbox, LSTMBlackboxConfig
 from dsnnml.service.checkpoint_index import CheckpointIndex
@@ -195,7 +196,7 @@ def test_resume_rejects_tampered_generation(tmp_path):
         {"model_state_dict": {"weight": torch.ones(1)}},
         completed_epoch=1,
     )
-    checkpoint_path.write_bytes(checkpoint_path.read_bytes() + b"tampered")
+    io_path(checkpoint_path).write_bytes(io_path(checkpoint_path).read_bytes() + b"tampered")
 
     checkpoint, reason = _store(tmp_path / "target").load(store.root)
 
@@ -208,9 +209,9 @@ def test_resume_save_keeps_only_active_generation(tmp_path):
     first = store.save({"value": torch.tensor(1)}, completed_epoch=1)
     second = store.save({"value": torch.tensor(2)}, completed_epoch=2)
 
-    assert not first.exists()
-    assert second.exists()
-    assert len(list(store.root.glob("*.pt"))) == 1
+    assert not io_path(first).exists()
+    assert io_path(second).exists()
+    assert len(list(io_path(store.root).glob("*.pt"))) == 1
 
 
 def test_batch_pointer_mismatch_is_rejected(tmp_path):
@@ -268,7 +269,7 @@ def test_global_epoch_index_prunes_tampered_candidate_and_uses_next(tmp_path):
         {"value": torch.tensor(4)},
         completed_epoch=4,
     )
-    tampered_path.write_bytes(tampered_path.read_bytes() + b"tampered")
+    io_path(tampered_path).write_bytes(io_path(tampered_path).read_bytes() + b"tampered")
 
     restore = _indexed_store(jobs_root, "target", fingerprint).restore(None)
 
@@ -306,7 +307,7 @@ def test_unreadable_archive_uses_next_global_candidate(tmp_path, archive):
     broken = _indexed_store(jobs_root, "broken", fingerprint)
     fallback.save({"value": torch.tensor(1)}, completed_epoch=1)
     generation = broken.save({"value": torch.tensor(2)}, completed_epoch=2)
-    generation.write_bytes(archive)
+    io_path(generation).write_bytes(archive)
     manifest = json.loads(broken.manifest_path.read_text(encoding="utf-8"))
     manifest.update(size_bytes=len(archive), sha256=hashlib.sha256(archive).hexdigest())
     broken.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")

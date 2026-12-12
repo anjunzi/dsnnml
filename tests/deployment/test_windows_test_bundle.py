@@ -45,6 +45,8 @@ def test_windows_bundle_has_one_root_and_required_payloads(tmp_path):
     assert manifest["production_eligible"] is False
     assert manifest["wheel_count"] == 47
     assert manifest["base_image"]["platform"] == "linux/amd64"
+    assert manifest["base_image"]["image_id"] == "sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f"
+    assert manifest["base_image"]["image_id"] in (ROOT / "deployment/windows/Deploy-Windows10.ps1").read_text("utf-8")
     assert manifest["file_count"] == len(names) - 1
 
 

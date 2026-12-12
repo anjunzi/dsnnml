@@ -2,6 +2,7 @@
 """Generate the minimal standalone RBFLifter full-chain dataset."""
 
 from __future__ import annotations
+import typing as _typing
 
 import argparse
 import hashlib
@@ -21,7 +22,7 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _array_manifest(value: np.ndarray, description: str) -> dict[str, Any]:
+def _array_manifest(value: np.ndarray, description: str) -> _typing.Dict[str, Any]:
     return {
         "shape": list(value.shape),
         "dtype": str(value.dtype),
@@ -43,7 +44,7 @@ def _field(phases: np.ndarray, coordinates: np.ndarray) -> np.ndarray:
     )
 
 
-def generate(output_dir: Path, fit_samples: int = 6) -> dict[str, Path]:
+def generate(output_dir: Path, fit_samples: int = 6) -> _typing.Dict[str, Path]:
     if type(fit_samples) is not int or fit_samples < 2:
         raise ValueError("fit_samples must be at least 2")
     output_dir.mkdir(parents=True, exist_ok=True)

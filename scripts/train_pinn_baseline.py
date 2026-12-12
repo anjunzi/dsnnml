@@ -30,6 +30,7 @@ import copy
 import logging
 import sys
 import tempfile
+import typing as _typing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -45,7 +46,7 @@ REDUCTION_MIN = 1.4     # 守恒残差至少较纯数据基线下降这么多倍
 R2_FLOOR = 0.98         # 守恒约束不应把数据精度拖到稳态基线之下
 
 
-def run(device: str = "cpu", output_dir: str | None = None) -> bool:
+def run(device: str = "cpu", output_dir: _typing.Union[str, None] = None) -> bool:
     import torch
     import torch.nn as nn
 
@@ -79,7 +80,7 @@ def run(device: str = "cpu", output_dir: str | None = None) -> bool:
     data_cfg = MockDataConfig(n_samples=2000, seq_len=32, batch_size=64, noise=0.0)
     train_loader, val_loader, test_loader = make_mock_loaders(data_cfg)
 
-    def build(stats: dict | None) -> LSTMBlackbox:
+    def build(stats: _typing.Union[dict, None]) -> LSTMBlackbox:
         cfg = LSTMBlackboxConfig(
             input_dim=7, output_dim=3,
             input_variables=list(INPUT_VARIABLES),
@@ -167,7 +168,7 @@ def run(device: str = "cpu", output_dir: str | None = None) -> bool:
     sfc_c = SFCConsistencyConstraint(F_idx=0, SFC_idx=1, Wf_idx=2)
     temp_c = TemperatureBoundConstraint(T4_idx=2, T3_idx=4, margin_K=50.0)
 
-    def evaluate(model) -> tuple[float, float, float]:
+    def evaluate(model) -> _typing.Tuple[float, float, float]:
         model.eval()
         preds, targets = [], []
         res_sum, temp_sum, n = 0.0, 0.0, 0

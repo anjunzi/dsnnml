@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 import random
 import sys
+import typing as _typing
 from pathlib import Path
 
 # 项目根目录加入路径（从任意目录运行均可）
@@ -52,7 +53,7 @@ def run_smoke_test(
     from dsnnml.models.lstm_blackbox import LSTMBlackbox, LSTMBlackboxConfig
     from dsnnml.profiling.latency_profiler import LatencyProfiler
 
-    results: dict[str, bool] = {}
+    results: _typing.Dict[str, bool] = {}
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -93,7 +94,7 @@ def run_smoke_test(
     logger.info("Step 2: ONNX Export")
     logger.info(sep)
 
-    step_model_path: str | None = None
+    step_model_path: _typing.Union[str, None] = None
     try:
         exporter = ONNXExporter(
             ONNXExportConfig(opset=18, simplify=True, export_training_model=True, device=device)
@@ -154,7 +155,7 @@ def run_smoke_test(
         results["fmu_instantiate"] = False
         return _print_summary(results)
 
-    def engine_inputs() -> dict[str, float]:
+    def engine_inputs() -> _typing.Dict[str, float]:
         """模拟发动机稳态附近的传感器数据"""
         return {
             "N1":      random.gauss(8000, 500),
@@ -185,7 +186,7 @@ def run_smoke_test(
     return _print_summary(results)
 
 
-def _print_summary(results: dict[str, bool]) -> bool:
+def _print_summary(results: _typing.Dict[str, bool]) -> bool:
     all_passed = all(results.values())
     sep = "=" * 60
     logger.info("")

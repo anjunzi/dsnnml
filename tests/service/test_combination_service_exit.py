@@ -65,6 +65,9 @@ def _interrupt(root, jobs, body, mode, epoch, *, batches=0, endpoint="/productio
             alive, close = _observe_node(node["pid"])
             if mode == "process":
                 owner_alive, owner_close = _observe_node(node["parent"])
+            assert alive(), "fixture node must still be executing before service exit"
+            if mode == "process":
+                assert owner_alive(), "fixture Run owner must still be executing before service exit"
             (root / "exit").touch()
             assert host.wait(timeout=5) == 74
             assert _await(lambda: not alive() and not owner_alive(), 5), "combination worker survived service exit"

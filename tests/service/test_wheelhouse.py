@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import typing as _typing
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from dsnnml.service import wheelhouse
 from tests.service.test_wheel_archive import write_wheel
 
 
-def _write_fake_wheels(output_dir: Path, expected: dict[str, str]) -> None:
+def _write_fake_wheels(output_dir: Path, expected: _typing.Dict[str, str]) -> None:
     for name, version in expected.items():
         filename_name = name.replace("-", "_")
         write_wheel(output_dir / f"{filename_name}-{version}-py3-none-any.whl", name, version)

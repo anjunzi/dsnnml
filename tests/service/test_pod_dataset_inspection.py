@@ -180,6 +180,7 @@ def test_unknown_contract_rejected_without_reading(monkeypatch):
 
 def test_public_contracts_require_real_file_inspection():
     from importlib import resources
+
     from dsnnml.service.dataset_validation import CONTRACT_IDS, validate_dataset_artifact
 
     catalog = json.loads(resources.read_text("dsnnml.domain", "dataset-contracts.json", encoding="utf-8"))

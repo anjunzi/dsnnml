@@ -99,6 +99,7 @@ def test_gpu_image_is_separate_and_requires_cuda_pytorch_index():
     assert "torch==${PYTORCH_VERSION}" in dockerfile
     assert "2.4.1+cu121" in dockerfile
     assert "torch.version.cuda == '12.1'" in dockerfile
+    assert "CUDA 13.2" not in dockerfile
     assert "assert torch.version.cuda is None" not in dockerfile
 
 
@@ -118,6 +119,8 @@ def test_gpu_compose_reserves_one_nvidia_device_without_changing_cpu_compose():
     }
     assert "CUDA_VISIBLE_DEVICES" in override["services"]["api"]["environment"]
     assert "devices" not in _compose()["services"]["api"].get("deploy", {})
+    cpu_resources = _compose()["services"]["api"].get("deploy", {}).get("resources", {})
+    assert "devices" not in cpu_resources.get("reservations", {})
 
 
 def test_offline_image_uses_reviewed_read_only_wheelhouse_without_indexes():

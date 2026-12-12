@@ -29,6 +29,10 @@ def source_contract(root):
     root = Path(root).absolute()
     paths = {root / "pyproject.toml"}
     paths.update(root.glob("requirements*.txt"))
+    # Independent controlled 3.8 profiles (currently S3) also bind transitive
+    # pins absent from wheel extras. Optional for historical releases: adding,
+    # removing or changing one must yield review_required, not silent reuse.
+    paths.update((root / "deployment/validation").glob("requirements*-py38*.txt"))
     docker = root / "deployment/docker"
     paths.update(docker.glob("requirements*.lock"))
     paths.update(docker.glob("Dockerfile.runtime*"))

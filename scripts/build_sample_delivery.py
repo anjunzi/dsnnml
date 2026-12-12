@@ -91,7 +91,10 @@ def _save_model(client, root, key, body, job):
 
 
 def build(output_dir, *, selected=None):
-    """Fresh output only. Full mode builds 18 base orders plus 3 source workflows."""
+    """Fresh output only. Full mode has 19 base orders plus 3 source workflows.
+
+    The image order requires Linux; full mode is not a Windows qualification.
+    """
     from fastapi.testclient import TestClient
 
     from dsnnml.domain.component_registry import component_catalog

@@ -1,18 +1,17 @@
 """Approved readonly HTTP seams; synthetic persisted records, no dispatched training."""
 
-from contextlib import contextmanager
 import json
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
 from dsnnml.service.order_repository import ProductionOrderRepository
-from tests.service.test_run_references import dump
 from tests.service.test_cnn_temporal_artifacts import case as case
+from tests.service.test_run_references import dump
 
 
 @pytest.fixture
@@ -171,8 +170,8 @@ def test_cycles_duplicates_missing_ancestor_and_depth_bound(tmp_path):
         report = client.get("/jobs/target/references").json()
         assert report["status"] == "incomplete" and report["issues"][0]["code"] == "REFERENCE_TARGET_UNRESOLVED"
         for index in range(65):
-            repository.upsert_run({"job_id": "chain-%s" % index, "status": "failed",
-                                   "source_job_id": "target" if index == 0 else "chain-%s" % (index - 1)})
+            repository.upsert_run({"job_id": f"chain-{index}", "status": "failed",
+                                   "source_job_id": "target" if index == 0 else f"chain-{index - 1}"})
         report = client.get("/jobs/target/references").json()
         assert report["status"] == "incomplete" and report["issues"][0]["code"] == "REFERENCE_SCAN_LIMIT"
         assert not report["cleanup_allowed"]

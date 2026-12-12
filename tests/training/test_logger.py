@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import typing as _typing
 
 import pytest
 
@@ -28,7 +29,7 @@ def test_long_path_log_preserves_identity_flush_and_append(tmp_path, root_length
     assert all(event["job_id"] == "long-path" for event in events)
 
 
-def _read_events(path) -> list[dict]:
+def _read_events(path) -> _typing.List[dict]:
     with open(path, encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
 

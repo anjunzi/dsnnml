@@ -14,8 +14,9 @@ def main():
     args = parser.parse_args()
     session = MaintainerSession(args.jobs, args.public, args.pin)
     try:
-        from dsnnml.service.app import create_app
         import uvicorn
+
+        from dsnnml.service.app import create_app
         app = create_app(jobs_dir=args.jobs, execution_mode=args.execution_mode, maintainer_session=session)
         uvicorn.run(app, host="0.0.0.0", port=args.port)
     finally:

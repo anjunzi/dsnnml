@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import sys
 import tempfile
+import typing as _typing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -33,7 +34,7 @@ logger = logging.getLogger("train_steady")
 R2_TARGET = 0.98
 
 
-def run(device: str = "cpu", output_dir: str | None = None) -> bool:
+def run(device: str = "cpu", output_dir: _typing.Union[str, None] = None) -> bool:
     import torch
 
     from dsnnml.models.lstm_blackbox import LSTMBlackbox, LSTMBlackboxConfig
@@ -66,7 +67,7 @@ def run(device: str = "cpu", output_dir: str | None = None) -> bool:
     logger.info("Step 2: 建模 + 从训练数据计算归一化统计量")
     logger.info(sep)
 
-    def build(stats: dict | None) -> LSTMBlackbox:
+    def build(stats: _typing.Union[dict, None]) -> LSTMBlackbox:
         cfg = LSTMBlackboxConfig(
             input_dim=7, output_dim=3,
             input_variables=list(INPUT_VARIABLES),

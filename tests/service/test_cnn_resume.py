@@ -16,19 +16,7 @@ from dsnnml.domain.cancellation import CancellationRequested, CancellationToken
 from dsnnml.service.cnn_execution import execute_cnn_field
 from dsnnml.service.node_runner import NodeExecutionContext, NodeRuntimeResources
 from dsnnml.training.resume_checkpoint import RunCheckpointStore
-
-
-def _data(path):
-    rng = np.random.default_rng(31)
-    arrays = {}
-    for split, count in (("train", 9), ("validation", 5), ("test", 5)):
-        grids = rng.normal(size=(count, 2, 3, 4)).astype(np.float32)
-        grids = grids * np.array([2, 20], dtype=np.float32)[None, :, None, None]
-        grids += np.array([10, 200], dtype=np.float32)[None, :, None, None]
-        arrays[f"{split}_grids"] = grids
-        arrays[f"{split}_targets"] = grids.mean(axis=(2, 3))
-    np.savez_compressed(path, **arrays)
-    return path
+from tests.service.cnn_publication_support import _data
 
 
 def _context(workspace, data, *, source="", parameters=None, device="cpu", fingerprint="c" * 64):

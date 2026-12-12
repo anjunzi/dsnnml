@@ -1,9 +1,10 @@
 import copy
 
+import torch
+
 from dsnnml.training.evaluation_contract import internal_metric_summary, regression_evaluation
 from dsnnml.training.metrics import compute_metrics
 from dsnnml.training.report import _metrics_to_dict
-import torch
 
 
 def test_native_errors_are_diagnostics_not_composite_accuracy():
@@ -40,6 +41,7 @@ def test_complex_response_r2_has_no_small_scale_floor():
 def test_card_schema_rejects_native_summary_in_v2():
     import json
     from pathlib import Path
+
     from tests.contracts.test_file_contracts import _matches
 
     schema = json.loads((Path(__file__).parents[2] / "contracts/model-card.schema.json").read_text("utf-8"))["properties"]["evaluation"]

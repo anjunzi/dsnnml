@@ -8,6 +8,7 @@ import onnxruntime as ort
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.training.temporal_field_artifact import (
     load_temporal_field_model,
     load_temporal_projection,
@@ -60,7 +61,7 @@ def test_physical_history_onnx_dynamic_batch_parity(tmp_path):
     data = dataset(tmp_path)
     result = fit_temporal_field(data, n_modes=2, hidden_dims=[4], epochs=2)
     path = tmp_path / "model.onnx"
-    torch.onnx.export(result.model, torch.zeros(1, 9), str(path), opset_version=17,
+    torchscript_export(result.model, torch.zeros(1, 9), str(path), opset_version=17,
                       input_names=["history"], output_names=["next_field"],
                       dynamic_axes={"history": {0: "batch"}, "next_field": {0: "batch"}})
     onnx.checker.check_model(onnx.load(str(path)))

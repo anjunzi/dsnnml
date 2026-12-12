@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import typing as _typing
 from pathlib import Path
 from typing import Sequence
 
@@ -26,7 +27,7 @@ LABELS = {
 class ScriptedRunner:
     def __init__(self, results: Sequence[DockerCommandResult]) -> None:
         self.results = list(results)
-        self.commands: list[tuple[str, ...]] = []
+        self.commands: _typing.List[_typing.Tuple[str, ...]] = []
 
     def run(self, command, *, timeout_seconds):
         self.commands.append(tuple(command))

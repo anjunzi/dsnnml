@@ -11,6 +11,8 @@ import tempfile
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from dsnnml._paths import io_path, plain_path
+
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = ROOT / "sample_data"
 LEGACY_CONTRACTS = {
@@ -22,12 +24,12 @@ LEGACY_CONTRACTS = {
 
 
 def _json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(io_path(path).read_text(encoding="utf-8"))
 
 
 def _write(path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("x", encoding="utf-8") as stream:
+    io_path(path.parent).mkdir(parents=True, exist_ok=True)
+    with io_path(path).open("x", encoding="utf-8") as stream:
         json.dump(value, stream, ensure_ascii=False, indent=2, allow_nan=False)
         stream.write("\n")
 
@@ -42,11 +44,11 @@ def _local_asset(group, artifact):
     if not name or name in {".", ".."} or "/" in name or "\\" in name:
         raise ValueError("invalid sample artifact filename")
     path = group / name
-    if path.resolve(strict=True).parent != group.resolve(strict=True) or path.is_symlink():
+    if io_path(path).resolve(strict=True).parent != io_path(group).resolve(strict=True) or io_path(path).is_symlink():
         raise ValueError("sample artifact redirected outside its group")
-    if not path.is_file() or path.stat().st_size > 64 * 1024 * 1024:
+    if not io_path(path).is_file() or io_path(path).stat().st_size > 64 * 1024 * 1024:
         raise ValueError("sample artifact is not a bounded regular file")
-    digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = "sha256:" + hashlib.sha256(io_path(path).read_bytes()).hexdigest()
     if digest != artifact.get("checksum"):
         raise ValueError("sample checksum differs: " + str(path))
     return path
@@ -62,6 +64,10 @@ def _contract(group, artifact):
 
 
 def _parameters(order, binding, contract):
+    if contract == "cifar100-train-subset-v1":
+        # Image integrity is independent of training configuration; its file
+        # contract rejects all training parameters rather than ignoring them.
+        return {}
     nodes = order["recipe_snapshot"]["nodes"]
     node = next(node for node in nodes if node["node_id"] == binding.split(".")[0])
     if contract == "annulus-field-pairs-v1":
@@ -85,10 +91,10 @@ def collect(source=SAMPLES):
     from dsnnml.service.dataset_validation import validate_dataset_artifact
     from dsnnml.service.schemas import ProductionOrderSubmit
 
-    source = Path(source).resolve(strict=True)
+    source = plain_path(io_path(source).resolve(strict=True))
     entries = []
-    for path in sorted(source.glob("minimal_*/production_order*.json")):
-        if path.parent.resolve().parent != source or path.is_symlink():
+    for path in sorted(map(plain_path, io_path(source).glob("minimal_*/production_order*.json"))):
+        if plain_path(io_path(path.parent).resolve()).parent != source or io_path(path).is_symlink():
             raise ValueError("sample order redirected")
         order = _json(path)
         checks, assets = [], {}
@@ -113,8 +119,8 @@ def collect(source=SAMPLES):
         entries.append({"path": path, "kind": "production_order", "body": order,
                         "assets": assets, "checks": checks, "execution_shape": profile.shape.value})
     for pattern in ("minimal_*/validation_request.json", "minimal_*/temporal_validation.json"):
-        for path in sorted(source.glob(pattern)):
-            if path.parent.resolve().parent != source or path.is_symlink():
+        for path in sorted(map(plain_path, io_path(source).glob(pattern))):
+            if plain_path(io_path(path.parent).resolve()).parent != source or io_path(path).is_symlink():
                 raise ValueError("sample validation request redirected")
             body = _json(path)
             artifact = body["artifact"]
@@ -145,20 +151,22 @@ def _generated_samples(staging):
 
 def prepare(output_dir, source=SAMPLES):
     """No overwrites. Preserve data bytes; rebase references and scope request keys."""
-    root = Path(output_dir).absolute()
-    if root.exists():
+    root = plain_path(Path(output_dir).absolute())
+    if io_path(root).exists():
         raise FileExistsError("choose a new output directory; existing samples are never overwritten")
     entries = collect(source)
-    if Path(source).resolve() != SAMPLES.resolve():
-        catalog_path = Path(source) / "sample_catalog.json"
-        workflows = _json(catalog_path).get("source_dependent_workflows", []) if catalog_path.is_file() else []
+    source = plain_path(io_path(source).resolve())
+    if source != SAMPLES.resolve():
+        catalog_path = source / "sample_catalog.json"
+        workflows = _json(catalog_path).get("source_dependent_workflows", []) if io_path(catalog_path).is_file() else []
         if workflows:
             if workflows != _source_workflows():
                 raise ValueError("unsupported source workflow catalog")
             for workflow in workflows:
                 for key in ("parent_order", "source_validation_request", "definition_validation_request"):
-                    path = Path(source) / workflow[key]
-                    if path.is_symlink() or not path.is_file() or Path(source).resolve() not in path.resolve().parents:
+                    path = source / workflow[key]
+                    if (io_path(path).is_symlink() or not io_path(path).is_file()
+                            or source not in plain_path(io_path(path).resolve()).parents):
                         raise ValueError("missing or redirected source workflow file")
             definition = _json(Path(source) / "cnn-temporal-lstm-definition-request.json")
             expected = {"definition": _json(ROOT / "examples/cnn_temporal_preflight/lstm_component_draft.json")}
@@ -172,22 +180,22 @@ def prepare(output_dir, source=SAMPLES):
 def _materialize(root, entries, *, include_workflows=False):
     from dsnnml.service.dataset_validation import validate_dataset_artifact
 
-    root.mkdir(parents=True, exist_ok=False)
-    root = root.resolve(strict=True)
+    io_path(root).mkdir(parents=True, exist_ok=False)
+    root = plain_path(io_path(root).resolve(strict=True))
     catalog = {"schema_version": "1.0", "synthetic": True, "training_executed": False,
                "validation_scope": "local dataset preflight, production request schema and graph compilation",
                "projection_identity_computed": include_workflows,
                "samples": []}
     for entry in entries:
         group = root / entry["path"].parent.name
-        group.mkdir(exist_ok=True)
+        io_path(group).mkdir(exist_ok=True)
         body = copy.deepcopy(entry["body"])
         for binding, asset in entry["assets"].items():
             target = group / asset.name
-            if not target.exists():
-                shutil.copyfile(asset, target)
+            if not io_path(target).exists():
+                shutil.copyfile(io_path(asset), io_path(target))
             artifact = body["data_bindings"][binding] if entry["kind"] == "production_order" else body["artifact"]
-            if "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest() != artifact["checksum"]:
+            if "sha256:" + hashlib.sha256(io_path(target).read_bytes()).hexdigest() != artifact["checksum"]:
                 raise ValueError("copied sample changed; partial output retained for inspection")
             artifact["uri"] = target.as_uri()
         if entry["kind"] == "production_order":
@@ -252,17 +260,17 @@ def _operation_workflows(root, catalog):
         node = order["recipe_snapshot"]["nodes"][0]
         source = next(iter(order["data_bindings"].values()))
         source_path = _local_asset((root / sample["file"]).parent, source)
-        with np.load(source_path, allow_pickle=False) as archive:
+        with io_path(source_path).open("rb") as stream, np.load(stream, allow_pickle=False) as archive:
             arrays = {key: archive[key].copy() for key in archive.files}
         field = node["component"] == "FieldSurrogate"
         for key in arrays:
             if key in {"coarse_fields", "dense_fields"} or key.endswith("targets"):
                 arrays[key] += np.asarray(.01, dtype=arrays[key].dtype)
         folder = root / "workflows"
-        folder.mkdir(exist_ok=True)
+        io_path(folder).mkdir(exist_ok=True)
         stem = "field" if field else "cnn"
         data = folder / (stem + "-candidate.npz")
-        with data.open("xb") as stream:
+        with io_path(data).open("xb") as stream:
             np.savez_compressed(stream, **arrays)
         if field:
             axes = {"condition_variables": [f"condition_{i}" for i in range(arrays["conditions"].shape[1])],
@@ -300,7 +308,7 @@ def _operation_workflows(root, catalog):
     _write(root / "operation_workflows.json", {"schema_version": "1.0", "execution_authorized": False,
         "requires_live_capabilities_and_preflight": True, "parent_run_ids_included": False,
         "stop_credentials_included": False, "candidate_request_examples": requests, "operations": operations})
-    shutil.copyfile(SAMPLES / "WORKFLOWS.md", root / "WORKFLOWS.md")
+    shutil.copyfile(io_path(SAMPLES / "WORKFLOWS.md"), io_path(root / "WORKFLOWS.md"))
     catalog["operation_workflows"] = "operation_workflows.json"
 
 

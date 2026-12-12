@@ -29,5 +29,6 @@ def test_constraint_calculation_http_is_readonly(tmp_path, monkeypatch):
         calculation = result["constraints"][0]["calculation"]
         assert calculation["mode"] == "training_loss" and calculation["output_shapes"]["weighted"] == []
         assert not calculation["operators_verified"]
-        assert client.get("/jobs").json()["jobs"] == client.get("/production-orders").json()["orders"] == []
+        # Compare the Shape call before independent list queries open SQLite WAL readers.
         assert before == {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+        assert client.get("/jobs").json()["jobs"] == client.get("/production-orders").json()["orders"] == []

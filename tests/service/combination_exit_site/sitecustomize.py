@@ -6,6 +6,8 @@ child environment, so spawned production workers use the same bounded gate.
 
 import json
 import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -31,6 +33,16 @@ def _install():
         if run is not None and run.parent == jobs and path.name.endswith("-resume.json"):
             manifest = json.loads(path.read_text("utf-8"))
             if (manifest["completed_epoch"], manifest.get("completed_batches", 0)) == (epoch, batches):
+                if os.environ.get("DSNNML_TEST_EXIT_DESCENDANTS") == "2":
+                    subprocess.Popen([sys.executable, "-S", "-B",
+                                      str(Path(__file__).with_name("descendant.py")), str(root), "2"],
+                                     start_new_session=os.environ.get("DSNNML_TEST_EXIT_DESCENDANT_SESSION") != "inherited",
+                                     close_fds=True)
+                    descendant_deadline = time.monotonic() + 5
+                    while not all((root / f"descendant-{i}.json").exists() for i in (1, 2)):
+                        if time.monotonic() >= descendant_deadline:
+                            raise OSError("owned descendant fixture did not start")
+                        time.sleep(.02)
                 with (root / "node.pending").open("x") as stream:
                     json.dump(dict(pid=os.getpid(), parent=os.getppid(), run_id=run.name), stream)
                     stream.flush()

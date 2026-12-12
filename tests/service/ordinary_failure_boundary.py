@@ -1,14 +1,17 @@
 """Picklable failure injection inside the real, supervised ordinary node."""
 
 import builtins
-from dataclasses import replace
-from functools import partial
 import json
 import os
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 from dsnnml._paths import plain_path
-from dsnnml.service.node_execution_backend import NodeExecutionBackendRegistry, NodeProcessExecutionBackend
+from dsnnml.service.node_execution_backend import (
+    NodeExecutionBackendRegistry,
+    NodeProcessExecutionBackend,
+)
 from dsnnml.service.node_runner import FunctionNodeRunner, NodeRunnerRegistry
 from dsnnml.service.runner import DefaultJobRunner, build_production_node_runner
 

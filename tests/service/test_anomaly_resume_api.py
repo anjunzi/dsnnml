@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 from threading import Event
@@ -17,8 +16,8 @@ from dsnnml.service.runner import (
     DefaultJobRunner,
     build_production_node_runner_registry,
 )
-from tests.service.test_anomaly_api import _dataset, _request, _wait
 from tests.service.checkpoint_storage_fault import supervised_storage_fault_runner
+from tests.service.test_anomaly_api import _dataset, _request, _wait
 
 
 def _inline_runner() -> DefaultJobRunner:

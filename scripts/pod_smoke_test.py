@@ -25,7 +25,10 @@ from __future__ import annotations
 import logging
 import sys
 import time
+import typing as _typing
 from pathlib import Path
+
+from dsnnml.export.torchscript import torchscript_export
 
 # 项目根目录加入路径（从任意目录运行均可）
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -82,7 +85,7 @@ def run_pod_smoke_test(
 
     from dsnnml.models.reduction import PODReducer
 
-    results: dict[str, bool] = {}
+    results: _typing.Dict[str, bool] = {}
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     sep = "=" * 60
@@ -145,7 +148,7 @@ def run_pod_smoke_test(
         x = holdout[:1].contiguous()                         # 单样本 (1, D)
         with torch.no_grad():
             y_torch = model(x)
-        torch.onnx.export(
+        torchscript_export(
             model, (x,), str(onnx_path),
             input_names=["field"], output_names=["recon"],
             dynamic_axes={"field": {0: "batch"}, "recon": {0: "batch"}},
@@ -192,7 +195,7 @@ def run_pod_smoke_test(
     return _print_summary(results)
 
 
-def _print_summary(results: dict[str, bool]) -> bool:
+def _print_summary(results: _typing.Dict[str, bool]) -> bool:
     all_passed = all(results.values())
     sep = "=" * 60
     logger.info("")

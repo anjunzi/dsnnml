@@ -9,6 +9,7 @@ import platform
 import re
 import runpy
 import sys
+import typing as _typing
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -50,7 +51,7 @@ def verify_bootstrap(
     lock_file: Path,
     expected_manifest_sha256: str,
     features: Sequence[str] = (),
-) -> dict[str, Any]:
+) -> _typing.Dict[str, Any]:
     """Verify the closed file set and hashes without importing third-party code."""
     _require_target_runtime()
     if not _SHA256.fullmatch(expected_manifest_sha256):
@@ -63,7 +64,7 @@ def verify_bootstrap(
     if not isinstance(payload, dict) or set(payload) != _MANIFEST_KEYS:
         raise ValueError("wheelhouse manifest contains unknown or missing fields")
     selected, locks = _profiles["profile_locks"](lock_file, features)
-    version = "1.1" if selected else "1.0"
+    version = _profiles["manifest_version"](selected)
     if payload.get("schema_version") != version or payload.get("complete") is not True:
         raise ValueError("wheelhouse manifest is not complete or does not match selected profiles")
     _require_target(payload.get("target"))
@@ -91,7 +92,7 @@ def verify_bootstrap(
     files = payload.get("files")
     count = len(expected) if expected is not None else 47
     if not isinstance(files, list) or payload.get("file_count") != count or len(files) != count:
-        raise ValueError("wheelhouse manifest must contain exactly {} files".format(count))
+        raise ValueError(f"wheelhouse manifest must contain exactly {count} files")
     expected_entries = {manifest_path.name}
     names = set()
     distributions = set()
@@ -196,7 +197,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: _typing.Union[Sequence[str], None] = None) -> int:
     args = build_parser().parse_args(argv)
     result = verify_bootstrap(
         wheelhouse_dir=args.wheelhouse_dir,

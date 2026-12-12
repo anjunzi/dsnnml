@@ -1,9 +1,9 @@
 # tests/models/test_transition_layer.py
 """平滑过渡层 + 模态截断补偿单测（方案 6.5.3 / 6.5.1）。"""
-
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.transition_layer import (
     ModalTruncationCompensator,
     SmoothTransitionConfig,
@@ -106,7 +106,7 @@ class TestModalCompensator:
         import numpy as np
         comp = ModalTruncationCompensator(6, 4).eval()
         path = tmp_path / "comp.onnx"
-        torch.onnx.export(comp, (torch.randn(1, 6),), str(path),
+        torchscript_export(comp, (torch.randn(1, 6),), str(path),
                           input_names=["a_low"], output_names=["a_high"],
                           dynamic_axes={"a_low": {0: "b"}, "a_high": {0: "b"}},
                           opset_version=18, dynamo=False)

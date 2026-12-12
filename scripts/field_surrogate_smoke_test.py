@@ -8,7 +8,6 @@ assemble（fit POD + fit RBF + 搭 LSTM）→ 系数空间训练 LSTM → 保留
 
 用法：.venv/Scripts/python.exe scripts/field_surrogate_smoke_test.py
 """
-
 import logging
 import sys
 import time
@@ -16,6 +15,8 @@ from pathlib import Path
 
 import numpy as np
 import torch
+
+from dsnnml.export.torchscript import torchscript_export
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -114,7 +115,7 @@ def main() -> int:
     onnx_path = Path(__file__).parent / "_field_surrogate.onnx"
     recon = _Recon(model).eval()
     with torch.no_grad():
-        torch.onnx.export(recon, (cond_te[:1],), str(onnx_path),
+        torchscript_export(recon, (cond_te[:1],), str(onnx_path),
                           input_names=["cond"], output_names=["field"],
                           dynamic_axes={"cond": {0: "b", 1: "t"}, "field": {0: "b", 1: "t"}},
                           opset_version=18, dynamo=False)
@@ -131,7 +132,7 @@ def main() -> int:
     step_path = Path(__file__).parent / "_field_step.onnx"
     dummies = wrapper.dummy_inputs()
     with torch.no_grad():
-        torch.onnx.export(wrapper, dummies, str(step_path),
+        torchscript_export(wrapper, dummies, str(step_path),
                           input_names=wrapper.input_names(),
                           output_names=wrapper.output_names(),
                           opset_version=18, dynamo=False)

@@ -1,9 +1,9 @@
 # tests/models/test_gnn_topology.py
 """GNNTopologyModel 单元测试：拓扑/前馈/POD 耦合/可学习/无状态 step/ONNX 友好。"""
-
 import pytest
 import torch
 
+from dsnnml.export.torchscript import torchscript_export
 from dsnnml.models.gnn_topology import (
     GATNeighborLayer,
     GNNTopologyConfig,
@@ -261,7 +261,7 @@ class TestGATAggregator:
             y_torch = wrap(cond)
 
         path = tmp_path / "gat.onnx"
-        torch.onnx.export(
+        torchscript_export(
             wrap, (cond,), str(path),
             input_names=["cond"], output_names=["field"],
             dynamic_axes={"cond": {0: "batch"}, "field": {0: "batch"}},
@@ -298,7 +298,7 @@ class TestONNXFriendly:
             y_torch = wrap(cond)
 
         path = tmp_path / "gnn.onnx"
-        torch.onnx.export(
+        torchscript_export(
             wrap, (cond,), str(path),
             input_names=["cond"], output_names=["field"],
             dynamic_axes={"cond": {0: "batch"}, "field": {0: "batch"}},

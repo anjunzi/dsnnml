@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
 from tests.service.test_cnn_api import _wait
-from tests.service.test_cnn_search_reported_terminal import reported_source, _bytes
+from tests.service.test_cnn_search_reported_terminal import _bytes, reported_source as reported_source
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith('linux'), reason='Linux persistent search contract')
 
