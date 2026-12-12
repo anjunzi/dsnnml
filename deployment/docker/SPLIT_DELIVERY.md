@@ -1,5 +1,14 @@
 # 两份式离线交付与服务器操作规范
 
+## 2026-12-13 新建环境与首次配对（优先于历史批次）
+
+明确区分以下两种维护操作。旧包不能就地升级，候选构建不是生产授权。
+
+1. **新增 S3 客户端时新建环境**：受控配置的 `cpu.features` 显式填写 `["grpc","optuna","s3"]`，使用 3.2 清单和三份特性锁；省略仍为原 59 包。环境构建使用 `Dockerfile.runtime` 的 `DSNNML_S3=1`，CUDA 环境继承本次 CPU 父层。S3 仅指客户端依赖，不启动存储服务、不放宽订单 CPU 限制。
+2. 从干净提交运行 `scripts.offline_delivery prepare`、`verify`。构建时使用固定基础镜像、只读的 verification / wheelhouse / cuda_wheels 上下文、断网与全新标签。两镜像的 `io.dsnnml.delivery.plan-sha256`、`io.dsnnml.delivery.environment` 和 `io.dsnnml.delivery.variant` 分别绑定计划摘要、环境版本和 cpu/gpu。记录镜像 ID、实际依赖、来源清单及构建输入。
+3. `scripts.split_delivery environment` 在原参数外同时传 `--preparation`、`--plan-sha256` 和 `--environment-version`。首次 `release` 用 `--new-environment-version`，仍须提供前版登记及其独立摘要、环境摘要和新 release 版本。校对相同计划、合同、依赖、镜像与 wheel；不生成虚假复用报告。
+4. **后续仅升级算法**：与首次路径互斥，`release` 改用 `--baseline-release`，仍须复用门禁通过。两种情况均需以 `scripts.split_delivery_verify` 核对两份清单和两项预期版本，再执行独立 ZIP 核验、导入、构建和应用验收。包内入口为 `release/README.md`。
+
 ## 2026-12-13 已确认范围（优先于下方历史批次）
 
 **冻结源码 `e3b162d` 已在指定的本机 WSL 目标完成两条独立验证：本地数据＋GPU；外部 MinIO＋CPU。尚未签发新两包。** 默认 CPU/GPU 镜像不含 MinIO 服务或 S3 SDK。后端提供外部 MinIO，运维提供端点、受信 CA、开启版本控制的桶、限定前缀及相互独立的读写权限；批准配置文件和摘要分开传递。由受控启动环境注入 `DSNNML_S3_ACCESS_KEY`、`DSNNML_S3_SECRET_KEY` 以及独立的 `DSNNML_S3_OUTPUT_ACCESS_KEY`、`DSNNML_S3_OUTPUT_SECRET_KEY`，使用 STS 时分别注入 `DSNNML_S3_SESSION_TOKEN`、`DSNNML_S3_OUTPUT_SESSION_TOKEN`。仅挂载文件不会自动读取凭据。不得写入请求、Git、镜像或日志。算法服务仍持久保存任务、恢复与停止凭据。

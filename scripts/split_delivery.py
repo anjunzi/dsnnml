@@ -2,14 +2,23 @@
 
 import argparse
 import json
+import re
 import shutil
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 from scripts import offline_delivery as old
 from scripts.audit_wheel_identity import audit
 from scripts.environment_reuse import check as check_reuse
-from scripts.environment_reuse import source_contract, verify_wheel_reuse
+from scripts.environment_reuse import (
+    digest_json,
+    read_json,
+    source_contract,
+    verify_wheel_reuse,
+    wheel_contract,
+)
+from scripts.environment_reuse import release_version as release_key
 from scripts.split_delivery_verify import (
     checksum_text,
     inventory,
@@ -58,12 +67,32 @@ def fresh(path):
     return path
 
 
-def environment(records, output):
+def environment_key(version):
+    match = re.fullmatch(r"ENV-PY38-LINUX-AMD64-(\d{8})\.([1-9]\d*)", version)
+    if not match:
+        raise ValueError("unsupported environment version")
+    return datetime.strptime(match[1], "%Y%m%d"), int(match[2])
+
+
+def environment(records, output, *, preparation=None, plan_pin=None, environment_version=None):
     records = Path(records).resolve()
+    binding = {}
+    if any(x is not None for x in (preparation, plan_pin, environment_version)):
+        if not all((preparation, plan_pin, environment_version)):
+            raise ValueError("new environment needs preparation, plan pin and environment version together")
+        environment_key(environment_version)
+        plan = old.verify(preparation, plan_pin)
+        if plan["source"]["clean"] is not True or not plan["source"]["commit"]:
+            raise ValueError("clean committed preparation required")
+        if (old.read(records / "config.json") != plan["config"]
+                or old.read(records / "verification-source.json") != plan["context_sha256"]):
+            raise ValueError("runtime inputs differ from preparation")
+        binding = dict(environment_version=environment_version, plan_sha256=plan_pin,
+                       contract_sha256=source_contract(Path(preparation) / "context")["fingerprint"])
     images = old.read(records / "images.json")
     if set(images) != {"cpu", "gpu"}:
         raise ValueError("two runtime identities required")
-    for item in images.values():
+    for variant, item in images.items():
         current = old.docker_info(item["tag"])
         if (
             current["Id"] != item["image_id"]
@@ -71,6 +100,12 @@ def environment(records, output):
             or current["Os"] != "linux"
         ):
             raise ValueError("runtime identity changed")
+        if binding:
+            labels = current["Config"].get("Labels") or {}
+            if (labels.get("io.dsnnml.delivery.plan-sha256") != plan_pin
+                    or labels.get("io.dsnnml.delivery.variant") != variant
+                    or labels.get("io.dsnnml.delivery.environment") != environment_version):
+                raise ValueError("runtime image built for another plan, variant or version")
     folder = fresh(output)
     old.run_logged(
         [
@@ -117,23 +152,58 @@ def environment(records, output):
             "cuda_lock": config["cuda"]["lock_sha256"],
         },
         source_verification_sha256=old.sha(records / "verification-source.json"),
+        **binding,
     )
     verify_environment(folder, result["manifest_sha256"])
     return result
 
 
-def release(preparation, plan_pin, env, env_pin, output, *, baseline_release,
-            catalog, catalog_sha256, release_version):
+def new_pair(preparation, plan, plan_pin, env, env_pin, env_version, catalog, catalog_pin, version):
+    registry = read_json(old.bound(catalog, catalog_pin))
+    if registry.get("schema_version") != "1.0" or registry.get("production_approved") is not False:
+        raise ValueError("unsupported version registry")
+    previous = registry["environment"]
+    if (environment_key(env_version) <= environment_key(previous["delivery_version"])
+            or previous["manifest_sha256"] == env_pin):
+        raise ValueError("new environment binding differs or is not newer")
+    runtime = verify_environment(env, env_pin)
+    config = plan["config"]
+    expected = dict(cpu=config["cpu"]["manifest_sha256"], cuda=config["cuda"]["manifest_sha256"],
+                    cuda_lock=config["cuda"]["lock_sha256"])
+    if (runtime.get("environment_version") != env_version or runtime.get("plan_sha256") != plan_pin
+            or runtime.get("base") != config["python_base"] or runtime.get("dependency_inputs") != expected):
+        raise ValueError("new environment binding differs")
+    contract = source_contract(preparation / "context")
+    if runtime.get("contract_sha256") != contract["fingerprint"]:
+        raise ValueError("new environment contract differs")
+    prior = registry["release"]
+    new = release_key(version, contract["package_version"])
+    before = release_key(prior["delivery_version"], prior["package_version"])
+    if new <= before or new[1:] <= before[1:]:
+        raise ValueError("new release must be newer than previous release")
+    return dict(mode="new_environment", package_version=contract["package_version"],
+                environment_version=env_version, release_version=version, plan_sha256=plan_pin,
+                contract_sha256=contract["fingerprint"], source_snapshot_sha256=contract["source_snapshot_sha256"])
+
+
+def release(preparation, plan_pin, env, env_pin, output, *, baseline_release=None,
+            catalog, catalog_sha256, release_version, new_environment_version=None):
     preparation, env = Path(preparation).resolve(), Path(env).resolve()
     plan = old.verify(preparation, plan_pin)
     if plan["source"]["clean"] is not True:
         raise ValueError("formal release requires clean committed preparation")
     # Refuse changed/unknown runtime requirements before inspecting Docker or
     # creating output. The baseline and version labels are independently pinned.
-    decision = check_reuse(preparation / "context", baseline_release, env,
-                           catalog, catalog_sha256, release_version, plan["config"])
-    if not decision["reusable"] or decision["environment_sha256"] != env_pin:
-        raise ValueError("environment reuse refused: " + json.dumps(decision["differences"]))
+    if bool(baseline_release) == bool(new_environment_version):
+        raise ValueError("choose either a baseline release or a new environment")
+    if new_environment_version:
+        decision = new_pair(preparation, plan, plan_pin, env, env_pin, new_environment_version,
+                            catalog, catalog_sha256, release_version)
+    else:
+        decision = check_reuse(preparation / "context", baseline_release, env,
+                               catalog, catalog_sha256, release_version, plan["config"])
+        if not decision["reusable"] or decision["environment_sha256"] != env_pin:
+            raise ValueError("environment reuse refused: " + json.dumps(decision["differences"]))
     runtime = old.read(old.bound(env / "environment-manifest.json", env_pin))
     cpu = runtime["images"]["cpu"]
     if old.docker_info(cpu["tag"])["Id"] != cpu["image_id"]:
@@ -167,11 +237,25 @@ def release(preparation, plan_pin, env, env_pin, output, *, baseline_release,
     if len(wheels) != 1:
         raise ValueError("exactly one application wheel required")
     identity = audit(folder / "source", wheels[0])
-    decision["wheel_dependency_contract_sha256"] = verify_wheel_reuse(
-        baseline_release, wheels[0], decision["package_version"])
+    if new_environment_version:
+        metadata = wheel_contract(wheels[0])
+        if metadata.pop("version") != decision["package_version"]:
+            raise ValueError("wheel software version differs")
+        decision["wheel_dependency_contract_sha256"] = digest_json(metadata)
+    else:
+        decision["wheel_dependency_contract_sha256"] = verify_wheel_reuse(
+            baseline_release, wheels[0], decision["package_version"])
     if source_contract(folder / "source")["source_snapshot_sha256"] != decision["source_snapshot_sha256"]:
         raise ValueError("source changed after environment reuse decision")
-    old.write(folder / "environment-reuse.json", decision)
+    if new_environment_version:
+        if old.inventory(folder / "source") != plan["context_sha256"]:
+            raise ValueError("prepared source changed during wheel build")
+        delivery_identity = decision
+    else:
+        old.write(folder / "environment-reuse.json", decision)
+        delivery_identity = {k: decision[k] for k in ("environment_version", "release_version", "package_version",
+                                                       "baseline_release_sha256", "contract_sha256")}
+        delivery_identity["reuse_report_sha256"] = old.sha(folder / "environment-reuse.json")
     old.write(folder / "wheel-identity.json", identity)
     for name in (
         "Dockerfile.application",
@@ -199,14 +283,7 @@ def release(preparation, plan_pin, env, env_pin, output, *, baseline_release,
         wheel_sha256=identity["wheel_sha256"],
         sample_provenance=plan["samples"],
         sample_sha256=plan["config"]["samples"]["sha256"],
-        delivery_identity=dict(
-            environment_version=decision["environment_version"],
-            release_version=decision["release_version"],
-            package_version=decision["package_version"],
-            baseline_release_sha256=decision["baseline_release_sha256"],
-            contract_sha256=decision["contract_sha256"],
-            reuse_report_sha256=old.sha(folder / "environment-reuse.json"),
-        ),
+        delivery_identity=delivery_identity,
     )
 
 
@@ -235,9 +312,15 @@ def main():
     p = sub.add_parser("environment")
     p.add_argument("--runtime-records", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument("--preparation")
+    p.add_argument("--plan-sha256")
+    p.add_argument("--environment-version")
     p = sub.add_parser("release")
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--baseline-release")
+    mode.add_argument("--new-environment-version")
     for name in ("preparation", "plan-sha256", "environment", "environment-sha256", "output",
-                 "baseline-release", "catalog", "catalog-sha256", "release-version"):
+                 "catalog", "catalog-sha256", "release-version"):
         p.add_argument("--" + name, required=True)
     p = sub.add_parser("archive")
     for name in ("directory", "manifest-sha256", "output"):
@@ -245,12 +328,14 @@ def main():
     p.add_argument("--kind", choices=("dsnnml_environment", "dsnnml_release"), required=True)
     a = parser.parse_args()
     if a.command == "environment":
-        result = environment(a.runtime_records, a.output)
+        result = environment(a.runtime_records, a.output, preparation=a.preparation,
+                             plan_pin=a.plan_sha256, environment_version=a.environment_version)
     elif a.command == "release":
         result = release(
             a.preparation, a.plan_sha256, a.environment, a.environment_sha256, a.output,
             baseline_release=a.baseline_release, catalog=a.catalog,
             catalog_sha256=a.catalog_sha256, release_version=a.release_version,
+            new_environment_version=a.new_environment_version,
         )
     else:
         result = archive(a.directory, a.manifest_sha256, a.kind, a.output)

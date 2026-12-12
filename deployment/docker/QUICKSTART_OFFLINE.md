@@ -1,17 +1,18 @@
 # DSNNML 离线快速启动
 
-2026-12-03现行边界：开发/检查/测试仅Python3.8.20，3.12仅留存；以[当前队列](../../design/当前推进计划-20261124.md)为准。本页历史包、运行及清理记录保留原身份，不代表当前源码或目标环境已获资格。不自动安装、部署、打包、清理或提交；命令只作操作说明，须满足各自前提。Linux TPE暂停、WIN01待审、FMU暂缓。
+两份 ZIP，启动一个算法 API 容器。使用前核对版本和独立传递的摘要；本说明以解压工作目录为起点。旧包与新包不能混配，旧版操作记录中的摘要不能用于本次核验。
 
-> **2026-11-25 运行时变更：**开发入口已回迁至 Python 3.8.20 / PyTorch 2.4.1，限定离线/受控环境与可信输入，不是联网生产安全基线。Windows/Linux本轮CPU兼容范围已验，旧Windows主环境已清理；GPU和更广恢复范围未复验。Windows使用 `.venv38`；S3依赖使用 `deployment/validation/requirements-s3-py38.txt`。本轮实测、待验与清理见[回迁记录](../../design/Python38受控回迁与清理记录.md)。本文此前3.12和旧候选通过数均按历史保留，不自动继承到新运行时；旧两包不回写、不重打包。
+**2026-12-13 受控候选**：Python 3.8.20 / PyTorch 2.4.1，仅适用于离线受控环境、可信数据及模型，不作为联网生产安全基线。目标为 Ubuntu WSL2 x86_64；宿主变更须复验。Linux TPE暂停、WIN01待审、FMU暂缓。
 
-本页仅适用于保留的Python3.8历史两包；当前源码已回迁3.8受控基线，但尚未生成新包，不能因版本相同而混用。见[回迁记录](../../design/Python38受控回迁与清理记录.md)。两份包、一个算法 API 容器。历史环境包包含 CPU/GPU 两个 Python 3.8.20 环境镜像；算法包包含 wheel、源码、文档、原始样例及21个历史合成模型附件。FMU不包含。
-宿主需要 Docker Engine、Docker Compose、unzip、sha256sum；常规部署不需要宿主 Python。GPU另需 NVIDIA 驱动与容器支持。本机候选不代表目标 Ubuntu 或生产已批准。
+环境包含 CPU、GPU（CUDA 12.1）两种镜像，按需任选其一。算法包包含 wheel、源码、样例和资料。S3 客户端仅在明确选用含 S3 的环境时可用，MinIO 服务及任何密钥均不随包交付。默认 Compose 仅使用本地数据。
+宿主需 Docker Engine、Docker Compose v2 或兼容版本、unzip、sha256sum；不需要宿主 Python。GPU 另需 NVIDIA 驱动与容器支持。先确认磁盘能同时容纳两份 ZIP、解压目录、镜像层与任务数据。
 
 ## 1. 核验、解包、离线构建
 
 从独立可信渠道取得两个 ZIP 的 SHA-256及两份 `SHA256SUMS` 文件的 SHA-256。不要只相信包旁边同来源的摘要。以下填入批准值；在全新空目录操作，不覆盖旧发布。
 
 ```bash
+set -euo pipefail
 ENV_ZIP_SHA=填入环境ZIP摘要
 REL_ZIP_SHA=填入算法ZIP摘要
 printf '%s  %s\n' "$ENV_ZIP_SHA" dsnnml-environment.zip | sha256sum -c -
@@ -44,9 +45,9 @@ cp release/offline.env.example ./deploy.env
 
 编辑 `deploy.env` 填写实际镜像ID、数据／任务绝对路径和端口。配置放在`release/`外的解压工作目录，不修改已封存 `release/`。样例准备不训练；仅预检及来源依赖样例遵守 `release/source/sample_data/WORKFLOWS.md`。历史合成模型不授予目标服务的父Run或恢复资格。
 
-## 3. Compose启动和检查
+## 3. Compose 启动和检查
 
-首次部署按[交付说明](交付说明.md)先用`docker ps -a --filter label=com.docker.compose.project=dsnnml`检查同名项目；若已有容器（包括停止状态），暂停交维护者确认，不直接执行`up`覆盖。新解压目录不会隔离同名项目。
+首次启动先执行 `docker ps -a --filter label=com.docker.compose.project=dsnnml`。若已有容器（含停止状态），暂停交维护者确认，不能用新解压目录覆盖同名项目。需要改端口时编辑外部 `deploy.env` 的 `DSNNML_PORT=18080`，同步替换下方 URL 中的 8080，容器内部仍为 8080。
 
 ```bash
 docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.yaml config
@@ -65,6 +66,6 @@ API仅绑定回环端口，使用普通桥接网络；禁止外连由离线宿�
 
 ## 4. 更新和边界
 
-只有环境身份、运行依赖/原生库/启用特性等经复用门禁及新候选验收通过，才只传新算法包；不仅比较Python版本。当前源码相对旧两包的既有判定为`review_required`，含S3新增依赖，尚未批准只换release，见[复用说明](SPLIT_DELIVERY.md#71-维护者先判定环境能否复用)。错配拒绝。升级前关闭新任务准入、确认终态和停止证明、保存一致备份，再用独立目录与标签验证新版本。
+只换 release 时，必须有复用检查和新版本验收记录，并核对环境清单、镜像 ID 和版本。依赖或启用特性改变时不能靠相同 Python 版本判断。升级前停止新任务准入，确认终态和停止证明，保存一致备份，再用独立目录与标签验证；不要覆盖历史包或跨容器补造停止凭据。
 普通Compose重建不提供跨容器续训资格，不删除任务卷、不补造凭据、不自动fresh。维护者计划停机见 `release/source/deployment/docker/MAINTAINER_SUPERVISOR.md`，仅限固定宿主、镜像和容器。
-API示例见 `release/source/design/api/HTTP_API_REFERENCE.md`；前后端边界见 `release/source/EXTERNAL_INTEGRATION_TASKS.md`。Python3.8保留，WIN01待审、FMU暂缓；目标Ubuntu/GPU及生产批准另行确认。
+离线参阅：`release/source/design/api/HTTP_API_REFERENCE.md`、`release/source/EXTERNAL_INTEGRATION_TASKS.md`、`release/source/design/S3生产输入接入指南.md`。S3 入口需单独准备/复验固定版本副本、分离读写权限、使用线程执行和绝对任务目录，应用监听 127.0.0.1。默认桥接的端口映射不能转发容器内回环，不要简单追加 S3 参数或改为对外监听。仅 CPU 受控订单可直接使用 S3，不支持 GPU 直读写。

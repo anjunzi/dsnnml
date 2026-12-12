@@ -117,6 +117,23 @@ def verify_delivery_identity(root, manifest):
         raise ValueError("release version differs from software version")
     if not re.fullmatch(r"ENV-PY38-LINUX-AMD64-\d{8}\.[1-9]\d*", identity["environment_version"]):
         raise ValueError("invalid environment version")
+    if identity.get("mode") == "new_environment":
+        for name in ("plan_sha256", "contract_sha256", "wheel_dependency_contract_sha256"):
+            if not re.fullmatch(r"[0-9a-f]{64}", identity[name]):
+                raise ValueError("invalid new environment binding")
+        if ("environment-reuse.json" in manifest["files"] or "baseline_release_sha256" in identity
+                or "reuse_report_sha256" in identity):
+            raise ValueError("fresh pairing cannot claim environment reuse")
+        wheels = [digest for path, digest in manifest["files"].items() if PurePosixPath(path).match("wheel/*.whl")
+                  and path.count("/") == 1]
+        if "wheel-identity.json" not in manifest["files"] or wheels != [manifest["wheel_sha256"]]:
+            raise ValueError("missing or substituted application wheel")
+        wheel = json.loads((Path(root) / "wheel-identity.json").read_text(encoding="utf-8"), object_pairs_hook=_unique)
+        if wheel["wheel_sha256"] != manifest["wheel_sha256"]:
+            raise ValueError("wheel identity differs")
+        return
+    if "mode" in identity:
+        raise ValueError("unsupported delivery mode")
     for name in ("baseline_release_sha256", "contract_sha256", "reuse_report_sha256"):
         if not re.fullmatch(r"[0-9a-f]{64}", identity[name]):
             raise ValueError("invalid delivery identity digest")
@@ -172,6 +189,12 @@ def main(argv=None):
                 "environment_images"
             ) != {key: value["image_id"] for key, value in environment["images"].items()}:
                 raise ValueError("release environment binding differs")
+            identity = release.get("delivery_identity", {})
+            if "environment_version" in environment and identity.get("environment_version") != environment["environment_version"]:
+                raise ValueError("embedded environment version differs")
+            if identity.get("mode") == "new_environment" and any(
+                    environment.get(key) != identity[key] for key in ("environment_version", "plan_sha256", "contract_sha256")):
+                raise ValueError("new environment and release build inputs differ")
             if args.release_version and (release.get("delivery_identity", {}).get("release_version") != args.release_version
                     or release.get("delivery_identity", {}).get("environment_version") != args.environment_version):
                 raise ValueError("independently expected delivery version differs")

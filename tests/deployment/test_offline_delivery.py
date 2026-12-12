@@ -23,7 +23,7 @@ def write(path, value):
     path.write_text(json.dumps(value), encoding="utf-8")
 
 
-def inputs(tmp_path):
+def inputs(tmp_path, *, s3=False):
     root = tmp_path / "repo"
     root.mkdir()
     (root / "pyproject.toml").write_text('[project]\nname="dsnnml"\nversion="0.1.16"\n')
@@ -37,7 +37,11 @@ def inputs(tmp_path):
         shutil.copyfile(ROOT / "deployment/docker" / name, locks / name)
     pins = _profiles["read_exact_pins"](locks / "requirements-service-py38.lock")
     pins.update(pip="25.0.1", setuptools="75.3.2", wheel="0.45.1", torch="2.4.1+cpu")
-    for name in ("grpc", "optuna"):
+    features = ["grpc", "optuna"]
+    if s3:
+        features.append("s3")
+        shutil.copyfile(ROOT / "deployment/docker/requirements-s3-py38.lock", locks / "requirements-s3-py38.lock")
+    for name in features:
         pins.update(_profiles["read_exact_pins"](locks / ("requirements-" + name + "-py38.lock")))
     cpu = tmp_path / "cpu"
     cpu.mkdir()
@@ -47,8 +51,10 @@ def inputs(tmp_path):
         file.write_bytes((name + version).encode())
         records.append(dict(filename=file.name, distribution=name, version=version,
                             size_bytes=file.stat().st_size, sha256="sha256:" + digest(file)))
-    write(cpu / "wheelhouse-manifest.json", dict(complete=True, target=dict(python_version="3.8.20"),
-        files=records, file_count=len(records)))
+    manifest = dict(complete=True, target=dict(python_version="3.8.20"), files=records, file_count=len(records))
+    if s3:
+        manifest.update(schema_version="3.2", inputs=dict(features=features))
+    write(cpu / "wheelhouse-manifest.json", manifest)
     cuda = tmp_path / "cuda"
     (cuda / "files").mkdir(parents=True)
     file = cuda / "files/torch-2.4.1+cu121-py3-none-any.whl"
@@ -82,6 +88,20 @@ def cli(*args):
 def prepare(root, config, output):
     return cli("prepare", "--root", root, "--config", config,
                "--config-sha256", digest(config), "--output", output, "--allow-uncommitted")
+
+
+def test_s3_delivery_is_explicit_and_build_uses_the_verified_profile(tmp_path):
+    root, config = inputs(tmp_path, s3=True)
+    output = tmp_path / "delivery"
+    assert prepare(root, config, output).returncode == 1
+    settings = json.loads(config.read_text())
+    settings["cpu"]["features"] = ["grpc", "optuna", "s3"]
+    write(config, settings)
+    result = prepare(root, config, output)
+    assert result.returncode == 0, result.stdout + result.stderr
+    preview = cli("build", "--delivery", output, "--plan-sha256", digest(output / "plan.json"), "--dry-run")
+    assert preview.returncode == 0, preview.stdout + preview.stderr
+    assert "WHEELHOUSE_FEATURES=grpc optuna s3" in json.loads(preview.stdout)["commands"][0]
 
 
 def test_prepared_delivery_excludes_workspace_noise_and_records_sample_provenance(tmp_path):

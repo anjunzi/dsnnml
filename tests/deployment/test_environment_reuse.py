@@ -278,6 +278,83 @@ def test_wheel_dependency_metadata_must_match_baseline(tmp_path):
         reuse.verify_wheel_reuse(tmp_path, new, "0.1.17")
 
 
+def test_fresh_release_cannot_relabel_a_legacy_environment(case, tmp_path):
+    from tests.deployment.test_offline_delivery import inputs, prepare
+
+    root, config = inputs(tmp_path)
+    prep = tmp_path / "prep"
+    assert prepare(root, config, prep).returncode == 0
+    plan = reuse.read_json(prep / "plan.json")
+    plan["source"].update(clean=True, commit="a" * 40)
+    write(prep / "plan.json", plan)
+    out = tmp_path / "unexpected"
+    result = subprocess.run([
+        sys.executable, "-B", "-m", "scripts.split_delivery", "release",
+        "--preparation", str(prep), "--plan-sha256", sha(prep / "plan.json"),
+        "--environment", str(case["environment"]), "--environment-sha256",
+        sha(case["environment"] / "environment-manifest.json"), "--output", str(out),
+        "--catalog", str(case["catalog"]), "--catalog-sha256", case["catalog_pin"],
+        "--release-version", case["version"], "--new-environment-version", "ENV-PY38-LINUX-AMD64-20261114.1",
+    ], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode != 0 and "new environment binding differs" in result.stderr
+    assert not out.exists()
+
+
+def test_new_environment_rejects_a_different_plan_before_export(tmp_path):
+    from tests.deployment.test_offline_delivery import inputs, prepare
+
+    root, config = inputs(tmp_path)
+    prep = tmp_path / "prep"
+    assert prepare(root, config, prep).returncode == 0
+    records = tmp_path / "records"
+    records.mkdir()
+    write(records / "config.json", reuse.read_json(config))
+    output = tmp_path / "unexpected"
+    result = subprocess.run([
+        sys.executable, "-B", "-m", "scripts.split_delivery", "environment",
+        "--runtime-records", str(records), "--output", str(output),
+        "--preparation", str(prep), "--plan-sha256", "4" * 64,
+        "--environment-version", "ENV-PY38-LINUX-AMD64-20261213.1",
+    ], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode != 0 and "SHA256 mismatch" in result.stderr
+    assert not output.exists()
+
+
+def test_fresh_pair_must_share_environment_version_and_build_plan(case, tmp_path):
+    env = case["environment"]
+    runtime = reuse.read_json(env / "environment-manifest.json")
+    runtime.update(environment_version="ENV-PY38-LINUX-AMD64-20261114.1",
+                   plan_sha256="6" * 64, contract_sha256="7" * 64)
+    pin = reseal(env, "environment-manifest.json", runtime)
+    folder = tmp_path / "fresh"
+    folder.mkdir()
+    (folder / "wheel").mkdir()
+    wheel = folder / "wheel/demo.whl"
+    wheel.write_bytes(b"synthetic wheel")
+    write(folder / "wheel-identity.json", {"wheel_sha256": sha(wheel)})
+    identity = dict(mode="new_environment", package_version="0.1.16", release_version=case["version"],
+                    environment_version=runtime["environment_version"], plan_sha256=runtime["plan_sha256"],
+                    contract_sha256=runtime["contract_sha256"], wheel_dependency_contract_sha256="9" * 64)
+    manifest = dict(schema_version="1.0", kind="dsnnml_release", python="3.8.20", platform="linux/amd64",
+                    production_approved=False, delivery_identity=identity, environment_sha256=pin,
+                    wheel_sha256=sha(wheel), environment_images={k: v["image_id"] for k, v in runtime["images"].items()})
+
+    def check():
+        rel = reseal(folder, "release-manifest.json", manifest)
+        return verify_cli("--environment", env, "--environment-sha256", pin,
+                          "--release", folder, "--release-sha256", rel,
+                          "--environment-version", runtime["environment_version"], "--release-version", case["version"])
+
+    result = check()
+    assert result.returncode == 0, result.stdout
+    for key in ("plan_sha256", "contract_sha256", "environment_version"):
+        identity[key] = "1" * 64 if key != "environment_version" else "ENV-PY38-LINUX-AMD64-20261115.1"
+        assert check().returncode == 1
+        identity[key] = runtime[key]
+    wheel.write_bytes(b"substituted after identity audit")
+    assert check().returncode == 1
+
+
 def test_new_release_identity_is_verified_and_wrong_expected_version_refused(case, tmp_path):
     report = reuse.check(**case)
     report.update(preparation_config_checked=True, wheel_dependency_contract_sha256="5" * 64)

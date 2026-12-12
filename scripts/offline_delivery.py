@@ -127,6 +127,13 @@ def sample_payload(archive):
                         producer=manifest.get("implementation"), generated_by_this_build=False)
 
 
+def runtime_features(config):
+    features = config["cpu"].get("features", ["grpc", "optuna"])
+    if features not in (["grpc", "optuna"], ["grpc", "optuna", "s3"]):
+        raise ValueError("unsupported offline delivery profile")
+    return features
+
+
 def config_inputs(config, source):
     if set(config) != {"schema_version", "python_base", "cpu", "cuda", "samples"} or config["schema_version"] != "1.0":
         raise ValueError("unsupported delivery configuration")
@@ -154,11 +161,15 @@ def config_inputs(config, source):
     if len(pins) != 43:
         raise ValueError("base lock must retain the 43 runtime pins")
     pins.update(pip="25.0.1", setuptools="75.3.2", wheel="0.45.1", torch="2.4.1+cpu")
-    _, feature_locks = _profiles["profile_locks"](lock, ["grpc", "optuna"])
+    features = runtime_features(config)
+    if "s3" in features and (cm.get("schema_version") != _profiles["manifest_version"](features)
+                             or cm.get("inputs", {}).get("features") != features):
+        raise ValueError("S3 delivery requires the explicit 3.2 profile")
+    _, feature_locks = _profiles["profile_locks"](lock, features)
     pins = _profiles["extend_with_profiles"](pins, feature_locks)
     cpu_pins = {row["distribution"]: row["version"] for row in cm["files"]}
     if cpu_pins != pins or len(cpu_pins) != len(cm["files"]) or cm["file_count"] != len(pins):
-        raise ValueError("CPU distribution/version conflicts with locked grpc+optuna profile")
+        raise ValueError("CPU distribution/version conflicts with locked " + "+".join(features) + " profile")
     gpu_pins = {}
     for line in cuda_lock.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
@@ -279,7 +290,7 @@ def build(delivery, expected, dry_run=False):
     commands = [common + labels + ["--build-context", "wheelhouse=" + config["cpu"]["directory"],
         "--build-arg", "PYTHON_BASE_IMAGE=" + config["python_base"]["reference"],
         "--build-arg", "WHEELHOUSE_MANIFEST_SHA256=sha256:" + config["cpu"]["manifest_sha256"],
-        "--build-arg", "WHEELHOUSE_FEATURES=grpc optuna", "-f", str(context / "deployment/docker/Dockerfile.offline"),
+        "--build-arg", "WHEELHOUSE_FEATURES=" + " ".join(runtime_features(config)), "-f", str(context / "deployment/docker/Dockerfile.offline"),
         "-t", tags["cpu"], str(context)],
         common + labels + ["--build-context", "cuda=" + config["cuda"]["directory"],
         "--build-arg", "DSNNML_CPU_IMAGE=" + tags["cpu"],
