@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0",
+  "catalog_revision": "PAIR-20261213.5",
+  "label_kind": "release_and_environment_embedded_versions",
+  "production_approved": false,
+  "environment": {
+    "delivery_version": "ENV-PY38-LINUX-AMD64-20261213.3",
+    "archive": "dsnnml-environment.zip",
+    "sha256": "c8da8f08cf86a44f81a2bc5dcee315ef9c834428ca859a93650847f73e1ed98e",
+    "size_bytes": 3306917372,
+    "manifest_sha256": "e8290fb19d6bae814aad4fbf6bdc7f43a784c1e28ea1bb0e287bbc9fbfe2486b",
+    "checksum_table_sha256": "f34c8bb9e23ab5d924f0806ca726ff00c2fc3ac1b2ac7c6d8cfc08636e49903f",
+    "python": "3.8.20",
+    "platform": "linux/amd64",
+    "variants": [
+      "cpu",
+      "gpu_cuda121"
+    ],
+    "image_ids": {
+      "cpu": "sha256:9f1553a2e6cab27a5e5594799fcd2151c1135b9d3efbd09625904264eeef089d",
+      "gpu": "sha256:52a98c2cf75327ca823b2de7e93f65f7895fbd7d390de241b7bbb2b657bf917b"
+    },
+    "features": [
+      "grpc",
+      "optuna",
+      "s3"
+    ],
+    "dependency_inputs": {
+      "cpu": "ff0187a2aaf4ff50a96b1eb8297cbbb6ffd059fecfcbebaa0a8558727c06be8f",
+      "cuda": "b5e227404cb45cd618fd257ff260f106477c6a22e30dd91e6fbc85cbcbaa0a0e",
+      "cuda_lock": "1543343f3c9f9fa039c85cd3473907cf0f9583416c73906d3edbef1b9938e430"
+    }
+  },
+  "release": {
+    "delivery_version": "REL-0.1.18-20261213.5",
+    "archive": "dsnnml-release.zip",
+    "sha256": "11f204c1df42561d477f585d28c251470f270e863d8d158601729adca836e8b0",
+    "size_bytes": 57549588,
+    "manifest_sha256": "767899edbaea983769f659fb767c31dbf86d7ef17b74b6b11da0588ec946c0e1",
+    "checksum_table_sha256": "6117974c7dc130823b09d4cb1d5549dbd98607c9c3993f468d92f3e7170a83af",
+    "package_version": "0.1.18",
+    "source_commit": "f25a3d40f9cb16778f13a2d07eb304c71f042f6e",
+    "requires_environment_version": "ENV-PY38-LINUX-AMD64-20261213.3",
+    "requires_environment_manifest_sha256": "e8290fb19d6bae814aad4fbf6bdc7f43a784c1e28ea1bb0e287bbc9fbfe2486b",
+    "source_manifest_sha256": "0aa00a3321e1e427fdc79b03651f61137a88cc46298fef10fb9b86de0012e116",
+    "wheel_sha256": "de679cb07547a96ecab07b9f28ebc510a1d7a52cfe7a7e0fb0e1b6c5b57ef142"
+  },
+  "plan_sha256": "6e9c6238bdf2f0dc989b4f87f92724d1b55dc5dd0b686f0c1f7bc09a1c224a65",
+  "contract_sha256": "7e4825531d997af158ae5125b13be20d026356458251af3019c95371e3214ebb",
+  "transport_commit": "f25a3d40f9cb16778f13a2d07eb304c71f042f6e",
+  "current_delivery": {
+    "status": "controlled_candidate_pending_independent_review",
+    "scope": "WSL2 Ubuntu 20.04.4 amd64, Python 3.8.20; trusted offline inputs only",
+    "environment_archive_path": "dist/offline-split-20261213-5/dsnnml-environment.zip",
+    "release_archive_path": "dist/offline-split-20261213-5/dsnnml-release.zip",
+    "production_approved": false,
+    "backend_minio_verified": false,
+    "gpu_direct_s3": true,
+    "gpu_s3_scope": [
+      "LSTMBlackbox",
+      "FieldSurrogate",
+      "PODReducer -> GNNTopologyModel -> PODDecoder"
+    ],
+    "release_only_update": true,
+    "prior_registry": "DELIVERY_VERSIONS_20261213_4.json",
+    "acceptance_report": "交付核对-20261213-5.md",
+    "application_image_ids": {
+      "cpu": "sha256:1a1e9ca4600b04e7cf68bd532220f7ec85dd9705b3bb2ed6167e32077a7811bf",
+      "gpu": "sha256:c87e280517719a398d120bf2db4de5c8b357e23b43cd1511f8ab9b128a9c5f15"
+    },
+    "sample_manifest_sha256": "02cdfa66a75cfa962d23ec954c0f7f6264c1987c2329385ae20b9c7a19efca97",
+    "sample_models": 22,
+    "components": 18,
+    "onnx_runtime": "cpu",
+    "ort_cuda_sdk_included": false,
+    "reuse_report_sha256": "4bd838d8f473841a052fbb9c404e462a3185d998d9d325cba32d681f51cfff37",
+    "validation": {
+      "scope": "local_offline_wsl2_final_images",
+      "passed": true,
+      "runtime_receipt_suites": 6,
+      "runtime_receipt_tests": 54,
+      "additional_cpu_recovery_tests": 6,
+      "skipped": 0,
+      "minio_compose_devices": [
+        "cpu",
+        "cuda:0"
+      ],
+      "compose_health_wait": true,
+      "live_openapi_match": true,
+      "release_document_errors": 0,
+      "windows_contracts_samples_tpe_passed": 537,
+      "windows_packaging_passed": 90,
+      "evidence_sha256": {
+        "accepted.json": "7eee47a42ac3d7e4f8e783a39e8bfbca9ef3f718fdef2efbc2d4a2aad32fd1cf",
+        "qa-cpu-cpu/verification.json": "1cb589d0bf45ee471802aead94ea443bb22643b3f4a7ea8c0f77bb56150af8e0",
+        "health.json": "08949b9ec19df35dcef7a30aecec254da4f10aa3087c9476cfe924619a19e092",
+        "minio-cpu.json": "4df12c0035eaf5abf57538cd893e75e92d0b6b042c5640f334e006ec249f2280",
+        "minio-gpu.json": "b6bc37dc9aedadf43637034928dafa94d7c236158cb12569ff273e228902e9d9"
+      }
+    }
+  },
+  "environment_plan_sha256": "558d84c1f41f5b738ef33de048eba7464fe629579173b98a7251e33d9eb66bec"
+}

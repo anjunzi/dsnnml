@@ -1,6 +1,6 @@
 # DSNNML 算法服务
 
-> **0.1.18 受控交付**：[唯一配对与核验要求](deployment/docker/交付版本.txt) · [离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [状态](design/当前推进计划-20261124.md)。以封包后独立提供的登记和核对单为准，MinIO 由后端独立维护。
+> **0.1.18 受控交付**：[本机交付核对单](deployment/docker/交付核对-20261213-5.md) · [唯一配对与核验要求](deployment/docker/交付版本.txt) · [离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [状态](design/当前推进计划-20261124.md)。以封包后独立提供的登记和核对单为准，MinIO 由后端独立维护。
 
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
 本仓库不实现正式前端、业务数据库、用户权限或审批平台。
