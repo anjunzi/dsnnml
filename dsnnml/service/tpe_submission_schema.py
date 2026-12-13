@@ -31,6 +31,8 @@ class TPEOrderSubmit(ProductionOrderSubmit):
     idempotency_key: str = Field(..., strict=True, min_length=1, max_length=128,
                                  description="必填非空白提交幂等键；重放只返回原始Run，不重复派发")
     device: Literal["cpu"] = Field("cpu", description="首版TPE公共合同仅CPU，不自动降级GPU请求")
+    publication_required: bool = Field(False, strict=True, json_schema_extra={"const": False},
+        description="TPE 仅支持本地交付；请省略此字段或传 false，不支持要求回存到 S3。")
     requested_delivery_format: Literal["onnx"] = Field(..., description="必须显式要求ONNX交付；不支持FMU或bundle")
     initialization_policy: Literal["runtime_policy", "fresh"] = Field("runtime_policy", description="仅普通新单初始化，不接受外部ONNX继承或增量候选搜索")
     delivery_options: Dict[str, Any] = Field(default_factory=dict,
@@ -38,6 +40,8 @@ class TPEOrderSubmit(ProductionOrderSubmit):
 
     @model_validator(mode="after")
     def supported_request(self):
+        if self.publication_required:
+            raise ValueError("TPE 不支持要求回存到 S3")
         if not self.idempotency_key.strip() or not self.name.strip():
             raise ValueError("TPE名称与幂等键不得为空白")
         if self.delivery_options or self.training_control is not None or self.initialization_source is not None:
@@ -51,4 +55,5 @@ class TPEOrderSubmit(ProductionOrderSubmit):
 
     def frozen_order(self):
         """Stable copy: no generated identity/time and no dropped audit owner."""
-        return self.model_dump(exclude={"idempotency_key", "training_control", "initialization_source"})
+        return self.model_dump(exclude={"idempotency_key", "training_control", "initialization_source",
+                                        "publication_required"})

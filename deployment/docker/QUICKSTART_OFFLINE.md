@@ -2,7 +2,7 @@
 
 两份 ZIP，启动一个算法 API 容器。使用前核对版本和独立传递的摘要；本说明以解压工作目录为起点。旧包与新包不能混配，旧版操作记录中的摘要不能用于本次核验。
 
-**20261213.3 离线受控候选**：仅配对 `ENV-PY38-LINUX-AMD64-20261213.3` 和 `REL-0.1.18-20261213.3`。Python3.8.20 / PyTorch 2.4.1，3.12仅留存历史证据。仅适用于离线受控环境、可信数据及模型，不作为联网生产安全基线。目标为 Ubuntu WSL2 x86_64；宿主变更须复验。Linux TPE暂停、WIN01待审、FMU暂缓。
+**20261213.4 离线受控候选**：仅配对 `ENV-PY38-LINUX-AMD64-20261213.3` 和 `REL-0.1.18-20261213.4`。Python3.8.20 / PyTorch 2.4.1，3.12仅留存历史证据。仅适用于离线受控环境、可信数据及模型，不作为联网生产安全基线。目标为 Ubuntu WSL2 x86_64；宿主变更须复验。Linux TPE暂停、WIN01待审、FMU暂缓。
 
 历史包不自动复用；复用检查为 `review_required` 时先停止并复核。仓库中见[当前计划](../../design/当前推进计划-20261124.md)和[版本门禁](SPLIT_DELIVERY.md)；两包解压后从 release/source 下查阅相应 design 和 deployment/docker 文档。
 
@@ -73,6 +73,6 @@ API仅绑定回环端口，使用普通桥接网络；禁止外连由离线宿�
 
 只换 release 时，必须有复用检查和新版本验收记录，并核对环境清单、镜像 ID 和版本。依赖或启用特性改变时不能靠相同 Python 版本判断。升级前停止新任务准入，确认终态和停止证明，保存一致备份，再用独立目录与标签验证；不要覆盖历史包或跨容器补造停止凭据。
 普通Compose重建不提供跨容器续训资格，不删除任务卷、不补造凭据、不自动fresh。维护者计划停机见 `release/source/deployment/docker/MAINTAINER_SUPERVISOR.md`，仅限固定宿主、镜像和容器。
-## 接入后端 MinIO（0.1.17，可选）
+## 接入后端 MinIO（0.1.18，可选）
 
 先读 `release/source/design/MinIO训练与交付闭环.md`，在启动前准备输入 v2、发布 v9、私有缓存和独立凭据。使用 `-f release/compose.offline.yaml -f release/compose.offline.s3.yaml`，GPU 再追加 `-f release/compose.offline.gpu.yaml`。宿主仍只发布回环端口，除健康检查外须传后端 Bearer。仅预置 LSTM、FieldSurrogate 和 POD→GNN→PODDecoder 支持本动态闭环，命令与样例见上述指南。默认本地模式不变。旧版 S3 预备模式仍为受控 CPU，不要给默认启动命令简单追加 S3 参数。

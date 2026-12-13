@@ -1,6 +1,6 @@
 # DSNNML 算法服务
 
-> **0.1.18 受控交付**：[离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [状态](design/当前推进计划-20261124.md)。环境与服务均使用 20261213.3，核验时从交付方独立取得两份 ZIP 和校验表摘要。动态输入 v2 + 发布 v9 支持三条预置 CPU/CUDA 路径；MinIO 由后端独立维护。
+> **0.1.18 受控交付**：[离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [状态](design/当前推进计划-20261124.md)。环境使用 20261213.3，服务使用 20261213.4，核验时从交付方独立取得两份 ZIP 和校验表摘要。动态输入 v2 + 发布 v9 支持三条预置 CPU/CUDA 路径；MinIO 由后端独立维护。
 
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
 本仓库不实现正式前端、业务数据库、用户权限或审批平台。

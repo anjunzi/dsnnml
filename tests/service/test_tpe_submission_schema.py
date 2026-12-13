@@ -18,10 +18,11 @@ def test_stable_mapping_preserves_audit_and_does_not_create_identity(tmp_path, m
         raw.update(created_by="platform-user", idempotency_key="stable")
         before = copy.deepcopy(raw)
         first = TPEOrderSubmit.model_validate(raw).frozen_order()
-        second = TPEOrderSubmit.model_validate(raw).frozen_order()
+        second = TPEOrderSubmit.model_validate({**raw, "publication_required": False}).frozen_order()
         assert first == second and raw == before
         assert first["created_by"] == "platform-user" and first["order_id"] == raw["order_id"]
         assert "idempotency_key" not in first and "created_at" not in first
+        assert "publication_required" not in first
         assert first["delivery_options"] == {}
         monkeypatch.setattr(tpe_admission, "require_tpe_runtime", lambda *a: {})
         assert tpe_admission.preview(manager, first)["configuration_valid"]
@@ -35,7 +36,7 @@ def test_stable_mapping_preserves_audit_and_does_not_create_identity(tmp_path, m
 @pytest.mark.parametrize("field,value", [("order_id", None), ("idempotency_key", " "), ("name", " "),
     ("device", "cuda:0"), ("requested_delivery_format", "fmu"), ("initialization_policy", "import_onnx"),
     ("delivery_options", {"onnx_simplify": True}), ("delivery_options", {"fmu_readiness_check": False}),
-    ("dispatch_authorized", True)])
+    ("publication_required", True), ("dispatch_authorized", True)])
 def test_unsupported_submission_fields_rejected(tmp_path, field, value):
     raw, _, _ = prepared(tmp_path)
     raw["idempotency_key"] = "stable"

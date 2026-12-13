@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "catalog_revision": "PAIR-20261213.3",
+  "label_kind": "release_and_environment_embedded_versions",
+  "production_approved": false,
+  "environment": {
+    "delivery_version": "ENV-PY38-LINUX-AMD64-20261213.3",
+    "archive": "dsnnml-environment.zip",
+    "sha256": "c8da8f08cf86a44f81a2bc5dcee315ef9c834428ca859a93650847f73e1ed98e",
+    "size_bytes": 3306917372,
+    "manifest_sha256": "e8290fb19d6bae814aad4fbf6bdc7f43a784c1e28ea1bb0e287bbc9fbfe2486b",
+    "checksum_table_sha256": "f34c8bb9e23ab5d924f0806ca726ff00c2fc3ac1b2ac7c6d8cfc08636e49903f",
+    "python": "3.8.20",
+    "platform": "linux/amd64",
+    "variants": [
+      "cpu",
+      "gpu_cuda121"
+    ],
+    "image_ids": {
+      "cpu": "sha256:9f1553a2e6cab27a5e5594799fcd2151c1135b9d3efbd09625904264eeef089d",
+      "gpu": "sha256:52a98c2cf75327ca823b2de7e93f65f7895fbd7d390de241b7bbb2b657bf917b"
+    },
+    "features": [
+      "grpc",
+      "optuna",
+      "s3"
+    ],
+    "dependency_inputs": {
+      "cpu": "ff0187a2aaf4ff50a96b1eb8297cbbb6ffd059fecfcbebaa0a8558727c06be8f",
+      "cuda": "b5e227404cb45cd618fd257ff260f106477c6a22e30dd91e6fbc85cbcbaa0a0e",
+      "cuda_lock": "1543343f3c9f9fa039c85cd3473907cf0f9583416c73906d3edbef1b9938e430"
+    }
+  },
+  "release": {
+    "delivery_version": "REL-0.1.18-20261213.3",
+    "archive": "dsnnml-release.zip",
+    "sha256": "21d084daf3829513ee39c2b83538ad1182eb8cc172ae5c12dd32e23bd169982a",
+    "size_bytes": 57546636,
+    "manifest_sha256": "3f191bb697fc1d02ea6f3661fc3604771dae8b1f2cee7be0a6173984b2e9ea4e",
+    "checksum_table_sha256": "6680f50ad943390d4b951f68f63d3349723f152aa7c22b47ca3d841e2c01b765",
+    "package_version": "0.1.18",
+    "source_commit": "8f847af027400c85665a684c59677d1e3b3fba40",
+    "requires_environment_version": "ENV-PY38-LINUX-AMD64-20261213.3",
+    "requires_environment_manifest_sha256": "e8290fb19d6bae814aad4fbf6bdc7f43a784c1e28ea1bb0e287bbc9fbfe2486b",
+    "source_manifest_sha256": "2ac2e662137a8182e1ea28d2abcf29e82ec232de3ae0d6dd402ffa60d97676ab",
+    "wheel_sha256": "4ae2a4df792798a3e0e47bb62cc8fef03ba6b9ae5ffd1167f713a287ade0c58a"
+  },
+  "plan_sha256": "558d84c1f41f5b738ef33de048eba7464fe629579173b98a7251e33d9eb66bec",
+  "contract_sha256": "7e4825531d997af158ae5125b13be20d026356458251af3019c95371e3214ebb",
+  "transport_commit": "8f847af027400c85665a684c59677d1e3b3fba40",
+  "current_delivery": {
+    "status": "rejected_application_linux_fence",
+    "production_approved": false,
+    "usable_as_delivery": false,
+    "scope": "Trace only. The environment passed identity checks. Application returned 422 instead of the expected 503 for disabled Linux TPE runtime.",
+    "application_image_ids": {
+      "cpu": "sha256:c12a3c48723406989e07fe67af502b36f7e91d422a0cbd17664f7d0f5d7d42a9",
+      "gpu": "sha256:b05488125f49aa4e54a34e5e2df6d052f5dbe9fbbcc9d4b882166601d8fe712f"
+    },
+    "prior_registry": "DELIVERY_VERSIONS_20261213_2.json",
+    "failed_suite": "linux-fence",
+    "failed_test": "test_real_linux_tpe_opt_in_does_not_bypass_owned_runtime_gate",
+    "expected": "503 TPE_RUNTIME_UNAVAILABLE",
+    "observed": "422 TPE_SUBMISSION_INVALID",
+    "failed_receipt_sha256": "3904ff1e789af1ee845219dcf04a0513098646cf281299cd1580ed06321a0c06"
+  }
+}
