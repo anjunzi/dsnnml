@@ -398,12 +398,8 @@ class GraphExecutionProfile:
             except ValueError as exc:
                 raise ProductionReadinessError(str(exc)) from exc
             shape = ExecutionShape.GRID_REGRESSION
-            from dsnnml.domain.cnn_architecture import validate_cnn_design_parameters
+            from dsnnml.domain.cnn_parameters import normalize_cnn_parameters
 
-            try:
-                validate_cnn_design_parameters(node.parameters)
-            except ValueError as exc:
-                raise ProductionReadinessError(str(exc)) from exc
             interval = node.parameters.get("checkpoint_interval_batches", 0)
             if type(interval) is not int or interval < 0:
                 raise ProductionReadinessError(
@@ -416,17 +412,12 @@ class GraphExecutionProfile:
                     )
                 from dsnnml.domain.cnn_search import plan_cnn_search
 
-                try:
-                    plan_cnn_search(node.parameters)
-                except ValueError as exc:
-                    raise ProductionReadinessError(str(exc)) from exc
-            if "incremental" in node.parameters:
-                from dsnnml.domain.incremental import validate_incremental
-
-                try:
-                    validate_incremental(node.parameters["incremental"], node.parameters)
-                except ValueError as exc:
-                    raise ProductionReadinessError(str(exc)) from exc
+            try:
+                candidates = plan_cnn_search(node.parameters) if "hpo" in node.parameters else [node.parameters]
+                for candidate in candidates:
+                    normalize_cnn_parameters(candidate)
+            except ValueError as exc:
+                raise ProductionReadinessError(str(exc)) from exc
         elif has_anomaly_detector:
             node = next(
                 node for node in graph.nodes if node.component == "TransformerAnomalyDetector"

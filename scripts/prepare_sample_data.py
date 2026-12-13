@@ -54,6 +54,24 @@ def _local_asset(group, artifact):
     return path
 
 
+def load_verification_order(path):
+    """Rebase only bundled verifier fixtures. External requests keep their exact URIs."""
+    path = plain_path(Path(path).absolute())
+    group = path.parent
+    sample = (group.parent == SAMPLES and group.name.startswith("minimal_")
+              and path.match("production_order*.json"))
+    example = (group.parent == ROOT / "examples" / "cnn_nd"
+               and group.name in {"conv1d", "conv3d"} and path.name == "production_order.json")
+    if not (sample or example):
+        return _json(path)
+    if plain_path(io_path(path).resolve(strict=True)) != path:
+        raise ValueError("bundled verification order redirected")
+    order = _json(path)
+    for artifact in order["data_bindings"].values():
+        artifact["uri"] = _local_asset(group, artifact).as_uri()
+    return order
+
+
 def _contract(group, artifact):
     name = artifact.get("metadata", {}).get("contract_id")
     if name:

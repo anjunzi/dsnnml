@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import typing as _typing
 from typing import Any
 
@@ -13,9 +14,11 @@ GPU_ACCELERATED_EXECUTION_SHAPES = frozenset(
         "field_surrogate",
         "anomaly_detection",
         "grid_regression",
+        "cnn_temporal_v1",
         "same_grid_temporal_v1",
         "joint_temporal_v1",
         "sac_simulation_v1",
+        *(("image_classification_v1",) if sys.platform == "linux" else ()),
     }
 )
 GPU_ACCELERATED_COMPONENTS = (
@@ -26,7 +29,15 @@ GPU_ACCELERATED_COMPONENTS = (
     "PODDecoder",
     "TransformerAnomalyDetector",
     "CNNFieldEncoder",
+    "JointTemporalField",
+    "SACAgent",
+    *(("ResNet18ImageClassifier",) if sys.platform == "linux" else ()),
 )
+
+
+def is_resolved_training_device(device):
+    """Only canonical IDs after discovery, never aliases or automatic selection."""
+    return device == "cpu" or (isinstance(device, str) and re.fullmatch(r"cuda:(0|[1-9][0-9]*)", device) is not None)
 
 
 class ComputeDeviceError(ValueError):
@@ -51,8 +62,6 @@ def ensure_candidate_device(recipe, requested):
     from dsnnml.domain.algorithm_definition import CONTRACTS
 
     nodes = (recipe or {}).get("nodes", [])
-    if any(node.get("component") == "ResNet18ImageClassifier" for node in nodes) and requested.strip().lower() != "cpu":
-        raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED", "图像分类仅支持显式CPU。", requested=requested)
     if any(node.get("component") == "ModalTruncationCompensator" for node in nodes) and requested.strip().lower() != "cpu":
         raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED",
                                  "模态截断补偿仅支持显式CPU，不探测GPU或自动降级。", requested=requested)
@@ -110,7 +119,12 @@ def ensure_candidate_device(recipe, requested):
         raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED" if gpu else "INVALID_COMPUTE_DEVICE",
             "自定义 Transformer 首版仅支持 CPU；不探测 GPU，不自动降级。", requested=requested)
     if any(node.get("component") == "LSTMBlackbox" and "component_definition" in node.get("parameters", {})
-           for node in (recipe or {}).get("nodes", [])) and requested.strip().lower() != "cpu":
+           for node in nodes) and requested.strip().lower() != "cpu":
+        if len(nodes) == 2 and {node.get("component") for node in nodes} == {"CNNFieldEncoder", "LSTMBlackbox"}:
+            from dsnnml.domain.cnn_temporal_graph import normalize_cnn_temporal_recipe
+
+            normalize_cnn_temporal_recipe(recipe)
+            return
         value = requested.strip().lower()
         gpu = value == "gpu" or _CUDA_PATTERN.fullmatch(value) is not None
         raise ComputeDeviceError("COMPUTE_DEVICE_UNSUPPORTED" if gpu else "INVALID_COMPUTE_DEVICE",

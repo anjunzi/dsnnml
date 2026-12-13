@@ -1,4 +1,4 @@
-"""Controlled CNN/LSTM CPU training, checkpoint recovery and live events."""
+"""Controlled CNN/LSTM training, checkpoint recovery and live events."""
 
 import hashlib
 import re
@@ -84,7 +84,7 @@ def _load(store, root, *, batch_interval=0):
 def run_cnn_temporal_training(parent, workspace, artifact, parameters, training, *, expected_source_identity,
                               extraction_batch_size=16, expected_artifact_sha256=None,
                               resume_from_run=None, cancellation_token=None, require_completed=False, event_context=None,
-                              fresh_order_id=None, checkpoint_interval_batches=0):
+                              fresh_order_id=None, checkpoint_interval_batches=0, device="cpu"):
     """Worker-only entry; no job registration, public export or global fallback.
 
     An explicit sibling source wins; missing/corrupt sources never start fresh.
@@ -110,7 +110,8 @@ def run_cnn_temporal_training(parent, workspace, artifact, parameters, training,
             raise ValueError("explicit resume conflicts with current Run checkpoint")
         source_root = workspace.parent / resume_from_run / "cnn_temporal_training"
     requested = resume_from_run is not None or (root.exists() and any(root.iterdir()))
-    context = training_context(stage, budget, fresh_order_id=fresh_order_id, checkpoint_interval_batches=interval)
+    context = training_context(stage, budget, fresh_order_id=fresh_order_id,
+                               checkpoint_interval_batches=interval, device=device)
     store = RunCheckpointStore(root, component="LSTMBlackbox", node_id="cnn_temporal_lstm",
                                execution_fingerprint=_hash(context), write_guard=require_independent_path)
     resume = _load(store, source_root, batch_interval=interval) if requested else None
@@ -126,7 +127,7 @@ def run_cnn_temporal_training(parent, workspace, artifact, parameters, training,
     with TrainingLogger(event_path, job_id=workspace.name, subject_id=workspace.name,
                         mode="a", context=event_context or {"component": "LSTMBlackbox"}) as log:
         def start(model, completed):
-            log.run_start(epochs=budget["epochs"], lr=budget["lr"], device="cpu",
+            log.run_start(epochs=budget["epochs"], lr=budget["lr"], device=device,
                 num_params=sum(p.numel() for p in model.parameters()),
                 output_variables=stage.data.parameters["target_variables"],
                 resume_supported=True, resume_granularity="completed_batch" if interval else "epoch",
@@ -145,7 +146,7 @@ def run_cnn_temporal_training(parent, workspace, artifact, parameters, training,
             log.epoch({**payload["history"][-1], "lr": budget["lr"]})
         fit = fit_cnn_temporal(stage, budget, resume=resume, on_epoch=epoch, on_start=start, check=check,
                                fresh_order_id=fresh_order_id, checkpoint_interval_batches=interval,
-                               on_batch=save if interval else None)
+                               on_batch=save if interval else None, device=device)
         if resume_from_run is not None and fit.resumed_from_epoch == budget["epochs"]:
             # Re-homing a completed checkpoint is not a newly trained epoch.
             save(resume)

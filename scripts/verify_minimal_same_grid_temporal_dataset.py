@@ -28,6 +28,13 @@ def verify(directory, *, device="cpu", transport="http"):
         request["device"] = device
         with smoke_client(directory / "jobs", 120, transport) as (client, info):
             report.update(info)
+            preview = client.post("/production-orders/validate", json=request)
+            preview.raise_for_status()
+            admission = preview.json()
+            if not admission["valid"] or not admission["submission_ready"]:
+                raise ValueError(str(admission["error_items"]))
+            resolved = admission["resolved_device"]
+            report["resolved_device"] = resolved
             response = client.post("/datasets/validate", json={"contract_id": "same-grid-temporal-v1",
                 "artifact": request["data_bindings"]["pod.snapshots"], "parameters": request["recipe_snapshot"]["metadata"]["temporal_data"]})
             response.raise_for_status()
@@ -58,6 +65,8 @@ def verify(directory, *, device="cpu", transport="http"):
                 card = card_response.json()
                 if card["job_id"] != job_id:
                     raise ValueError("cross-Run model card identity mismatch")
+                if status["device"] != resolved or card["training"]["device"] != resolved:
+                    raise ValueError("training device differs from preflight")
                 response = client.get(f"/jobs/{job_id}/model")
                 response.raise_for_status()
                 onnx.checker.check_model(onnx.load_from_string(response.content))
@@ -67,11 +76,26 @@ def verify(directory, *, device="cpu", transport="http"):
                 histories = np.stack([data.flat_fields[window].reshape(-1) for window, _ in data.plans["test"]])
                 targets = np.stack([data.flat_fields[index] for _, index in data.plans["test"]]).astype(np.float64)
                 predictions = session.run(None, {"history": histories})[0]
-                measured = float(np.square(predictions.astype(np.float64) - targets).mean())
-                np.testing.assert_allclose(measured, card["evaluation"]["summary"]["mse"], rtol=1e-5, atol=1e-6)
+                evaluation = card["evaluation"]
+                variables = list(data.field_variables)
+                if (predictions.shape != targets.shape or not np.isfinite(predictions).all()
+                        or not np.isfinite(targets).all() or card["output_variables"] != variables
+                        or set(evaluation["per_variable"]) != set(variables)
+                        or evaluation["sample_count"] != len(targets)):
+                    raise ValueError("inconsistent temporal outputs or test split")
+                squared = np.square(predictions.astype(np.float64) - targets).reshape(-1, len(variables))
+                per_variable = dict(zip(variables, squared.mean(axis=0).tolist()))
+                for name, value in per_variable.items():
+                    np.testing.assert_allclose(value, evaluation["per_variable"][name]["mse"], rtol=1e-5, atol=1e-6)
+                diagnostics = evaluation["diagnostics"]
+                if diagnostics["acceptance_eligible"] is not False:
+                    raise ValueError("raw aggregate is diagnostic only")
+                measured = float(squared.mean())
+                np.testing.assert_allclose(measured, diagnostics["raw_aggregate"]["mse"], rtol=1e-5, atol=1e-6)
                 single = session.run(None, {"history": histories[:1]})[0]
                 np.testing.assert_allclose(single, predictions[:1], rtol=1e-5, atol=1e-6)
-                report["runs"].append({"job_id": job_id, "status": status["status"], "mse": measured,
+                report["runs"].append({"job_id": job_id, "status": status["status"], "mse_per_variable": per_variable,
+                                       "diagnostics": {"raw_aggregate": {"mse": measured}, "acceptance_eligible": False},
                                        "acceptance_status": status["acceptance_status"], "onnx_bytes": len(response.content)})
         report["status"] = "succeeded"
     except Exception as exc:

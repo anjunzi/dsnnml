@@ -80,11 +80,13 @@ def test_submission_example_uses_prepared_request_and_explicit_readiness(group):
 
 
 def test_sample_count_uses_static_and_generated_requests_separately():
+    from dsnnml.domain.component_registry import component_catalog
+
     paths = list((ROOT / 'sample_data').glob('minimal_*/production_order*.json'))
     assert len(paths) == 17 and len({p.parent for p in paths}) == 14
     text = read('sample_data/README.md')
     assert '19 份生产请求和 5 份仅数据预检请求' in text
-    assert '16 个生产目录条目' in text
+    assert f"全部 {len(component_catalog(status='production'))} 个生产组件" in text
     assert '17 张生产模板' in text and '另生成 PODProjection、PODIdentification 两份请求' in text
 
 

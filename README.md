@@ -5,6 +5,8 @@
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
 本仓库不实现正式前端、业务数据库、用户权限或审批平台。
 
+**0.1.18 源码候选**：CNN 参数预检与执行共用规则；Linux ResNet-18 支持本地单卡训练及独立 fresh 重训（不支持续训）；冻结 CNN→LSTM 支持单卡训练 LSTM 和完整轮恢复，批次恢复仍限 CPU。见[双端验收矩阵](sample_data/README.md)、[选卡方法](dsnnml/service/README.md#41-计算设备目录-v10)与[独立 CUDA 推理 SDK](dsnnml/inference/README.md)。原 20261213.2 两包和 MinIO 准入范围不变；原环境包不含 GPU 版 ONNX Runtime。
+
 当前目标为 **Python 3.8.20 / PyTorch 2.4.1 受控兼容基线**，限定离线/受控环境与可信输入，不是联网生产安全基线。[回迁验收记录](design/Python38受控回迁与清理记录.md)区分已验、待验与清理。历史3.12记录及旧两份3.8交付包均保留，**不能与当前源码直接混用**。检查点不兼容仍严格拒绝，不自动重训；Linux TPE暂停，WIN01待审、FMU暂缓。
 
 ## 快速入口
@@ -18,7 +20,7 @@
 | 后端调用 API、理解请求与响应 | [API 接入总规范](design/API接入总规范.md)、[完整 HTTP 接口与示例](design/api/HTTP_API_REFERENCE.md) |
 | 前端展示参数、状态和错误 | [外部团队任务与验收清单](design/外部团队任务与验收清单.md) |
 | 准备数据、运行最小样例 | [sample_data](sample_data/README.md)、[六类操作流程](sample_data/WORKFLOWS.md) |
-| 核对算法基准与复现记录 | [benchmark](benchmark/README.md)、[ResNet-18／CIFAR-100 的 Linux CPU HTTP 接入](benchmark/cifar100/README.md)。该目录仅选入说明和忽略规则，不分发基准数据或训练结果；冒烟不等于精度或部署批准 |
+| 核对算法基准与复现记录 | [benchmark](benchmark/README.md)、[ResNet-18／CIFAR-100 的 Linux CPU/CUDA HTTP 接入](benchmark/cifar100/README.md)。该目录仅选入说明和忽略规则，不分发基准数据或训练结果；冒烟不等于精度或部署批准 |
 | 接入 MinIO/S3 数据 | [动态版与三份订单](design/MinIO训练与交付闭环.md)；[预备版与限定 CPU 组合](design/S3生产输入接入指南.md)。默认不开启；输入资格不等于模型输出或生产批准 |
 | 将模型产物写入对象存储 | [独立输出配置、状态及retry示例](design/对象存储接入方案与开发计划.md)：v1单LSTM、v2固定/显式场、v3同网格时序、v4预置CNN/LSTM；v5自定义CNN、v6保存LSTM、v7保存GNN、v8派生POD按限定合同启用。失败仅补发布、不重训；任意组合、微调/GPU及生产未开放 |
 | 查看已完成、未完成和当前验收 | [唯一执行队列](design/当前推进计划-20261124.md)、[当前基线](design/项目当前状态与交付基线.md)、[待确认项](design/未完成开发与待确认清单.md)；[原P1验收](design/P1交付收敛与需求复核.md)保留历史候选身份 |

@@ -215,15 +215,19 @@ def test_graph_specific_declarations_for_all_shipped_orders(tmp_path, path):
         if is_temporal:
             assert {"coefficient_normalization", "sampling_interval", "point_order"} <= set(operations["fine_tune"]["frozen_fields"])
         if components == {"ResNet18ImageClassifier"}:
-            for operation in ("retry", "retrain", "fine_tune"):
+            assert operations["retrain"]["status"] == "conditional"
+            assert operations["retrain"]["endpoint"] == "POST /jobs/{job_id}/retrain"
+            assert operations["retrain"]["editable_fields"] == operations["new_training"]["editable_fields"]
+            assert operations["retrain"]["initialization"] == "fresh"
+            for operation in ("retry", "fine_tune"):
                 assert operations[operation]["status"] == "unsupported"
                 assert operations[operation]["endpoint"] is None
                 assert operations[operation]["editable_fields"] == []
             assert set(operations["new_training"]["editable_fields"]) == {
-                "name", "recipe_snapshot", "data_bindings", "created_by", "order_id", "idempotency_key",
+                "name", "recipe_snapshot", "data_bindings", "device", "created_by", "order_id", "idempotency_key",
             }
             assert set(operations["new_training"]["frozen_fields"]) == {
-                "device", "initialization_policy", "requested_delivery_format", "delivery_options",
+                "initialization_policy", "requested_delivery_format", "delivery_options",
             }
         else:
             assert operations["retrain"]["status"] == "conditional"

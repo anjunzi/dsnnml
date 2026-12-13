@@ -8,6 +8,7 @@
 分层：引擎是机制组件（可独立测）；gRPC/REST 只是传输壳。Runtime 侧按 proto 契约调用。
 """
 
+from .cuda_onnx import CudaOnnxSession
 from .engine import (
     EngineConflictError,
     EngineError,
@@ -17,4 +18,4 @@ from .engine import (
     StepResult,
 )
 
-__all__ = ["InferenceEngine", "ModelInfo", "SessionInfo", "StepResult", "EngineError", "EngineConflictError"]
+__all__ = ["InferenceEngine", "CudaOnnxSession", "ModelInfo", "SessionInfo", "StepResult", "EngineError", "EngineConflictError"]

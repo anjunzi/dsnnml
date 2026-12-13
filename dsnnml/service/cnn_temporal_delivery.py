@@ -87,7 +87,7 @@ def inspect_cnn_temporal_delivery(workspace, *, expected_model_identity):
 def run_cnn_temporal_delivery(parent, workspace, artifact, parameters, training, *, expected_source_identity,
                               extraction_batch_size=16, expected_artifact_sha256=None,
                               resume_from_run=None, cancellation_token=None, evaluation_batch_size=16, event_context=None,
-                              fresh_order_id=None, inference_order=None):
+                              fresh_order_id=None, inference_order=None, device="cpu"):
     """Train/strictly resume, evaluate physical test histories, export and commit.
 
     Existing commits are rejected without updates. Failure before commit removes
@@ -111,7 +111,7 @@ def run_cnn_temporal_delivery(parent, workspace, artifact, parameters, training,
     result = run_cnn_temporal_training(parent, workspace, artifact, parameters, training,
         expected_source_identity=expected_source_identity, extraction_batch_size=extraction_batch_size,
         expected_artifact_sha256=expected_artifact_sha256, resume_from_run=resume_from_run,
-        cancellation_token=cancellation_token, event_context=event_context, fresh_order_id=fresh_order_id)
+        cancellation_token=cancellation_token, event_context=event_context, fresh_order_id=fresh_order_id, device=device)
     stage, fit = result.stage, result.fit
     model, data = fit.model, stage.data
     count = len(data.target_indices["test"])
@@ -201,6 +201,7 @@ def _produce(directory, model, stage, fit, identity, batch_size, check, *, resum
             "onnxruntime": str(ort.__version__)},
         "training_context": fit.context,
         "training": {"history": fit.history, "best_epoch": fit.best_epoch,
+                     "device": fit.context.get("training_device", "cpu"), "feature_device": "cpu",
                      "resumed_from_epoch": fit.resumed_from_epoch, "resumed_from_batch": fit.resumed_from_batch,
                      "resume_source_job_id": resume_source_job_id,
                      "checkpoint_interval_batches": fit.context["budget"]["checkpoint_interval_batches"],
@@ -243,11 +244,11 @@ def _produce(directory, model, stage, fit, identity, batch_size, check, *, resum
                    "variables": data.parameters["target_variables"], "value_space": "physical"},
         "prediction_horizon_steps": 1, "dynamic_axes": ["batch"], "evaluation": report["evaluation"],
         "training": report["training"], "artifacts": list(FILES),
-        "limitations": ["Controlled CPU production API; release approval remains separate",
+        "limitations": ["Frozen CNN feature extraction and ONNX evaluation run on CPU",
                         "Fixed sequence length, physical axes and grid; stateless windows, not recursive rollout",
                         "Source/data independence and business accuracy thresholds are not verified",
                         "ONNX is self-contained; native weights require original CNN structure/source to reconstruct",
-                        "CPU only; no FMU, GPU, production capacity or release approval"],
+                        "No FMU, multi-GPU, production capacity or release approval"],
         "production_ready": False, "release_approved": False}
     _json(directory / "report.json", report)
     _json(directory / "card.json", card)

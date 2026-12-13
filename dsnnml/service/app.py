@@ -483,9 +483,15 @@ def create_app(
         from dsnnml.service.s3_production_inputs import DYNAMIC_CONTRACTS
 
         devices = compute_devices.catalog()
+        try:
+            import onnxruntime as ort
+
+            providers = ort.get_available_providers()
+        except (ImportError, OSError, RuntimeError):
+            providers = []  # Keep training discovery available even if native ORT loading fails.
         dynamic = bool(s3_inputs and s3_inputs.max_cache_bytes)
         scopes = s3_outputs.config.components if s3_outputs else ()
-        return ComputeDeviceCatalog(**devices, s3_routes=dict(
+        return ComputeDeviceCatalog(**devices, onnxruntime_providers=providers, s3_routes=dict(
             input_mode="dynamic_versioned" if dynamic else "prepared" if s3_inputs else "disabled",
             dynamic_contracts=DYNAMIC_CONTRACTS if dynamic else {}, preset_publication=list(scopes),
             cuda_s3=bool(dynamic and scopes and devices["cuda_available"]),
@@ -570,9 +576,9 @@ def create_app(
             "validation_endpoint": "POST /component-definitions/validate",
             "planning_endpoint": "POST /component-definitions/lstm/plan",
             "execution_parameter": "recipe_snapshot.nodes[].parameters.component_definition",
-            "execution_shapes": ["blackbox", "same_grid_temporal_v1"], "hpo_supported": False,
+            "execution_shapes": ["blackbox", "same_grid_temporal_v1", "cnn_temporal_v1"], "hpo_supported": False,
             "production_training_supported": True,
-            "description_zh": "受控单向逐层LSTM，仅CPU：独立黑匣可无物理节点或附单个固定PINNConstraint；另支持派生POD/LSTM/Decoder同网格固定组合，同网格不支持物理节点。定义与hidden_dims/dropout/attention_heads/hpo互斥。黑匣固定物理路径要求有效输出相关规则、固定正权重、明确目标和匹配变量/单位；候选冻结父定义、物理配置及归一化，支持受控epoch及已启用的batch恢复。同网格普通CPU在256轮、batch_size不超过1024时支持epoch恢复；候选冻结父基底和归一化并支持epoch恢复。不支持任意PDE、动态物理权重、任意组合或GPU。设计只读，valid不是订单或父模型资格，不自动发布。",
+            "description_zh": "受控单向逐层LSTM。自定义独立黑匣（可附单个固定PINNConstraint）和派生POD/LSTM/Decoder同网格固定组合仅CPU；冻结CNN→LSTM支持CPU或单卡CUDA训练LSTM，完整批次恢复仅CPU。定义与hidden_dims/dropout/attention_heads/hpo互斥。黑匣固定物理路径要求有效输出相关规则、固定正权重、明确目标和匹配变量/单位；候选冻结父定义、物理配置及归一化。同网格不支持物理节点，普通CPU在256轮、batch_size不超过1024时支持epoch恢复；候选冻结父基底和归一化并支持epoch恢复。不支持任意PDE、动态物理权重或任意组合。设计只读，valid不是订单或父模型资格，不自动发布。",
         }, {
             "base_component": "TransformerAnomalyDetector", "contract": "transformer-reconstruction-v1",
             "definition_schema": transformer_definition_schema(), "max_trainable_parameters": TRANSFORMER_MAX_PARAMETERS,
@@ -1538,7 +1544,7 @@ def create_app(
                 field="job_id",
                 suggestion=("请检查HPO来源凭据、检查点及剩余预算；如需从头训练请新建生产单。"
                     if getattr(exc, "code", "") == "HPO_RECOVERY_NOT_READY" else
-                    "图像分类只支持独立新建的 fresh 订单，不自动续训或重新训练。"
+                    "图像分类无续训检查点。仅在确认从头训练时调用 POST /jobs/{job_id}/retrain；只复制配置，不继承权重。"
                     if getattr(exc, "code", "") == "IMAGE_RETRY_UNSUPPORTED" else
                     "请核对POD原任务及祖先停止凭据、完成阶段和产物完整性；不补造凭据。新建须遵循对应组件合同，投影/辨识不支持fresh。"
                     if getattr(exc, "code", "") == "POD_RECOVERY_NOT_READY" else

@@ -59,7 +59,7 @@ def test_invalid_context_rejected_before_execution(context, monkeypatch, fault):
     monkeypatch.setattr(module, "run_cnn_temporal_graph", lambda *a, **k: pytest.fail("invalid context executed"))
     order = context.extra["production_order"]
     if fault == "device":
-        context.device = "cuda:0"
+        context.device = "cuda:-1"
     elif fault == "fresh":
         order["initialization_policy"] = "fresh"
         order.pop("order_id")  # Fresh is supported, but never without an order.

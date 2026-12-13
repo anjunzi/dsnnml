@@ -10,6 +10,7 @@ from functools import partial
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.execution import ExecutionShape
 from dsnnml.domain.image_classification import COMPONENT, DATA_CONTRACT
+from dsnnml.service.compute_device import is_resolved_training_device
 
 MAX_MODEL_BYTES = 64 * 1024 * 1024
 
@@ -17,10 +18,13 @@ MAX_MODEL_BYTES = 64 * 1024 * 1024
 def validate_image_order(profile, order, device, options, *, check_bytes=False):
     if profile.shape is not ExecutionShape.IMAGE_CLASSIFICATION:
         return
-    if sys.platform != "linux" or device != "cpu":
-        raise ValueError("image classification currently requires Linux and explicit CPU")
+    if sys.platform != "linux" or not is_resolved_training_device(device):
+        raise ValueError("image classification requires Linux and a resolved CPU or CUDA device")
     if (order.get("initialization_policy") != "fresh" or order.get("requested_delivery_format") != "onnx"
-            or set(order).intersection({"initialization_source", "s3_input_binding", "training_control", "configuration_source"})
+            or set(order).intersection({"initialization_source", "s3_input_binding", "training_control"})
+            or ("configuration_source" in order and
+                (not isinstance(order["configuration_source"], dict)
+                 or order["configuration_source"].get("kind") != "configuration_only"))
             or order.get("acceptance_criteria") or any(options.values())):
         raise ValueError("image classification requires a new fresh local ONNX order without delivery overrides or acceptance criteria")
     binding = profile.graph.nodes[0].node_id + ".training_data"
@@ -58,10 +62,10 @@ def run_image_job(context, profile):
     source = ArtifactRef.from_value(order["data_bindings"][node.node_id + ".training_data"])
     inputs = {"training_data": source}
     identity = stage_fingerprint(profile, COMPONENT, node_id=node.node_id, inputs=inputs,
-                                 execution_parameters=node.parameters,
+                                 execution_parameters={**node.parameters, "device": context.device},
                                  config_digest=context.extra["config_digest"])
     envelope = NodeExecutionEnvelope.from_profile(profile, COMPONENT, inputs=inputs, execution_fingerprint=identity)
-    runtime = NodeRuntimeResources.from_local_workspace(context.job_id, context.job_dir, device="cpu",
+    runtime = NodeRuntimeResources.from_local_workspace(context.job_id, context.job_dir, device=context.device,
                                                         metadata={"image_initialization_policy": "fresh"})
     result = NodeProcessExecutionBackend(build_image_worker_registry,
         executor_factory=partial(NodeProcessExecutor, timeout_seconds=120)).execute(
@@ -76,6 +80,7 @@ def run_image_job(context, profile):
     receipt = result.output_artifacts["predictions"]
     model_bytes = verified_image_bytes(model, card["model"])
     if (card["job_id"] != context.job_id or card["component"] != COMPONENT
+            or card["training"]["device"] != context.device
             or card["dataset"]["checksum"] != source.checksum or card["model"]["checksum"] != receipt.checksum
             or card["evaluation"]["metrics"] != result.metrics or len(model_bytes) != card["model"]["size_bytes"]):
         raise ValueError("image worker receipt does not match its immutable order or selected model")

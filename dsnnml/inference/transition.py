@@ -49,6 +49,8 @@ def transition_registered_models(engine, high, low, inputs, times, window, *, ch
     recurrent state migration is inferred. Native calls need outer isolation;
     this internal adapter only checks a cooperative 30-second deadline.
     """
+    if getattr(engine, "device", "cpu") != "cpu":
+        raise EngineError("transition adapter requires a CPU inference engine")
     fixed = copy.deepcopy(dict(high=high, low=low, inputs=inputs, times=times, window=window))
     high, low, inputs, times, window = (fixed[k] for k in ("high", "low", "inputs", "times", "window"))
     infos = validate_transition_models(engine, high, low, kind="stateless")

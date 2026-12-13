@@ -1,5 +1,14 @@
 # SAC／固定线性仿真基准
 
+**当前仓库 CLI**：默认使用 CPU + `fresh`。GPU 必须另建普通训练订单，不可把原始 fresh 订单直接改成 CUDA。以下命令分别使用全新输出目录，训练数据与预算相同；只有预置 SAC 的普通运行策略（`runtime_policy`）允许 CUDA，不能据此声明支持 GPU 重训或恢复。
+
+```bash
+python -B -m scripts.run_sac_linear_benchmark --transport http --device cuda:0 \
+  --initialization-policy runtime_policy --output benchmark/sac-linear/prepared-cuda-new
+```
+
+对照时分别查看 `comparison_report.json` 的 `requested_device`、`training_device`、`initialization_policy` 和 `inference_device`。CUDA 是训练设备，ONNX 回放固定在 CPU。当前版本拒绝将 CUDA 自动改为 CPU 或把 fresh 自动改为普通策略；可用 CPU + runtime_policy 做同策略对照。
+
 只运行无量纲一维合成系统：`x[t+1] = 0.95*x[t] + 0.15*u[t]`，动作限于 `[-1,1]`，每步奖励 `-x[t]^2 - 0.05*u[t]^2`。复用服务的步进函数、状态终止规则和 `offline-control-v1` 合同，不连接设备、不改训练器或 HTTP 接口，也不授予实机控制资格。
 
 ```bash

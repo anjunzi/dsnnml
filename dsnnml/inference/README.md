@@ -1,5 +1,41 @@
 # DSNNML gRPC 推理服务
 
+## 0.1.18：Python SDK 指定推理卡
+
+训练、交付前回读、SDK 推理是三个独立选择。默认 `InferenceEngine()`、服务启动参数和交付前数值回读仍用 CPU；未增加 HTTP/gRPC 选卡参数。只有 SDK 可显式指定 `cuda:N`（进程可见的逻辑卡号，不接受 `auto`、`gpu` 或无编号的 `cuda`）。每个引擎绑定一张卡，不做多卡并行。现有基准、敏感性及无状态过渡分析适配器仍要求 CPU 引擎。
+
+**环境**：现有 20261213.1 环境包提供的是 CPU 版 ONNX Runtime，即使其中 GPU 镜像可以训练，也不能据此启用 CUDA 推理。请在独立、受控的 Linux x86-64 SDK 环境使用经复核的 [onnxruntime-gpu 1.19.2](https://pypi.org/project/onnxruntime-gpu/1.19.2/) **替代** CPU 版，不能在同一 site-packages 混装。不要原地改服务镜像、依赖锁或替换过审文件。验收使用 Python 3.8、PyTorch 2.4.1+cu121、CUDA 12 / cuDNN 9（[匹配表](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html)），cp38 Linux x86-64 wheel 的 SHA-256 为 `b4a8562e1e6f1912870c60bfaf8233c82b86e5b93ae39f211b650ac0f2015430`。仅限可信模型，独立 SDK 的环境以自身实测为准。
+
+示例：下载并核对本服务 LSTM step 模型，放在任务卷外的 `step.onnx`。实际业务请替换示例输入。
+
+```python
+import numpy as np
+from dsnnml.inference import InferenceEngine
+
+engine = InferenceEngine(device="cuda:0")
+model = engine.register_model("sample", "step.onnx")
+session = engine.create_session("sample")
+try:
+    y, latency_us = engine.step(session.session_id, np.ones(model.input_dim, dtype=np.float32))
+    print(y, engine.execution_info("sample"))
+finally:
+    engine.close_session(session.session_id)
+```
+
+图像不是向量，不可直接交给 `InferenceEngine.predict`。下面使用已核验的 ResNet-18 下载字节；输入为 uint8 NCHW，不重复归一化。
+
+```python
+from pathlib import Path
+import numpy as np
+from dsnnml.inference import CudaOnnxSession
+
+session = CudaOnnxSession(Path("resnet.onnx").read_bytes(), device="cuda:0")
+logits, = session.run(["logits"], {"images": np.zeros((2, 3, 32, 32), dtype=np.uint8)})
+print(logits.shape, session.execution_info())
+```
+
+SDK 检查实际 provider 和设备绑定，关闭运行失败后的自动回退。第一次推理需可写临时目录：从本次执行的 ORT profile 读取算子名，清理临时记录。只有拷贝或没有 CUDA 计算证明时拒绝返回，首次执行失败后请重建引擎。成功后 `cuda_ops`、`cpu_ops` 是首次执行的去重算子名，不是耗时占比，后续调用不重复采集。部分形状计算可能留在 CPU；不承诺全图 GPU。卷积工作区采用受限模式，不代表限制总显存或满足性能指标。
+
 ## 独立推理与维护任务卷（2026-12-06，D143）
 
 独立推理服务不能直接共用以`maintainer_supervisor init --maintenance`登记的任务卷。`--model`来源、`--registry-dir`及`--transition-dir`位于该卷或其子目录时，启动明确拒绝（CLI退出2、不监听）；经符号链接指回该卷也拒绝。请通过既有交付流程取得**卷外独立副本**，并使用独立的模型登记与双轨状态目录，不要自行移走任务原件或检查点。

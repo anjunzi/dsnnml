@@ -1,5 +1,7 @@
 # Transformer 五数组搜索数据样例
 
+`validation_report.json` 为 0.1.16 生成时的快照，原始数据 SHA-256 仍匹配。新环境请在新目录生成当前版本报告，不能沿用旧时间或版本作为当前训练结果。Linux TPE 暂停，本例不发起搜索。
+
 `data.npz` 对应 `window-anomaly-search-v1`：train 16、validation 4、calibration 8、test 8个窗口，每窗8步×3传感器；test_labels各4个正常/异常。validation独立随机生成，不从train/calibration/test复制。
 
 这里只提供合成数据和实际结构预检报告，不运行训练。报告的两个告警须保留：未提供hpo所以未校验候选；数值/形状检查不能证明真实数据正常性和来源隔离。本例不构成工程精度或发布验收。

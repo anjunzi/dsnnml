@@ -21,7 +21,7 @@ def context(root: Path, *, device="cpu", policy="fresh", parameters=None, token=
 
 
 @pytest.mark.parametrize("options,message", [
-    ({"device": "cuda:0"}, "CPU"), ({"policy": "runtime_policy"}, "fresh"),
+    ({"device": "cuda:-1"}, "CPU"), ({"policy": "runtime_policy"}, "fresh"),
     ({"parameters": {"epochs": True}}, "epochs"), ({"parameters": {"hpo": {}}}, "parameters"),
 ])
 def test_image_execution_refuses_unsupported_requests_before_reading(tmp_path, options, message):

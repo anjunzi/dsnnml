@@ -64,7 +64,7 @@ S3 模式固定 thread、一个训练工作线程，保留同宿主恢复约束�
 | minio/FieldSurrogate.json | minimal_field_surrogate/field_surrogate_training_minimal.npz | temporal-field-surrogate-v1 |
 | minio/FieldChain.json | minimal_field_chain/field_training_minimal.npz | annulus-field-pairs-v1 |
 
-3. 复制模板到工作目录的 order.json。替换所有 data_bindings 中的 uri 为 `s3://dsnnml/datasets/文件名?versionId=实际版本`，key 和版本各按 URI 规则编码一次。保留模板原字节时 checksum、metadata.size_bytes 已填写；换数据须同步更新 artifact_id、业务 version、checksum（sha256: 加 64 位小写摘要）、合同和大小。场组合两个端口引用必须完全一致。每个新业务意图分配新 idempotency_key；网络重发用同键和相同请求。订单必须 fresh、onnx；device 明确选 cpu 或 cuda:0，publication_required=true。不要把数据库的业务版本当成 VersionId。
+3. 复制模板到工作目录的 order.json。替换所有 data_bindings 中的 uri 为 `s3://dsnnml/datasets/文件名?versionId=实际版本`，key 和版本各按 URI 规则编码一次。保留模板原字节时 checksum、metadata.size_bytes 已填写；换数据须同步更新 artifact_id、业务 version、checksum（sha256: 加 64 位小写摘要）、合同和大小。场组合两个端口引用必须完全一致。每个新业务意图分配新 idempotency_key；网络重发用同键和相同请求。订单必须 fresh、onnx；device 明确选 cpu 或服务实例可见的单张 CUDA 卡（默认 GPU Compose 通常为 cuda:0，以 devices[].id 和 available 为准，不直接套用宿主编号），publication_required=true。不要把数据库的业务版本当成 VersionId。
 4. 先预检，只有 valid=true、submission_ready=true 且 checks 中 delivery.details.publication_available=true 才提交。预检对未缓存对象临时下载、验证后清除，不创建订单；首次提交另行校验并持久化。大文件须为两个阶段分别预留超时。使用本机受保护的 curl 头文件（单行 `Authorization: Bearer 实际令牌`，只给调用者读权限）：
 
 ```bash

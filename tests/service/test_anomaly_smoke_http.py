@@ -20,7 +20,9 @@ def test_http_smoke_trains_over_loopback_tcp_and_closes_its_server(tmp_path, wit
     dataset = tmp_path / "windows.npz"
     _dataset(dataset)
     request = tmp_path / "order.json"
-    request.write_text(json.dumps(_request(dataset)), encoding="utf-8")
+    order = _request(dataset)
+    order["data_bindings"]["detector.training_data"]["metadata"]["synthetic"] = True
+    request.write_text(json.dumps(order), encoding="utf-8")
     baseline = {process.pid for process in multiprocessing.active_children()}
     candidate_request = None
     if with_candidate:

@@ -22,7 +22,10 @@ def inspect_temporal_links(info, order, root, read, card):
     expected = bind_fresh_order({"contract": "cnn_temporal_v1", "run_id": root.name, "recipe_snapshot": recipe,
                    "artifact": artifact, "resume_source_run_id": info.get("source_job_id") or None},
                    order["order_id"] if order.get("initialization_policy") == "fresh" else None)
-    if runtime != expected:
+    device = info.get("device", "cpu")
+    if device != "cpu":
+        expected["training_device"] = device
+    if runtime != expected or card["training"].get("device", "cpu") != device:
         raise ValueError("runtime_order_mismatch")
     files = [{"relative_path": "cnn_temporal_runtime.json", "status": "files_verified", **evidence}]
     parameters = recipe["metadata"]["cnn_temporal_data"]

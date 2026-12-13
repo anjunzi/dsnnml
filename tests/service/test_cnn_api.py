@@ -32,6 +32,26 @@ def _dataset(path: Path) -> _typing.Dict[str, np.ndarray]:
     return arrays
 
 
+@pytest.mark.parametrize("field,value", [("early_stopping_patience", 4), ("unknown_cnn_parameter", 1),
+                                         ("epochs", 0), ("batch_size", False), ("lr", -0.01)])
+def test_cnn_unsupported_parameter_is_rejected_before_dispatch(tmp_path, field, value):
+    path = tmp_path / "grids.npz"
+    _dataset(path)
+    request = _request(path)
+    with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
+        assert client.post("/production-orders/validate", json=request).json()["submission_ready"]
+        request["recipe_snapshot"]["nodes"][0]["parameters"][field] = value
+        preview = client.post("/production-orders/validate", json=request)
+        assert preview.status_code == 200
+        result = preview.json()
+        assert not result["submission_ready"] and not result["valid"]
+        assert field in str(result["error_items"])
+        submission = client.post("/production-orders", json=request)
+        assert submission.status_code == 422
+        assert field in submission.text
+        assert client.get("/jobs").json()["jobs"] == []
+
+
 def test_cnn_api_exports_physical_predictions_and_scoped_acceptance(tmp_path):
     path = tmp_path / "grids.npz"
     arrays = _dataset(path)

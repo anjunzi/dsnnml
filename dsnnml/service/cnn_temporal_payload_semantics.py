@@ -9,7 +9,7 @@ import json
 from types import SimpleNamespace
 
 
-def inspect_payloads(root, order, graph, stage, pins):
+def inspect_payloads(root, order, graph, stage, pins, *, device="cpu"):
     import torch
 
     from dsnnml.domain.cnn_temporal_training import resolved_training_parameters, training_structure
@@ -37,6 +37,12 @@ def inspect_payloads(root, order, graph, stage, pins):
     interval = budget["checkpoint_interval_batches"]
     fresh = order["order_id"] if order.get("initialization_policy") == "fresh" else None
     context = observation_context(stage, budget, fresh_order_id=fresh, checkpoint_interval_batches=interval)
+    if device != "cpu":
+        from dsnnml.service.compute_device import is_resolved_training_device
+
+        if not is_resolved_training_device(device) or interval:
+            raise ValueError("invalid observed CNN temporal training device or interval")
+        context["training_device"] = device
     fingerprint = _hash(context)
     checkpoint_root = root / "cnn_temporal_training"
     stem, _ = checkpoint_identity("LSTMBlackbox", "cnn_temporal_lstm", fingerprint)
@@ -65,7 +71,7 @@ def inspect_payloads(root, order, graph, stage, pins):
                               mean, scale, **training_structure(budget))
         optimizer = torch.optim.Adam(model.network.parameters(), lr=budget["lr"])
         _validate_resume(payload, model, optimizer, context, len(stage.data.target_indices["train"]),
-                         lambda point: None, batch_interval=interval)
+                         lambda point: None, batch_interval=interval, observation=True)
         selected = payload["best_state_dict"]
         native = decode_snapshot_bytes(read("cnn_temporal/model.pt"))
         expected = {"contract": "cnn-temporal-inference-v1", "resume_supported": False,
@@ -99,7 +105,8 @@ def inspect_payloads(root, order, graph, stage, pins):
         raise ValueError("delivery model/context differs from validated checkpoint")
     for record in (report, card):
         training = record["training"]
-        if (_hash(training["history"]) != _hash(payload["history"])
+        if (training["device"] != device or training["feature_device"] != "cpu"
+                or _hash(training["history"]) != _hash(payload["history"])
                 or type(training["best_epoch"]) is not int or training["best_epoch"] != payload["best_epoch"]
                 or training["checkpoint_interval_batches"] != interval
                 or training["selection"] != "minimum_validation_standardized_mse"

@@ -156,7 +156,9 @@ def training_capabilities(profile: _typing.Union[GraphExecutionProfile, None] = 
                 "登记默认source_input_layout=grid，受控单Reshape展平源须显式flat_channel_first_c_order且配fixed_source_constants。"
                 "订单须配对对应合同和完整登记引用，训练数据仍为六数组网格；不自动猜测布局、不重拟合统计、不推断原训练目标。")
         if mode["operation"] in {"new_training", "retrain"} and mode["status"] != "unsupported":
-            mode["editable_fields"].append("training_control")
+            mode["editable_fields"].extend(["training_control", "publication_required"])
+            mode["requirements_zh"].append(
+                "publication_required=true 需服务端已配置匹配的发布路径；重训省略时继承原配置，设备可用不代表允许发布。")
             mode["requirements_zh"].append(
                 "training_control是订单级可选字段，不是节点parameters；仅受控独立CNN的CPU/ONNX路径可用。"
                 "字段清单不授予策略资格：先查询GET /capabilities/cnn-training-control，"
@@ -218,19 +220,20 @@ def training_capabilities(profile: _typing.Union[GraphExecutionProfile, None] = 
         next(mode for mode in modes if mode["operation"] == "fine_tune")["requirements_zh"].extend(sac_requirements)
     if profile is not None and profile.shape is ExecutionShape.IMAGE_CLASSIFICATION:
         for mode in modes:
-            if mode["operation"] == "new_training":
-                mode.update(initialization="fresh", requirements_zh=["Linux默认thread管理器/隔离节点进程、显式CPU、fresh、ONNX、本地千张分类NPZ；未授生产精度资格。"],
-                            description_zh="新建独立图像分类基准单；不读取旧模型或训练进度。",
-                            editable_fields=["name", "recipe_snapshot", "data_bindings", "created_by", "order_id", "idempotency_key"],
-                            frozen_fields=["device", "initialization_policy", "requested_delivery_format", "delivery_options"])
+            if mode["operation"] in {"new_training", "retrain"}:
+                mode.update(initialization="fresh", requirements_zh=["Linux默认thread管理器/隔离节点进程、CPU或单卡CUDA训练、fresh、ONNX、本地千张分类NPZ；未授生产精度资格。"],
+                            description_zh=("只复制图像分类配置并重新准入；新订单不读取旧模型或训练进度。"
+                                            if mode["operation"] == "retrain" else "新建独立图像分类基准单；不读取旧模型或训练进度。"),
+                            editable_fields=["name", "recipe_snapshot", "data_bindings", "device", "created_by", "order_id", "idempotency_key"],
+                            frozen_fields=["initialization_policy", "requested_delivery_format", "delivery_options"])
             elif mode["operation"] == "retry":
                 mode.update(status="unsupported", endpoint=None, editable_fields=[], frozen_fields=[], requirements_zh=[],
-                            reason_code="GRAPH_RETRY_UNSUPPORTED", reason_zh="图像分类不保存检查点；失败后只能另提交新的fresh订单。")
+                            reason_code="GRAPH_RETRY_UNSUPPORTED", reason_zh="图像分类不保存检查点；失败后可用retrain创建独立fresh订单，不能续训。")
     if profile is not None and profile.shape == ExecutionShape.CNN_TEMPORAL:
         for mode in modes:
             if mode["operation"] in {"new_training", "retrain"}:
                 mode["requirements_zh"].append(
-                    "CNN→LSTM的fresh仅从头初始化LSTM；冻结CNN来源仍按配方读取和重验，不重新训练CNN。新订单不继承其它订单进度，同单失败默认恢复完整轮，LSTM正整数checkpoint_interval_batches启用CPU完整批次恢复。")
+                    "CNN→LSTM的fresh仅从头初始化LSTM；冻结CNN来源仍按配方读取和重验，不重新训练CNN。新订单不继承其它订单进度；CPU或单卡CUDA训练LSTM，同设备完整轮恢复，正整数checkpoint_interval_batches仅CPU。")
     if profile is not None and profile.shape == ExecutionShape.SAC_SIMULATION:
         for mode in modes:
             if mode["operation"] in {"new_training", "retrain"}:

@@ -10,8 +10,6 @@ from dsnnml.service.schemas import ProductionOrderSubmit
 def build_retraining_request(source, order, body, *, s3_inputs=None):
     from dsnnml.domain.image_classification import is_image_order
 
-    if is_image_order(order):
-        raise ValueError("image classification accepts only independently submitted new fresh orders")
     if "s3_input_binding" in order:
         from dsnnml.service.s3_production_inputs import verify_s3_order
 
@@ -46,6 +44,11 @@ def build_retraining_request(source, order, body, *, s3_inputs=None):
     inherited.update(supplied)
     inherited["initialization_policy"] = "fresh"
     request = ProductionOrderSubmit(**inherited)
+    nodes = request.recipe_snapshot.get("nodes")
+    if not isinstance(nodes, list) or not nodes or not all(isinstance(node, dict) for node in nodes):
+        raise ValueError("retraining requires a non-empty list of recipe nodes")
+    if is_image_order(order) != is_image_order({"recipe_snapshot": request.recipe_snapshot}):
+        raise ValueError("image retraining cannot change the execution family")
     snapshot = json.dumps(order, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
     provenance = {"kind": "configuration_only", "job_id": source["job_id"],
                   "order_id": order["order_id"], "order_sha256": hashlib.sha256(snapshot).hexdigest(),

@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 from dsnnml.domain.artifacts import ArtifactRef
 from scripts._smoke_http import smoke_client
+from scripts.prepare_sample_data import load_verification_order
 
 DEFAULT_REQUEST = ROOT / "sample_data/minimal_cnn_field/production_order.local.json"
 
@@ -33,7 +34,7 @@ def verify(
         raise ValueError("transport must be in-process or http")
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite positive number")
-    request = json.loads(request_path.read_text(encoding="utf-8"))
+    request = load_verification_order(request_path)
     request["device"] = device
     graph = request["recipe_snapshot"]
     node = graph["nodes"][0]
@@ -46,6 +47,8 @@ def verify(
         preflight.raise_for_status()
         if not preflight.json()["valid"]:
             raise RuntimeError(f"dataset preflight failed: {preflight.json()}")
+        if not isinstance(artifact.get("checksum"), str) or not artifact["checksum"].strip():
+            raise RuntimeError("dataset preflight failed: CNN verification requires a dataset checksum")
         validation = client.post("/model-graphs/validate", json={"graph": graph})
         validation.raise_for_status()
         capability = validation.json().get("delivery_capability", {})
@@ -124,7 +127,7 @@ def verify(
             "acceptance_status": info["acceptance_status"], "onnx_bytes": len(model.content),
             "comparison_vs_train_mean": comparison, "onnx_sha256": hashlib.sha256(model.content).hexdigest(),
             "dataset_checksum": artifact["checksum"],
-            "scope": ("synthetic smoke only" if artifact["metadata"].get("synthetic") is True
+            "scope": ("synthetic smoke only" if artifact.get("metadata", {}).get("synthetic") is True
                       else "offline grid regression benchmark") + "; not engineering accuracy acceptance",
         }
 

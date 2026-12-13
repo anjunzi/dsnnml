@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from dsnnml.service.app import create_app
+from scripts.prepare_sample_data import load_verification_order
 
 DEFAULT_SAMPLE_DIR = ROOT / "sample_data" / "minimal_reduction_rom"
 REQUESTS = {
@@ -45,7 +46,7 @@ def _wait_terminal(client: TestClient, job_id: str, timeout: float) -> _typing.D
 def _verify_order(
     client: TestClient, request_path: Path, component: str, timeout: float
 ) -> _typing.Dict[str, Any]:
-    request = json.loads(request_path.read_text(encoding="utf-8"))
+    request = load_verification_order(request_path)
     graph = client.post(
         "/model-graphs/validate", json={"graph": request["recipe_snapshot"]}
     )

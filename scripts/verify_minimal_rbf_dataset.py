@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from dsnnml.service.app import create_app
+from scripts.prepare_sample_data import load_verification_order
 
 DEFAULT_REQUEST = (
     ROOT / "sample_data" / "minimal_rbf_reconstruction" / "production_order.local.json"
@@ -38,7 +39,7 @@ def _wait(client: TestClient, job_id: str, timeout: float) -> _typing.Dict[str, 
 
 
 def verify(request_path: Path, jobs_dir: Path, timeout: float) -> _typing.Dict[str, Any]:
-    request = json.loads(request_path.read_text(encoding="utf-8"))
+    request = load_verification_order(request_path)
     app = create_app(jobs_dir=jobs_dir, max_workers=1)
     with TestClient(app) as client:
         validation = client.post(

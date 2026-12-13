@@ -25,6 +25,7 @@ from dsnnml.service.cnn_temporal_publication import publish_cnn_temporal_deliver
 from dsnnml.service.cnn_temporal_source import _hash
 from dsnnml.service.cnn_temporal_stage import prepare_cnn_temporal_stage
 from dsnnml.service.cnn_temporal_training import run_cnn_temporal_training
+from dsnnml.service.compute_device import is_resolved_training_device
 from dsnnml.service.dag_executor import StagedDagExecutor
 from dsnnml.service.node_execution_backend import NodeProcessExecutionBackend
 from dsnnml.service.node_runner import (
@@ -39,7 +40,7 @@ SHAPE = "cnn_temporal_v1"
 RUNTIME = "cnn_temporal_runtime.json"
 
 
-def _runtime_payload(run_id, recipe, artifact, resume_id, fresh_order_id=None):
+def _runtime_payload(run_id, recipe, artifact, resume_id, fresh_order_id=None, device="cpu"):
     """Bind fresh runs to an order, without changing runtime-policy snapshots.
 
     This internal identity is not public admission: callers must still verify
@@ -47,11 +48,13 @@ def _runtime_payload(run_id, recipe, artifact, resume_id, fresh_order_id=None):
     """
     payload = {"contract": SHAPE, "run_id": run_id, "recipe_snapshot": recipe,
                "artifact": artifact.to_dict(), "resume_source_run_id": resume_id}
+    if device != "cpu":
+        payload["training_device"] = device
     return bind_fresh_order(payload, fresh_order_id)
 
 
-def _runtime_snapshot(workspace, recipe, artifact, resume_id, fresh_order_id=None):
-    payload = _runtime_payload(workspace.name, recipe, artifact, resume_id, fresh_order_id)
+def _runtime_snapshot(workspace, recipe, artifact, resume_id, fresh_order_id=None, device="cpu"):
+    payload = _runtime_payload(workspace.name, recipe, artifact, resume_id, fresh_order_id, device)
     if resume_id is not None:
         runtime = NodeRuntimeResources.from_local_workspace(workspace.name, workspace)
         source = runtime.sibling_workspace(resume_id)
@@ -102,9 +105,13 @@ def _feature_ref(workspace, node_id, stage):
 def execute_cnn_temporal_node(context):
     """Worker handler; metadata is built by the service, not an HTTP override."""
     runtime = context.runtime
-    if runtime is None or runtime.device != "cpu" or runtime.metadata.get("execution_shape") != SHAPE:
-        raise ValueError("CNN temporal nodes require explicit CPU runtime")
+    if runtime is None or runtime.metadata.get("execution_shape") != SHAPE:
+        raise ValueError("CNN temporal nodes require a pinned runtime")
     metadata = runtime.metadata
+    device = metadata.get("training_device", "cpu")
+    if not is_resolved_training_device(device) or runtime.device != (
+            device if context.component == "LSTMBlackbox" else "cpu"):
+        raise ValueError("CNN temporal nodes require CPU features and the pinned LSTM device")
     if metadata.get("requested_delivery_format", "onnx") != "onnx":
         raise ValueError("CNN temporal nodes only deliver ONNX")
     recipe = _canonical_recipe(metadata.get("recipe_snapshot"))
@@ -129,7 +136,7 @@ def execute_cnn_temporal_node(context):
     pinned_runtime = json.loads(_read_file(workspace / RUNTIME, 1024 * 1024, missing_code="PARENT_ARTIFACT_MISSING"))
     fresh_order_id = metadata.get("fresh_order_id")
     if pinned_runtime != _runtime_payload(workspace.name, recipe, artifact,
-                                          metadata.get("resume_source_run_id"), fresh_order_id):
+                                          metadata.get("resume_source_run_id"), fresh_order_id, device):
         raise ValueError("CNN temporal worker request differs from the pinned runtime")
     options = recipe["metadata"]["cnn_temporal_execution"]
     kwargs = dict(parent=parent, workspace=workspace, artifact=artifact.to_dict(),
@@ -156,6 +163,7 @@ def execute_cnn_temporal_node(context):
     if feature.to_dict() != _feature_ref(workspace, recipe["nodes"][0]["node_id"], stage).to_dict():
         raise ValueError("CNN temporal upstream artifact identity differs")
     kwargs["training"] = node.parameters
+    kwargs["device"] = device
     kwargs["fresh_order_id"] = fresh_order_id
     kwargs["event_context"] = {"stage_id": context.stage_id, "node_id": context.node_id,
                                "component": context.component}
@@ -185,7 +193,7 @@ def execute_cnn_temporal_node(context):
         identity = manifest["model_identity"]
     paths = inspect_cnn_temporal_delivery(workspace, expected_model_identity=identity)
     report = json.loads(paths["report.json"].read_text(encoding="utf-8"))
-    if report["evaluation"]["batch_size"] != options["evaluation_batch_size"]:
+    if report["training"]["device"] != device or report["evaluation"]["batch_size"] != options["evaluation_batch_size"]:
         raise ValueError("committed CNN temporal evaluation configuration differs")
     registered = publish_cnn_temporal_delivery(workspace, expected_model_identity=identity,
         cancellation_token=context.cancellation_token)
@@ -212,7 +220,7 @@ def execute_cnn_temporal_node(context):
 
 
 def run_cnn_temporal_graph(workspace, recipe, artifact, *, resume_source_run_id=None, cancellation_token=None, backend=None,
-                           fresh_order_id=None, ordinary_launch_token=None, production_order=None):
+                           fresh_order_id=None, ordinary_launch_token=None, production_order=None, device="cpu"):
     """Internal supervised two-node execution, without job/order registration.
 
     Caller serializes access to this owned Run. No global stage restoration or
@@ -229,13 +237,17 @@ def run_cnn_temporal_graph(workspace, recipe, artifact, *, resume_source_run_id=
     graph = ModelGraph.from_dict(canonical)
     plan = ExecutionPlanner.build(graph)
     ref = ArtifactRef.from_value(artifact)
-    _runtime_snapshot(workspace, canonical, ref, resume_source_run_id, fresh_order_id)
+    if not is_resolved_training_device(device) or (
+            device != "cpu" and canonical["nodes"][1]["parameters"].get("checkpoint_interval_batches")):
+        raise ValueError("CNN temporal requires a resolved device and CPU-only batch checkpoints")
+    _runtime_snapshot(workspace, canonical, ref, resume_source_run_id, fresh_order_id, device)
     bindings = ArtifactBindingSet.from_raw(graph, {canonical["nodes"][0]["node_id"] + ".training_data": ref.to_dict()})
     flow = GraphArtifactFlow(graph, bindings)
     observer = _RevalidatedStages(workspace / "stages")
     backend = backend or NodeProcessExecutionBackend(build_production_node_runner_registry)
     implementation = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     metadata = {"execution_shape": SHAPE, "recipe_snapshot": canonical, "source_artifact": ref.to_dict(),
+                "training_device": device,
                 "resume_source_run_id": resume_source_run_id, "executor": backend.kind.value}
     if fresh_order_id is not None:
         metadata["fresh_order_id"] = fresh_order_id
@@ -252,11 +264,13 @@ def run_cnn_temporal_graph(workspace, recipe, artifact, *, resume_source_run_id=
             ordinary_process_authority.untracked(ordinary_launch_token)
         inputs = flow.inputs_for_node(node.node_id)
         fingerprint = _hash(bind_fresh_order({"contract": SHAPE, "implementation": implementation, "recipe": canonical,
+            "training_device": device,
             "node_id": node.node_id, "inputs": {k: v.fingerprint_dict() for k, v in inputs.items()}}, fresh_order_id))
         envelope = NodeExecutionEnvelope.from_plan(graph, plan, node.node_id, inputs=inputs, execution_fingerprint=fingerprint)
         request = NodeExecutionRequest(request_id=f"{workspace.name}:{envelope.stage_id}:{node.node_id}",
             envelope=envelope,
-            runtime=NodeRuntimeResources.from_local_workspace(workspace.name, workspace, device="cpu", metadata={
+            runtime=NodeRuntimeResources.from_local_workspace(workspace.name, workspace,
+                device=device if node.component == "LSTMBlackbox" else "cpu", metadata={
                 **metadata, **({"production_order": production_order}
                               if node.component == "LSTMBlackbox" and production_order is not None else {})}))
         result = backend.execute(request, observer=observer, cancellation_token=cancellation_token)

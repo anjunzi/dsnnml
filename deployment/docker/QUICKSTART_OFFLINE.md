@@ -6,7 +6,7 @@
 
 历史包不自动复用；复用检查为 `review_required` 时先停止并复核。仓库中见[当前计划](../../design/当前推进计划-20261124.md)和[版本门禁](SPLIT_DELIVERY.md)；两包解压后从 release/source 下查阅相应 design 和 deployment/docker 文档。
 
-环境包含 CPU、GPU（CUDA 12.1）两种镜像，按需任选其一。算法包包含 wheel、源码、样例和资料。S3 客户端仅在明确选用含 S3 的环境时可用，MinIO 服务及任何密钥均不随包交付。默认 Compose 仅使用本地数据。
+环境包含 CPU、GPU（CUDA 12.1）两种镜像，按需任选其一。20261213.1 环境包的 GPU 指 PyTorch 训练；内置 ONNX Runtime 只作 CPU 回读。独立 SDK 的可选 CUDA 推理环境不在包内，不在运行容器内临时安装依赖。算法包包含 wheel、源码、样例和资料。S3 客户端仅在明确选用含 S3 的环境时可用，MinIO 服务及任何密钥均不随包交付。默认 Compose 仅使用本地数据。
 宿主需 Docker Engine、Docker Compose v2 或兼容版本、unzip、sha256sum；不需要宿主 Python。GPU 另需 NVIDIA 驱动与容器支持。先确认磁盘能同时容纳两份 ZIP、解压目录、镜像层与任务数据。
 
 ## 1. 核验、解包、离线构建
@@ -62,7 +62,10 @@ curl --fail -H 'Content-Type: application/json' \
   http://127.0.0.1:8080/production-orders/validate
 ```
 
-GPU须在每条Compose命令的 `config/up/ps` 前追加 `-f release/compose.offline.gpu.yaml`，使用GPU应用ID；训练请求仍须明确 `device: cuda`。CPU-only算法不能强制CUDA。
+GPU须在每条Compose命令的 `config/up/ps` 前追加 `-f release/compose.offline.gpu.yaml`，使用GPU应用ID。CPU-only算法不能强制CUDA。
+
+**多卡宿主如何选卡**：启动前用 `nvidia-smi -L` 核对宿主编号。在外部 `deploy.env` 写 `DSNNML_GPU_ID=1` 选择宿主第二张卡（默认 0）。本模板每实例只暴露一张卡，不填逗号列表。启动后请求 `GET /capabilities/devices`，用 `devices` 中 `available=true` 的 CUDA **逻辑编号**提交，例如 `"device":"cuda:0"`。即使选了宿主 1 号卡，容器内唯一可见的卡通常仍是 0 号。不要给运行中的任务换卡。多实例需分开配置项目名、端口、任务卷和私有缓存。
+
 API仅绑定回环端口，使用普通桥接网络；禁止外连由离线宿主／运维出站策略保障，Compose本身不作禁止外连保证，也不自动修改宿主防火墙。目标机接入前须验证出站策略；外部API接入由运维配置受控入口。默认只启HTTP API；gRPC推理仍按源码指南显式启动，不因安装依赖自动监听端口。
 预检HTTP 200后还须同时确认`valid=true`和`submission_ready=true`，处理错误及告警，再由用户明确选择`POST /production-orders`；`GET /jobs/{id}`查询终态，202不是成功。样例不是业务精度验收集。
 

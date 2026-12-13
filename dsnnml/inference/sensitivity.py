@@ -18,6 +18,8 @@ def analyze_registered_model(engine, model_id, model_sha256, request, *, output_
     Single-row inference supports fixed batch=1 and limits materialized outputs.
     Deadline is cooperative, not a native inference hard timeout.
     """
+    if getattr(engine, "device", "cpu") != "cpu":
+        raise EngineError("sensitivity adapter requires a CPU inference engine")
     plan = plan_sensitivity(request)
     info = next((item for item in engine.list_models() if item.model_id == model_id), None)
     if info is None or info.model_sha256 != model_sha256:

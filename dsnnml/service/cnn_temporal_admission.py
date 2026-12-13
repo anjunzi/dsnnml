@@ -14,11 +14,15 @@ from dsnnml.service.checkpoint_integrity import (
 def validate_cnn_temporal_order(profile, order, device, options):
     if profile.shape is not ExecutionShape.CNN_TEMPORAL:
         return
-    if device != "cpu" or any(options.values()):
-        raise ValueError("CNN→LSTM仅支持CPU；请显式关闭onnx_simplify和fmu_readiness_check")
+    from dsnnml.service.compute_device import is_resolved_training_device
+
+    if not is_resolved_training_device(device) or any(options.values()):
+        raise ValueError("CNN→LSTM要求明确设备；请显式关闭onnx_simplify和fmu_readiness_check")
     if order.get("requested_delivery_format", "onnx") != "onnx":
         raise ValueError("CNN→LSTM仅支持ONNX交付")
     raw = normalize_cnn_temporal_recipe(order["recipe_snapshot"])
+    if device != "cpu" and raw["nodes"][1]["parameters"].get("checkpoint_interval_batches"):
+        raise ValueError("CNN→LSTM CUDA只支持完整轮恢复，不支持批次检查点")
     graph = ModelGraph.from_dict(raw)
     bindings = ArtifactBindingSet.from_raw(graph, order.get("data_bindings") or {})
     if set(bindings.bindings) != {raw["nodes"][0]["node_id"] + ".training_data"}:

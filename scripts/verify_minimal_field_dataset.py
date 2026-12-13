@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 from dsnnml.domain.artifacts import ArtifactRef
 from scripts._smoke_http import smoke_client
+from scripts.prepare_sample_data import load_verification_order
 
 
 DEFAULT_REQUEST = (
@@ -49,7 +50,7 @@ def verify(
 ) -> _typing.Dict[str, Any]:
     if transport not in {"in-process", "http"} or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("valid transport and finite positive timeout are required")
-    request = json.loads(request_path.read_text(encoding="utf-8"))
+    request = load_verification_order(request_path)
     request["device"] = device
     request["idempotency_key"] = f"minimal-field-chain-{device.replace(':', '-')}"
     with smoke_client(jobs_dir, timeout, transport) as (client, transport_info):

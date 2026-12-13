@@ -374,8 +374,11 @@ GET  /jobs/{job_id}/bundle
 
 - `devices[].id`：可提交值；CPU 为 `cpu`，GPU 为规范化的 `cuda:N`；
 - `cuda_compiled/cuda_available/cuda_unavailable_reason`：PyTorch 是否带 CUDA、驱动是否可用及不可用原因；
-- `gpu_accelerated_execution_shapes/components`：当前真正接通 CUDA 的范围；
-- `memory_total_bytes/compute_capability`：用于展示和调度提示，不作为永久资源承诺。
+- `gpu_accelerated_execution_shapes`、`gpu_accelerated_components`：执行形状与组件提示，含 JointTemporalField、SACAgent 等；不能据此跳过设备、训练方式和订单预检；
+- `onnxruntime_providers`：当前服务进程的 ONNX Runtime 提供器列表，探测失败为空。即使 `cuda_available=true`，也可能只有 Azure/CPU 提供器。外部 SDK 应在自己的进程内验证 [CUDA 推理与实际算子](../inference/README.md)，不要依据训练卡或此列表填报推理验收；
+- `devices[].total_memory_bytes`、`devices[].compute_capability`：用于展示和调度提示，不作为永久资源承诺。
+
+每个订单只选一张对当前服务可见的卡。例如目录同时返回可用的 `cuda:0` 和 `cuda:1`，可在完整订单中填写 `"device":"cuda:1"`。先调用 `POST /production-orders/validate` 检查 `valid`、`submission_ready` 和 `resolved_device`。不接受多卡列表，不提供单任务多卡并行或自动选空闲卡。默认离线 Compose 只暴露一张卡，宿主编号与服务内编号可能不同，见[选卡说明](../../deployment/docker/QUICKSTART_OFFLINE.md)。
 
 请求也接受 `gpu` 和 `cuda`，但服务会在持久化前归一化为 `cuda:0`。非法选择、当前实例没有
 CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/任务前返回 HTTP 422，不会先排队再
@@ -383,6 +386,12 @@ CUDA、显卡索引不存在或生产形状只支持 CPU，均在创建订单/�
 显式 GNN 场代理可使用 CUDA。外部平台多实例部署时必须按其实际路由实例刷新本目录。
 
 ### 4.2 组件能力目录 v2.0
+
+当前工作区增量（不在已封存的 20261213.2 中）：
+
+- 独立 CNN 的未识别参数（如 `early_stopping_patience`）、非法轮数/学习率等现在会在图编译阶段报错，预检返回 `valid=false`，直接提交返回 422。使用 `error_items` 提示用户修改，勿静默丢弃参数。搜索按展开后的候选检查。
+- 本地 [ResNet-18](../../sample_data/minimal_image_classifier/README.md) 支持 Linux CPU / 单卡 CUDA 新建和独立 fresh 重训，无失败恢复。冻结 [CNN→LSTM](../../examples/cnn_temporal_preflight/README.md) 支持 CPU / 单卡 CUDA 训练 LSTM，特征与交付前 ONNX 回读留在 CPU。显卡训练时 LSTM 的 `checkpoint_interval_batches` 必须省略或设为 0。
+- 通用训练模式的 `editable_fields` 包含 `publication_required`；重训省略时继承。服务端没有匹配路径则拒绝 `true`，不因上述本地 CUDA 扩展而开放新 MinIO 路径。
 
 训练操作另读 `GET /capabilities/training-modes`，图校验通过后返回图级
 `training_capabilities`。该声明不等于具体父模型微调资格，不改变本节组件目录。

@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 
 from fastapi.testclient import TestClient
 
@@ -18,6 +19,7 @@ def test_public_fresh_retrain_and_interrupted_owned_retry(trained_source, reques
     import dsnnml.service.cnn_temporal_training as training
 
     body = copy.deepcopy(request_body)
+    body["device"] = os.environ.get("DSNNML_TEST_CUDA", "cpu")
     body["recipe_snapshot"]["nodes"][1]["parameters"]["epochs"] = 2
     body["initialization_policy"] = "fresh"
     starts, fail = [], [False]
@@ -58,6 +60,10 @@ def test_public_fresh_retrain_and_interrupted_owned_retry(trained_source, reques
         retry = response.json()["job_id"]
         info = _wait(client, retry)
         assert info["status"] == "succeeded", info
+        assert info["device"] == body["device"]
+        card = client.get(f"/jobs/{retry}/card").json()
+        assert card["training"]["device"] == body["device"]
+        assert card["training"]["resumed_from_epoch"] == 1
         assert starts[-1] == (fresh_order, 1)
         events = client.get(f"/jobs/{retry}/events").json()
         assert [event["epoch"] for event in events if event["event"] == "epoch"] == [2]

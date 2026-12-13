@@ -1,5 +1,55 @@
 # DSNNML 当前合成样例与接入数据
 
+## 本地 CPU / CUDA 验收（2026-12-13）
+
+先运行 `python -B -m scripts.prepare_sample_data --check`，仅检查仓库的 17 份生产模板与 4 份独立数据预检，不执行训练。用 `--output-dir <全新目录>` 在**算法服务所在主机**准备 19 份订单及 5 份数据预检。旧 JSON 的绝对地址不可直接跨机器提交。下表为本机 Python 3.8 的本地文件订单，**不是 MinIO 准入表**。
+
+| 订单 | Linux CPU | CUDA 训练 |
+|---|---|---|
+| LSTM、CNN 1D/2D/3D、显式 POD→GNN→PODDecoder、FieldSurrogate、同网格时序、JointTemporalField、Transformer、预置 SAC 普通策略（10 张） | 通过 | RTX 3060 Laptop，cuda:0 通过 |
+| ResNet-18（1 张，仅 Linux、本地 fresh/ONNX） | 新建和独立重训通过 | 单卡新建和独立重训通过；不支持失败续训 |
+| 模态补偿、RBF、独立 POD/DMD/Krylov/BT、POD 投影及辨识（8 张） | 通过 | 预检和正式提交明确拒绝，不是 GPU 训练成功 |
+| 来源依赖的冻结 CNN→LSTM（1D/2D/3D，另计） | 批次恢复模板通过 | CNN 特征在 CPU 提取，LSTM 单卡训练通过；须将批次间隔明确设为 0 |
+
+**可重复的双端回归**：在仓库根目录分别使用 Linux Python 3.8 CPU、CUDA 测试环境（含 pytest、jsonschema），各运行一次。两次均会在 pytest 临时目录内训练并下载制品，不是只读检查。命令中的环境变量只作用于本次进程。请在可运行 CUDA 的环境中把 `cuda:0` 换成所需逻辑编号，不能用 `gpu` 或空字符串代替。
+
+```bash
+env -u DSNNML_TEST_CUDA python -B -m pytest -q -p no:cacheprovider \
+  tests/deployment/test_sample_data_pack_cpu.py tests/deployment/test_image_sample_cpu.py
+DSNNML_TEST_CUDA=cuda:0 python -B -m pytest -q -p no:cacheprovider \
+  tests/deployment/test_sample_data_pack_cpu.py tests/deployment/test_image_sample_cpu.py
+```
+
+每端 22 项：19 张订单 + 3 种组合。CUDA 端 11 张订单和 3 种组合实际运行，另 8 张验证明确拒绝；可用显卡缺失不能视为通过。组合样例另验正数批次间隔在 CUDA 下被拒绝，不改原文件。服务始终按订单的 `device` 执行，不读取此测试开关。
+
+**另验推理**：在[独立 GPU 推理环境](../dsnnml/inference/README.md)中执行以下命令（小显存主机可逐文件串行执行）。训练卡开关和推理卡开关互不替代。测试将 HTTP 下载的 ONNX 与 CPU 参考结果对照并打印首次真实算子；bundle 仅检查包与清单，不计作 ONNX CUDA 验收。服务交付前回读仍用 CPU。
+
+```bash
+DSNNML_TEST_CUDA=cuda:0 DSNNML_TEST_ORT_CUDA=cuda:0 python -B -m pytest -q -s -p no:cacheprovider \
+  tests/inference/test_engine.py tests/deployment/test_image_sample_cpu.py tests/deployment/test_sample_data_pack_cpu.py
+```
+
+在应用源码目录用同一套验证命令对比两端（会实际运行，需当前源码）。示例使用 Bash；请选择带 CUDA 的 Python 3.8 环境。CPU 环境只执行 cpu；Windows 的项目环境为 CPU 构建，图像分类需 Linux。
+
+```bash
+set -e
+for d in cpu cuda:0; do
+  for kind in lstm field field_surrogate anomaly cnn same_grid_temporal joint_temporal sac_simulation; do
+    python -B -m "scripts.verify_minimal_${kind}_dataset" --device "$d"
+  done
+  for dim in 1 3; do
+    python -B -m scripts.verify_minimal_cnn_dataset --device "$d" \
+      --request "examples/cnn_nd/conv${dim}d/production_order.json"
+  done
+done
+python -B -m scripts.verify_minimal_reduction_rom_datasets
+python -B -m scripts.verify_minimal_rbf_dataset
+```
+
+完整 CPU 订单与来源链另见 `tests/deployment/test_sample_data_pack_cpu.py` 和 `test_image_sample_cpu.py`，需要开发测试依赖。验证器识别仓库内的本地模板，按原摘要校验同目录文件后仅在内存重定位；外部订单仍须提供服务可见 URI。ONNX 回读使用 CPU；可运行不等于业务精度达标。
+
+**版本边界**：本批使用 0.1.17 环境和当前工作区源码。已封存的 20261213.2 ZIP 未重打包，包内仍不支持图像分类或冻结 CNN→LSTM 的 GPU 训练，也不含本次预检、路径、同网格指标和 SAC 命令修复。原包先使用准备器输出的新请求，勿将旧验证器报错直接判为训练失败。见[设备选择](../dsnnml/service/README.md#41-计算设备目录-v10)、[基准实测](../benchmark/README.md)。下方带日期记录保留各自版本结论。
+
 **0.1.17 动态 MinIO**：[三份订单与操作说明](../design/MinIO训练与交付闭环.md)。`minio/` 模板复用原始 Parquet/NPZ，无重复数据。必须替换上传返回的 versionId 和本次幂等键，不包含凭据。CPU 默认，GPU 显式设置 cuda:0。
 
 2026-12-03使用顺序：Python3.8.20环境下先只读`prepare_sample_data --check`，再以`--output-dir`准备尚不存在的新目录；不要执行旧生成器默认写回仓库的命令，也不要直接提交含旧绝对URI的模板。完整订单先通过`/production-orders/validate`的`valid`和`submission_ready`，确认执行后再提交。下面带日期的回执与MinIO快照是各自候选的历史证据，不代表本轮训练或目标环境资格；Linux TPE暂停、WIN01待审、FMU暂缓，现行工作以[当前队列](../design/当前推进计划-20261124.md)为准。
@@ -22,7 +72,7 @@
 
 **图像交付补验（2026-11-29，D-10）**：新增合成样例已完成单轮Linux CPU及HTTP交付；模型下载摘要、batch1/2/4及100行留出指标重算一致。仅证明链路，不是CIFAR效果验收；原样例数据不改，不打包。详见[样例范围](minimal_image_classifier/README.md#当前验收范围2026-11-29)。下面D-09“不训练”仍指准备工具那一批，不代表此补验未执行。
 
-**当前样例增量（2026-11-29）**：新增[ResNet18合成图像](minimal_image_classifier/README.md)，不含CIFAR原图或权重；仅Linux/CPU/fresh/local/ONNX，文件预检与训练参数分离。仓库现在有17份生产模板，准备器生成19份生产请求及5份仅数据预检请求。旧MinIO快照和离线两包仍是原版本，不自动包含新样例；本次不上传、训练或重新打包。下方各历史日期的数量和资格保留原含义，最新开发范围见[当前队列](../design/当前推进计划-20261124.md)。
+**历史样例增量（2026-11-29）**：新增[ResNet18合成图像](minimal_image_classifier/README.md)，不含CIFAR原图或权重；仅Linux/CPU/fresh/local/ONNX，文件预检与训练参数分离。仓库现在有17份生产模板，准备器生成19份生产请求及5份仅数据预检请求。旧MinIO快照和离线两包仍是原版本，不自动包含新样例；本次不上传、训练或重新打包。下方各历史日期的数量和资格保留原含义，最新开发范围见[当前队列](../design/当前推进计划-20261124.md)。
 
 最新真实场输出补验（2026-11-27）：复用固定FieldSurrogate与显式SAGE＋固定场PINN两套原样例，各生成一个全新测试副本、一轮CPU。真实MinIO元数据提交后撤权/丢失回执，换新权限经独立HTTP仅发布恢复通过，原数据不可用时不重训；共新增8个固定版本39,633字节，原297条历史版本保持。本目录数据/请求未改、不上传训练源、不增加重复数据包或打包。真实场准备失败、GAT/双变量真实存储、GPU及生产仍未验；详细边界与命令见[输出方案](../design/对象存储接入方案与开发计划.md)。以下各片“未真实MinIO”按当时证据范围保留。
 

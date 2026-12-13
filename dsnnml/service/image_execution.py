@@ -1,4 +1,4 @@
-"""Controlled CPU classification node; no production admission or resume policy."""
+"""Isolated classification training; CPU export and no resume policy."""
 
 import hashlib
 import json
@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.domain.image_classification import COMPONENT, image_training_parameters
+from dsnnml.service.compute_device import is_resolved_training_device
 from dsnnml.service.node_runner import FunctionNodeRunner, NodeExecutionResult, NodeRunnerRegistry
 
 CARD_CONTRACT = "image-classifier-model-card-v1"
@@ -26,8 +27,8 @@ def execute_image_classifier(context):
     runtime = context.runtime
     if context.component != COMPONENT or runtime is None or set(context.inputs) != {"training_data"}:
         raise ValueError("image execution requires its independent training_data node")
-    if runtime.device != "cpu":
-        raise ValueError("image execution is CPU only")
+    if not is_resolved_training_device(runtime.device):
+        raise ValueError("image execution requires a resolved CPU or CUDA device")
     if runtime.metadata.get("image_initialization_policy") != "fresh" or runtime.metadata.get("resume_source_run_id"):
         raise ValueError("image execution requires fresh initialization and does not support resume")
     if context.envelope is not None and context.envelope.output_ports != ("predictions",):
@@ -53,6 +54,7 @@ def execute_image_classifier(context):
     from dsnnml.models.resnet_image import ResNet18ImageClassifier
     from dsnnml.service.image_dataset import read_image_dataset
 
+    device = torch.device(runtime.device)
     source = context.inputs["training_data"]
     arrays, digest, size = read_image_dataset(source)
     split, pixels, labels = (arrays[k] for k in ("split", "images", "labels"))
@@ -67,7 +69,7 @@ def execute_image_classifier(context):
         check("image_validation")
         model.eval()
         with torch.no_grad():
-            total = sum(float(torch.nn.functional.cross_entropy(model(x), y, reduction="sum"))
+            total = sum(float(torch.nn.functional.cross_entropy(model(x.to(device)), y.to(device), reduction="sum"))
                         for x, y in batches(validation))
         value = total / len(validation)
         if not math.isfinite(value):
@@ -81,7 +83,7 @@ def execute_image_classifier(context):
     try:
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(params["seed"])
-            model = ResNet18ImageClassifier()
+            model = ResNet18ImageClassifier().to(device)
             optimizer = torch.optim.SGD(model.parameters(), lr=params["lr"], momentum=.9)
             training = batches(train, shuffle=True)
             history, best, selected = [], (math.inf, 0), None
@@ -90,7 +92,7 @@ def execute_image_classifier(context):
                 for x, y in training:
                     check("image_train_batch")
                     optimizer.zero_grad()
-                    loss = torch.nn.functional.cross_entropy(model(x), y)
+                    loss = torch.nn.functional.cross_entropy(model(x.to(device)), y.to(device))
                     if not torch.isfinite(loss):
                         raise ValueError("nonfinite classification training loss")
                     loss.backward()
@@ -101,7 +103,8 @@ def execute_image_classifier(context):
                 if score < best[0]:
                     best, selected = (score, epoch), {k: v.detach().clone() for k, v in model.state_dict().items()}
             model.load_state_dict(selected)
-        model.eval()
+        # Compare the selected weights and exported ONNX on the same CPU inputs.
+        model.cpu().eval()
         with TemporaryDirectory(prefix=".image-delivery-", dir=destination.parent) as temporary:
             private = Path(temporary) / "payload"
             private.mkdir()
@@ -145,7 +148,7 @@ def execute_image_classifier(context):
                         architecture="resnet18-cifar32-v1", dataset=dict(contract_id=source.metadata["contract_id"],
                             artifact_id=source.artifact_id, version=source.version, checksum=digest, size_bytes=size,
                             source_provenance_verified=False),
-                        training=dict(**params, initialization_policy="fresh", device="cpu", optimizer="sgd-momentum-0.9",
+                        training=dict(**params, initialization_policy="fresh", device=str(device), optimizer="sgd-momentum-0.9",
                                       selection="validation_cross_entropy", best_epoch=best[1], validation_loss=history,
                                       train_rows=len(train), validation_rows=len(validation)),
                         evaluation=dict(scope="local_smoke_holdout", official_test_evaluated=False,

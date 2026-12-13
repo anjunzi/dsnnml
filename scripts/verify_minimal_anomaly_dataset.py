@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.training.anomaly_metrics import binary_anomaly_report
 from scripts._smoke_http import smoke_client as _smoke_client
+from scripts.prepare_sample_data import load_verification_order
 
 DEFAULT_REQUEST = (
     ROOT / "sample_data/minimal_transformer_anomaly/production_order.local.json"
@@ -52,7 +53,7 @@ def verify(
         raise ValueError("transport must be in-process or http")
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite positive number")
-    request = json.loads(request_path.read_text(encoding="utf-8"))
+    request = load_verification_order(request_path)
     request["device"] = device
     graph = request["recipe_snapshot"]
     node = graph["nodes"][0]

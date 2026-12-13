@@ -108,6 +108,8 @@ def test_invalid_device_and_cpu_only_execution_shape_are_rejected():
 
 
 def test_device_capability_endpoint_uses_structured_schema(tmp_path):
+    import onnxruntime as ort
+
     app = create_app(jobs_dir=tmp_path, compute_devices=_gpu_runtime())
     with TestClient(app) as client:
         response = client.get("/capabilities/devices")
@@ -116,6 +118,9 @@ def test_device_capability_endpoint_uses_structured_schema(tmp_path):
     payload = response.json()
     assert payload["schema_version"] == "1.0"
     assert payload["cuda_available"] is True
+    assert payload["onnxruntime_providers"] == ort.get_available_providers()
+    assert {"joint_temporal_v1", "sac_simulation_v1"} <= set(payload["gpu_accelerated_execution_shapes"])
+    assert {"JointTemporalField", "SACAgent"} <= set(payload["gpu_accelerated_components"])
     assert [item["id"] for item in payload["devices"]] == ["cpu", "cuda:0", "cuda:1"]
 
 

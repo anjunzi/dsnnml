@@ -94,7 +94,14 @@ class _Session:
 class InferenceEngine:
     """ONNX 推理引擎：register → create_session → step / predict → close。"""
 
-    def __init__(self, *, registry_dir=None):
+    def __init__(self, *, registry_dir=None, device="cpu"):
+        if device != "cpu":
+            from .cuda_onnx import require_cuda
+            try:
+                require_cuda(device)
+            except ValueError as exc:
+                raise EngineError(str(exc)) from exc
+        self._device = device
         import onnxruntime as ort
         self._ort = ort
         self._models: _typing.Dict[str, dict] = {}   # model_id → {session, info, state_inputs}
@@ -225,7 +232,11 @@ class InferenceEngine:
                 return copy.deepcopy(existing["info"])
         # Load exactly the hashed snapshot, never reopen a mutable path in ORT.
         try:
-            sess = self._ort.InferenceSession(raw, providers=["CPUExecutionProvider"])
+            if self.device == "cpu":
+                sess = self._ort.InferenceSession(raw, providers=["CPUExecutionProvider"])
+            else:
+                from .cuda_onnx import CudaOnnxSession
+                sess = CudaOnnxSession(raw, device=self.device)
         except Exception as exc:
             raise EngineError("无法加载自包含ONNX模型") from exc
         inputs = sess.get_inputs()
@@ -259,6 +270,17 @@ class InferenceEngine:
                 self._registry.put(model_id, raw)
             except (OSError, ValueError) as exc:
                 raise EngineError("推理模型登记写入失败或版本冲突；未发布到当前引擎") from exc
+
+    @property
+    def device(self):
+        return self._device
+
+    def execution_info(self, model_id):
+        """CUDA operator names from the first call; empty before that call."""
+        model = self._get_model(model_id)
+        if self.device == "cpu":
+            return dict(device="cpu", provider="CPUExecutionProvider", cuda_ops=[], cpu_ops=[])
+        return model["session"].execution_info()
 
     def list_models(self) -> _typing.List[ModelInfo]:
         with self._lock:

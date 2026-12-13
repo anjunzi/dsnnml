@@ -1,5 +1,7 @@
 # SAC 离线模拟最小样例
 
+**2026-12-13 本地文件**：预置普通训练可用 `python -B -m scripts.verify_minimal_sac_simulation_dataset --device cuda:0`，本机已通过。仅限普通运行策略；显式 fresh/retrain、完整步恢复及自定义 SAC 仍为 CPU。单独的[线性对照基准](../../benchmark/sac-linear/README.md)须明确指定初始化策略。下方 S3 说明不扩展到 GPU。
+
 ## S3 / MinIO 输入（2026-11-24）
 
 预置SAC的本样例已通过Windows/Linux及隔离MinIO验收。维护者须先批准固定对象版本、SHA-256和大小，并prepare/check私有副本；将生产单`data_bindings["model.environment"]`改为批准的S3引用，保留`format: npz`和`metadata.contract_id: offline-control-v1`，设置CPU、fresh、ONNX及独立幂等键。HTTP不传存储密钥，也不临时下载数据。

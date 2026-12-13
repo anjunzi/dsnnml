@@ -43,8 +43,8 @@ def test_valid_image_preflight_is_ready_without_creating_an_order_or_run(tmp_pat
 
 
 @pytest.mark.parametrize("fault,expected", [
-    ("auto", "COMPUTE_DEVICE_UNSUPPORTED"),
-    ("gpu", "COMPUTE_DEVICE_UNSUPPORTED"),
+    ("auto", "INVALID_COMPUTE_DEVICE"),
+    ("cuda:9999", "COMPUTE_DEVICE_UNAVAILABLE"),
     ("runtime_policy", "initialization_policy"),
     ("simplify", "delivery overrides"),
     ("digest", "SHA-256 does not match"),
@@ -55,7 +55,7 @@ def test_valid_input_does_not_bypass_image_scope(tmp_path, image_order, fault, e
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as api:
         baseline = api.post("/production-orders/validate", json=image_order)
         assert baseline.status_code == 200 and baseline.json()["submission_ready"], baseline.text
-        if fault in {"auto", "gpu"}:
+        if fault in {"auto", "cuda:9999"}:
             image_order["device"] = fault
         elif fault == "runtime_policy":
             image_order["initialization_policy"] = fault

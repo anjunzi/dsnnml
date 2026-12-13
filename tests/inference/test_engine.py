@@ -1,5 +1,7 @@
 # tests/inference/test_engine.py
 """推理引擎单测（Phase 4：模型仓/会话/有状态 step/无状态 predict/统计/防御）。"""
+import os
+
 import numpy as np
 import pytest
 import torch
@@ -37,6 +39,73 @@ def stateless_onnx(tmp_path_factory):
                       dynamic_axes={"cond": {0: "b"}, "field": {0: "b"}},
                       opset_version=18, dynamo=False)
     return str(path)
+
+
+def test_device_is_explicit_and_never_falls_back(stateless_onnx):
+    engine = InferenceEngine()
+    engine.register_model("vector", stateless_onnx)
+    assert engine.device == "cpu"
+    assert engine.execution_info("vector")["provider"] == "CPUExecutionProvider"
+    for invalid in ("auto", "cuda", "cuda:-1", "cuda:01", "cuda:9999", None):
+        with pytest.raises(EngineError):
+            InferenceEngine(device=invalid)
+    if "CUDAExecutionProvider" not in ort.get_available_providers():
+        with pytest.raises(EngineError, match="CUDAExecutionProvider"):
+            InferenceEngine(device="cuda:0")
+
+
+@pytest.mark.skipif("DSNNML_TEST_ORT_CUDA" not in os.environ, reason="requires explicit CUDA ORT acceptance")
+def test_cuda_identity_only_does_not_count_as_computation(tmp_path):
+    path = tmp_path / "noop.onnx"
+    torchscript_export(torch.nn.Identity().eval(), (torch.ones(1, 3),), str(path),
+                       input_names=["x"], output_names=["y"], opset_version=18, dynamo=False)
+    gpu = InferenceEngine(device=os.environ["DSNNML_TEST_ORT_CUDA"])
+    gpu.register_model("noop", str(path))
+    for _ in range(2):
+        with pytest.raises(EngineError):
+            gpu.predict("noop", np.ones((1, 3), dtype=np.float32))
+        assert not gpu.execution_info("noop")["cuda_ops"]
+
+
+@pytest.mark.skipif("DSNNML_TEST_ORT_CUDA" not in os.environ, reason="requires explicit CUDA ORT acceptance")
+def test_cuda_step_and_vector_match_cpu_with_kernel_evidence(stateful_onnx, stateless_onnx):
+    device = os.environ["DSNNML_TEST_ORT_CUDA"]
+    cpu, gpu = InferenceEngine(), InferenceEngine(device=device)
+    from dsnnml.inference.benchmark import benchmark_registered_model
+    from dsnnml.inference.sensitivity import analyze_registered_model
+    from dsnnml.inference.transition import transition_registered_models
+
+    with pytest.raises(EngineError, match="CPU"):
+        benchmark_registered_model(gpu, "vector", "", [])
+    with pytest.raises(EngineError, match="CPU"):
+        analyze_registered_model(gpu, "vector", "", {}, output_index=0, input_units=[],
+                                 output_name="y", output_unit="x")
+    with pytest.raises(EngineError, match="CPU"):
+        transition_registered_models(gpu, {}, {}, [], [], {})
+    for engine in (cpu, gpu):
+        engine.register_model("step", stateful_onnx)
+        engine.register_model("vector", stateless_onnx)
+    assert not gpu.execution_info("step")["cuda_ops"]
+    for batch in (1, 2, 4):
+        data = np.arange(3 * batch, dtype=np.float32).reshape(batch, 3)
+        np.testing.assert_allclose(gpu.predict("vector", data)[0], cpu.predict("vector", data)[0],
+                                   rtol=1e-4, atol=1e-6)
+    pairs = [(engine.create_session("step"), engine.create_session("step")) for engine in (cpu, gpu)]
+    for step in range(3):
+        values = np.full(4, step + 1, dtype=np.float32)
+        expected, actual = [engine.step(pair[0].session_id, values)[0]
+                            for engine, pair in zip((cpu, gpu), pairs)]
+        np.testing.assert_allclose(actual, expected, rtol=1e-4, atol=1e-6)
+        states = [engine.snapshot_paired_sessions(*pair)["high"]["states"]
+                  for engine, pair in zip((cpu, gpu), pairs)]
+        for name, value in states[0].items():
+            assert np.any(value)
+            np.testing.assert_allclose(states[1][name], value, rtol=1e-4, atol=1e-6)
+    for name, ops in (("step", {"LSTM"}), ("vector", {"Gemm", "MatMul", "FusedGemm"})):
+        proof = gpu.execution_info(name)
+        assert proof["device"] == device and proof["provider"] == "CUDAExecutionProvider"
+        assert ops.intersection(proof["cuda_ops"]), proof
+        print(name, proof)
 
 
 class TestModelStore:

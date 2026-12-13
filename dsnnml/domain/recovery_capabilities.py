@@ -24,7 +24,7 @@ def recovery_capabilities(profile=None):
             elif profile.shape is ExecutionShape.CNN_TEMPORAL:
                 if node.component == "LSTMBlackbox":
                     status, granularities = "conditional", ["completed_epoch"]
-                    reason = "CNN→LSTM仅读本Run或显式直接来源的完整epoch；失败Run重试先检查文件，再由执行器重验来源、数据、配方和训练状态。缺失/损坏拒绝，不回退从头训练。"
+                    reason = "CNN→LSTM仅读本Run或显式直接来源的完整epoch；失败Run重试先检查文件，再由执行器重验来源、数据、配方、训练设备、优化器和随机状态。单卡CUDA须同设备，缺失/损坏拒绝，不回退从头训练。"
                     if node.parameters.get("checkpoint_interval_batches", 0):
                         granularities = ["completed_batch"]
                         reason = "冻结CNN→LSTM显式CPU完整批次恢复；绑定特征、CNN来源、预算/间隔，校验LSTM Adam、窗口排列、累计损失和RNG，CNN不更新。仅本Run/直接来源；缺失或损坏拒绝，不承诺算子中点或跨环境逐位一致。"

@@ -4126,6 +4126,7 @@ The sole handled HTTP error envelope.
 | `cuda_available` | 是 | boolean | — | 当前进程是否至少有一块可用 CUDA GPU |
 | `cuda_device_count` | 是 | integer | — | 当前可见 CUDA 设备数量 |
 | `cuda_unavailable_reason` | 否 | string | default="" | CUDA 不可用原因；可用时为空 |
+| `onnxruntime_providers` | 否 | array<string> | — | 当前进程 ONNX Runtime 声明的执行提供器，探测失败为空。与 PyTorch 训练设备独立；出现 CUDAExecutionProvider 也不证明模型已在 GPU 上运行，须核对推理 SDK 的实际算子。 |
 | `gpu_accelerated_execution_shapes` | 是 | array<string> | — | 当前真正使用 GPU 训练的生产执行形状 |
 | `gpu_accelerated_components` | 是 | array<string> | — | 可在 GPU 生产形状中执行的算法组件 |
 | `devices` | 是 | array<ComputeDeviceInfo> | — | 可见 CPU/CUDA 设备明细 |

@@ -115,7 +115,8 @@ def test_public_preflight_contract_and_source_immutability(tmp_path, monkeypatch
     monkeypatch.setattr(torch.nn.Conv2d, "__init__", lambda *a, **kw: pytest.fail("preflight initialized a CNN"))
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
         cap = client.get("/capabilities/cnn-temporal").json()
-        assert cap["status"] == "production_cpu" and cap["production_training_supported"]
+        assert cap["status"] == "production_cpu_cuda" and cap["production_training_supported"]
+        assert cap["supported_devices"] == cap["graph_contract"]["supported_devices"] == ["cpu", "cuda:N"]
         assert cap["parameters_schema"]["properties"]["sequence_length"]["maximum"] == 1024
         response = client.post("/component-features/cnn/temporal-data/validate", json=request)
         assert response.status_code == 200 and response.json()["valid"], response.text

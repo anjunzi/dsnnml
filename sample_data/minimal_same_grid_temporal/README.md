@@ -1,5 +1,7 @@
 # 同网格时序场最小 API 样例
 
+**2026-12-13 本地文件验收**：当前验证器在 CPU 和 cuda:0 各运行两个独立 HTTP 任务，核对任务、模型卡设备和下载的 ONNX。按测试窗口与变量分别重算 `evaluation.per_variable.<变量>.mse`，仅诊断汇总取 `evaluation.diagnostics.raw_aggregate.mse`，不读取旧字段 `evaluation.summary.mse`。验证报告输出 `runs[].mse_per_variable`，本次合成 pressure 的 MSE 约 0.919398，不是业务精度门槛。S3 仍按独立的 CPU 合同。
+
 ## 输入与输出资格（2026-11-28）
 
 当前限定配方已通过真实准备失败、单次发布服务退出及连续三代恢复。三代新副本原362版本、13份根文件保持，新4版本16,325字节；两次实际退出后第三代复用四个固定版本，原输入不可访问、不重训/上传。命令用`--execution-shape same_grid_temporal_v1 --service-exit --publication-generations 3 --run-minimal-cpu`，须全新前缀/目录。见[验收记录](../../design/真实存储准备失败验收-20261128.md)。下方各片历史“未验”不覆盖本段；不扩大为训练中断、GPU或生产资格，数据/默认参数不变。

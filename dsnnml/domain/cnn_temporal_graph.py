@@ -24,9 +24,9 @@ def normalize_cnn_temporal_recipe(raw):
 
 def graph_contract():
     return {"contract": CONTRACT, "production_training_supported": True,
-        "production_endpoint": "POST /production-orders", "supported_devices": ["cpu"],
+        "production_endpoint": "POST /production-orders", "supported_devices": ["cpu", "cuda:N"],
         "validation_endpoint": "POST /jobs/{job_id}/cnn-temporal-graph/validate",
-        "description_zh": "固定冻结CNN→LSTM支持CPU生产订单；此预检本身不创建任务或授予发布资格，执行时重验来源和数据。",
+        "description_zh": "冻结CNN特征在CPU提取，LSTM可用CPU或单卡CUDA，批次恢复仅CPU。预检不创建任务或授予发布资格，执行时重验来源和数据。",
         "nodes": {
             "CNNFieldEncoder": {"kind": "neural_network", "trainable": False,
                 "input_ports": ["training_data"], "output_ports": ["features"],

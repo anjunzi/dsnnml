@@ -22,7 +22,7 @@ def test_invalid_fresh_request_does_not_create_order(trained_source, request_bod
     body["initialization_policy"] = "fresh"
     body["recipe_snapshot"]["nodes"][1]["parameters"]["epochs"] = 1
     if fault == "gpu":
-        body["device"] = "cuda:0"
+        body["device"] = "cuda:9999"
     elif fault == "fmu":
         body["requested_delivery_format"] = "fmu"
     elif fault == "options":

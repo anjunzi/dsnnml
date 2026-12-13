@@ -19,7 +19,7 @@
 ```
 
 生成器拒绝覆盖同名数据/请求，不自动训练、不调用GPU、不提交job。
-能力入口 `GET /capabilities/cnn-temporal` 当前支持固定CPU生产。数据有效不等于来源已核验或具备提交/发布许可；不能只看 `production_training_supported` 判断当前请求可提交。
+能力入口 `GET /capabilities/cnn-temporal` 当前源码支持固定组合的 CPU 或单卡 CUDA 训练。数据有效不等于来源已核验或具备提交/发布许可；不能只看 `production_training_supported` 判断当前请求可提交。
 样例不包含已训练CNN权重，不能证明来源模型或其训练数据独立性，不用于业务精度验收。
 
 使用完整配方模板前：先用同一个artifact及窗口参数调用成功CNN的来源预检，取得source_identity；
@@ -72,6 +72,18 @@ if (-not $preview.submission_ready) { throw '统一预检未就绪，不提交' 
 | `source-graph-validation.json` | `POST /jobs/{CNN来源RunID}/cnn-temporal-graph/validate` | 绑定真实来源与同一数据；不是训练订单 |
 | `retry.json` | `POST /jobs/{失败组合RunID}/retry` | 原订单失败恢复，不改定义/预算；不能把CNN来源ID放这里 |
 | `retrain.json` | `POST /jobs/{组合RunID}/retrain` | 新订单，从头初始化LSTM，不重新训练冻结CNN |
+
+**单卡变体（当前源码）**：默认生成的是 CPU 每批检查点订单。对副本做以下修改，不覆盖原文件。然后重新做图、来源图、生产预检，确认 `resolved_device` 后提交。服务不会替用户关闭批次检查点。以下为 PowerShell：
+
+```powershell
+$gpuOrder = Get-Content -Raw -Encoding UTF8 ./production-order.json | ConvertFrom-Json
+$gpuOrder.device = 'cuda:0'
+$gpuOrder.recipe_snapshot.nodes[1].parameters.checkpoint_interval_batches = 0
+$gpuOrder.idempotency_key = [guid]::NewGuid().ToString('N')
+$gpuJson = $gpuOrder | ConvertTo-Json -Depth 100
+```
+
+使用 `$gpuJson` 作为新订单请求体；网络重发须保留本次幂等键。CNN 特征仍在 CPU 提取，模型卡 `training.device` 是 LSTM 训练设备，`training.feature_device` 是特征设备。仅同一设备、兼容实现和原订单可从完整轮继续；不能把修改设备作为失败重试参数。
 
 生成的订单幂等键绑定完整请求；同键重放不再训练。改动参数后须换新键，不能覆盖同一个已保存组件版本。202只表示受理；继续查询 `GET /jobs/{id}`，成功后读 `/card`、下载 `/model`。卡中 `extra.training_parameters.component_definition` 是实际使用的版本。`shape_validation.report.output_shapes.next_targets` 为 `["B",K]`；导出输入 `grid_history` 是按模型卡顺序展开的历史网格，不是裸CNN池化特征。文件若移动，更新URI后须重新做来源/统一预检；摘要变化应先查明原因，不用生成器掩盖损坏。
 

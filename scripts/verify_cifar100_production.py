@@ -23,7 +23,7 @@ def order_for(data, digest):
     }
 
 
-def verify(data, workspace):
+def verify(data, workspace, *, device="cpu"):
     from fastapi.testclient import TestClient
     from jsonschema import Draft202012Validator
 
@@ -33,6 +33,7 @@ def verify(data, workspace):
     assert manifest["source_split"] == "official_train" and manifest["official_test_used"] is False
     digest = "sha256:" + manifest["sha256"]
     order = order_for(data, digest)
+    order["device"] = device
     workspace.mkdir(parents=True, exist_ok=False)
     with TestClient(create_app(jobs_dir=workspace / "jobs")) as api:
         preflight = api.post("/production-orders/validate", json=order)
@@ -57,6 +58,7 @@ def verify(data, workspace):
         card_response = api.get(endpoint + "/card")
         assert card_response.status_code == 200, card_response.text
         card = card_response.json()
+        assert card["training"]["device"] == run["device"] == preflight.json()["resolved_device"]
         schema = Path(__file__).resolve().parents[1] / "contracts/image-classifier-model-card-v1.schema.json"
         Draft202012Validator(json.loads(schema.read_bytes())).validate(card)
         model = api.get(endpoint + "/model")
@@ -68,6 +70,7 @@ def verify(data, workspace):
         assert card["inference"]["verified_batches"] == [1, 2, 4]
         assert not list(workspace.rglob("*.pt"))
     report = {"status": "passed", "job_id": job_id, "dataset_sha256": digest, "model": card["model"],
+              "training_device": run["device"], "inference_device": "cpu",
               "metrics": card["evaluation"]["metrics"], "verified_batches": card["inference"]["verified_batches"],
               "idempotent": True, "official_test_used": False, "accuracy_gate": False}
     with (workspace / "http_acceptance.json").open("x", encoding="utf-8") as stream:
@@ -80,5 +83,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", required=True, type=Path)
     parser.add_argument("--workspace", required=True, type=Path)
+    parser.add_argument("--device", default="cpu", help="training only: cpu or cuda:N")
     args = parser.parse_args()
-    print(json.dumps(verify(args.data, args.workspace), indent=2))
+    print(json.dumps(verify(args.data, args.workspace, device=args.device), indent=2))

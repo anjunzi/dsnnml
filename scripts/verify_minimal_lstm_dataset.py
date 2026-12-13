@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from dsnnml.service.app import create_app
+from scripts.prepare_sample_data import load_verification_order
 
 
 DEFAULT_REQUEST = (
@@ -49,7 +50,7 @@ def verify(
     device: str = "cpu",
     candidate_request: _typing.Union[Path, None] = None,
 ) -> _typing.Dict[str, Any]:
-    request = json.loads(request_path.read_text(encoding="utf-8"))
+    request = load_verification_order(request_path)
     request["device"] = device
     request["idempotency_key"] = request["idempotency_key"] + "-" + device.replace(":", "-")
     app = create_app(jobs_dir=jobs_dir, max_workers=1)

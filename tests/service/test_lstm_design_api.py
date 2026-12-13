@@ -28,7 +28,7 @@ def test_catalog_validation_and_planning_do_not_create_jobs(client, monkeypatch)
     lstm = items["LSTMBlackbox"]
     assert lstm["production_training_supported"] is True
     assert lstm["execution_parameter"].endswith("component_definition")
-    assert lstm["execution_shapes"] == ["blackbox", "same_grid_temporal_v1"]
+    assert lstm["execution_shapes"] == ["blackbox", "same_grid_temporal_v1", "cnn_temporal_v1"]
     response = client.post("/component-definitions/validate", json={"definition": draft()})
     assert response.status_code == 200 and response.json()["valid"]
     assert response.json()["persisted"] is False

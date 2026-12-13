@@ -3,7 +3,7 @@
 状态：ARCH-01d 已接通独立、无 PINN 的自定义 LSTM CPU 首版：新训练、fresh 重训、同定义候选、完整 epoch 重试、评估及有状态 ONNX。
 GRAPH-01f另接通派生POD→自定义LSTM→Decoder同网格CPU组合，见[专用指南](POD-LSTM派生同网格组合接入指南.md)，不得沿用独立黑匣的数据/状态ONNX合同。
 TRAIN-01ah另接通单个固定PINNConstraint挂载自定义LSTM的CPU链：定义、目标、变量/单位、规则及正权重冻结，父/候选/重训/epoch与batch续训、同机重开及固定规则专项联合162项通过，见[LSTM＋PINN规划](LSTM-PINN候选训练接入规划.md)。内部网络定义与图上的物理约束节点仍分层，不能在网络层设计器中插入任意PDE。
-尚不支持 GPU、任意组件组合/物理方程、动态物理权重、注意力、双向、HPO 或跨结构部分继承；不代表真实业务精度/容量/完整发布验收。
+本节独立黑匣与派生同网格路径尚不支持 GPU、任意组件组合/物理方程、动态物理权重、注意力、双向、HPO 或跨结构部分继承；不代表真实业务精度/容量/完整发布验收。
 
 ## 结构与字段
 
@@ -64,7 +64,7 @@ Transformer/GNN及五类非神经网络定义也已接通限定首版，见[架�
 ## 后端接入顺序
 
 1. `GET /capabilities/component-designs`：按 base_component 找到 LSTMBlackbox，读取中文 definition_schema。
-   LSTM 返回 production_training_supported=true、execution_shapes=[blackbox,same_grid_temporal_v1]、execution_parameter=recipe_snapshot.nodes[].parameters.component_definition、hpo_supported=false。后者只适用于派生POD同网格固定组合。
+   LSTM 返回 production_training_supported=true、execution_shapes=[blackbox,same_grid_temporal_v1,cnn_temporal_v1]、execution_parameter=recipe_snapshot.nodes[].parameters.component_definition、hpo_supported=false。第三种形状限定冻结CNN→LSTM的下游定义，支持CPU或单卡CUDA整轮训练，批次检查点仅CPU。
    新增的 production_training_supported 是自定义架构能力，不否定预置 LSTM 的已有训练能力。
 2. `POST /component-definitions/validate` 提交下面的草稿；首次可省略摘要。返回 valid=true 时取完整 definition 保存到外部组件库。
    persisted 始终 false；算法不检查外部库 ID 是否重复，版本不可变性和保存事务由外部后端负责。

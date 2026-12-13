@@ -14,6 +14,8 @@ from dsnnml.inference.engine import EngineError
 
 def benchmark_registered_model(engine, model_id, model_sha256, cases, *, timeout_seconds=30, check_cancelled=None):
     """Internal single-row CPU adapter. Native calls need outer process isolation."""
+    if getattr(engine, "device", "cpu") != "cpu":
+        raise EngineError("benchmark adapter requires a CPU inference engine")
     info = next((item for item in engine.list_models() if item.model_id == model_id), None)
     if info is None or info.model_sha256 != model_sha256:
         raise EngineError("benchmark model identity mismatch")

@@ -158,12 +158,20 @@ def test_shipped_real_data_preflight_has_shape_without_dispatch(client, monkeypa
     response = client.post("/production-orders/validate", json=entry["body"])
     assert response.status_code == 200, response.text
     result = response.json()
-    assert result["valid"] and result["submission_ready"], result
     assert result["execution_shape"] == entry["execution_shape"]
     shape = result["shape_validation"]
-    assert shape["status"] == "passed", shape
-    assert shape["report"]["valid"] and shape["report"]["output_shapes"]
-    assert not shape["side_effects"] and not shape["dispatch_authorized"]
+    if sys.platform != "linux" and entry["execution_shape"] == "image_classification_v1":
+        # The platform gate runs before data-dependent shape inference.
+        assert not result["valid"] and not result["submission_ready"]
+        assert [(e["code"], e["message"]) for e in result["error_items"]] == [
+            ("PRODUCTION_ORDER_INVALID", "image classification requires Linux and a resolved CPU or CUDA device")
+        ]
+        assert shape is None
+    else:
+        assert result["valid"] and result["submission_ready"], result
+        assert shape["status"] == "passed", shape
+        assert shape["report"]["valid"] and shape["report"]["output_shapes"]
+        assert not shape["side_effects"] and not shape["dispatch_authorized"]
     assert entry["body"] == original
     assert before == {asset: hashlib.sha256(asset.read_bytes()).hexdigest() for asset in assets}
     assert client.get("/jobs").json()["jobs"] == []

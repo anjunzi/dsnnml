@@ -71,7 +71,8 @@ def _tensor(value, reference):
 
 
 def validate_resume(payload, model, optimizer, context, train_count, device, *, check,
-                    expected_schema="temporal-candidate-epoch-v1", parameters=None, batch_interval=0):
+                    expected_schema="temporal-candidate-epoch-v1", parameters=None, batch_interval=0,
+                    cpu_observation=False):
     """Reject mismatches before installing any weights, Adam or random state."""
     keys = {"schema", "context", "completed_epoch", "history", "best_epoch", "model_state_dict",
             "best_state_dict", "optimizer_state_dict", "torch_rng_state", "sampler_state", "cuda_rng_state"}
@@ -160,6 +161,13 @@ def validate_resume(payload, model, optimizer, context, train_count, device, *, 
     if not torch.equal(payload["sampler_state"], sampler.get_state()):
         raise ValueError("temporal candidate sampler disagrees with completed epochs")
     if device.type == "cuda":
+        if cpu_observation:
+            # Only the isolated, GPU-hidden observer may check the pinned
+            # PyTorch 2.4 CUDA state layout without instantiating a generator.
+            if (expected_schema != "cnn-temporal-epoch-v1" or next(model.network.parameters()).is_cuda
+                    or not _tensor(payload["cuda_rng_state"], torch.empty(16, dtype=torch.uint8))):
+                raise ValueError("invalid observed CNN temporal CUDA random state")
+            return
         if not _tensor(payload["cuda_rng_state"], torch.cuda.get_rng_state(device)):
             raise ValueError("invalid temporal candidate CUDA random state")
         torch.Generator(device=device).set_state(payload["cuda_rng_state"])

@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from dsnnml._paths import io_path
 from dsnnml.domain.cnn_geometry import spatial_shape
 from dsnnml.domain.component_registry import component_catalog
 from dsnnml.service.app import create_app
@@ -69,6 +70,9 @@ def test_prepared_pack_real_readonly_http_and_no_source_changes(tmp_path):
     report = prepare(target)
     assert not report["training_executed"]
     entries = collect(target)
+    # Use the same extended Windows file paths as the preparer. Artifact URIs
+    # inside the requests remain plain, portable file:// identities.
+    target = io_path(target)
     assert sum(x["kind"] == "production_order" for x in entries) == 19
     assert sum(x["kind"] == "dataset_preflight" for x in entries) == 5
     assert {node for item in report["samples"] for node in item["components"]} == {

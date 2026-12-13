@@ -250,6 +250,8 @@ class ComputeDeviceCatalog(BaseModel):
     cuda_available: bool = Field(..., description="当前进程是否至少有一块可用 CUDA GPU")
     cuda_device_count: int = Field(..., description="当前可见 CUDA 设备数量")
     cuda_unavailable_reason: str = Field("", description="CUDA 不可用原因；可用时为空")
+    onnxruntime_providers: List[str] = Field(default_factory=list,
+        description="当前进程 ONNX Runtime 声明的执行提供器，探测失败为空。与 PyTorch 训练设备独立；出现 CUDAExecutionProvider 也不证明模型已在 GPU 上运行，须核对推理 SDK 的实际算子。")
     gpu_accelerated_execution_shapes: List[str] = Field(
         ..., description="当前真正使用 GPU 训练的生产执行形状"
     )

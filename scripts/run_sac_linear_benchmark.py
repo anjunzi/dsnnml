@@ -62,14 +62,20 @@ def write_json(path, payload):
         stream.write("\n")
 
 
-def run(output, transport="in-process"):
+def run(output, transport="in-process", *, device="cpu", initialization_policy="fresh"):
     import onnx
     import onnxruntime as ort
 
+    from dsnnml.service.compute_device import ComputeDeviceRuntime
     from dsnnml.training.sac_offline import load_control_environment_bytes
     from scripts._smoke_http import smoke_client
     from scripts.verify_minimal_anomaly_dataset import _wait_terminal
 
+    if initialization_policy not in ("fresh", "runtime_policy"):
+        raise ValueError("unsupported SAC benchmark initialization policy")
+    if initialization_policy == "fresh" and device != "cpu":
+        raise ValueError("SAC fresh requires CPU; for a separate CUDA run explicitly use --initialization-policy runtime_policy")
+    resolved = ComputeDeviceRuntime().resolve(device)
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     env_path = output / "environment.npz"
@@ -80,13 +86,15 @@ def run(output, transport="in-process"):
     gains = feedback_gains(float(env["A"][0, 0]), float(env["B"][0, 0]), PARAMETERS["horizon"])
     protocol = output / "protocol.json"
     write_json(protocol, dict(protocol=PROTOCOL, environment_sha256=digest, parameters=PARAMETERS,
+        device=resolved, initialization_policy=initialization_policy,
         A=env["A"].tolist(), B=env["B"].tolist(), action_bounds=[-1, 1], simulated_stop_abs_state=10,
         reward="-sum(state**2)-0.05*sum(action**2)", reporting="undiscounted episode return",
         checkpoint_selection="maximum validation mean_return, earliest tie", test_used_for_selection=False,
         baselines=["zero_action", "clipped_finite_horizon_lqr"], feedback_gains=gains,
         split_rows={k: len(env[k + "_initial_states"]) for k in ("train", "validation", "test")}))
     order = json.loads((ROOT / "sample_data/minimal_sac_simulation/production_order.local.json").read_bytes())
-    order.update(name=PROTOCOL, initialization_policy="fresh", idempotency_key=PROTOCOL + "-" + digest[:16],
+    order.update(name=PROTOCOL, device=resolved, initialization_policy=initialization_policy,
+                 idempotency_key=PROTOCOL + "-" + sha(protocol.read_bytes())[:24],
                  delivery_options={"onnx_simplify": False, "fmu_readiness_check": False})
     order["recipe_snapshot"]["nodes"][0]["parameters"] = dict(PARAMETERS)
     order["data_bindings"]["model.environment"] = dict(
@@ -95,7 +103,8 @@ def run(output, transport="in-process"):
     write_json(output / "production_order.local.json", order)
     with smoke_client(output / "runs", 120., transport) as (client, _):
         preview = client.post("/production-orders/validate", json=order)
-        if preview.status_code != 200 or not preview.json()["submission_ready"]:
+        if (preview.status_code != 200 or not preview.json()["valid"] or not preview.json()["submission_ready"]
+                or preview.json()["resolved_device"] != resolved):
             raise RuntimeError(preview.text)
         submission = client.post("/production-orders", json=order)
         submission.raise_for_status()
@@ -103,6 +112,8 @@ def run(output, transport="in-process"):
         status = _wait_terminal(client, job_id, 120.)
         if status["status"] != "succeeded":
             raise RuntimeError(f"SAC benchmark Run {job_id} failed: {status.get('error')}")
+        if status["device"] != resolved:
+            raise RuntimeError("SAC training device differs from preflight")
         model, card = (client.get(f"/jobs/{job_id}/{part}") for part in ("model", "card"))
         model.raise_for_status()
         card.raise_for_status()
@@ -138,6 +149,8 @@ def run(output, transport="in-process"):
         file.write(model)
     destination = output / "comparison_report.json"
     write_json(destination, dict(protocol=PROTOCOL, protocol_sha256=sha(protocol.read_bytes()),
+        requested_device=device, training_device=status["device"], inference_device="cpu",
+        initialization_policy=initialization_policy,
         environment_sha256=digest, onnx_sha256=sha(model), transport=transport, job_id=job_id,
         selected_episode=selected["episode"], selected_validation_mean_return=selected["mean_return"],
         updates=card["training"]["updates"], comparison=results, scope="offline_synthetic_simulation_only",
@@ -149,5 +162,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--transport", choices=("in-process", "http"), default="in-process")
+    parser.add_argument("--device", default="cpu", help="cpu, cuda:N, cuda or gpu (training only)")
+    parser.add_argument("--initialization-policy", choices=("fresh", "runtime_policy"), default="fresh",
+                        help="CUDA requires an explicit runtime_policy run; never resumes the CPU benchmark")
     args = parser.parse_args()
-    print(run(args.output, args.transport))
+    print(run(args.output, args.transport, device=args.device, initialization_policy=args.initialization_policy))

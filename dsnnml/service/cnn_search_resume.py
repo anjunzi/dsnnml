@@ -67,6 +67,7 @@ def search_identity(context):
                Path(__file__).parents[1] / "_paths.py",
                Path(__file__).parents[1] / "domain/cnn_search_objectives.py",
                Path(__file__).parents[1] / "domain/cnn_architecture.py",
+               Path(__file__).parents[1] / "domain/cnn_parameters.py",
                Path(__file__).parents[1] / "domain/cnn_sample_provenance.py",
                Path(__file__).with_name("cnn_search_execution.py"),
                Path(__file__).with_name("cnn_search_supervised_recovery.py"),

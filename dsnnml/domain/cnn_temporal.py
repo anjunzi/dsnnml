@@ -64,8 +64,8 @@ def cnn_temporal_capability():
     from dsnnml.domain.cnn_temporal_graph import graph_contract
     from dsnnml.domain.cnn_temporal_retention import cnn_temporal_retention_policy
 
-    return {"contract_id": CONTRACT, "status": "production_cpu", "format": "npz",
-        "production_endpoint": "POST /production-orders", "supported_devices": ["cpu"],
+    return {"contract_id": CONTRACT, "status": "production_cpu_cuda", "format": "npz",
+        "production_endpoint": "POST /production-orders", "supported_devices": ["cpu", "cuda:N"],
         "required_delivery_options": {"onnx_simplify": False, "fmu_readiness_check": False},
         "graph_contract": graph_contract(),
         "retention_policy": cnn_temporal_retention_policy(),
@@ -82,4 +82,4 @@ def cnn_temporal_capability():
         "source_validation_scope": "succeeded_standalone_non_hpo_cnn",
         "source_validation_timeout_seconds": 45,
         "production_training_supported": True, "source_weights_verified": False,
-        "description_zh": "固定冻结CNN→LSTM单步目标预测，CPU/ONNX；默认完整轮恢复，LSTM正整数checkpoint_interval_batches启用完整批次恢复。能力支持不代表请求有效、数据独立性或发布批准；来源和数据执行时重验。"}
+        "description_zh": "固定冻结CNN→LSTM单步预测。CPU提取特征，CPU或单卡CUDA训练LSTM，CPU导出/核验ONNX。默认同设备完整轮恢复；正整数checkpoint_interval_batches仅CPU。能力不代表数据独立性或发布批准；来源和数据执行时重验。"}

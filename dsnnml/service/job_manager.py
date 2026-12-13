@@ -102,7 +102,7 @@ class ImageRetryUnsupported(JobNotRetryableError):
     code = "IMAGE_RETRY_UNSUPPORTED"
 
     def __init__(self):
-        super().__init__("图像分类未开放失败重试；如需从头训练，请显式提交新的 fresh 订单。")
+        super().__init__("图像分类未开放失败重试；如需从头训练，可显式调用 POST /jobs/{job_id}/retrain 创建独立 fresh 订单。")
 
 
 class HpoRecoveryNotReadyError(JobNotRetryableError):

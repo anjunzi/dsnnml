@@ -1,5 +1,11 @@
 # CNN→LSTM 网格时序数据与接入说明
 
+**当前工作区增量（2026-12-13，未打包）**：本地固定组合的预置或已保存 LSTM 可在 CPU 或一张可见 CUDA 卡训练。查询 `GET /capabilities/cnn-temporal` 的 `supported_devices`（能力范围）和 `GET /capabilities/devices` 的 `devices[].id`（实例可见设备），再做整单预检。新状态为 `production_cpu_cuda`；旧包仍为 `production_cpu`，不要仅凭状态文本启用选项。
+
+- [示例与改单方法](../examples/cnn_temporal_preflight/README.md)：GPU 订单显式设 `device: "cuda:0"`、LSTM 节点 `checkpoint_interval_batches: 0`；正数明确拒绝。独立自定义 LSTM、对象存储发布范围不随之扩大。
+- 模型卡 `training.feature_device=cpu`，`training.device` 记录 LSTM 训练/验证设备；端到端评估与 ONNX 校验仍用 CPU。GPU 有效不表示 CNN 也参与反向传播。
+- 完整轮检查点绑定原配方、设备编号、实现摘要、数据、特征及来源。失败后仅沿同单直接来源重验，CUDA 还要恢复对应随机状态。只读语义预检在隐藏 GPU 的进程内检查已固定的随机状态布局，不实际载入 CUDA 生成器，不代表运行时恢复已获准。旧检查点不改签，不承诺跨卡、跨版本或服务硬退出恢复。
+
 2026-12-06 D146读取边界：通用`/datasets/validate`、专用时序数据、来源及组合预检都会检查本地路径，未登记服务不能从新维护任务卷读取数据。来源/组合预检在启动受监督子进程前检查来源根和数据路径；失败返回原`valid=false`、无报告和既有错误结构，不训练或自动重试。普通独立数据、预置/自定义CNN来源正向检查保持。检查不是持续文件锁，来源内部所有制品/读取期间变化及分析入口尚待覆盖；不能据此允许清理或宣称来源完全受保护。
 
 2026-12-03使用边界：开发/检查使用Python3.8.20，Python3.12仅留存；以下日期、冻结编号和通过数保留原候选含义，不代表当前整仓或目标环境资格。命令仅作操作说明，不自动执行训练、GPU、容量测试、部署或打包；Linux TPE暂停、WIN01待审、FMU暂缓，以[当前推进计划](当前推进计划-20261124.md)和部署实例的能力/预检为准。
@@ -257,7 +263,7 @@ artifact需保留version、sha256及metadata.contract_id/input_variables/target_
 
 ### 当前数据交付与预检清单
 
-本节是当前生产CPU固定组合的接入要求；后面的历史开发态记录不能用来关闭当前接口。后端传版本固定、SHA-256固定的本地NPZ引用，算法侧负责有界读取与校验，不接收数据库连接、不下载远程URI、不替外部重切分数据。
+本节是固定组合的本地接入要求；后面的历史开发态记录不能用来关闭当前接口。后端传版本固定、SHA-256固定的本地NPZ引用，算法侧负责有界读取与校验，不接收数据库连接、不下载远程URI、不替外部重切分数据。
 
 | spatial_dimension | grids形状 | 必填空间参数 |
 |---|---|---|
@@ -305,7 +311,7 @@ artifact需保留version、sha256及metadata.contract_id/input_variables/target_
 
 | 接口或字段 | 页面/后端应如何解释 |
 |---|---|
-| 能力`status=production_cpu`、`production_training_supported=true` | 固定组合已有CPU训练能力，不是本次请求已获准执行 |
+| 能力`status=production_cpu_cuda`、`production_training_supported=true` | 固定组合可用CPU或单卡CUDA训练LSTM，不是本次请求已获准执行 |
 | 专用数据预检`valid=true`、`report.production_ready=false` | 数据规则通过，尚未完成来源/图/执行准入；二者不矛盾 |
 | 通用数据预检`observed`及`CNN_TEMPORAL_SOURCE_NOT_VALIDATED`告警 | 对应专用数据报告，仍需来源预检；不能隐藏告警并显示整单可训练 |
 | 专用数据预检HTTP 200、`valid=false`、`report=null` | 读取`error_items`；例如`CNN_TEMPORAL_DATA_INVALID`，不是网络成功就算数据合格 |
@@ -326,7 +332,7 @@ curl -X POST http://127.0.0.1:8000/datasets/validate -H "Content-Type: applicati
 
 繁忙或超时应显示本次未通过，可按`error_items[].retryable`稍后重试；不能换来源或降低校验强度。`CNN_TEMPORAL_SOURCE_BUSY`、`CNN_TEMPORAL_SOURCE_TIMEOUT`是可重试状态；来源/配方无效需修正输入，子进程或报告异常不能当作通过。算法只结束自己创建的预检子进程，外部无需杀服务进程。
 
-## 当前接入：公开CPU生产订单（CNN-4b.11）
+## 当前接入：公开生产订单（CNN-4b.11）
 
 固定冻结CNN→LSTM已接公开API，不开放任意features连线。来源必须是本服务成功的独立、非HPO CNN Run。
 CNN使用已训练权重和原输入归一化，冻结主干且不经过原回归头；只有LSTM训练，固定历史预测下一步目标向量。
@@ -381,7 +387,7 @@ curl -N "${BASE_URL}/jobs/${JOB_ID}/logs"
 - 本版可查看Run状态、阶段结果和最终模型卡training.history；4b.14已接通实时epoch事件，前端按本文顶部规则绘制曲线，事件不等于持久化事务或任务完成。
 - 本数据合同已并入通用目录及`POST /datasets/validate`，也保留专用时序预检端点；两者共用数据读取和规则。
 - 成功检查点与登记副本当前保留；模型卡中的production_ready/release_approved仍不作为自动发布批准。
-- 支持固定窗口单步目标预测，不支持递归多步、跨请求隐藏状态、任意DAG、CNN→GNN、HPO来源、GPU或FMU。
+- 支持固定窗口单步目标预测，不支持递归多步、跨请求隐藏状态、任意DAG、CNN→GNN、HPO来源、多卡并行或FMU。
 - 4b.11公开HTTP验收使用最小二维内置/自定义CNN来源；4b.13已补公开1D/3D专项，见本文多维公开验收，不代表真实容量或目标环境验收。
 
 ### 失败恢复与下载门禁
@@ -417,7 +423,7 @@ curl -N "${BASE_URL}/jobs/${JOB_ID}/logs"
 
 | 内部证据 | 能证明的范围 | 不能替代的检查 |
 |---|---|---|
-| `cnn_temporal_training`下的检查点及清单 | 固定身份、已提交进度；恢复前验证当前/最佳权重、冻结CNN、Adam步数/矩、打乱顺序及CPU随机状态 | 文件存在不代表语义合格；仍需来源/数据与恢复资格校验 |
+| `cnn_temporal_training`下的检查点及清单 | 固定身份、已提交进度；恢复前验证当前/最佳权重、冻结CNN、Adam步数/矩、打乱顺序及CPU/所选CUDA随机状态 | 文件存在不代表语义合格；仍需来源/数据与恢复资格校验 |
 | `cnn_temporal_delivery.json`及其固定代目录 | 此代ONNX、推理权重、评估报告和卡片已完成内部交付提交；复用前仍逐文件及模型身份重验 | 不等于Run成功、登记完成或批准发布 |
 | `cnn_temporal_publication.json`及登记副本 | 固定目标文件集合已登记；未提交的相同副本可重试复用，已提交集合损坏则拒绝，不静默修复 | 不等于根卡/验收/Run成功事务已完成 |
 | 根`card.json`及公开Run终态 | 对外读取仍由服务状态门禁控制，按上表调用card/model接口 | 不能把卡片存在、内部receipt或`succeeded`等同于业务发布批准 |
@@ -438,7 +444,7 @@ curl -N "${BASE_URL}/jobs/${JOB_ID}/logs"
 复用通用Run交付收尾写入`model_contract`和ONNX交付状态。不会自行写Run成功、验收结论或清理检查点。
 冻结CNN不具备本图内训练恢复；LSTM可恢复自身或显式直接来源的完整epoch。来源目录须为同一jobs目录的直接子目录。
 指定来源却无有效检查点时必须拒绝，不能静默新训练；根卡写入失败仍可利用完整检查点零更新重试。
-当前只允许CPU、ONNX，initialization_policy支持runtime_policy/fresh，delivery_options中的可选处理不得开启；不支持本组合微调/FMU。
+当前允许CPU或单卡CUDA训练LSTM、仅ONNX交付，initialization_policy支持runtime_policy/fresh，delivery_options中的可选处理不得开启；不支持本组合微调/FMU。
 **以上是内部适配，不是新增HTTP端点**。公开编译和默认runner仍不接受该两节点生产单，外部团队继续使用已有预检。
 后续须完成订单准入、JobManager验收终态、事件呈现和下载/恢复/取消HTTP检查，才开放生产能力。
 

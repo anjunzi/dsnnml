@@ -3555,6 +3555,14 @@
             "title": "Gpu Accelerated Execution Shapes",
             "type": "array"
           },
+          "onnxruntime_providers": {
+            "description": "当前进程 ONNX Runtime 声明的执行提供器，探测失败为空。与 PyTorch 训练设备独立；出现 CUDAExecutionProvider 也不证明模型已在 GPU 上运行，须核对推理 SDK 的实际算子。",
+            "items": {
+              "type": "string"
+            },
+            "title": "Onnxruntime Providers",
+            "type": "array"
+          },
           "s3_routes": {
             "anyOf": [
               {
@@ -16081,7 +16089,7 @@
   },
   "info": {
     "title": "DSNNML 训练控制面",
-    "version": "0.1.17"
+    "version": "0.1.18"
   },
   "openapi": "3.1.0",
   "paths": {

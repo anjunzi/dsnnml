@@ -58,10 +58,10 @@ class FrozenCNNLSTM(nn.Module):
     def forward_features(self, features):
         """Internal staged-training seam for trusted frozen feature windows."""
         if not torch.jit.is_tracing():
-            if (features.device.type != "cpu" or features.dtype != torch.float32 or features.ndim != 3
+            if (features.device != self.network.output_mean.device or features.dtype != torch.float32 or features.ndim != 3
                     or features.shape[0] < 1 or tuple(features.shape[1:]) != (self.sequence_length, self.encoder.feature_dim)
                     or not torch.isfinite(features).all()):
-                raise ValueError("CNN temporal features require finite CPU (batch,L,F) windows")
+                raise ValueError("CNN temporal features require finite (batch,L,F) windows on the LSTM device")
         # Detach even when a caller provides differentiable cached features.
         predictions = self.network(features.detach())[:, -1, :]
         if not torch.jit.is_tracing() and not torch.isfinite(predictions).all():

@@ -20,11 +20,12 @@ from dsnnml.domain.initialization import validate_initialization
 from dsnnml.domain.model_graph import ExecutionPlanner, ModelGraph
 from dsnnml.service.cnn_temporal_delivery import _read
 from dsnnml.service.cnn_temporal_execution import _canonical_recipe, run_cnn_temporal_graph
+from dsnnml.service.compute_device import is_resolved_training_device
 from dsnnml.service.run_delivery import finalize_run_delivery
 
 
 def run_cnn_temporal_job(ctx, *, backend=None):
-    """Run a pinned CPU recipe and write a separate mutable standard root card.
+    """Run a pinned recipe and write a separate mutable standard root card.
 
     A missing/corrupt explicitly requested recovery point is an error, including
     failure before the first checkpoint. Automatic fresh retry is not granted.
@@ -41,8 +42,8 @@ def run_cnn_temporal_job(ctx, *, backend=None):
                            (ctx.events_path, root / "events.jsonl")):
         if path is None or Path(path).absolute() != expected or expected.resolve() != expected:
             raise ValueError("CNN temporal Run requires canonical unredirected artifact paths")
-    if ctx.device != "cpu" or any(ctx.delivery_options.values()):
-        raise ValueError("CNN temporal Run requires CPU and no optional delivery transformations")
+    if not is_resolved_training_device(ctx.device) or any(ctx.delivery_options.values()):
+        raise ValueError("CNN temporal Run requires a resolved device and no optional delivery transformations")
     order = ctx.extra.get("production_order") or {}
     recipe = _canonical_recipe(order.get("recipe_snapshot"))
     if recipe != _canonical_recipe(ctx.extra.get("model_graph")):
@@ -73,7 +74,7 @@ def run_cnn_temporal_job(ctx, *, backend=None):
         resume_source_run_id=resume_id, cancellation_token=ctx.cancellation_token, backend=backend,
         fresh_order_id=order["order_id"] if policy == "fresh" else None,
         ordinary_launch_token=ctx.extra.get("ordinary_launch_token"),
-        production_order=order if policy == "fresh" else None)
+        production_order=order if policy == "fresh" else None, device=ctx.device)
     result = outcome.output_result
     if not result.cache_hit and "inference_metadata" in result.outputs:
         ctx.extra["_cnn_temporal_inference_metadata_receipt"] = dict(result.outputs["inference_metadata"])
@@ -82,7 +83,8 @@ def run_cnn_temporal_job(ctx, *, backend=None):
     # The immutable registered base card must never receive acceptance/Run edits.
     base = _read(Path(result.artifacts["base_card"]), 2 * 1024 * 1024)
     card = json.loads(base)
-    if card["job_id"] != ctx.job_id or Path(result.artifacts["model"]) != Path(ctx.model_path):
+    if (card["job_id"] != ctx.job_id or card["training"]["device"] != ctx.device
+            or Path(result.artifacts["model"]) != Path(ctx.model_path)):
         raise ValueError("registered CNN temporal artifacts differ from Run context")
     if ctx.card_path.exists():
         current = json.loads(_read(ctx.card_path, 4 * 1024 * 1024))

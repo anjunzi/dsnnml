@@ -254,7 +254,7 @@ def _value(root, model_path, order, source_run_id, *, allow_unstamped=False):
 def write_cnn_temporal_metadata(context, *, model_path):
     """New worker execution only; callers must not invoke for reused delivery."""
     order = context.runtime.metadata.get("production_order")
-    if context.runtime.device != "cpu" or eligible_order(order, saved_lstm=True) is None:
+    if eligible_order(order, saved_lstm=True) is None:
         return None
     root = context.runtime.local_workspace()
     value = _value(root, model_path, order, context.runtime.run_id, allow_unstamped=True)

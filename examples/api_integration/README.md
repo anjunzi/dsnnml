@@ -1,6 +1,6 @@
 # HTTP 接入最小请求包
 
-当前36份`*shape_request.json`已统一纳入HTTP与无数值库纯推导检查；按[组件/mode/固定图覆盖矩阵](../../design/模型架构设计能力对照.md#0-当前shape覆盖矩阵graph-03收尾2026-10-25)选择入口。含`component`的请求走单模型接口，含`graph`的请求走固定图接口；两者都不提交训练，也不把声明的来源ID当真实权重核验。生产单仍需单独真实预检，固定CNN来源和专用POD数据限制见API总规范；样例通过不是任意图支持。
+当前37份`*shape_request.json`已统一纳入HTTP与无数值库纯推导检查；按[组件/mode/固定图覆盖矩阵](../../design/模型架构设计能力对照.md#0-当前shape覆盖矩阵graph-03收尾2026-10-25)选择入口。含`component`的请求走单模型接口，含`graph`的请求走固定图接口；两者都不提交训练，也不把声明的来源ID当真实权重核验。生产单仍需单独真实预检，固定CNN来源和专用POD数据限制见API总规范；样例通过不是任意图支持。
 
 GRAPH-03e2-POD：原PODProjection/PODIdentification完整`production_order.json`可直接投`POST /production-orders/validate`取得真实文件尺寸，不需要也不允许添加specialized_observation请求字段。[完整命令、字段和示例响应](../../design/API接入总规范.md#422-pod专用输入观察graph-03e2-pod)。此预检不投影/辨识/训练；两个原POD example脚本会实际执行最小CPU计算，不能把运行脚本说成只生成数据。Shape通过不改变原submission_ready；下方旧“POD观察仍待”仅为历史。
 

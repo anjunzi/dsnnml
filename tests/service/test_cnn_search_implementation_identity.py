@@ -13,7 +13,7 @@ from tests.service.test_cnn_search import spec
 
 @pytest.mark.parametrize("identity", [search_identity, parallel_search_identity])
 @pytest.mark.parametrize("relative", [
-    "_paths.py", "training/resume_checkpoint.py", "service/checkpoint_integrity.py",
+    "_paths.py", "training/resume_checkpoint.py", "service/checkpoint_integrity.py", "domain/cnn_parameters.py",
 ])
 def test_checkpoint_dependencies_are_pinned(tmp_path, monkeypatch, identity, relative):
     context = _context(tmp_path / "run", _data(tmp_path / "data.npz"),

@@ -1,5 +1,7 @@
 # CIFAR-100 · ResNet-18 分类小样本
 
+**验收环境**：当前源码限 Linux，HTTP 支持 CPU 和单卡 CUDA 训练及独立 fresh 重训，没有续训检查点。交付前 ONNX 回读仍用 CPU。下载后可用[独立 CUDA SDK](../../dsnnml/inference/README.md)验证推理；该专项使用合成图像，不能代替下方真实子集精度结果。下方 `scripts.verify_cifar100_production` 还需开发验收依赖 `jsonschema` 核对模型卡，建议使用已准备的 Linux Python 3.8 测试环境（见仓库 requirements-py38.txt）。0.1.17 精简交付镜像未包含此测试库；脚本缺包不表示算法执行失败，勿跳过 Schema 校验或在生产容器临时安装。
+
 只从[官方 CIFAR-100](https://www.cs.toronto.edu/~kriz/cifar.html)的 `train.bin` 按文件顺序选每个细类前 10 张，共 1,000 张；官方测试集不参与。只保留整数像素、细类 ID、官方训练行号和本地切分。每类 8 张训练、1 张验证、1 张冒烟留出；后两者不代表官方测试结果。
 
 ```powershell
@@ -53,10 +55,12 @@ python -B -m scripts.run_cifar100_validation \
 
 该接口校验摘要和 4 MiB 上限，以及精确的四个 NPY 成员、像素布局、细类 ID、互不重复的训练行号和每类 8/1/1 切分。请求不携带训练参数。`valid:true` 仅表示当前文件满足合同；`source_provenance_verified:false`、`production_training_supported:false` 会明确显示，不创建任务或改写数据。
 
-## HTTP 训练与下载（仅 Linux CPU 基准）
+## HTTP 训练与下载（Linux CPU 或单卡 CUDA）
+
+当前源码另验单卡：在下方命令追加 `--device cuda:0`，同时换一个新的 `--workspace`。2026-12-13 本机 CUDA Run `9fe5ef90af45`：800/100/100 切分，一轮训练，模型卡、下载摘要和 ONNX CPU 批量 1/2/4 对照通过。留出 Top-1 2%、Top-5 7%，非官方测试集或精度门槛。该能力不在封存 20261213.2 内。
 
 1. 后端查看 `GET /capabilities/components`，选择独立 `ResNet18ImageClassifier`，不使用网格 CNN。单节点 `staged`，输入口 `training_data`，产物出口 `predictions`（其中 ONNX 张量名为 `logits`）。
-2. 使用 `POST /production-orders/validate` 预检，再将同一订单提交 `POST /production-orders`。要求 `device:"cpu"`、`initialization_policy:"fresh"`、`requested_delivery_format:"onnx"`、两项 `delivery_options` 都为 `false`。输入 URI 必须是服务可读的 Linux 本地文件，绑定到 `image.training_data`；使用上节的固定版本、SHA-256 和合同元数据。
+2. 使用 `POST /production-orders/validate` 预检，再将同一订单提交 `POST /production-orders`。使用 `device:"cpu"` 或服务可见的 `device:"cuda:0"`，要求 `initialization_policy:"fresh"`、`requested_delivery_format:"onnx"`、两项 `delivery_options` 都为 `false`。输入 URI 必须是服务可读的 Linux 本地文件，绑定到 `image.training_data`；使用上节的固定版本、SHA-256 和合同元数据。
 3. 轮询 `GET /jobs/{job_id}`；仅成功后取 `/jobs/{job_id}/card` 和 `/jobs/{job_id}/model`。前端按分类卡显示 Top-1、Top-5 和逐类正确数，不使用回归 RMSE。验收命令会自动核对同键重投、模型卡 Schema、下载摘要和 ONNX 批量对照：
 
 ```bash
@@ -65,7 +69,7 @@ python -B -m scripts.verify_cifar100_production \
   --workspace benchmark/cifar100/runs/resnet18-http-new
 ```
 
-完整订单字段见命令的 [`order_for`](../../scripts/verify_cifar100_production.py)；逐层形状可用 [`POST /model-architectures/infer-shapes` 请求样例](../../examples/api_integration/resnet18_model_shape_request.json)。分类结构固定，`parameters` 只有 `epochs`、`batch_size`、`lr`、`seed`。留出仅用于选优完成后的冒烟评估，不用于调参。未开放 Windows 训练、GPU、对象存储、自定义架构、失败重试或父权重继承；不举证目标环境部署或生产精度资格。
+完整订单字段见命令的 [`order_for`](../../scripts/verify_cifar100_production.py)；逐层形状可用 [`POST /model-architectures/infer-shapes` 请求样例](../../examples/api_integration/resnet18_model_shape_request.json)。分类结构固定，`parameters` 只有 `epochs`、`batch_size`、`lr`、`seed`。留出仅用于选优完成后的冒烟评估，不用于调参。未开放 Windows 训练、对象存储、自定义架构、失败重试或父权重继承；不举证目标环境部署或生产精度资格。
 
 Ubuntu WSL / Python 3.8.20 验收 Run `6365b5275397`（`runs/resnet18-http-20261128-d/http_acceptance.json`）通过整单与 Shape 预检、CPU 单轮、同键重投、卡契约和下载摘要；ONNX 对照批量 1、2、4。留出 Top-1 2%、Top-5 9% 只说明完整链路可运行，没有据此修改训练配置。下方 D-02/D-02B 和独立执行器是历史记录，不能用其未开放状态覆盖本节。
 

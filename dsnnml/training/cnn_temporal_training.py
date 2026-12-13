@@ -1,4 +1,4 @@
-"""Controlled CPU LSTM fitting over a verified frozen CNN feature stage."""
+"""Controlled LSTM fitting over a verified CPU frozen CNN feature stage."""
 
 import copy
 import hashlib
@@ -24,7 +24,7 @@ from dsnnml.training.temporal_candidate_resume import (
 SCHEMA = "cnn-temporal-epoch-v1"
 
 
-def training_context(stage, parameters, *, fresh_order_id=None, checkpoint_interval_batches=0):
+def training_context(stage, parameters, *, fresh_order_id=None, checkpoint_interval_batches=0, device="cpu"):
     budget = resolved_training_parameters(parameters, checkpoint_interval_batches)
     checkpoint_interval_batches = budget["checkpoint_interval_batches"]
     if type(stage) is not TemporalFeatureStage or stage.descriptor["implementation"] != _implementation():
@@ -40,6 +40,10 @@ def training_context(stage, parameters, *, fresh_order_id=None, checkpoint_inter
         raise ValueError("invalid CNN temporal checkpoint interval")
     if checkpoint_interval_batches:
         context.update(contract="cnn-temporal-batch-v1", checkpoint_interval_batches=checkpoint_interval_batches)
+    if device != "cpu":
+        if checkpoint_interval_batches or torch.device(device).type != "cuda" or torch.device(device).index is None:
+            raise ValueError("CNN temporal CUDA requires a single indexed device and epoch checkpoints")
+        context["training_device"] = device
     return context
 
 
@@ -53,9 +57,11 @@ class CnnTemporalFit:
     resumed_from_batch: int = 0
 
 
-def _validate_resume(payload, model, optimizer, context, count, check, *, batch_interval=0):
-    validate_resume(payload, model, optimizer, context, count, torch.device("cpu"),
-                    check=check, expected_schema=SCHEMA, batch_interval=batch_interval)
+def _validate_resume(payload, model, optimizer, context, count, check, *, batch_interval=0, observation=False):
+    device = torch.device(context.get("training_device", "cpu"))
+    validate_resume(payload, model, optimizer, context, count, device,
+                    check=check, expected_schema=SCHEMA, batch_interval=batch_interval,
+                    cpu_observation=observation)
     # The shared validator checks all fixed buffers. Frozen CNN parameters are
     # parameters, not buffers, and must additionally match the verified source.
     fixed = {name: value for name, value in model.named_parameters() if not value.requires_grad}
@@ -67,17 +73,19 @@ def _validate_resume(payload, model, optimizer, context, count, check, *, batch_
 
 
 def fit_cnn_temporal(stage, parameters, *, resume=None, on_epoch=None, on_start=None, check=lambda point: None,
-                     fresh_order_id=None, checkpoint_interval_batches=0, on_batch=None):
+                     fresh_order_id=None, checkpoint_interval_batches=0, on_batch=None, device="cpu"):
     """Internal supervised-worker kernel; validation-only selection, no test fit.
 
     Complete updates/epochs include current/best weights, Adam, shuffle and
-    CPU Dropout RNG. Persistence callbacks must commit before returning.
+    CPU and selected CUDA RNG. Persistence callbacks must commit before returning.
     This kernel is reached through the controlled graph, not a direct HTTP API.
     """
     parameters = resolved_training_parameters(parameters, checkpoint_interval_batches)
     interval = parameters["checkpoint_interval_batches"]
-    validate_batch_options(interval, torch.device("cpu"), on_batch, on_epoch)
-    context = training_context(stage, parameters, fresh_order_id=fresh_order_id, checkpoint_interval_batches=interval)
+    selected = torch.device(device)
+    validate_batch_options(interval, selected, on_batch, on_epoch)
+    context = training_context(stage, parameters, fresh_order_id=fresh_order_id,
+                               checkpoint_interval_batches=interval, device=device)
     budget = context["budget"]
     structure = training_structure(budget)
     count = len(stage.data.target_indices["train"])
@@ -87,9 +95,17 @@ def fit_cnn_temporal(stage, parameters, *, resume=None, on_epoch=None, on_start=
         raise ValueError("CNN temporal training batch activation estimate exceeds 32 MiB")
     check("cnn_temporal_train_start")
     mean, scale = (torch.tensor(stage.descriptor[name], dtype=torch.float32) for name in ("target_mean", "target_scale"))
-    with torch.random.fork_rng(devices=[]):
+    devices = [selected.index] if selected.type == "cuda" else []
+    with torch.random.fork_rng(devices=devices):
         torch.random.default_generator.manual_seed(budget["seed"])
+        if devices:
+            with torch.cuda.device(selected):
+                torch.cuda.manual_seed(budget["seed"])
         model = FrozenCNNLSTM(stage.encoder, length, mean, scale, **structure)
+        # Only the trainable network consumes GPU memory. The encoder and
+        # pinned feature artifact stay on CPU, as do delivery and inspection.
+        model.network.to(selected)
+        scale = scale.to(selected)
         state_bytes = sum(v.numel() * v.element_size() for v in model.state_dict().values())
         train_bytes = sum(v.numel() * v.element_size() for v in model.network.parameters())
         if 2 * (state_bytes + train_bytes) > 120 * 1024 * 1024:
@@ -103,6 +119,8 @@ def fit_cnn_temporal(stage, parameters, *, resume=None, on_epoch=None, on_start=
             model.load_state_dict(resume["model_state_dict"], strict=True)
             optimizer.load_state_dict(resume["optimizer_state_dict"])
             torch.set_rng_state(resume["torch_rng_state"])
+            if devices:
+                torch.cuda.set_rng_state(resume["cuda_rng_state"], selected)
             generator.set_state(resume["sampler_state"])
             history, completed = copy.deepcopy(resume["history"]), resume["completed_epoch"]
             best_epoch, best_state = resume["best_epoch"], cpu_copy(resume["best_state_dict"])
@@ -112,6 +130,7 @@ def fit_cnn_temporal(stage, parameters, *, resume=None, on_epoch=None, on_start=
         def snapshot():
             return capture_resume("ordinary", context, model, optimizer, generator, history, best_epoch, best_state,
                                   interval=interval, progress=progress,
+                                  cuda_state=torch.cuda.get_rng_state(selected) if devices else None,
                                   schema="cnn-temporal-batch-v1" if interval else SCHEMA)
         if on_start is not None:
             on_start(model, completed)
@@ -132,7 +151,7 @@ def fit_cnn_temporal(stage, parameters, *, resume=None, on_epoch=None, on_start=
                 for start in range(offset, size, budget["batch_size"]):
                     check("cnn_temporal_" + split + "_batch")
                     windows = [stage.window(split, i) for i in order[start:start + budget["batch_size"]]]
-                    x, y = (torch.from_numpy(np.stack([pair[i] for pair in windows])) for i in (0, 1))
+                    x, y = (torch.from_numpy(np.stack([pair[i] for pair in windows])).to(selected) for i in (0, 1))
                     with torch.set_grad_enabled(training):
                         loss = (((model.forward_features(x) - y) / scale) ** 2).mean()
                         if not torch.isfinite(loss):
@@ -165,5 +184,5 @@ def fit_cnn_temporal(stage, parameters, *, resume=None, on_epoch=None, on_start=
             check("cnn_temporal_epoch_complete")
         check("cnn_temporal_training_complete")
         model.load_state_dict(best_state, strict=True)
-        model.eval()
+        model.cpu().eval()
     return CnnTemporalFit(model, history, best_epoch, completed, context, resumed_batch)

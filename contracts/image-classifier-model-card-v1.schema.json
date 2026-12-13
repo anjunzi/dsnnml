@@ -31,7 +31,7 @@
         "lr": {"type": "number", "minimum": 0.00001, "maximum": 0.1},
         "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647},
         "initialization_policy": {"const": "fresh"},
-        "device": {"const": "cpu"},
+        "device": {"type": "string", "pattern": "^(cpu|cuda:(0|[1-9][0-9]*))$"},
         "optimizer": {"const": "sgd-momentum-0.9"},
         "selection": {"const": "validation_cross_entropy"},
         "best_epoch": {"type": "integer", "minimum": 1, "maximum": 6},

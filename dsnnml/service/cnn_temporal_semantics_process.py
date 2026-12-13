@@ -132,7 +132,7 @@ def inspect_run(manager, job_id):
             return result(job_id, files["status"] if files["status"] in {"invalid", "incomplete"} else "not_checked",
                           "FILES_NOT_VERIFIED")
         report = _child_report({"job_id": job_id, "root": str(manager._job_dir(job_id)),
-                                "order": order, "files": files["files"],
+                                "order": order, "files": files["files"], "device": info.get("device", "cpu"),
                                 "expected_source_identity": graph["nodes"][0]["parameters"]["expected_source_identity"]})
         if report["status"] == "semantics_verified":
             after = file_report()

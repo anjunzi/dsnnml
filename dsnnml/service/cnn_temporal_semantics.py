@@ -106,7 +106,8 @@ def inspect_existing(request):
         from dsnnml.service.cnn_temporal_payload_semantics import inspect_payloads
 
         stage = TemporalFeatureStage(features, data, encoder, descriptor, path, pinned["sha256"], True)
-        model_identity = inspect_payloads(root, order, graph, stage, request["files"])
+        model_identity = inspect_payloads(root, order, graph, stage, request["files"],
+                                          device=request.get("device", "cpu"))
         # Reobserve external bytes before reporting. This is not an atomic lease.
         data_raw = _read_file(ref.local_path(verify_checksum=False), 64 * 1024 * 1024,
                               missing_code="PARENT_ARTIFACT_MISSING")

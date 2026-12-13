@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 import threading
 
 import numpy as np
@@ -157,7 +158,7 @@ def test_bad_public_request_does_not_queue(trained_source, request_body, fault):
     elif fault == "bool_trainable":
         request_body["recipe_snapshot"]["nodes"][0]["trainable"] = 0
     elif fault == "cuda":
-        request_body["device"] = "cuda:0"
+        request_body["device"] = "cuda:9999"
     elif fault == "hpo":
         request_body["recipe_snapshot"]["nodes"][1]["parameters"]["hpo"] = {}
     else:
@@ -172,6 +173,7 @@ def test_bad_public_request_does_not_queue(trained_source, request_body, fault):
 @pytest.mark.parametrize("fault", ["root_card", "early", "corrupt_checkpoint", "run_commit", "acceptance_card"])
 def test_failed_run_download_gate_and_strict_retry(trained_source, request_body, monkeypatch, fault):
     import dsnnml.service.cnn_temporal_job as module
+    request_body["device"] = os.environ.get("DSNNML_TEST_CUDA", "cpu")
     app = create_app(jobs_dir=trained_source.parent, runner=inline_runner())
     with TestClient(app) as client:
         with monkeypatch.context() as patch:

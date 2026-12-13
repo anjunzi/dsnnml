@@ -150,7 +150,7 @@ def test_image_order_rejects_unsupported_requests_before_reservation(tmp_path, m
     digest = "sha256:" + ("0" * 64 if fault == "bad_digest" else hashlib.sha256(original).hexdigest())
     body = order_for(path, digest)
     if fault in {"gpu", "auto"}:
-        body["device"] = "cuda:0" if fault == "gpu" else "auto"
+        body["device"] = "cuda:9999" if fault == "gpu" else "auto"
     elif fault == "resume":
         body["initialization_policy"] = "runtime_policy"
     elif fault == "options":
@@ -165,9 +165,9 @@ def test_image_order_rejects_unsupported_requests_before_reservation(tmp_path, m
 
     monkeypatch.setattr(JobManager, "_enqueue_run", unexpected)
     monkeypatch.setattr(image_job, "sys", SimpleNamespace(platform="win32" if fault == "platform" else "linux"))
-    expected = {"gpu": "图像分类仅支持显式CPU", "auto": "图像分类仅支持显式CPU",
+    expected = {"gpu": "COMPUTE_DEVICE_UNAVAILABLE", "auto": "INVALID_COMPUTE_DEVICE",
                 "resume": "initialization_policy", "options": "without delivery overrides",
-                "bad_digest": "SHA-256 does not match", "platform": "requires Linux and explicit CPU",
+                "bad_digest": "SHA-256 does not match", "platform": "requires Linux and a resolved CPU or CUDA device",
                 "runner": "requires the default manager with isolated node processes"}[fault]
     with TestClient(create_app(jobs_dir=tmp_path / "jobs", runner=unexpected if fault == "runner" else None)) as api:
         preflight = api.post("/production-orders/validate", json=body)
@@ -227,5 +227,10 @@ def test_failed_image_run_is_not_retried(tmp_path, monkeypatch):
         assert preview.status_code == 200 and "图像分类未开放失败重试" in preview.text
         retry = api.post(endpoint + "/retry", json={})
         assert retry.status_code == 409 and "图像分类未开放失败重试" in retry.text
+        assert "/retrain" in retry.json()["error"]["suggestion"]
+        assert "/retrain" in preview.text
         assert api.get(endpoint + "/model").status_code == 409
+        for nodes in ([None], [{"component": "LSTMBlackbox"}]):
+            invalid = api.post(endpoint + "/retrain", json={"recipe_snapshot": {"nodes": nodes}})
+            assert invalid.status_code == 422, invalid.text
         assert len(api.get("/jobs").json()["jobs"]) == len(attempts) == 1
