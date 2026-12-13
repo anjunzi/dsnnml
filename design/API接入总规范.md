@@ -1,6 +1,6 @@
 # DSNNML API 接入总规范
 
-**0.1.17 后端对象存储接入**：先看[MinIO 训练与交付闭环](MinIO训练与交付闭环.md)。查询 GET /capabilities/devices 的 s3_routes，用完整订单预检；需要远端文件的订单必须声明 publication_required=true。不得以训练成功代替发布成功或业务验收。下文的预备模式和历史验收不扩展该范围。
+**0.1.18 后端对象存储接入**：先看[MinIO 训练与交付闭环](MinIO训练与交付闭环.md)。查询 GET /capabilities/devices 的 s3_routes，用完整订单预检；普通生产订单需要远端回存时必须声明 publication_required=true。不得以训练成功代替发布成功或业务验收。下文的预备模式和历史验收不扩展该范围。 CNN TPE 只接受本地数据，`publication_required` 省略或为 false。
 
 **外部接入从这里开始**：[职责分工](#1-接口与职责边界) → [接口顺序](#3-接口地图与使用顺序) → [CNN 请求示例](#4-普通-cnn-生产闭环可复用的请求示例) → [状态、事件与下载](#5-状态事件下载与错误)。查字段见 [HTTP 索引](api/HTTP_API_REFERENCE.md) 和 [OpenAPI](api/openapi.json)；推理见 [gRPC / SDK](#7-grpc--sdk-对外推理)。
 

@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from dsnnml.service.cnn_execution import execute_cnn_field
-from tests.service.test_cnn_resume import _context, _data, _damage, _interrupted, _store
+from tests.service.test_cnn_resume import _context, _damage, _data, _interrupted, _store
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA hardware")

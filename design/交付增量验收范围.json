@@ -1,0 +1,17 @@
+{
+  "baseline_id": "close192-20261110",
+  "qualification_inherited": false,
+  "description_zh": "补充当前版本验收范围.json 中历史冻结之后新增的生产组件；仅定义检查项，不授予通过或部署资格。",
+  "components": {
+    "ResNet18ImageClassifier": {
+      "example": "sample_data/minimal_image_classifier/production_order.json",
+      "scope_zh": "Linux 本地 CPU/单卡 CUDA，fresh 新建及显式重训；不支持检查点续训、MinIO 输入或发布。",
+      "tests": [
+        "tests/service/test_image_dataset_preflight.py",
+        "tests/service/test_image_execution.py",
+        "tests/deployment/test_image_sample.py",
+        "tests/service/test_training_capabilities.py"
+      ]
+    }
+  }
+}

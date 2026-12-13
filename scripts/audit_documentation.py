@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
+import zipfile
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -63,6 +65,33 @@ def audit(paths):
                 continue
             if not (path.parent / target).exists():
                 errors.append((path.relative_to(ROOT).as_posix(), target))
+    return errors
+
+
+def audit_release(path):
+    """Check documentation in a trusted release ZIP, without extracting or executing it."""
+    errors = []
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        if len(names) != len(archive.infolist()):
+            return [(str(path), "duplicate ZIP entries")]
+        identity = json.loads(archive.read("release/release-manifest.json"))["delivery_identity"]
+        for name in ("release/README.md", "release/source/deployment/docker/交付版本.txt"):
+            text = archive.read(name).decode("utf-8-sig")
+            for field in ("release_version", "environment_version"):
+                if not re.search(r"(?<![\w.-])" + re.escape(identity[field]) + r"(?![\w.-])", text):
+                    errors.append((name, field))
+        for name in sorted(names):
+            if not name.endswith((".md", ".html")):
+                continue
+            for link in local_targets(Path(name), archive.read(name).decode("utf-8-sig")):
+                target = link.strip().strip("<>")
+                if target.startswith(("/", "http:", "https:", "mailto:", "javascript:", "data:", "file:")):
+                    continue
+                relative = unquote(target.split("#", 1)[0].split("?", 1)[0])
+                resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), relative))
+                if relative and resolved not in names and not any(f.startswith(resolved + "/") for f in names):
+                    errors.append((name, link))
     return errors
 
 
@@ -124,7 +153,12 @@ def render(paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--release-zip", type=Path, help="Audit release links and versions, read-only")
     args = parser.parse_args()
+    if args.release_zip:
+        errors = audit_release(args.release_zip)
+        print(json.dumps({"errors": errors}, ensure_ascii=False))
+        raise SystemExit(bool(errors))
     paths = documents()
     content = render(paths)
     if not args.check:

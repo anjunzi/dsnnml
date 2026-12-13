@@ -1,19 +1,9 @@
-DSNNML 当前两份交付包（环境保留、release更新；资料修订 DOC-20261114.3）
+DSNNML 0.1.18 本次离线配对（linux/amd64，Python 3.8.20）
+环境包 dsnnml-environment.zip：ENV-PY38-LINUX-AMD64-20261213.3
+服务包 dsnnml-release.zip：REL-0.1.18-20261213.5
 
-环境包：ENV-PY38-LINUX-AMD64-20261113.1
-文件：dsnnml-environment.zip
-SHA-256：10d1ae4e283c08aebb763474197d46d5ecf4f27daccefa15d96baee33570b2ed
-范围：Python 3.8.20，linux/amd64，CPU 与 CUDA 12.1 两种环境镜像。
-
-算法包：REL-0.1.16-20261114.1
-文件：dsnnml-release.zip
-SHA-256：3c133467a7218cc1421440bb27faba26d0aa88206e9972167ce88aa0b08b771c
-源码：e2c3e331df8ceadb0e8415020ea7505fcd4f5f71
-绑定环境：ENV-PY38-LINUX-AMD64-20261113.1
-
-完整身份见 DELIVERY_VERSIONS.json；部署步骤见 交付说明.md。
-原环境在 dist/offline-split-20261113；新release在 dist/offline-release-20261114。不重复复制环境ZIP。
-新release已完成本机限定离线验收并封存；最终登记和回执外置维护，包内source目录中的登记属于构建时基线。
-新增或变更依赖、Python、系统库、平台、基础镜像、CPU/CUDA或启用特性时，必须重新判定环境版本。
-新release仍须独立验收；版本标签不能替代独立批准摘要。目标Ubuntu与生产批准另行确认。
-本轮新release已包含声明运行输入的复用门禁和独立版本校验，旧release不自动获得新工具。
+只传以上两份。环境包内含 CPU 和 CUDA 12.1 运行环境，选择其一构建服务。
+封包后由交付方独立传递 DELIVERY_VERSIONS_20261213_5.json 及核对单；
+核对两个 ZIP 和两份 SHA256SUMS 的 SHA-256 后，按 release/README.md 执行。
+包内旧登记、验收历史及示例摘要不能用于核验本次两包。没有新登记或摘要不符时停止。
+仅限受控环境和可信输入，版本标识不代表独立批准或正式部署。

@@ -25,8 +25,17 @@ def test_scope_covers_current_components_and_required_capability_domains():
         "inference", "maintenance", "contracts", "analysis", "coupling", "docs",
         "anomaly_search", "controller", "online", "analysis_api", "remote_gates",
     }
-    covered = {name for group in groups for name in group["components"]}
-    assert covered == {item.component for item in component_catalog(status="production")}
+    # The November snapshot must not inherit evidence for later components.
+    historical = {name for group in groups for name in group["components"]}
+    additions = json.loads((ROOT / "design/交付增量验收范围.json").read_text("utf-8"))
+    assert additions["baseline_id"] == scope["current_candidate"]["id"]
+    assert additions["qualification_inherited"] is False
+    extra = additions["components"]
+    assert not historical.intersection(extra)
+    assert historical.union(extra) == {item.component for item in component_catalog(status="production")}
+    for entry in extra.values():
+        assert entry["tests"] and all((ROOT / t).is_file() for t in entry["tests"])
+        assert (ROOT / entry["example"]).is_file()
     assert scope["cross_cutting_requirements_zh"] and scope["completion_criteria_zh"]
 
 

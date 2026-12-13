@@ -72,9 +72,10 @@ def test_contract_navigation_distinguishes_current_and_retired_runtime():
     assert "基础`3.0`/扩展`3.1`" in content
 
 
-def test_open_behavior_decisions_are_not_written_as_implemented():
+def test_confirmed_retry_policy_is_distinct_from_deployment_approval():
     for name in ("项目当前状态与交付基线", "未完成开发与待确认清单", "算法服务演进计划"):
         content = (ROOT / "design" / (name + ".md")).read_text(encoding="utf-8")
         current = content.split("## 历史记录与专题台账（不作为当前执行队列）", 1)[0]
-        assert "epoch" in current and "待确认" in current
+        assert "epoch" in current and "不静默重训" in current
+        assert "交付版本.txt" in current and "独立复核" in current
         assert "review_required" in current and "不自动" in current

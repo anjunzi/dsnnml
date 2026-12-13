@@ -132,14 +132,15 @@ class CNNHandoffStaticTests(unittest.TestCase):
                              [ast.dump(x) for x in ast.parse(source).body])
 
     def test_defaults_and_all_registered_fields(self):
-        runtime = named(tree("dsnnml/service/cnn_execution.py"), ast.FunctionDef, "_parameters")
+        runtime = named(tree("dsnnml/domain/cnn_parameters.py"), ast.FunctionDef, "normalize_cnn_parameters")
         defaults = next(x.value for x in runtime.body if isinstance(x, ast.Assign)
                         and isinstance(x.targets[0], ast.Name) and x.targets[0].id == "defaults")
         self.assertEqual(ast.literal_eval(defaults), self.description["production_defaults"])
         catalog = tree("dsnnml/domain/component_registry.py")
         cnn = next(x for x in ast.walk(catalog) if isinstance(x, ast.Call)
                    and call_name(x) == "ComponentCapability"
-                   and any(k.arg == "component" and ast.literal_eval(k.value) == "CNNFieldEncoder"
+                   and any(k.arg == "component" and isinstance(k.value, ast.Constant)
+                           and k.value.value == "CNNFieldEncoder"
                            for k in x.keywords))
         kwargs = {k.arg: k.value for k in cnn.keywords}
         self.assertEqual(ast.literal_eval(kwargs["default_parameters"]), ast.literal_eval(defaults))

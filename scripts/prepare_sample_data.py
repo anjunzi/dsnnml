@@ -6,6 +6,7 @@ import argparse
 import copy
 import hashlib
 import json
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -326,7 +327,12 @@ def _operation_workflows(root, catalog):
     _write(root / "operation_workflows.json", {"schema_version": "1.0", "execution_authorized": False,
         "requires_live_capabilities_and_preflight": True, "parent_run_ids_included": False,
         "stop_credentials_included": False, "candidate_request_examples": requests, "operations": operations})
-    shutil.copyfile(io_path(SAMPLES / "WORKFLOWS.md"), io_path(root / "WORKFLOWS.md"))
+    # The data folder is portable on its own; its parent isn't the source root.
+    manual = io_path(SAMPLES / "WORKFLOWS.md").read_text(encoding="utf-8")
+    manual = re.sub(r"\[([^\]\n]+)\]\(\.\./((?:design|contracts)/[^)]+)\)",
+                    r"\1（完整交付包：`release/source/\2`）", manual)
+    with io_path(root / "WORKFLOWS.md").open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(manual)
     catalog["operation_workflows"] = "operation_workflows.json"
 
 

@@ -1,4 +1,4 @@
-# 后端 MinIO 与 CPU / GPU 订单闭环（0.1.17）
+# 后端 MinIO 与 CPU / GPU 订单闭环（0.1.18）
 
 适用于受控离线网络。一个算法容器，MinIO 由后端独立维护。算法不会替用户授权、创建桶、管理资产或把训练检查点上传到对象存储。以下路径从两包解压目录起算。旧版 0.1.16 的 CPU 限制不因更换配置而解除。
 
@@ -37,13 +37,13 @@ DSNNML_S3_OUTPUT_SHA256=替换为输出配置摘要
 
 ## 2. 启动与检查
 
-在 Bash 中执行。默认 CPU；GPU 须先选择 GPU 应用镜像，再取消第二行注释。若已有旧容器，先停止接单，核对无待恢复任务并备份；不要就地替换在跑服务。
+在 Bash 中执行。默认 CPU；GPU 须先选择 GPU 应用镜像，再取消第二行注释。若已有旧容器，先停止接单，核对无待恢复任务并备份；不要就地替换在跑服务。 需支持 `--wait` 和 `--wait-timeout` 的 Compose，若等待健康失败，先查 `"${dc[@]}" ps` 和 `"${dc[@]}" logs --tail 80 api`，不要继续提交或直接删除数据。
 
 ```bash
 dc=(docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.yaml -f release/compose.offline.s3.yaml)
 # dc+=(-f release/compose.offline.gpu.yaml)
 "${dc[@]}" config --quiet
-"${dc[@]}" up -d --no-build --pull never api
+"${dc[@]}" up -d --wait --wait-timeout 120 --no-build --pull never api
 "${dc[@]}" ps
 "${dc[@]}" port api 8080
 curl -fsS http://127.0.0.1:8080/health

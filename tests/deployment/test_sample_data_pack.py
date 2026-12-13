@@ -27,7 +27,9 @@ def test_prepared_operations_are_portable_and_never_grant_parent_or_stop_authori
     assert {item["id"] for item in workflows["operations"]} == {
         "design_component", "fresh", "inherit_weights", "retry", "delivery_only", "maintainer_stop"}
     assert report["operation_workflows"] == "operation_workflows.json"
-    assert (target / "WORKFLOWS.md").is_file()
+    manual = (target / "WORKFLOWS.md").read_text(encoding="utf-8")
+    assert "](../" not in manual
+    assert "release/source/design/当前推进计划-20261124.md" in manual
     with TestClient(create_app(jobs_dir=tmp_path / "jobs")) as client:
         paths = client.get("/openapi.json").json()["paths"]
         for operation in workflows["operations"]:

@@ -1,9 +1,42 @@
 """Approved split-delivery plan stays distinct from existing tooling."""
 
 import json
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_release_audit_follows_links_from_their_delivered_locations(tmp_path):
+    from scripts.audit_documentation import audit_release
+
+    path = tmp_path / "release.zip"
+    identity = {"release_version": "REL-test.1", "environment_version": "ENV-test.1"}
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("release/release-manifest.json", json.dumps({"delivery_identity": identity}))
+        z.writestr("release/README.md", "REL-test.1 ENV-test.1 [ok](source/design/a.md) [missing](../design/a.md)")
+        z.writestr("release/source/deployment/docker/交付版本.txt", "REL-test.1 ENV-test.2")
+        z.writestr("release/source/design/a.md", "text")
+        z.writestr("release/source/sample_delivery/data/WORKFLOWS.md", "[doc](../design/a.md)")
+    assert sorted(audit_release(path)) == [
+        ("release/README.md", "../design/a.md"),
+        ("release/source/deployment/docker/交付版本.txt", "environment_version"),
+        ("release/source/sample_delivery/data/WORKFLOWS.md", "../design/a.md"),
+    ]
+
+
+def test_current_pair_and_startup_do_not_point_to_retired_packages():
+    folder = ROOT / "deployment/docker"
+    info = (folder / "交付版本.txt").read_text(encoding="utf-8")
+    quick = (folder / "QUICKSTART_OFFLINE.md").read_text(encoding="utf-8")
+    for key in ("ENV-PY38-LINUX-AMD64-20261213.3", "REL-0.1.18-20261213.5"):
+        assert key in info and key in quick
+    for name in ("README.md", "deployment/docker/SPLIT_DELIVERY.md"):
+        lead = (ROOT / name).read_text(encoding="utf-8").splitlines()[:8]
+        assert "交付版本.txt" in "\n".join(lead)
+    for guide in (quick, (ROOT / "design/MinIO训练与交付闭环.md").read_text(encoding="utf-8")):
+        start = guide.index("up -d")
+        assert "--wait" in guide[start:guide.index("/health", start)]
 
 
 def test_split_delivery_plan_does_not_claim_unbuilt_packages_or_new_commands():

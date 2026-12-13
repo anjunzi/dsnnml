@@ -48,9 +48,9 @@ python -B -m scripts.verify_minimal_rbf_dataset
 
 完整 CPU 订单与来源链另见 `tests/deployment/test_sample_data_pack_cpu.py` 和 `test_image_sample_cpu.py`，需要开发测试依赖。验证器识别仓库内的本地模板，按原摘要校验同目录文件后仅在内存重定位；外部订单仍须提供服务可见 URI。ONNX 回读使用 CPU；可运行不等于业务精度达标。
 
-**版本边界**：本批使用 0.1.17 环境和当前工作区源码。已封存的 20261213.2 ZIP 未重打包，包内仍不支持图像分类或冻结 CNN→LSTM 的 GPU 训练，也不含本次预检、路径、同网格指标和 SAC 命令修复。原包先使用准备器输出的新请求，勿将旧验证器报错直接判为训练失败。见[设备选择](../dsnnml/service/README.md#41-计算设备目录-v10)、[基准实测](../benchmark/README.md)。下方带日期记录保留各自版本结论。
+**版本边界**：上表为受控实测，现行配对见[交付版本](../deployment/docker/交付版本.txt)。旧版 20261213.2 不含本次图像分类及冻结 CNN→LSTM 的 GPU 改进。见[设备选择](../dsnnml/service/README.md#41-计算设备目录-v10)。
 
-**0.1.17 动态 MinIO**：[三份订单与操作说明](../design/MinIO训练与交付闭环.md)。`minio/` 模板复用原始 Parquet/NPZ，无重复数据。必须替换上传返回的 versionId 和本次幂等键，不包含凭据。CPU 默认，GPU 显式设置 cuda:0。
+**0.1.18 动态 MinIO**：[三份订单与操作说明](../design/MinIO训练与交付闭环.md)。`minio/` 模板复用原始 Parquet/NPZ，无重复数据。必须替换上传返回的 versionId 和本次幂等键，不包含凭据。CPU 默认，GPU 显式设置 cuda:0。
 
 2026-12-03使用顺序：Python3.8.20环境下先只读`prepare_sample_data --check`，再以`--output-dir`准备尚不存在的新目录；不要执行旧生成器默认写回仓库的命令，也不要直接提交含旧绝对URI的模板。完整订单先通过`/production-orders/validate`的`valid`和`submission_ready`，确认执行后再提交。下面带日期的回执与MinIO快照是各自候选的历史证据，不代表本轮训练或目标环境资格；Linux TPE暂停、WIN01待审、FMU暂缓，现行工作以[当前队列](../design/当前推进计划-20261124.md)为准。
 

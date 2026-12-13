@@ -1,6 +1,6 @@
 # DSNNML 算法服务
 
-> **0.1.18 受控交付**：[交付核对与摘要](deployment/docker/交付核对-20261213-4.md) · [离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [状态](design/当前推进计划-20261124.md)。使用 20261213.3 环境与 20261213.4 服务；本机验收通过，须独立复核。动态输入 v2 + 发布 v9 支持三条预置 CPU/CUDA 路径；MinIO 由后端独立维护。
+> **0.1.18 受控交付**：[唯一配对与核验要求](deployment/docker/交付版本.txt) · [离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [状态](design/当前推进计划-20261124.md)。以封包后独立提供的登记和核对单为准，MinIO 由后端独立维护。
 
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
 本仓库不实现正式前端、业务数据库、用户权限或审批平台。
@@ -22,7 +22,7 @@
 | 准备数据、运行最小样例 | [sample_data](sample_data/README.md)、[六类操作流程](sample_data/WORKFLOWS.md) |
 | 核对算法基准与复现记录 | [benchmark](benchmark/README.md)、[ResNet-18／CIFAR-100 的 Linux CPU/CUDA HTTP 接入](benchmark/cifar100/README.md)。该目录仅选入说明和忽略规则，不分发基准数据或训练结果；冒烟不等于精度或部署批准 |
 | 接入 MinIO/S3 数据 | [动态版与三份订单](design/MinIO训练与交付闭环.md)；[预备版与限定 CPU 组合](design/S3生产输入接入指南.md)。默认不开启；输入资格不等于模型输出或生产批准 |
-| 将模型产物写入对象存储 | [独立输出配置、状态及retry示例](design/对象存储接入方案与开发计划.md)：v1单LSTM、v2固定/显式场、v3同网格时序、v4预置CNN/LSTM；v5自定义CNN、v6保存LSTM、v7保存GNN、v8派生POD按限定合同启用。失败仅补发布、不重训；任意组合、微调/GPU及生产未开放 |
+| 将模型产物写入对象存储 | [独立输出配置、状态及retry示例](design/对象存储接入方案与开发计划.md)：v1单LSTM、v2固定/显式场、v3同网格时序、v4预置CNN/LSTM；v5自定义CNN、v6保存LSTM、v7保存GNN、v8派生POD按限定合同启用。失败仅补发布、不重训；v1～v8 均限 CPU。v9 支持上方三条动态 CPU/CUDA 预置路径；不含任意组合及微调 |
 | 查看已完成、未完成和当前验收 | [唯一执行队列](design/当前推进计划-20261124.md)、[当前基线](design/项目当前状态与交付基线.md)、[待确认项](design/未完成开发与待确认清单.md)；[原P1验收](design/P1交付收敛与需求复核.md)保留历史候选身份 |
 
 ## 离线交付
@@ -32,7 +32,7 @@
 - **环境镜像包**：Python、系统运行库及锁定依赖；CPU/GPU 分版本。只有运行时身份与依赖均未改变时才能复用。
 - **算法代码资料包**：算法安装包、配置、离线构建入口、Compose、样例及文档；随算法版本更新。
 
-当前配对：**ENV-PY38-LINUX-AMD64-20261213.1 + REL-0.1.17-20261213.2**，见[登记表](deployment/docker/DELIVERY_VERSIONS_20261213_2.json)。已有相同环境摘要只需传输新版 release 并重建应用镜像。保留的历史交付 **ENV-PY38-LINUX-AMD64-20261113.1**、**REL-0.1.16-20261114.1** 见[版本与摘要登记](deployment/docker/DELIVERY_VERSIONS.json)，冻结源码`e2c3e33`不回写，不能与新版混用。
+仅在环境复用检查通过后更新服务包。历史 **ENV-PY38-LINUX-AMD64-20261113.1**、**REL-0.1.16-20261114.1** 等旧[登记](deployment/docker/DELIVERY_VERSIONS.json)仅供追溯，不能作为当前核验依据。
 
 维护者现可先运行环境复用与独立版本检查（[命令和边界](deployment/docker/SPLIT_DELIVERY.md#71-维护者先判定环境能否复用)），通过后验收新候选，再封存新release；静态判定不代替断网运行验收。
 

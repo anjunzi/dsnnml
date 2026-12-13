@@ -31,6 +31,10 @@ class TPEOrderSubmit(ProductionOrderSubmit):
     idempotency_key: str = Field(..., strict=True, min_length=1, max_length=128,
                                  description="必填非空白提交幂等键；重放只返回原始Run，不重复派发")
     device: Literal["cpu"] = Field("cpu", description="首版TPE公共合同仅CPU，不自动降级GPU请求")
+    data_bindings: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，"
+                    "提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。")
     publication_required: bool = Field(False, strict=True, json_schema_extra={"const": False},
         description="TPE 仅支持本地交付；请省略此字段或传 false，不支持要求回存到 S3。")
     requested_delivery_format: Literal["onnx"] = Field(..., description="必须显式要求ONNX交付；不支持FMU或bundle")

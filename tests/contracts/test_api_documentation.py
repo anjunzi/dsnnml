@@ -43,6 +43,17 @@ def test_api_snapshot_and_reference_match_current_registered_app(current_api):
     assert "/capabilities/cnn-tpe-multi" in spec["paths"]
 
 
+def test_tpe_orders_explain_local_data_and_forbid_publication(current_api):
+    schemas = current_api[0]["components"]["schemas"]
+    for name in ("TPEOrderSubmit", "SeededTPEOrderSubmit", "MultiTPEOrderSubmit"):
+        fields = schemas[name]["properties"]
+        assert fields["publication_required"]["const"] is False
+        binding = fields["data_bindings"]["description"]
+        assert "grid-supervised-v1" in binding and "本地" in binding
+        assert "publication_required=true" not in binding
+    assert "const" not in schemas["ProductionOrderSubmit"]["properties"]["publication_required"]
+
+
 def test_zero_parameter_counts_remain_integer_not_boolean(current_api):
     spec, _ = current_api
     schemas = spec["components"]["schemas"]
