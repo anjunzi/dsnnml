@@ -2,11 +2,11 @@
 
 两份 ZIP，启动一个算法 API 容器。使用前核对版本和独立传递的摘要；本说明以解压工作目录为起点。旧包与新包不能混配，旧版操作记录中的摘要不能用于本次核验。
 
-**2026-12-13 受控候选**：Python3.8.20 / PyTorch 2.4.1，3.12仅留存。仅适用于离线受控环境、可信数据及模型，不作为联网生产安全基线。目标为 Ubuntu WSL2 x86_64；宿主变更须复验。Linux TPE暂停、WIN01待审、FMU暂缓。
+**20261213.3 离线受控候选**：仅配对 `ENV-PY38-LINUX-AMD64-20261213.3` 和 `REL-0.1.18-20261213.3`。Python3.8.20 / PyTorch 2.4.1，3.12仅留存历史证据。仅适用于离线受控环境、可信数据及模型，不作为联网生产安全基线。目标为 Ubuntu WSL2 x86_64；宿主变更须复验。Linux TPE暂停、WIN01待审、FMU暂缓。
 
 历史包不自动复用；复用检查为 `review_required` 时先停止并复核。仓库中见[当前计划](../../design/当前推进计划-20261124.md)和[版本门禁](SPLIT_DELIVERY.md)；两包解压后从 release/source 下查阅相应 design 和 deployment/docker 文档。
 
-环境包含 CPU、GPU（CUDA 12.1）两种镜像，按需任选其一。20261213.1 环境包的 GPU 指 PyTorch 训练；内置 ONNX Runtime 只作 CPU 回读。独立 SDK 的可选 CUDA 推理环境不在包内，不在运行容器内临时安装依赖。算法包包含 wheel、源码、样例和资料。S3 客户端仅在明确选用含 S3 的环境时可用，MinIO 服务及任何密钥均不随包交付。默认 Compose 仅使用本地数据。
+环境包包含 Python 3.8.20、S3 客户端、gRPC、Optuna 及 CPU、GPU（CUDA 12.1）两种运行镜像，按需任选其一。GPU 指 PyTorch 训练；内置 ONNX Runtime 只作 CPU 回读。独立 SDK 的可选 CUDA 推理环境不在包内，不在运行容器内临时安装依赖。算法包包含 wheel、源码、样例和资料。独立 MinIO 服务及任何密钥均不随包交付。默认 Compose 仅使用本地数据。
 宿主需 Docker Engine、Docker Compose v2 或兼容版本、unzip、sha256sum；不需要宿主 Python。GPU 另需 NVIDIA 驱动与容器支持。先确认磁盘能同时容纳两份 ZIP、解压目录、镜像层与任务数据。
 
 ## 1. 核验、解包、离线构建

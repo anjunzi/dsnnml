@@ -1,13 +1,13 @@
 # DSNNML 算法服务
 
-> **0.1.17 受控接入**：[交付核对单与摘要](deployment/docker/交付核对-20261213-2.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [状态](design/当前推进计划-20261124.md)。动态输入 v2 + 发布 v9 支持三条预置 CPU/CUDA 路径；MinIO 由后端独立维护。
+> **0.1.18 受控交付**：[离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [状态](design/当前推进计划-20261124.md)。环境与服务均使用 20261213.3，核验时从交付方独立取得两份 ZIP 和校验表摘要。动态输入 v2 + 发布 v9 支持三条预置 CPU/CUDA 路径；MinIO 由后端独立维护。
 
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
 本仓库不实现正式前端、业务数据库、用户权限或审批平台。
 
-**0.1.18 源码候选**：CNN 参数预检与执行共用规则；Linux ResNet-18 支持本地单卡训练及独立 fresh 重训（不支持续训）；冻结 CNN→LSTM 支持单卡训练 LSTM 和完整轮恢复，批次恢复仍限 CPU。见[双端验收矩阵](sample_data/README.md)、[选卡方法](dsnnml/service/README.md#41-计算设备目录-v10)与[独立 CUDA 推理 SDK](dsnnml/inference/README.md)。原 20261213.2 两包和 MinIO 准入范围不变；原环境包不含 GPU 版 ONNX Runtime。
+**0.1.18**：CNN 参数预检与执行共用规则；Linux ResNet-18 支持本地单卡训练及独立 fresh 重训（不支持续训）；冻结 CNN→LSTM 支持单卡训练 LSTM 和完整轮恢复，批次恢复仍限 CPU。见[双端验收矩阵](sample_data/README.md)、[选卡方法](dsnnml/service/README.md#41-计算设备目录-v10)与[独立 CUDA 推理 SDK](dsnnml/inference/README.md)。随包 GPU 镜像用于训练，ONNX Runtime 使用 CPU。
 
-当前目标为 **Python 3.8.20 / PyTorch 2.4.1 受控兼容基线**，限定离线/受控环境与可信输入，不是联网生产安全基线。[回迁验收记录](design/Python38受控回迁与清理记录.md)区分已验、待验与清理。历史3.12记录及旧两份3.8交付包均保留，**不能与当前源码直接混用**。检查点不兼容仍严格拒绝，不自动重训；Linux TPE暂停，WIN01待审、FMU暂缓。
+当前目标为 **Python 3.8.20 / PyTorch 2.4.1 受控兼容基线**，限定离线/受控环境与可信输入，不是联网生产安全基线。[回迁验收记录](design/Python38受控回迁与清理记录.md)区分已验、待验与清理。旧版[20261213.2 核对单](deployment/docker/交付核对-20261213-2.md)仅用于追溯，**不能与当前版本混用**。检查点不兼容仍严格拒绝，不自动重训；Linux TPE暂停，WIN01待审、FMU暂缓。
 
 ## 快速入口
 
@@ -92,6 +92,6 @@ CPU 开发依赖见 `requirements-py38.txt`，服务闭包见 `deployment/docker
 - 前端使用能力目录与预检结果展示可选项，不自行声明训练、恢复或发布资格。
 - 数据方提供不可变版本、变量／单位、时间／坐标顺序及来源信息；不直接读写算法任务库。
 - 数据和任务目录独立持久化；更新镜像不覆盖旧模型或恢复凭据。普通 Compose 重建不提供跨容器恢复资格。
-- 已清理旧Windows 3.12主环境及两份候选；旧Linux容器含测试证据，停止并保留。旧两包和实际数据/模型保留；FMU暂缓、WIN01待审。本机通过不等于目标环境或生产批准。
+- Python 3.12 仅保留历史验收证据，已移除项目环境包及旧容器。实际数据与模型保留，详见[清理记录](deployment/docker/清理记录.md)。FMU暂缓、WIN01待审。本机通过不等于目标环境或生产批准。
 
 详细架构及原阶段记录保留在[项目说明与历史记录](项目说明与历史记录.md)。当前结论以能力接口、专题规范和开发计划首节为准，不累加历史候选的通过数。
