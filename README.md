@@ -1,6 +1,6 @@
 # DSNNML 算法服务
 
-> **0.1.17 受控接入**：[MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [状态](design/当前推进计划-20261124.md)。动态输入 v2 + 发布 v9 支持三条预置 CPU/CUDA 路径；MinIO 由后端独立维护。旧版 0.1.16 的 CPU 限制与摘要仅适用于原包。
+> **0.1.17 受控接入**：[交付核对单与摘要](deployment/docker/交付核对-20261213-2.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [状态](design/当前推进计划-20261124.md)。动态输入 v2 + 发布 v9 支持三条预置 CPU/CUDA 路径；MinIO 由后端独立维护。
 
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
 本仓库不实现正式前端、业务数据库、用户权限或审批平台。
@@ -30,7 +30,7 @@
 - **环境镜像包**：Python、系统运行库及锁定依赖；CPU/GPU 分版本。只有运行时身份与依赖均未改变时才能复用。
 - **算法代码资料包**：算法安装包、配置、离线构建入口、Compose、样例及文档；随算法版本更新。
 
-保留的历史交付：环境 **ENV-PY38-LINUX-AMD64-20261113.1**，算法 **REL-0.1.16-20261114.1**，见[版本与摘要登记](deployment/docker/DELIVERY_VERSIONS.json)。两包及其冻结源码`e2c3e33`不回写。本次回迁尚未生成新交付包；旧包只能按其随包说明成套使用，不能因为同为3.8就直接判定兼容。
+当前配对：**ENV-PY38-LINUX-AMD64-20261213.1 + REL-0.1.17-20261213.2**，见[登记表](deployment/docker/DELIVERY_VERSIONS_20261213_2.json)。已有相同环境摘要只需传输新版 release 并重建应用镜像。保留的历史交付 **ENV-PY38-LINUX-AMD64-20261113.1**、**REL-0.1.16-20261114.1** 见[版本与摘要登记](deployment/docker/DELIVERY_VERSIONS.json)，冻结源码`e2c3e33`不回写，不能与新版混用。
 
 维护者现可先运行环境复用与独立版本检查（[命令和边界](deployment/docker/SPLIT_DELIVERY.md#71-维护者先判定环境能否复用)），通过后验收新候选，再封存新release；静态判定不代替断网运行验收。
 
