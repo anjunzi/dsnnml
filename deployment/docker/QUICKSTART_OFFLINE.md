@@ -68,4 +68,6 @@ API仅绑定回环端口，使用普通桥接网络；禁止外连由离线宿�
 
 只换 release 时，必须有复用检查和新版本验收记录，并核对环境清单、镜像 ID 和版本。依赖或启用特性改变时不能靠相同 Python 版本判断。升级前停止新任务准入，确认终态和停止证明，保存一致备份，再用独立目录与标签验证；不要覆盖历史包或跨容器补造停止凭据。
 普通Compose重建不提供跨容器续训资格，不删除任务卷、不补造凭据、不自动fresh。维护者计划停机见 `release/source/deployment/docker/MAINTAINER_SUPERVISOR.md`，仅限固定宿主、镜像和容器。
-离线参阅：`release/source/design/api/HTTP_API_REFERENCE.md`、`release/source/EXTERNAL_INTEGRATION_TASKS.md`、`release/source/design/S3生产输入接入指南.md`。S3 入口需单独准备/复验固定版本副本、分离读写权限、使用线程执行和绝对任务目录，应用监听 127.0.0.1。默认桥接的端口映射不能转发容器内回环，不要简单追加 S3 参数或改为对外监听。仅 CPU 受控订单可直接使用 S3，不支持 GPU 直读写。
+## 接入后端 MinIO（0.1.17，可选）
+
+先读 `release/source/design/MinIO训练与交付闭环.md`，在启动前准备输入 v2、发布 v9、私有缓存和独立凭据。使用 `-f release/compose.offline.yaml -f release/compose.offline.s3.yaml`，GPU 再追加 `-f release/compose.offline.gpu.yaml`。宿主仍只发布回环端口，除健康检查外须传后端 Bearer。仅预置 LSTM、FieldSurrogate 和 POD→GNN→PODDecoder 支持本动态闭环，命令与样例见上述指南。默认本地模式不变。旧版 S3 预备模式仍为受控 CPU，不要给默认启动命令简单追加 S3 参数。

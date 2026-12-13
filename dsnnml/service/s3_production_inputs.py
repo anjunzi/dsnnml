@@ -9,10 +9,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import tempfile
+import threading
 import zipfile
 import zlib
-from copy import deepcopy
-from urllib.parse import urlsplit
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import copy, deepcopy
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from dsnnml._paths import is_relative_to
 from dsnnml.domain.artifacts import ArtifactRef
@@ -22,6 +28,39 @@ from dsnnml.service.s3_artifact_store import S3ArtifactStoreError
 from dsnnml.service.s3_dataset_materializer import S3DatasetMaterializer
 
 FIELD = "s3_input_binding"
+DYNAMIC_CONTRACTS = {
+    "LSTMBlackbox": "timeseries-supervised-v1",
+    "FieldSurrogate": "temporal-field-surrogate-v1",
+    "GNNTopologyModel": "annulus-field-pairs-v1",
+}
+_preview = ContextVar("s3_preview", default=None)
+
+
+class _Preview:
+    temporary = None
+
+    def directory(self, root):
+        if self.temporary is None:
+            root.mkdir(parents=True, exist_ok=True)
+            self.temporary = tempfile.TemporaryDirectory(prefix=".preview-", dir=root)
+        return Path(self.temporary.name)
+
+
+@contextmanager
+def preview_inputs(config):
+    """Keep transient copies through dataset checks, never through submission."""
+    if config is None or not config.max_cache_bytes:
+        yield
+        return
+    scope = _Preview()
+    token = _preview.set(scope)
+    try:
+        yield
+    finally:
+        _preview.reset(token)
+        if scope.temporary is not None:
+            with config.transfer_lock:
+                scope.temporary.cleanup()
 
 
 class S3InputError(ValueError):
@@ -82,15 +121,17 @@ def source_data_bindings(order):
 class S3ProductionInputs:
     """Explicit service-owned source allowlist; construction does no I/O.
 
-    One profile/private root per app for this first supported slice. Operators
-    prepare copies through S3DatasetMaterializer before accepting HTTP traffic.
-    Removing a source requires replacing this configuration, not editing orders.
+    v1: exact pre-staged references. v2: one bounded, service-owned read prefix
+    policy, with dynamic copies only on new orders and transient preflight.
     """
 
-    def __init__(self, materializer: S3DatasetMaterializer, *, approved_sources):
+    def __init__(self, materializer: S3DatasetMaterializer, *, approved_sources, max_cache_bytes=0):
         if type(materializer) is not S3DatasetMaterializer:
             raise TypeError("S3 inputs require a service-owned materializer")
         self.materializer = materializer
+        self.max_cache_bytes = max_cache_bytes
+        self.transfer_lock = threading.Lock()
+        self._admitting = False
         self._approved = {}
         for source, size in approved_sources:
             source.validate()
@@ -102,6 +143,17 @@ class S3ProductionInputs:
             if identity in self._approved:
                 raise ValueError("duplicate S3 source approval")
             self._approved[identity] = size
+
+    def admit(self, order, *, device):
+        # Request-local permission, never used by queue, retry or recovery.
+        request = copy(self)
+        request._admitting = True
+        return request.bind(order, device=device)
+
+    def _device_allowed(self, device, component):
+        # Device discovery and shape checks belong to production admission.
+        return device == "cpu" or bool(self.max_cache_bytes and re.fullmatch(r"cuda:[0-9]+", device)
+                                       and component in DYNAMIC_CONTRACTS)
 
     def bind(self, order, *, device):
         """Return a detached execution snapshot with a complete source record."""
@@ -115,6 +167,15 @@ class S3ProductionInputs:
             self._reject_cache_paths(sources)
             return result
         nodes = result.get("recipe_snapshot", {}).get("nodes", [])
+        if self.max_cache_bytes:
+            components = {node.get("component") for node in nodes}
+            route = ("GNNTopologyModel" if components - {"PINNConstraint"} == {"PODReducer", "GNNTopologyModel", "PODDecoder"}
+                     else nodes[0]["component"] if len(nodes) == 1 else None)
+            if (route not in DYNAMIC_CONTRACTS or len(remote) != len(bindings)
+                    or any(ref.metadata.get("contract_id") != DYNAMIC_CONTRACTS[route] for ref in remote.values())
+                    or any(part in {"", ".", ".."} for ref in remote.values()
+                           for part in unquote(urlsplit(ref.uri).path[1:]).split("/"))):
+                raise S3InputError("动态 S3 仅支持预置 LSTM、FieldSurrogate、POD→GNN→PODDecoder 的匹配数据合同和受控对象路径。")
         if len(nodes) > 1:
             if {node.get("component") for node in nodes} == {"PODReducer", "LSTMBlackbox", "PODDecoder"}:
                 return self._bind_temporal(result, remote, device=device)
@@ -130,7 +191,7 @@ class S3ProductionInputs:
         if (len(nodes) != 1 or component not in {"LSTMBlackbox", "CNNFieldEncoder", "FieldSurrogate", "TransformerAnomalyDetector", "SACAgent", "PODReducer", "DMDReducer", "KrylovReducer", "BalancedTruncationReducer", "ModalTruncationCompensator", "RBFLifter"}
                 or len(bindings) != 1 or len(remote) != 1
                 or next(iter(remote)) != str(nodes[0].get("node_id")) + "." + port
-                or device != "cpu" or result.get("initialization_policy") != "fresh"
+                or not self._device_allowed(device, component) or result.get("initialization_policy") != "fresh"
                 or result.get("requested_delivery_format") != delivery
                 or "training_control" in result
                 or any(key in nodes[0].get("parameters", {}) for key in ("incremental", "hpo", "pinn"))):
@@ -275,7 +336,7 @@ class S3ProductionInputs:
             pod, network, decoder = field_candidate_nodes(graph)
             names = {pod.node_id + ".snapshots", network.node_id + ".conditions"}
             if (set(remote) != names or set(result["data_bindings"]) != names
-                    or device != "cpu" or result.get("initialization_policy") != "fresh"
+                    or not self._device_allowed(device, "GNNTopologyModel") or result.get("initialization_policy") != "fresh"
                     or result.get("requested_delivery_format") != "onnx" or "training_control" in result
                     or decoder.parameters
                     or any(key in node.parameters for node in graph.nodes
@@ -301,11 +362,25 @@ class S3ProductionInputs:
 
     def _materialize_binding(self, name, source):
         size = self._approved.get(_canonical(source.to_dict()))
+        if self.max_cache_bytes:
+            size = source.metadata.get("size_bytes")
+            if (source.kind != "dataset" or source.format not in {"parquet", "npz"}
+                    or not source.version.strip() or not source.metadata.get("contract_id")
+                    or type(size) is not int or not 0 < size <= self.materializer.store.profile.max_object_bytes):
+                raise S3InputError("动态 S3 数据须指定固定版本、合同 metadata.contract_id 和限额内的正整数 metadata.size_bytes。")
         if size is None:
             raise S3InputError("S3固定引用尚未由维护者登记，或与受审来源不一致。")
         try:
-            materialized = self.materializer.materialize(source, size_bytes=size, reuse_only=True)
+            if self.max_cache_bytes:
+                with self.transfer_lock:
+                    materialized = self.materializer.materialize(
+                        source, size_bytes=size, reuse_only=not self._admitting,
+                        max_cache_bytes=self.max_cache_bytes, preview=_preview.get())
+            else:
+                materialized = self.materializer.materialize(source, size_bytes=size, reuse_only=True)
         except (S3ArtifactStoreError, OSError, ValueError):
+            if self.max_cache_bytes:
+                raise S3InputError("S3 固定版本读取或副本校验失败；检查前缀权限、容量、版本、大小和摘要。") from None
             raise S3InputError("S3来源或已准备副本复验失败；请检查版本、权限和摘要，不会自动重新下载。") from None
         profile = self.materializer.store.profile
         return {
@@ -340,7 +415,7 @@ class S3ProductionInputs:
                 raise S3InputError("S3私有副本不能作为普通本地引用提交；须使用受审原对象引用。")
 
 
-def prepare_s3_order(order, *, device, config):
+def prepare_s3_order(order, *, device, config, reuse_only=False):
     has_remote = any(urlsplit(str(value.get("uri", ""))).scheme == "s3"
                      for value in order.get("data_bindings", {}).values())
     if FIELD in order or has_remote:
@@ -348,7 +423,9 @@ def prepare_s3_order(order, *, device, config):
             raise S3InputError("当前服务未配置S3生产输入；请联系维护者登记并准备固定版本。")
     if config is None:
         return order
-    return config.bind(order, device=device)
+    if reuse_only:
+        return config.bind(order, device=device)
+    return config.admit(order, device=device)
 
 
 def verify_s3_order(order, *, device, config):

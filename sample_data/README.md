@@ -1,5 +1,7 @@
 # DSNNML 当前合成样例与接入数据
 
+**0.1.17 动态 MinIO**：[三份订单与操作说明](../design/MinIO训练与交付闭环.md)。`minio/` 模板复用原始 Parquet/NPZ，无重复数据。必须替换上传返回的 versionId 和本次幂等键，不包含凭据。CPU 默认，GPU 显式设置 cuda:0。
+
 2026-12-03使用顺序：Python3.8.20环境下先只读`prepare_sample_data --check`，再以`--output-dir`准备尚不存在的新目录；不要执行旧生成器默认写回仓库的命令，也不要直接提交含旧绝对URI的模板。完整订单先通过`/production-orders/validate`的`valid`和`submission_ready`，确认执行后再提交。下面带日期的回执与MinIO快照是各自候选的历史证据，不代表本轮训练或目标环境资格；Linux TPE暂停、WIN01待审、FMU暂缓，现行工作以[当前队列](../design/当前推进计划-20261124.md)为准。
 
 2026-12-04路径补充：当前`python -B -m scripts.prepare_sample_data --output-dir <新目录>`已验证Windows/Linux超长目录准备及再次搬迁，输出仍为19生产请求＋5仅预检；URI不包含Windows扩展路径前缀，原数据字节不变，已有目录拒绝覆盖。这是文件准备/只读校验资格，不是Windows长路径训练、恢复或全部旧生成器资格，不会更新旧离线两包或MinIO快照。记录见[本批审查](../design/阶段收敛与Git审查清单-20261128.md)。

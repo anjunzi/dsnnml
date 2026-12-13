@@ -480,7 +480,18 @@ def create_app(
 
     @app.get("/capabilities/devices", response_model=ComputeDeviceCatalog)
     def list_compute_devices() -> ComputeDeviceCatalog:
-        return ComputeDeviceCatalog(**compute_devices.catalog())
+        from dsnnml.service.s3_production_inputs import DYNAMIC_CONTRACTS
+
+        devices = compute_devices.catalog()
+        dynamic = bool(s3_inputs and s3_inputs.max_cache_bytes)
+        scopes = s3_outputs.config.components if s3_outputs else ()
+        return ComputeDeviceCatalog(**devices, s3_routes=dict(
+            input_mode="dynamic_versioned" if dynamic else "prepared" if s3_inputs else "disabled",
+            dynamic_contracts=DYNAMIC_CONTRACTS if dynamic else {}, preset_publication=list(scopes),
+            cuda_s3=bool(dynamic and scopes and devices["cuda_available"]),
+            max_cache_bytes=s3_inputs.max_cache_bytes if s3_inputs else 0,
+            max_input_bytes=s3_inputs.materializer.store.profile.max_object_bytes if s3_inputs else 0,
+            max_publication_bytes=s3_outputs.config.profile.max_publication_bytes if s3_outputs else 0))
 
     @app.get(
         "/capabilities/dataset-contracts",
@@ -881,6 +892,13 @@ def create_app(
         order_snapshot["requested_delivery_format"] = requested_delivery_format
         order_snapshot["delivery_options"] = body.delivery_options.model_dump()
         order_snapshot["initialization_policy"] = body.initialization_policy
+        if body.publication_required:
+            if not manager.publication_available(order_snapshot, device):
+                raise ApiHTTPException(422, "S3_PUBLICATION_NOT_AVAILABLE",
+                    "该订单没有匹配的 S3 发布配置，不能保证交付。", field="publication_required",
+                    suggestion="请核对服务发布范围、模型、设备及 fresh/ONNX 选项。")
+            order_snapshot["publication_required"] = True
+            order_snapshot["publication_config_sha256"] = s3_outputs.config.sha256
         if body.training_control is not None:
             order_snapshot["training_control"] = body.training_control.model_dump(mode="json")
         if body.initialization_source is not None:
@@ -893,8 +911,13 @@ def create_app(
 
         manager.validate_input_storage(order_snapshot)
         try:
-            order_snapshot = prepare_s3_order(order_snapshot, device=device, config=s3_inputs)
+            replay = (s3_inputs is not None and s3_inputs.max_cache_bytes
+                      and manager.existing_submission(order_id, body.idempotency_key))
+            order_snapshot = prepare_s3_order(order_snapshot, device=device, config=s3_inputs, reuse_only=bool(replay))
         except S3InputError as exc:
+            if s3_inputs and s3_inputs.max_cache_bytes:
+                raise ApiHTTPException(422, "S3_INPUT_NOT_READY", str(exc), field="data_bindings",
+                    suggestion="核对 capabilities/devices 的 s3_routes、对象 versionId、合同、大小、摘要和缓存配额。") from exc
             raise ApiHTTPException(422, "S3_INPUT_NOT_READY", str(exc), field="data_bindings",
                 suggestion="独立RBF另支持rbf-interpolation-v1五数组float32 NPZ、CPU/fresh/ONNX；严格retry要求同宿主thread、完整直接阶段、逐代停止与数值证明，不重新拟合。仅提交维护者已登记且已准备副本的固定版本；LSTM、受控CNN、固定FieldSurrogate、预置Transformer/SAC、独立模态补偿modal-supervision-npz-v1或预置POD/GNN/PODDecoder共享NPZ组合采用CPU/fresh/ONNX；独立POD/DMD采用field-snapshots-v1 Parquet，Krylov/平衡截断采用continuous-lti-v1 NPZ，均CPU/fresh/bundle。PODProjection三输入和PODIdentification基底/多轨迹采用CPU/runtime_policy/bundle，均不支持fresh；辨识S3 retry仅允许完整直接阶段、数值状态及逐代停止凭据验证后的复用。严格恢复需各自完整数值及来源/停止凭据，不自动重新拟合或降阶。") from exc
         return order_snapshot, graph, plan, profile, device, delivery_capability
@@ -906,7 +929,13 @@ def create_app(
         responses=_error_responses(422, 503),
     )
     def validate_production_order(body: ProductionOrderSubmit) -> ProductionOrderPreflightResult:
-        """Aggregate graph/order checks and local or approved pre-staged S3 inputs."""
+        """Check datasets including temporary, version-pinned S3 reads without creating a Run."""
+        from dsnnml.service.s3_production_inputs import preview_inputs
+
+        with preview_inputs(s3_inputs):
+            return _validate_production_order(body)
+
+    def _validate_production_order(body):
         import hashlib
         from datetime import datetime
 
@@ -977,7 +1006,9 @@ def create_app(
             )
             checks["delivery"].update(
                 status="passed", description_zh="请求交付格式和交付选项受该图支持。",
-                details={"requested_delivery_format": order.get("requested_delivery_format")},
+                details={"requested_delivery_format": order.get("requested_delivery_format"),
+                         "publication_required": body.publication_required,
+                         "publication_available": manager.publication_available(order, device)},
             )
             checks["acceptance"].update(
                 status="passed", description_zh="验收指标、方向、作用域和单位合同检查通过。",
@@ -1014,6 +1045,8 @@ def create_app(
                 field = str((prebuilt_error.get("location") or {}).get("field") or "")
                 if code.startswith(("CUDA_", "DEVICE_", "COMPUTE_")) or field == "device":
                     failed_check = "device"
+                elif field == "publication_required":
+                    failed_check = "delivery"
                 else:
                     failed_check = "runtime_admission"
             elif isinstance(exc, ComputeDeviceError):

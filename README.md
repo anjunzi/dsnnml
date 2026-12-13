@@ -1,6 +1,6 @@
 # DSNNML 算法服务
 
-> **2026-12-13：本机 WSL 两份式交付候选已生成，待独立复核。** [核对版本和启动](deployment/docker/交付核对-20261213.md) · [剩余事项](design/当前推进计划-20261124.md)。CPU/GPU 镜像均带 S3 客户端；GPU 使用本地数据，S3 订单只允许 CPU。独立 MinIO 服务不随包交付。
+> **0.1.17 受控接入**：[MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [状态](design/当前推进计划-20261124.md)。动态输入 v2 + 发布 v9 支持三条预置 CPU/CUDA 路径；MinIO 由后端独立维护。旧版 0.1.16 的 CPU 限制与摘要仅适用于原包。
 
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
 本仓库不实现正式前端、业务数据库、用户权限或审批平台。
@@ -19,7 +19,7 @@
 | 前端展示参数、状态和错误 | [外部团队任务与验收清单](design/外部团队任务与验收清单.md) |
 | 准备数据、运行最小样例 | [sample_data](sample_data/README.md)、[六类操作流程](sample_data/WORKFLOWS.md) |
 | 核对算法基准与复现记录 | [benchmark](benchmark/README.md)、[ResNet-18／CIFAR-100 的 Linux CPU HTTP 接入](benchmark/cifar100/README.md)。该目录仅选入说明和忽略规则，不分发基准数据或训练结果；冒烟不等于精度或部署批准 |
-| 接入 MinIO/S3 数据 | [配置、命令与HTTP示例](design/S3生产输入接入指南.md)：限定模型CPU输入及严格恢复；[预置POD→LSTM→PODDecoder同网格时序](design/同网格时序S3接入验收-20261126.md)。默认不开启；输入资格不等于模型输出或生产批准 |
+| 接入 MinIO/S3 数据 | [动态版与三份订单](design/MinIO训练与交付闭环.md)；[预备版与限定 CPU 组合](design/S3生产输入接入指南.md)。默认不开启；输入资格不等于模型输出或生产批准 |
 | 将模型产物写入对象存储 | [独立输出配置、状态及retry示例](design/对象存储接入方案与开发计划.md)：v1单LSTM、v2固定/显式场、v3同网格时序、v4预置CNN/LSTM；v5自定义CNN、v6保存LSTM、v7保存GNN、v8派生POD按限定合同启用。失败仅补发布、不重训；任意组合、微调/GPU及生产未开放 |
 | 查看已完成、未完成和当前验收 | [唯一执行队列](design/当前推进计划-20261124.md)、[当前基线](design/项目当前状态与交付基线.md)、[待确认项](design/未完成开发与待确认清单.md)；[原P1验收](design/P1交付收敛与需求复核.md)保留历史候选身份 |
 

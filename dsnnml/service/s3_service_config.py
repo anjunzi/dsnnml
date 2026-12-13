@@ -49,6 +49,7 @@ class S3ServiceConfig:
     profile: S3StorageProfile
     cache_root: Path
     sources: _typing.Tuple[_typing.Tuple[ArtifactRef, int], ...]
+    max_cache_bytes: int = 0
 
     @contextmanager
     def open_inputs(self, *, access_key, secret_key, session_token=None, prepare=False):
@@ -65,7 +66,8 @@ class S3ServiceConfig:
             store = S3RemoteArtifactStore.connect(self.profile, access_key=access_key,
                                                  secret_key=secret_key, session_token=session_token)
             materializer = S3DatasetMaterializer(self.cache_root, store=store)
-            inputs = S3ProductionInputs(materializer, approved_sources=self.sources)
+            inputs = S3ProductionInputs(materializer, approved_sources=self.sources,
+                                        max_cache_bytes=self.max_cache_bytes)
             for source, size in self.sources:
                 materializer.materialize(source, size_bytes=size, reuse_only=not prepare)
         except Exception:
@@ -88,8 +90,13 @@ def load_s3_config(path, *, sha256):
         if len(payload) > MAX_CONFIG_BYTES or hashlib.sha256(payload).hexdigest() != sha256:
             raise ValueError
         raw = json.loads(payload.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_finite_constant)
-        if (not isinstance(raw, dict) or set(raw) != {"schema_version", "profile", "cache_root", "approved_sources"}
-                or raw["schema_version"] != "s3-production-service-v1"):
+        if not isinstance(raw, dict):
+            raise ValueError
+        dynamic = raw.get("schema_version") == "s3-production-service-v2"
+        fields = {"schema_version", "profile", "cache_root", "approved_sources"}
+        if dynamic:
+            fields.add("max_cache_bytes")
+        if set(raw) != fields or (not dynamic and raw["schema_version"] != "s3-production-service-v1"):
             raise ValueError
         profile_raw = dict(raw["profile"])
         for name in ("read_prefixes", "write_prefixes"):
@@ -108,6 +115,11 @@ def load_s3_config(path, *, sha256):
                 or (root.exists() and not root.is_dir())):
             raise ValueError
         entries = raw["approved_sources"]
+        if dynamic:
+            limit = raw["max_cache_bytes"]
+            if entries != [] or type(limit) is not int or not 0 < limit <= 2**63 - 1:
+                raise ValueError
+            return S3ServiceConfig(sha256, profile, root, (), limit)
         if not isinstance(entries, list) or not 1 <= len(entries) <= 32:
             raise ValueError
         sources = []

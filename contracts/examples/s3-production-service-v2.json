@@ -1,0 +1,18 @@
+{
+  "schema_version": "s3-production-service-v2",
+  "profile": {
+    "name": "datasets-input",
+    "endpoint_url": "https://minio.example.invalid:9000",
+    "bucket": "dsnnml",
+    "read_prefixes": [
+      "datasets/"
+    ],
+    "region": "us-east-1",
+    "max_object_bytes": 1073741824,
+    "transfer_timeout_seconds": 300,
+    "ca_bundle": null
+  },
+  "cache_root": "/var/lib/dsnnml/cache",
+  "approved_sources": [],
+  "max_cache_bytes": 8589934592
+}

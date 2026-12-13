@@ -43,6 +43,11 @@ def case(tmp_path):
     (source / "dsnnml/__init__.py").write_text('import math\n__version__ = "0.1.16"\nVALUE = 1\n', encoding="utf-8")
     for name in ("pyproject.toml", "requirements.txt", "requirements-py38.txt", "requirements-cuda-py38.txt"):
         shutil.copyfile(ROOT / name, source / name)
+    # Freeze the fixture's historical package version independently of HEAD.
+    from dsnnml import __version__
+    project = source / "pyproject.toml"
+    project.write_bytes(project.read_bytes().replace(
+        f'version = "{__version__}"'.encode(), b'version = "0.1.16"', 1))
     for path in (ROOT / "deployment/docker").iterdir():
         if path.name.startswith("requirements") and path.suffix == ".lock" or path.name.startswith("Dockerfile.runtime") or path.name == "Dockerfile.application":
             shutil.copyfile(path, source / "deployment/docker" / path.name)
@@ -403,7 +408,7 @@ def test_release_builder_carries_gate_and_preserves_partial_failures(case, tmp_p
     (context / "scripts").mkdir()
     for name in ("split_delivery_verify.py", "offline_delivery_archive.py"):
         shutil.copyfile(ROOT / "scripts" / name, context / "scripts" / name)
-    for name in ("compose.offline.yaml", "compose.offline.gpu.yaml", "offline.env.example",
+    for name in ("compose.offline.yaml", "compose.offline.gpu.yaml", "compose.offline.s3.yaml", "offline.env.example",
                  "start-offline.sh", "QUICKSTART_OFFLINE.md"):
         shutil.copyfile(ROOT / "deployment/docker" / name, context / "deployment/docker" / name)
     write(context / "delivery-source-manifest.json", dict(files=inventory(context)))

@@ -1,0 +1,45 @@
+# Overlay for one trusted backend. The object store is NOT part of this project.
+services:
+  api:
+    command:
+      - python
+      - -m
+      - scripts.serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --jobs-dir
+      - /var/lib/dsnnml/jobs
+      - --execution-mode
+      - thread
+      - --max-workers
+      - "1"
+      - --s3-config
+      - /etc/dsnnml/storage/input.json
+      - --s3-config-sha256
+      - "${DSNNML_S3_INPUT_SHA256:?Set approved input config digest}"
+      - --s3-output-config
+      - /etc/dsnnml/storage/output.json
+      - --s3-output-config-sha256
+      - "${DSNNML_S3_OUTPUT_SHA256:?Set approved output config digest}"
+      - --s3-backend-secrets
+      - /run/secrets/backend.json
+    volumes:
+      - type: bind
+        source: ${DSNNML_S3_CONFIG_DIR:?Set dedicated config directory}
+        target: /etc/dsnnml/storage
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${DSNNML_S3_CACHE_DIR:?Set independent persistent cache}
+        target: /var/lib/dsnnml/cache
+        bind:
+          create_host_path: false
+    secrets:
+      - source: dsnnml_backend
+        target: backend.json
+secrets:
+  dsnnml_backend:
+    file: ${DSNNML_S3_SECRET_FILE:?Set protected backend credentials file}

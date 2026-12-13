@@ -17,10 +17,10 @@ def build_retraining_request(source, order, body, *, s3_inputs=None):
 
         verify_s3_order(order, device=source.get("device", "cpu"), config=s3_inputs)
         if body.model_fields_set & {"data_bindings", "recipe_snapshot", "device", "training_control"}:
-            raise ValueError("S3 retraining currently preserves the approved recipe, data and CPU device")
+            raise ValueError("S3 retraining preserves the approved recipe, data and source device")
     inherited = {key: copy.deepcopy(order[key]) for key in (
         "recipe_snapshot", "data_bindings", "acceptance_criteria", "delivery_options", "requested_delivery_format",
-        "training_control",
+        "training_control", "publication_required",
     ) if key in order}
     if "s3_input_binding" in order:
         from dsnnml.service.s3_production_inputs import source_data_bindings

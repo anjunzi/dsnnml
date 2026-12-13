@@ -67,6 +67,26 @@ def test_documented_output_examples_freeze_in_their_own_contract(
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
 
 
+def test_dynamic_storage_examples_match_bounded_contracts(tmp_path):
+    from dsnnml.service.s3_service_config import load_s3_config
+
+    for name, loader in (("s3-production-service-v2", load_s3_config),
+                         ("s3-publication-service-v9", load_publication_config)):
+        example = ROOT / "contracts/examples" / (name + ".json")
+        data = json.loads(example.read_bytes())
+        schema = json.loads((ROOT / "contracts" / (name + ".schema.json")).read_bytes())
+        jsonschema.validate(data, schema)
+        if loader is load_s3_config:
+            assert data["cache_root"] == "/var/lib/dsnnml/cache"
+            data["cache_root"] = str(tmp_path / "cache")  # host-native absolute path
+            example = tmp_path / "input.json"
+            example.write_bytes(json.dumps(data).encode())
+        parsed = loader(example, sha256=hashlib.sha256(example.read_bytes()).hexdigest())
+        assert parsed.profile.max_object_bytes == 1024**3
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(dict(data, secret_key="not-permitted"), schema)
+
+
 def test_s3_reference_resources_are_selected_without_building_archive():
     selected = {path.relative_to(ROOT).as_posix() for path in collect_files(ROOT)}
     required = {"contracts/examples/" + case[0] for case in CASES}
@@ -76,6 +96,9 @@ def test_s3_reference_resources_are_selected_without_building_archive():
                      "s3-run-manifest", "s3-run-publication"):
             required.add("contracts/" + kind + suffix + ".schema.json")
     required.update({
+        "contracts/examples/s3-production-service-v2.json",
+        "contracts/examples/s3-publication-service-v9.json",
+        "deployment/docker/compose.offline.s3.yaml",
         "contracts/s3-production-service.schema.json",
         "contracts/s3-publication-preparation.schema.json",
         "contracts/s3-publication-handoff.schema.json",

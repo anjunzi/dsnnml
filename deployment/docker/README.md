@@ -1,6 +1,6 @@
 # 离线 Ubuntu 部署
 
-**2026-12-13 新两包请先看[交付核对单](交付核对-20261213.md)**，再按[快速启动](QUICKSTART_OFFLINE.md)操作。离线受控候选，未获生产批准。CPU/GPU 镜像均带客户端，S3 只接受限定 CPU 订单。旧版历史摘要不得用于新包。[当前队列](../../design/当前推进计划-20261124.md)。Linux TPE暂停、WIN01待审、FMU暂缓。
+**0.1.17**：[快速启动](QUICKSTART_OFFLINE.md) · [MinIO 叠加配置与 CPU/CUDA 订单](../../design/MinIO训练与交付闭环.md)。离线受控候选，未获生产批准。[原两包](交付核对-20261213.md)的 release 摘要仅限 0.1.16。[当前队列](../../design/当前推进计划-20261124.md)。Linux TPE暂停、WIN01待审、FMU暂缓。
 
 > **2026-11-25 运行时变更：**开发入口已回迁至 Python 3.8.20 / PyTorch 2.4.1，限定离线/受控环境与可信输入，不是联网生产安全基线。Windows/Linux本轮CPU兼容范围已验，旧Windows主环境已清理；GPU和更广恢复范围未复验。Windows使用 `.venv38`；S3依赖使用 `deployment/validation/requirements-s3-py38.txt`。本轮实测、待验与清理见[回迁记录](../../design/Python38受控回迁与清理记录.md)。本文此前3.12和旧候选通过数均按历史保留，不自动继承到新运行时；旧两包不回写、不重打包。
 

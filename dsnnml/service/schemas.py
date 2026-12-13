@@ -229,7 +229,18 @@ class ComputeDeviceInfo(BaseModel):
     reason: str = Field("", description="设备不可用原因；可用时为空")
 
 
+class S3Routes(BaseModel):
+    input_mode: Literal["disabled", "prepared", "dynamic_versioned"] = Field(..., description="禁用、维护者预备或固定版本动态读取")
+    dynamic_contracts: Dict[str, str] = Field(default_factory=dict, description="动态读取的预置组件与合同；GNNTopologyModel 代表预置 POD→GNN→PODDecoder")
+    preset_publication: List[str] = Field(default_factory=list, description="v9 发布配置启用的预置路径，不表示已连接或精度达标")
+    cuda_s3: bool = Field(False, description="本机 CUDA 可用，且存在动态输入与 v9 发布交集；具体订单以统一预检为准")
+    max_cache_bytes: int = Field(0, description="动态输入私有缓存总配额，0 表示未开启动态模式")
+    max_input_bytes: int = Field(0, description="单个输入对象字节上限，0 表示未配置")
+    max_publication_bytes: int = Field(0, description="一次发布字节上限，0 表示未配置")
+
+
 class ComputeDeviceCatalog(BaseModel):
+    s3_routes: Optional[S3Routes] = Field(None, description="仅披露存储能力和配额，不提供地址、凭据或授权")
     schema_version: str = Field(..., description="计算设备能力目录 Schema 版本")
     default_device: str = Field("cpu", description="未指定设备时使用的默认值")
     accepted_values: List[str] = Field(..., description="device 请求字段接受的格式")
@@ -1075,6 +1086,10 @@ class DeliveryOptions(BaseModel):
 
 class ProductionOrderSubmit(BaseModel):
     model_config = {"extra": "forbid"}
+    publication_required: bool = Field(
+        False, strict=True,
+        description="true 要求匹配服务端 S3 发布配置并完成固定版本回读；不匹配不建任务。false 沿用服务策略，不保证发布。"
+    )
     training_control: Optional[CNNTrainingControl] = Field(None,
         description="可选独立CNN学习率控制；省略为普通训练，显式null拒绝。仅Windows默认thread管理器/受监督节点、CPU/ONNX且已配置可信策略与维护者资格清单时可用；先查询/capabilities/cnn-training-control。重新训练使用新Run/预算。失败恢复支持完整epoch续训或训练完成后的仅交付；逐次重验资格、检查点及同根剩余预算，不重置预算，预检不是执行许可。")
 
@@ -1108,7 +1123,7 @@ class ProductionOrderSubmit(BaseModel):
     data_bindings: Dict[str, Any] = Field(
         default_factory=dict,
         description=("数据端口绑定：键必须为已声明的 node_id.port，值必须为含 artifact_id 的 ArtifactRef 对象；不接受字符串、id 别名或未知字段，扩展信息放入 metadata。"
-            "默认仅本地物化文件；维护者显式配置S3ProductionInputs并提前准备副本后，可接受已登记的精确s3://桶/key?versionId=固定版本引用。"
+            "默认仅本地文件。S3 使用 s3://桶/key?versionId=固定版本；v2 动态接收预置 LSTM、FieldSurrogate、POD→GNN→PODDecoder，CPU/CUDA、fresh、ONNX，必填 metadata.contract_id、metadata.size_bytes、version 和 checksum。预检临时读取，提交持久缓存，恢复不补下载。需要回存请指定 publication_required=true。以下为 v1 预备模式："
             "S3限定独立预置LSTM/Parquet、CNN/NPZ（预置二维及受控自定义一/二/三维结构）、固定FieldSurrogate/NPZ、预置TransformerAnomalyDetector/window-anomaly-v1 NPZ、预置SACAgent/offline-control-v1环境NPZ，或预置POD→GNN→PODDecoder及可选固定场PINN；CPU/fresh/ONNX，不含候选或搜索。"
             "独立ModalTruncationCompensator支持modal-supervision-npz-v1固定基底/快照/互斥切分单NPZ，CPU/fresh/ONNX；按原n_low及受控参数训练高阶系数，不拟合基底或重建全场。S3失败retry沿同宿主可信停止及指定epoch检查点严格恢复，损坏模型/优化器/来源拒绝，不静默从头训练；显式retrain另建fresh订单。"
             "独立RBFLifter支持interpolation_data端口的rbf-interpolation-v1五数组float32 NPZ、预置c/ridge/field_variables，CPU/fresh/ONNX；严格retry限同宿主thread执行、完整直接阶段，逐代校验普通停止凭据、固定输入、数值状态、报告及原模型身份，不重新拟合或跳过坏祖先。病态状态即使曾导出成功也可拒绝恢复；显式retrain另建fresh订单。只读检查有尺寸/数组/工作预算；不支持S3自定义RBF、候选、任意组合或搜索。"

@@ -1,0 +1,76 @@
+{
+  "name": "Minimal fixed FieldSurrogate smoke test",
+  "recipe_snapshot": {
+    "schema_version": "1.0",
+    "graph_id": "field-surrogate-pod-lstm-rbf-v1",
+    "name": "POD+LSTM+RBF 时序场代理",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "surrogate",
+        "component": "FieldSurrogate",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "dense_field"
+        ],
+        "parameters": {
+          "n_modes": 2,
+          "energy_threshold": 0.99,
+          "hidden_dims": [
+            8
+          ],
+          "seq_len": 2,
+          "stride": 1,
+          "dropout": 0,
+          "epochs": 1,
+          "lr": 0.001,
+          "batch_size": 2
+        }
+      }
+    ],
+    "output_node": "surrogate",
+    "metadata": {
+      "scenario": "temporal_field_surrogate",
+      "delivery_type": "realtime_model",
+      "internal_components": [
+        "PODReducer",
+        "LSTMBlackbox",
+        "RBFLifter"
+      ]
+    }
+  },
+  "data_bindings": {
+    "surrogate.training_data": {
+      "artifact_id": "minimal-field-surrogate-v1",
+      "uri": "s3://dsnnml/datasets/field_surrogate_training_minimal.npz?versionId=REPLACE_AFTER_UPLOAD",
+      "kind": "dataset",
+      "format": "npz",
+      "checksum": "sha256:3eb988123494c14fccab56184b97663814235e8035664035811549aaf8093938",
+      "version": "v1",
+      "metadata": {
+        "contract_id": "temporal-field-surrogate-v1",
+        "samples": 14,
+        "condition_columns": 3,
+        "coarse_nodes": 4,
+        "dense_nodes": 9,
+        "synthetic": true,
+        "size_bytes": 1928
+      }
+    }
+  },
+  "acceptance_criteria": [],
+  "created_by": "dsnnml-sample-generator",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "idempotency_key": "minio-example-FieldSurrogate-replace-per-order",
+  "delivery_options": {
+    "onnx_simplify": true,
+    "fmu_readiness_check": false
+  },
+  "initialization_policy": "fresh",
+  "publication_required": true
+}

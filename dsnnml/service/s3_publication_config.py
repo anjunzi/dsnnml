@@ -7,6 +7,7 @@ scope explicitly pins a custom CNN source plus preset LSTM, not a new component.
 The independent v6 pins a preset/custom CNN source plus a saved LSTM definition.
 The independent v7 pins preset POD/saved GNN/original decoder, not derived POD.
 The independent v8 pins derived POD/saved GNN/original decoder.
+v9 selects an explicit list of preset delivery routes at one approved prefix.
 No version grants
 runtime eligibility merely by loading a configuration.
 Checkpoints, credentials, arbitrary
@@ -40,9 +41,14 @@ class S3PublicationConfig:
     component: Optional[str] = "LSTMBlackbox"
     execution_shape: Optional[str] = None
     variant_scope: Optional[str] = None
+    components: Tuple[str, ...] = ()
     delivery_format: ClassVar[str] = "onnx"
 
     def __post_init__(self):
+        if self.components and (self.component not in self.components or self.variant_scope is not None
+                or self.execution_shape is not None or len(set(self.components)) != len(self.components)
+                or not set(self.components) <= {"LSTMBlackbox", "GNNTopologyModel", "FieldSurrogate"}):
+            raise S3PublicationConfigurationError("invalid preset delivery scopes")
         if self.variant_scope in ("graph_saved_gnn", "graph_derived_pod"):
             if self.component != "GNNTopologyModel" or self.execution_shape is not None:
                 raise S3PublicationConfigurationError("saved GNN publication requires its fixed field scope")
@@ -142,6 +148,7 @@ def load_publication_config(path, *, sha256):
             raise ValueError("unknown output contract")
         execution_shape = None
         variant_scope = None
+        components = ()
         if raw.get("schema_version") == "s3-publication-service-v1":
             if set(raw) != {"schema_version", "profile"}:
                 raise ValueError("legacy scope cannot acquire field output authority")
@@ -189,6 +196,12 @@ def load_publication_config(path, *, sha256):
                     or raw["variant_scope"] != "graph_derived_pod"):
                 raise ValueError("v8 requires explicit derived POD and saved GNN fixed field scope")
             component, variant_scope = raw["component"], raw["variant_scope"]
+        elif raw.get("schema_version") == "s3-publication-service-v9":
+            if (set(raw) != {"schema_version", "profile", "components"}
+                    or not isinstance(raw["components"], list) or not 1 <= len(raw["components"]) <= 3):
+                raise ValueError("explicit preset components required")
+            components = tuple(raw["components"])
+            component = components[0]
         else:
             raise ValueError("unknown output contract")
         if not isinstance(raw["profile"], dict):
@@ -207,12 +220,13 @@ def load_publication_config(path, *, sha256):
         if (profile.read_prefixes != profile.write_prefixes
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,254}/", prefix)
                 or any(part in ("", ".", "..") for part in prefix[:-1].split("/"))
-                or not profile.max_object_bytes <= profile.max_publication_bytes <= MAX_PUBLICATION_BYTES):
+                or not profile.max_object_bytes <= profile.max_publication_bytes <= (
+                    16 * 1024**3 if components else MAX_PUBLICATION_BYTES)):
             raise ValueError("invalid bounded readback/output scope")
         if profile.ca_bundle is not None:
             _regular_absolute(profile.ca_bundle)
         return S3PublicationConfig(sha256=sha256, profile=profile, component=component,
-                                   execution_shape=execution_shape, variant_scope=variant_scope)
+                                   execution_shape=execution_shape, variant_scope=variant_scope, components=components)
     except (OSError, TypeError, ValueError, KeyError, AttributeError, RecursionError):
         raise S3PublicationConfigurationError(
             "Invalid or unapproved S3 publication configuration; independent output scope required"

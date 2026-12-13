@@ -10,7 +10,9 @@ import json
 import logging
 import re
 import uuid
-from dataclasses import dataclass
+from contextlib import nullcontext
+from dataclasses import dataclass, field, replace
+from typing import Callable, Optional
 
 from dsnnml.domain.cancellation import CancellationToken
 from dsnnml.service.order_repository import OrderConflictError
@@ -104,14 +106,33 @@ def public_order(record):
 class S3PublicationService:
     config: S3PublicationConfig
     store: S3RemoteArtifactStore
+    writer_credentials: Optional[Callable] = field(default=None, repr=False, compare=False)
+
+    def _writer(self):
+        """One independent client per operation; never swap an in-flight client."""
+        if self.writer_credentials is None:
+            return nullcontext(self.store)
+        return S3RemoteArtifactStore.connect(self.config.profile, **self.writer_credentials())
 
     def __post_init__(self):
         if (type(self.config) is not S3PublicationConfig or type(self.store) is not S3RemoteArtifactStore
                 or self.store.profile != self.config.profile):
             raise ValueError("publication requires its independently approved output configuration/client")
 
+    def for_order(self, order):
+        """Use the frozen order on retries. Never mutate the shared target or client."""
+        if not self.config.components:
+            return self
+        nodes = order.get("recipe_snapshot", {}).get("nodes", [])
+        if not nodes or any("component_definition" in n.get("parameters", {}) for n in nodes):
+            return None
+        component = nodes[0].get("component") if len(nodes) == 1 else "GNNTopologyModel"
+        if component not in self.config.components:
+            return None
+        return replace(self, config=replace(self.config, component=component))
+
     def matches(self, manager, context, order):
-        """Configured CPU/fresh ONNX only; temporal composition has its own scope."""
+        """Only explicit multi-route config enables CUDA; temporal has its own scope."""
         from dsnnml.service.runner import DefaultJobRunner
 
         # Storage contract preparation alone is not numerical/HTTP/S3 admission.
@@ -124,7 +145,8 @@ class S3PublicationService:
         nodes = order.get("recipe_snapshot", {}).get("nodes", [])
         if not ((self.config.component in {"LSTMBlackbox", "FieldSurrogate", "GNNTopologyModel"}
                  or self.config.execution_shape in {"same_grid_temporal_v1", "cnn_temporal_v1"})
-                and type(manager._runner) is DefaultJobRunner and context.device == "cpu"
+                and type(manager._runner) is DefaultJobRunner
+                and (context.device == "cpu" or (self.config.components and re.fullmatch(r"cuda:[0-9]+", context.device)))
                 and order.get("initialization_policy", "fresh") == "fresh"
                 and order.get("requested_delivery_format") == "onnx"
                 and not order.get("training_control")):
@@ -326,9 +348,10 @@ class S3PublicationService:
                   if key else uuid.uuid4().hex[:12])
         # Network readback is deliberately outside the global manager lock.
         try:
-            pending, replayed = manager._orders.reserve_publication_retry(
-                source=source, job_id=job_id, config=self.config, store=self.store,
-                idempotency_key=key, reason=reason or "publication")
+            with self._writer() as writer:
+                pending, replayed = manager._orders.reserve_publication_retry(
+                    source=source, job_id=job_id, config=self.config, store=writer,
+                    idempotency_key=key, reason=reason or "publication")
         except (OSError, ValueError, RuntimeError):
             raise OrderConflictError("publication retry source, stop proof, scope or readback is not ready") from None
         if replayed:
@@ -356,11 +379,12 @@ class S3PublicationService:
             token.raise_if_requested("s3_publication")
 
         try:
-            publish(manager._orders, expected=manager._orders.get_run_with_order(job_id),
-                    config=self.config, store=self.store, cancel_check=check)
-            manager._orders.settle_publication(expected=manager._orders.get_run_with_order(job_id),
-                                               config=self.config, store=self.store, outcome="succeeded",
-                                               cancel_check=check)
+            with self._writer() as writer:
+                publish(manager._orders, expected=manager._orders.get_run_with_order(job_id),
+                        config=self.config, store=writer, cancel_check=check)
+                manager._orders.settle_publication(expected=manager._orders.get_run_with_order(job_id),
+                                                   config=self.config, store=writer, outcome="succeeded",
+                                                   cancel_check=check)
             with manager._lock:
                 refresh(manager, job_id)
         except Exception:

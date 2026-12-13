@@ -754,6 +754,27 @@ class JobManager:
             if path is not None:
                 self.validate_storage_read(path)
 
+    def existing_submission(self, order_id, idempotency_key):
+        return self._orders.has_submission(order_id, idempotency_key)
+
+    def _publication_route(self, order, device):
+        from types import SimpleNamespace
+
+        outputs = self._s3_outputs.for_order(order) if self._s3_outputs else None
+        if (outputs is not None
+                and order.get("publication_config_sha256", outputs.config.sha256) == outputs.config.sha256
+                and outputs.matches(self, SimpleNamespace(device=device), order)):
+            return outputs
+        return None
+
+    def publication_available(self, order, device):
+        return self._publication_route(order, device) is not None
+
+    def _require_publication_route(self, order, device):
+        if order.get("publication_required") and (
+                not order.get("publication_config_sha256") or not self.publication_available(order, device)):
+            raise ValueError("S3 required publication route missing or changed")
+
     def submit_production_order(
         self,
         *,
@@ -771,6 +792,7 @@ class JobManager:
         from dsnnml.service.s3_production_inputs import verify_s3_order
         self.validate_input_storage(order)
         verify_s3_order(order, device=device, config=self._s3_inputs)
+        self._require_publication_route(order, device)
         if self._maintainer_session:
             self._maintainer_session.require_active(order)
         self._check_control_admission(order, device)
@@ -854,6 +876,7 @@ class JobManager:
         from dsnnml.service.s3_production_inputs import verify_s3_order
         self.validate_input_storage(order)
         verify_s3_order(order, device=device, config=self._s3_inputs)
+        self._require_publication_route(order, device)
         self._check_control_admission(order, device)
         normalized_options = dict(delivery_options or {})
         if "training_control" in order and normalized_options != order.get("delivery_options", {}):
@@ -958,6 +981,7 @@ class JobManager:
         authority = self._orders.get_run_with_order(source_job_id)
         if authority is not None:
             try:
+                self._require_publication_route(authority["order"], source.get("device", "cpu"))
                 self.validate_input_storage(authority["order"])
             except (OSError, ValueError) as exc:
                 raise JobNotRetryableError("维护任务卷或不可核验数据来源不能用于恢复；未创建新任务。") from exc
@@ -1180,10 +1204,11 @@ class JobManager:
             except (ValueError, OSError) as exc:
                 raise RecoveryStopUnverifiedError("维护者会话不可用；拒绝恢复。") from exc
         if {"s3_publication", "s3_publication_preparation_settlement"}.intersection((source or {}).get("run") or {}):
-            if self._s3_outputs is None:
+            route = self._s3_outputs.for_order(source["order"]) if self._s3_outputs else None
+            if route is None:
                 raise OrderConflictError("publication retry requires the original approved output configuration")
             with self._retry_lock:
-                return self._s3_outputs.retry(self, source, idempotency_key=idempotency_key, reason=reason)
+                return route.retry(self, source, idempotency_key=idempotency_key, reason=reason)
         if "s3_publication_required" in ((source or {}).get("run") or {}):
             raise OrderConflictError("publication preparation is incomplete; preserve local artifacts, no training fallback")
         if "training_control" in ((source or {}).get("order") or {}):
@@ -1477,6 +1502,7 @@ class JobManager:
             # dataset verification or executor launch, inside failure closure.
             self.validate_input_storage(production_order)
             from dsnnml.service.s3_production_inputs import verify_s3_order
+            self._require_publication_route(production_order, device)
             if "s3_input_binding" in production_order:
                 authority = self._orders.get_run_with_order(job_id)
                 if authority is None or authority.get("order") != production_order:
@@ -1504,9 +1530,12 @@ class JobManager:
                     production_order=production_order,
                     summary=summary,
                 )
-                if self._s3_outputs is not None and self._s3_outputs.matches(self, ctx, production_order):
-                    self._s3_outputs.finish_local(self, ctx, summary, acceptance)
+                route = self._publication_route(production_order, ctx.device)
+                if route is not None:
+                    route.finish_local(self, ctx, summary, acceptance)
                     return  # Publication owns terminal settlement; keep original checkpoints.
+                if production_order.get("publication_required"):
+                    raise ValueError("required S3 publication cannot settle locally")
                 with self._lock:
                     # cancel() uses this same lock to accept a stop request.
                     # Decide the terminal state atomically; cancellation may

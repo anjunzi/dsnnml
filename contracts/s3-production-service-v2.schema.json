@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsnnml.local/contracts/s3-production-service-v2.schema.json",
+  "title": "s3-production-service-v2",
+  "description": "动态输入：仅服务端配置读前缀和预算，订单另传合同、版本、摘要和字节数。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profile",
+    "cache_root",
+    "approved_sources",
+    "max_cache_bytes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "s3-production-service-v2"
+    },
+    "cache_root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "私有绝对缓存目录；不能为磁盘根、符号链接/junction或与启动任务目录重叠。"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "endpoint_url",
+        "bucket",
+        "read_prefixes"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "endpoint_url": {
+          "type": "string",
+          "pattern": "^https://",
+          "description": "维护者批准的HTTPS origin，不能含用户名/密码、查询、片段或业务路径。"
+        },
+        "bucket": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 63,
+          "pattern": "^[a-z0-9][a-z0-9.-]*[a-z0-9]$"
+        },
+        "read_prefixes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "/$"
+          }
+        },
+        "write_prefixes": {
+          "type": "array",
+          "maxItems": 0,
+          "default": [],
+          "description": "输入配置不允许写范围；服务端仍必须使用只读权限策略。"
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "default": "us-east-1"
+        },
+        "ca_bundle": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "受审CA绝对文件路径，或null使用系统信任；不能关闭验证。"
+        },
+        "max_object_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5368709120,
+          "default": 67108864
+        },
+        "max_publication_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 268435456,
+          "description": "复用传输profile字段；本输入配置不授发布权限。"
+        },
+        "transfer_timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "default": 60
+        }
+      }
+    },
+    "approved_sources": {
+      "const": []
+    },
+    "max_cache_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807
+    }
+  }
+}

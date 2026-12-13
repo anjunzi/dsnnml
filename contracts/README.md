@@ -26,7 +26,9 @@
 
 2026-12-04 VAR-04：新增[保存GNN原始推理说明v2](graph-field-inference-metadata-v2.schema.json)，示例来自D95合成CPU原执行：[SAGE](examples/graph-field-saved-gnn-sage-v2.json)、[GAT](examples/graph-field-saved-gnn-gat-v2.json)、[双变量SAGE](examples/graph-field-saved-gnn-sage-two-vars-v2.json)。其中Run/订单/摘要是证据示例，不可作为其它模型的回执或直接提交。完整定义/实际结构/ONNX图及实际POD常量共同绑定，Schema不替代原执行回执和语义验证；旧说明v1不变，旧S3 v2不扩大权限。D96独立v7合同及D97模型候选CPU/HTTP已验，D98真实窗口入口及共用四类样例已补并验本地CPU/HTTP；实际S3未完成，派生POD后续处理；不上传检查点、不回填旧Run。见[当前存储方案](../design/对象存储接入方案与开发计划.md)。
 
-以下是维护者的独立输出配置，不是生产订单字段；版本分别限定目标，不应把所有配置升级成最高版本。输入只读配置仍为`s3-production-service-v1`，公开HTTP发布状态仍为`s3-service-publication-v1`。
+0.1.17 [动态存储闭环](../design/MinIO训练与交付闭环.md)：[输入 v2](s3-production-service-v2.schema.json) 按受控前缀动态读取；[输出 v9](s3-publication-service-v9.schema.json) 按预置组件列表选择既有单模型或场组合文件合同。两者均为独立维护者配置，不是请求字段；订单可设 `publication_required=true`。公开 HTTP 发布状态仍为 `s3-service-publication-v1`。
+
+以下为预备模式（输入 v1）的输出配置；版本分别限定目标，不应把所有配置升级成最高版本。
 
 | 输出配置版本 | 选择目标 | 发布文件 | 无密钥样例 |
 |---|---|---|---|

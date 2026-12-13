@@ -22,6 +22,10 @@ from dsnnml.domain.artifacts import ArtifactRef
 from dsnnml.service.s3_artifact_store import S3ArtifactStoreError, S3RemoteArtifactStore
 
 
+def _raise_walk_error(error):
+    raise error
+
+
 def _require_plain_path(path: Path) -> None:
     from dsnnml.inference.storage_scope import ManagedStorageError, require_independent_path
 
@@ -57,6 +61,8 @@ class S3DatasetMaterializer:
         self, source: ArtifactRef, *, size_bytes: int,
         cancel_check: _typing.Union[_typing.Callable[[], None], None] = None,
         reuse_only: bool = False,
+        max_cache_bytes: int = 0,
+        preview=None,
     ) -> MaterializedS3Dataset:
         source.validate()
         if (source.kind != "dataset" or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}", source.format)
@@ -89,6 +95,8 @@ class S3DatasetMaterializer:
         if cancel_check:
             cancel_check()
         _require_plain_path(entry)
+        if preview is not None and not entry.exists():
+            entry = preview.directory(self.root) / key
         if reuse_only:
             if not entry.exists():
                 raise S3ArtifactStoreError("S3 dataset copy is not prepared; no download authorized")
@@ -96,6 +104,20 @@ class S3DatasetMaterializer:
         self.root.mkdir(parents=True, exist_ok=True)
         if entry.exists():
             return self._read_entry(entry, expected, source, size_bytes, cancel_check)
+        if max_cache_bytes:
+            # Account for incomplete downloads too. Never evict recovery evidence.
+            required = size_bytes + len(expected)
+            if required > max_cache_bytes or shutil.disk_usage(self.root).free < required:
+                raise S3ArtifactStoreError("S3 staging space unavailable")
+            for directory, children, files in os.walk(self.root, onerror=_raise_walk_error):
+                for name in children:
+                    child = Path(directory) / name
+                    if child.is_symlink() or is_reparse_point(child):
+                        raise S3ArtifactStoreError("linked S3 cache directory")
+                for name in files:
+                    required += (Path(directory) / name).lstat().st_size
+                    if required > max_cache_bytes:
+                        raise S3ArtifactStoreError("S3 cache quota exhausted")
         temporary = Path(tempfile.mkdtemp(prefix=".pending-", dir=self.root))
         try:
             self.store.download_file(source.uri, temporary / payload_name,

@@ -1,5 +1,7 @@
 # DSNNML API 接入总规范
 
+**0.1.17 后端对象存储接入**：先看[MinIO 训练与交付闭环](MinIO训练与交付闭环.md)。查询 GET /capabilities/devices 的 s3_routes，用完整订单预检；需要远端文件的订单必须声明 publication_required=true。不得以训练成功代替发布成功或业务验收。下文的预备模式和历史验收不扩展该范围。
+
 **外部接入从这里开始**：[职责分工](#1-接口与职责边界) → [接口顺序](#3-接口地图与使用顺序) → [CNN 请求示例](#4-普通-cnn-生产闭环可复用的请求示例) → [状态、事件与下载](#5-状态事件下载与错误)。查字段见 [HTTP 索引](api/HTTP_API_REFERENCE.md) 和 [OpenAPI](api/openapi.json)；推理见 [gRPC / SDK](#7-grpc--sdk-对外推理)。
 
 先调用 `POST /production-orders/validate`，仅在 `valid=true` 且 `submission_ready=true` 时提交同一份请求。以返回的 `job_id` 查询 `GET /jobs/{job_id}`；202 不是训练成功。恢复被拒时保留来源和错误，不自动重训。下列带日期的条目是专项证据，不是操作步骤；[当前队列](当前推进计划-20261124.md)优先。
@@ -517,7 +519,7 @@ FieldSurrogate及其它组合恢复按各自合同执行，不将CNN规则机械
 
 Linux gRPC约束仍适用：独立服务及验收入口在初始化前显式设置`GRPC_ENABLE_FORK_SUPPORT=0`；冲突配置或已导入gRPC时拒绝，SDK导入不改宿主环境。子进程仅支持spawn或fork后立即exec；外部后端负责宿主启动顺序、单活持久目录及安全网关，这不开放Linux TPE执行。[启动与会话恢复说明](../dsnnml/inference/README.md#linux-启动约束2026-10-30)。
 
-Shape入口选择见[架构能力对照](模型架构设计能力对照.md#0-当前shape覆盖矩阵graph-03收尾2026-10-25)：单模型走`/model-architectures/infer-shapes`，实际固定组合/模板/约束走`/model-graphs/infer-shapes`，完整生产单走`/production-orders/validate`。前两者是声明尺寸的纯解释，后一者会检查真实数据/受控来源；不能互相当作生产权限证明。API当前134操作/251Schema；ResNet-18 复用单模型与整单预检接口，不新增路由。
+Shape入口选择见[架构能力对照](模型架构设计能力对照.md#0-当前shape覆盖矩阵graph-03收尾2026-10-25)：单模型走`/model-architectures/infer-shapes`，实际固定组合/模板/约束走`/model-graphs/infer-shapes`，完整生产单走`/production-orders/validate`。前两者是声明尺寸的纯解释，后一者会检查真实数据/受控来源；不能互相当作生产权限证明。API当前134操作/252Schema；ResNet-18 复用单模型与整单预检接口，不新增路由。
 
 更新：2026-11-03。对象：外部后端、前端、数据工程和联调测试。
 

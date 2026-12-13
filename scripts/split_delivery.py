@@ -261,6 +261,7 @@ def release(preparation, plan_pin, env, env_pin, output, *, baseline_release=Non
         "Dockerfile.application",
         "compose.offline.yaml",
         "compose.offline.gpu.yaml",
+        "compose.offline.s3.yaml",
         "offline.env.example",
         "start-offline.sh",
     ):

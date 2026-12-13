@@ -139,6 +139,14 @@ class ProductionOrderRepository:
     def _valid_id(value: str) -> bool:
         return _SAFE_ID.fullmatch(value) is not None
 
+    def has_submission(self, order_id, idempotency_key):
+        """Read-only precheck; reserve() remains the atomic identity decision."""
+        with closing(self._connect()) as connection:
+            return connection.execute(
+                "SELECT 1 FROM production_orders WHERE order_id = ? OR (idempotency_key <> '' AND idempotency_key = ?) LIMIT 1",
+                (order_id, idempotency_key or ""),
+            ).fetchone() is not None
+
     def reserve(
         self,
         *,

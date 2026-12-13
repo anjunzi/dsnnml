@@ -1,0 +1,86 @@
+{
+  "name": "Minimal LSTMBlackbox smoke test",
+  "recipe_snapshot": {
+    "schema_version": "1.0",
+    "graph_id": "blackbox-lstm-v1",
+    "name": "发动机时序黑匣",
+    "training_mode": "staged",
+    "nodes": [
+      {
+        "node_id": "network",
+        "component": "LSTMBlackbox",
+        "kind": "neural_network",
+        "trainable": true,
+        "input_ports": [
+          "training_data"
+        ],
+        "output_ports": [
+          "predictions"
+        ],
+        "parameters": {
+          "input_variables": [
+            "N1",
+            "N2",
+            "Wf",
+            "P3",
+            "T3",
+            "P_inlet",
+            "T_inlet"
+          ],
+          "output_variables": [
+            "F",
+            "SFC",
+            "T4"
+          ],
+          "hidden_dims": [
+            8
+          ],
+          "attention_heads": 1,
+          "seq_len": 4,
+          "stride": 4,
+          "dropout": 0,
+          "epochs": 1,
+          "batch_size": 4,
+          "lr": 0.001,
+          "early_stopping_patience": 2,
+          "train_ratio": 0.7,
+          "val_ratio": 0.15,
+          "test_ratio": 0.15
+        }
+      }
+    ],
+    "output_node": "network",
+    "metadata": {
+      "scenario": "blackbox"
+    }
+  },
+  "data_bindings": {
+    "network.training_data": {
+      "artifact_id": "minimal-lstm-blackbox-v1",
+      "uri": "s3://dsnnml/datasets/lstm_training_minimal.parquet?versionId=REPLACE_AFTER_UPLOAD",
+      "kind": "dataset",
+      "format": "parquet",
+      "checksum": "sha256:7744acb8bc4256a4f5b6367bfcea405f0dffa445160278580900e741d2c97dbd",
+      "version": "v1",
+      "metadata": {
+        "rows": 27,
+        "input_columns": 7,
+        "output_columns": 3,
+        "synthetic": true,
+        "size_bytes": 7875,
+        "contract_id": "timeseries-supervised-v1"
+      }
+    }
+  },
+  "acceptance_criteria": [],
+  "created_by": "dsnnml-sample-generator",
+  "device": "cpu",
+  "requested_delivery_format": "onnx",
+  "idempotency_key": "minio-example-LSTMBlackbox-replace-per-order",
+  "delivery_options": {
+    "onnx_simplify": false,
+    "fmu_readiness_check": false
+  },
+  "initialization_policy": "fresh",
+  "publication_required": true
+}
