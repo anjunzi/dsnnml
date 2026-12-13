@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "catalog_revision": "PAIR-20261213.4",
+  "label_kind": "release_and_environment_embedded_versions",
+  "production_approved": false,
+  "environment": {
+    "delivery_version": "ENV-PY38-LINUX-AMD64-20261213.3",
+    "archive": "dsnnml-environment.zip",
+    "sha256": "c8da8f08cf86a44f81a2bc5dcee315ef9c834428ca859a93650847f73e1ed98e",
+    "size_bytes": 3306917372,
+    "manifest_sha256": "e8290fb19d6bae814aad4fbf6bdc7f43a784c1e28ea1bb0e287bbc9fbfe2486b",
+    "checksum_table_sha256": "f34c8bb9e23ab5d924f0806ca726ff00c2fc3ac1b2ac7c6d8cfc08636e49903f",
+    "python": "3.8.20",
+    "platform": "linux/amd64",
+    "variants": [
+      "cpu",
+      "gpu_cuda121"
+    ],
+    "image_ids": {
+      "cpu": "sha256:9f1553a2e6cab27a5e5594799fcd2151c1135b9d3efbd09625904264eeef089d",
+      "gpu": "sha256:52a98c2cf75327ca823b2de7e93f65f7895fbd7d390de241b7bbb2b657bf917b"
+    },
+    "features": [
+      "grpc",
+      "optuna",
+      "s3"
+    ],
+    "dependency_inputs": {
+      "cpu": "ff0187a2aaf4ff50a96b1eb8297cbbb6ffd059fecfcbebaa0a8558727c06be8f",
+      "cuda": "b5e227404cb45cd618fd257ff260f106477c6a22e30dd91e6fbc85cbcbaa0a0e",
+      "cuda_lock": "1543343f3c9f9fa039c85cd3473907cf0f9583416c73906d3edbef1b9938e430"
+    }
+  },
+  "release": {
+    "delivery_version": "REL-0.1.18-20261213.4",
+    "archive": "dsnnml-release.zip",
+    "sha256": "e893387a00e567e8f6f7607171cab2c4b0fadbbf1034a76ab5471930ecc4ad01",
+    "size_bytes": 57550596,
+    "manifest_sha256": "1a73ec5258fdb11cbd1bb5d596e5a9da54538c87277ead2348481a94412c0e60",
+    "checksum_table_sha256": "8ebde17f60ddce5d46853507ff3e57da5fece1eabc57e82c89aee6224e9323e2",
+    "package_version": "0.1.18",
+    "source_commit": "d3549253d6ef9a9aee75167b7b29f93b803415bc",
+    "requires_environment_version": "ENV-PY38-LINUX-AMD64-20261213.3",
+    "requires_environment_manifest_sha256": "e8290fb19d6bae814aad4fbf6bdc7f43a784c1e28ea1bb0e287bbc9fbfe2486b",
+    "source_manifest_sha256": "f599c43a16968a0bb2986b316b0c98b4ffc53ab05e5b9693a72fbcd24d732f25",
+    "wheel_sha256": "fd8b001caff3eda8194e0bea2854285de25c8a34a68e8d1c8a2876e939ddcb8c"
+  },
+  "plan_sha256": "1426d3cf7c1dc1681a9c808d59a04408b58904fda7e5d8ff9d1445dcb4f73a2b",
+  "contract_sha256": "7e4825531d997af158ae5125b13be20d026356458251af3019c95371e3214ebb",
+  "transport_commit": "d3549253d6ef9a9aee75167b7b29f93b803415bc",
+  "current_delivery": {
+    "status": "controlled_candidate_pending_independent_review",
+    "scope": "WSL2 Ubuntu 20.04.4 amd64, Python 3.8.20; trusted offline inputs only",
+    "environment_archive_path": "dist/offline-split-20261213-4/dsnnml-environment.zip",
+    "release_archive_path": "dist/offline-split-20261213-4/dsnnml-release.zip",
+    "production_approved": false,
+    "backend_minio_verified": false,
+    "gpu_direct_s3": true,
+    "gpu_s3_scope": [
+      "LSTMBlackbox",
+      "FieldSurrogate",
+      "PODReducer -> GNNTopologyModel -> PODDecoder"
+    ],
+    "release_only_update": true,
+    "prior_registry": "DELIVERY_VERSIONS_20261213_3.json",
+    "acceptance_report": "交付核对-20261213-4.md",
+    "application_image_ids": {
+      "cpu": "sha256:98be77e75ccfc4b88c10069b9e51914bce3d0ccc06e795c5fc21cecb6d3296db",
+      "gpu": "sha256:750881633d8032e8676119ce2b35ad9f11d8b0fba1ec7e1ed8b92a4f01e29f2f"
+    },
+    "sample_manifest_sha256": "01d0083b7247242efc9b3c02631ae5fddb03a60af1399f54e65b87265874aee9",
+    "sample_models": 22,
+    "components": 18,
+    "onnx_runtime": "cpu",
+    "ort_cuda_sdk_included": false,
+    "reuse_report_sha256": "4da5e877ecbca3bade043062809c6cff11a4b334bd5f0ab99167424a68d548a5",
+    "validation": {
+      "scope": "local_offline_wsl2_final_images",
+      "passed": true,
+      "runtime_receipt_suites": 6,
+      "runtime_receipt_tests": 54,
+      "additional_cpu_recovery_tests": 6,
+      "skipped": 0,
+      "minio_compose_devices": [
+        "cpu",
+        "cuda:0"
+      ],
+      "minio_cpu_initial_disconnect": "RemoteProtocolError; original full serial replay passed; cause not established",
+      "evidence_sha256": {
+        "accepted.json": "361e55dbe5525c7f324ee3dde5871608efae4792fdebb77a746163f75e96c859",
+        "qa-cpu-cpu/verification.json": "7ce9015ce2eaec5e577edf5b1378689a015577892a8126d66adb1f222b5b5609",
+        "minio-cpu-attempt1.json": "07c967323d4f33293c08ab6b36ff87caa58750cdf615711b61cf815fda0ce346",
+        "minio-cpu.json": "5057d99eb1500f185e36fae7308fce8a409149d0f300e39bf8b405b6c59a61b3",
+        "minio-gpu.json": "189c519784a76b0b48034cda1324296cd7569f3fc7ad8851ff9e68f6c788acb7"
+      }
+    }
+  },
+  "environment_plan_sha256": "558d84c1f41f5b738ef33de048eba7464fe629579173b98a7251e33d9eb66bec"
+}
