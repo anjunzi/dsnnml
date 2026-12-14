@@ -1,9 +1,9 @@
 DSNNML 0.1.18 本次离线配对（linux/amd64，Python 3.8.20）
 环境包 dsnnml-environment.zip：ENV-PY38-LINUX-AMD64-20261213.3
-服务包 dsnnml-release.zip：REL-0.1.18-20261213.5
+服务包 dsnnml-release.zip：REL-0.1.18-20261214.1
 
 只传以上两份。环境包内含 CPU 和 CUDA 12.1 运行环境，选择其一构建服务。
-封包后由交付方独立传递 DELIVERY_VERSIONS_20261213_5.json 及核对单；
+封包后由交付方独立传递 DELIVERY_VERSIONS_20261214_1.json 及核对单；
 核对两个 ZIP 和两份 SHA256SUMS 的 SHA-256 后，按 release/README.md 执行。
 包内旧登记、验收历史及示例摘要不能用于核验本次两包。没有新登记或摘要不符时停止。
 仅限受控环境和可信输入，版本标识不代表独立批准或正式部署。

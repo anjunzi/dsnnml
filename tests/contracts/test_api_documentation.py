@@ -48,6 +48,10 @@ def test_tpe_orders_explain_local_data_and_forbid_publication(current_api):
     for name in ("TPEOrderSubmit", "SeededTPEOrderSubmit", "MultiTPEOrderSubmit"):
         fields = schemas[name]["properties"]
         assert fields["publication_required"]["const"] is False
+        assert "data_bindings" in schemas[name]["required"]
+        assert fields["data_bindings"]["minProperties"] == fields["data_bindings"]["maxProperties"] == 1
+        assert not {"training_control", "initialization_source"} & set(fields)
+        assert fields["delivery_options"]["maxProperties"] == 0
         binding = fields["data_bindings"]["description"]
         assert "grid-supervised-v1" in binding and "本地" in binding
         assert "publication_required=true" not in binding

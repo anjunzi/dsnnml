@@ -17,8 +17,12 @@ from tests.service.test_sac_candidate_restart_fence import _failed_candidate
 from tests.service.test_sac_simulation import wait
 
 
-@pytest.mark.parametrize("family", ["preset", "designed"])
-def test_candidate_retry_without_launch_journal_is_refused_without_backfill(tmp_path, monkeypatch, family):
+@pytest.mark.parametrize("family,fault", [
+    ("preset", "journal"), ("designed", "journal"),
+    pytest.param("preset", "legacy", marks=pytest.mark.skipif(sys.platform != "linux", reason="Linux tree")),
+    pytest.param("designed", "receipt", marks=pytest.mark.skipif(sys.platform != "linux", reason="Linux tree")),
+])
+def test_candidate_retry_without_launch_journal_is_refused_without_backfill(tmp_path, monkeypatch, family, fault):
     jobs, _, source, _ = _failed_candidate(tmp_path, family, monkeypatch)
     body = dict(idempotency_key="missing-stop-proof")
     with TestClient(create_app(jobs_dir=jobs)) as api:
@@ -26,6 +30,13 @@ def test_candidate_retry_without_launch_journal_is_refused_without_backfill(tmp_
         assert preview.status_code == 200 and preview.json()["eligible"], preview.text
 
     def remove_journal(run):
+        if fault != "journal":
+            entry, = run["ordinary_launch_authority"]["processes"].values()
+            if fault == "legacy":
+                del entry["sac_tree"]
+            else:
+                entry["sac_tree"]["receipt"]["reaped"] += 1
+            return
         run.pop("ordinary_launch_authority", None)
         run.pop("ordinary_launch_required", None)
 

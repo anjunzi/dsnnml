@@ -44,12 +44,31 @@ def local_targets(path, content):
     return []
 
 
+def current_guide_errors(name, content, read):
+    """Check active cross-references, not dated acceptance logs or arbitrary HTML IDs."""
+    if name == "design/S3生产输入接入指南.md":
+        lead = "\n".join(content.splitlines()[:4])
+        if "交付版本.txt" not in lead or re.search(r"20\d{6}\.\d+", lead):
+            yield "S3 指南须引用交付版本.txt，不得复制修订号"
+    if name == "design/API接入总规范.md":
+        for target in local_targets(Path(name), content):
+            path, _, anchor = target.partition("#")
+            if path == "../benchmark/cifar100/README.md" and anchor:
+                headings = re.findall(r"^#+ (.+)$", read(path[3:]), re.M)
+                slugs = {re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-") for title in headings}
+                if unquote(anchor) not in slugs:
+                    yield target
+
+
 def audit(paths):
     errors = []
     for path in paths:
         if not path.exists() or path.suffix == ".xlsx":
             continue
         content = path.read_text(encoding="utf-8-sig")
+        name = path.relative_to(ROOT).as_posix()
+        for issue in current_guide_errors(name, content, lambda p: (ROOT / p).read_text(encoding="utf-8-sig")):
+            errors.append((name, issue))
         if path.suffix == ".json":
             try:
                 json.loads(content)
@@ -84,7 +103,15 @@ def audit_release(path):
         for name in sorted(names):
             if not name.endswith((".md", ".html")):
                 continue
-            for link in local_targets(Path(name), archive.read(name).decode("utf-8-sig")):
+            content = archive.read(name).decode("utf-8-sig")
+            if name.startswith("release/source/"):
+                def read_source(relative):
+                    entry = "release/source/" + relative
+                    return archive.read(entry).decode("utf-8-sig") if entry in names else ""
+
+                for issue in current_guide_errors(name[len("release/source/"):], content, read_source):
+                    errors.append((name, issue))
+            for link in local_targets(Path(name), content):
                 target = link.strip().strip("<>")
                 if target.startswith(("/", "http:", "https:", "mailto:", "javascript:", "data:", "file:")):
                     continue

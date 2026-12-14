@@ -8575,11 +8575,14 @@
           },
           "data_bindings": {
             "description": "按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。",
+            "maxProperties": 1,
+            "minProperties": 1,
             "title": "Data Bindings",
             "type": "object"
           },
           "delivery_options": {
             "description": "仅允许空对象；TPE不接受通用ONNX简化/FMU就绪选项，不静默丢弃这些字段",
+            "maxProperties": 0,
             "title": "Delivery Options",
             "type": "object"
           },
@@ -8606,17 +8609,6 @@
             ],
             "title": "Initialization Policy",
             "type": "string"
-          },
-          "initialization_source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OnnxInitializationSource"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "仅import_onnx必填：node_id及完整服务登记artifact；无包装contract=onnx-cnn-initialization-v1配identity_preserve_source_semantics；网格固定统计contract=onnx-cnn-normalized-initialization-v1、展平固定统计contract=onnx-cnn-flat-normalized-initialization-v1均配fixed_source_constants。布局选择仅用于登记，订单不另传布局；禁止任意路径/统计替换或与fresh/incremental/HPO混用"
           },
           "name": {
             "description": "生产单显示名称",
@@ -8648,22 +8640,12 @@
             "description": "必须显式要求ONNX交付；不支持FMU或bundle",
             "title": "Requested Delivery Format",
             "type": "string"
-          },
-          "training_control": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CNNTrainingControl"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "可选独立CNN学习率控制；省略为普通训练，显式null拒绝。仅Windows默认thread管理器/受监督节点、CPU/ONNX且已配置可信策略与维护者资格清单时可用；先查询/capabilities/cnn-training-control。重新训练使用新Run/预算。失败恢复支持完整epoch续训或训练完成后的仅交付；逐次重验资格、检查点及同根剩余预算，不重置预算，预检不是执行许可。"
           }
         },
         "required": [
           "name",
           "recipe_snapshot",
+          "data_bindings",
           "order_id",
           "requested_delivery_format",
           "idempotency_key"
@@ -12462,11 +12444,14 @@
           },
           "data_bindings": {
             "description": "按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。",
+            "maxProperties": 1,
+            "minProperties": 1,
             "title": "Data Bindings",
             "type": "object"
           },
           "delivery_options": {
             "description": "仅允许空对象；TPE不接受通用ONNX简化/FMU就绪选项，不静默丢弃这些字段",
+            "maxProperties": 0,
             "title": "Delivery Options",
             "type": "object"
           },
@@ -12493,17 +12478,6 @@
             ],
             "title": "Initialization Policy",
             "type": "string"
-          },
-          "initialization_source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OnnxInitializationSource"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "仅import_onnx必填：node_id及完整服务登记artifact；无包装contract=onnx-cnn-initialization-v1配identity_preserve_source_semantics；网格固定统计contract=onnx-cnn-normalized-initialization-v1、展平固定统计contract=onnx-cnn-flat-normalized-initialization-v1均配fixed_source_constants。布局选择仅用于登记，订单不另传布局；禁止任意路径/统计替换或与fresh/incremental/HPO混用"
           },
           "name": {
             "description": "生产单显示名称",
@@ -12535,22 +12509,12 @@
             "description": "必须显式要求ONNX交付；不支持FMU或bundle",
             "title": "Requested Delivery Format",
             "type": "string"
-          },
-          "training_control": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CNNTrainingControl"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "可选独立CNN学习率控制；省略为普通训练，显式null拒绝。仅Windows默认thread管理器/受监督节点、CPU/ONNX且已配置可信策略与维护者资格清单时可用；先查询/capabilities/cnn-training-control。重新训练使用新Run/预算。失败恢复支持完整epoch续训或训练完成后的仅交付；逐次重验资格、检查点及同根剩余预算，不重置预算，预检不是执行许可。"
           }
         },
         "required": [
           "name",
           "recipe_snapshot",
+          "data_bindings",
           "order_id",
           "requested_delivery_format",
           "idempotency_key"
@@ -14079,11 +14043,14 @@
           },
           "data_bindings": {
             "description": "按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。",
+            "maxProperties": 1,
+            "minProperties": 1,
             "title": "Data Bindings",
             "type": "object"
           },
           "delivery_options": {
             "description": "仅允许空对象；TPE不接受通用ONNX简化/FMU就绪选项，不静默丢弃这些字段",
+            "maxProperties": 0,
             "title": "Delivery Options",
             "type": "object"
           },
@@ -14110,17 +14077,6 @@
             ],
             "title": "Initialization Policy",
             "type": "string"
-          },
-          "initialization_source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OnnxInitializationSource"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "仅import_onnx必填：node_id及完整服务登记artifact；无包装contract=onnx-cnn-initialization-v1配identity_preserve_source_semantics；网格固定统计contract=onnx-cnn-normalized-initialization-v1、展平固定统计contract=onnx-cnn-flat-normalized-initialization-v1均配fixed_source_constants。布局选择仅用于登记，订单不另传布局；禁止任意路径/统计替换或与fresh/incremental/HPO混用"
           },
           "name": {
             "description": "生产单显示名称",
@@ -14152,22 +14108,12 @@
             "description": "必须显式要求ONNX交付；不支持FMU或bundle",
             "title": "Requested Delivery Format",
             "type": "string"
-          },
-          "training_control": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CNNTrainingControl"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "可选独立CNN学习率控制；省略为普通训练，显式null拒绝。仅Windows默认thread管理器/受监督节点、CPU/ONNX且已配置可信策略与维护者资格清单时可用；先查询/capabilities/cnn-training-control。重新训练使用新Run/预算。失败恢复支持完整epoch续训或训练完成后的仅交付；逐次重验资格、检查点及同根剩余预算，不重置预算，预检不是执行许可。"
           }
         },
         "required": [
           "name",
           "recipe_snapshot",
+          "data_bindings",
           "order_id",
           "requested_delivery_format",
           "idempotency_key"

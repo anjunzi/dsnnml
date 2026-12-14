@@ -5032,13 +5032,11 @@ Preserve the ordinary order fields; compilation remains separately required.
 | 字段 | 必填 | 类型 | 限制/默认 | 中文说明 / 源码描述 |
 |---|---|---|---|---|
 | `publication_required` | 否 | boolean | const=false; default=false | TPE 仅支持本地交付；请省略此字段或传 false，不支持要求回存到 S3。 |
-| `training_control` | 否 | CNNTrainingControl / null | — | 可选独立CNN学习率控制；省略为普通训练，显式null拒绝。仅Windows默认thread管理器/受监督节点、CPU/ONNX且已配置可信策略与维护者资格清单时可用；先查询/capabilities/cnn-training-control。重新训练使用新Run/预算。失败恢复支持完整epoch续训或训练完成后的仅交付；逐次重验资格、检查点及同根剩余预算，不重置预算，预检不是执行许可。 |
 | `initialization_policy` | 否 | string | enum=["runtime_policy", "fresh"]; default="runtime_policy" | 仅普通新单初始化，不接受外部ONNX继承或增量候选搜索 |
-| `initialization_source` | 否 | OnnxInitializationSource / null | — | 仅import_onnx必填：node_id及完整服务登记artifact；无包装contract=onnx-cnn-initialization-v1配identity_preserve_source_semantics；网格固定统计contract=onnx-cnn-normalized-initialization-v1、展平固定统计contract=onnx-cnn-flat-normalized-initialization-v1均配fixed_source_constants。布局选择仅用于登记，订单不另传布局；禁止任意路径/统计替换或与fresh/incremental/HPO混用 |
 | `delivery_options` | 否 | object | — | 仅允许空对象；TPE不接受通用ONNX简化/FMU就绪选项，不静默丢弃这些字段 |
 | `name` | 是 | string | — | 生产单显示名称 |
 | `recipe_snapshot` | 是 | object | — | 提交时冻结的 ModelGraph/配方快照；后续运行不得原地修改 |
-| `data_bindings` | 否 | object | — | 按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。 |
+| `data_bindings` | 是 | object | — | 按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。 |
 | `acceptance_criteria` | 否 | array<AcceptanceCriterionSubmit> | — | 验收规则快照：仅接受 v2 规则数组；省略或 [] 表示未申请验收且不可发布。非空时至少一条必选 end_to_end 规则；不接受旧对象或 null |
 | `created_by` | 否 | string | default="" | 外部平台提交人标识；用于审计，不用于算法计算 |
 | `order_id` | 是 | string | minLength=1; maxLength=128; pattern="^[A-Za-z0-9][A-Za-z0-9._-]*$" | 必填稳定生产单ID；TPE不会为重复请求重新随机生成订单身份 |
@@ -5806,13 +5804,11 @@ Root only; no retry request, route or operator enablement is implied.
 | 字段 | 必填 | 类型 | 限制/默认 | 中文说明 / 源码描述 |
 |---|---|---|---|---|
 | `publication_required` | 否 | boolean | const=false; default=false | TPE 仅支持本地交付；请省略此字段或传 false，不支持要求回存到 S3。 |
-| `training_control` | 否 | CNNTrainingControl / null | — | 可选独立CNN学习率控制；省略为普通训练，显式null拒绝。仅Windows默认thread管理器/受监督节点、CPU/ONNX且已配置可信策略与维护者资格清单时可用；先查询/capabilities/cnn-training-control。重新训练使用新Run/预算。失败恢复支持完整epoch续训或训练完成后的仅交付；逐次重验资格、检查点及同根剩余预算，不重置预算，预检不是执行许可。 |
 | `initialization_policy` | 否 | string | enum=["runtime_policy", "fresh"]; default="runtime_policy" | 仅普通新单初始化，不接受外部ONNX继承或增量候选搜索 |
-| `initialization_source` | 否 | OnnxInitializationSource / null | — | 仅import_onnx必填：node_id及完整服务登记artifact；无包装contract=onnx-cnn-initialization-v1配identity_preserve_source_semantics；网格固定统计contract=onnx-cnn-normalized-initialization-v1、展平固定统计contract=onnx-cnn-flat-normalized-initialization-v1均配fixed_source_constants。布局选择仅用于登记，订单不另传布局；禁止任意路径/统计替换或与fresh/incremental/HPO混用 |
 | `delivery_options` | 否 | object | — | 仅允许空对象；TPE不接受通用ONNX简化/FMU就绪选项，不静默丢弃这些字段 |
 | `name` | 是 | string | — | 生产单显示名称 |
 | `recipe_snapshot` | 是 | object | — | 提交时冻结的 ModelGraph/配方快照；后续运行不得原地修改 |
-| `data_bindings` | 否 | object | — | 按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。 |
+| `data_bindings` | 是 | object | — | 按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。 |
 | `acceptance_criteria` | 否 | array<AcceptanceCriterionSubmit> | — | 验收规则快照：仅接受 v2 规则数组；省略或 [] 表示未申请验收且不可发布。非空时至少一条必选 end_to_end 规则；不接受旧对象或 null |
 | `created_by` | 否 | string | default="" | 外部平台提交人标识；用于审计，不用于算法计算 |
 | `order_id` | 是 | string | minLength=1; maxLength=128; pattern="^[A-Za-z0-9][A-Za-z0-9._-]*$" | 必填稳定生产单ID；TPE不会为重复请求重新随机生成订单身份 |
@@ -6046,13 +6042,11 @@ Reuse order fields, with explicit supported TPE differences.
 | 字段 | 必填 | 类型 | 限制/默认 | 中文说明 / 源码描述 |
 |---|---|---|---|---|
 | `publication_required` | 否 | boolean | const=false; default=false | TPE 仅支持本地交付；请省略此字段或传 false，不支持要求回存到 S3。 |
-| `training_control` | 否 | CNNTrainingControl / null | — | 可选独立CNN学习率控制；省略为普通训练，显式null拒绝。仅Windows默认thread管理器/受监督节点、CPU/ONNX且已配置可信策略与维护者资格清单时可用；先查询/capabilities/cnn-training-control。重新训练使用新Run/预算。失败恢复支持完整epoch续训或训练完成后的仅交付；逐次重验资格、检查点及同根剩余预算，不重置预算，预检不是执行许可。 |
 | `initialization_policy` | 否 | string | enum=["runtime_policy", "fresh"]; default="runtime_policy" | 仅普通新单初始化，不接受外部ONNX继承或增量候选搜索 |
-| `initialization_source` | 否 | OnnxInitializationSource / null | — | 仅import_onnx必填：node_id及完整服务登记artifact；无包装contract=onnx-cnn-initialization-v1配identity_preserve_source_semantics；网格固定统计contract=onnx-cnn-normalized-initialization-v1、展平固定统计contract=onnx-cnn-flat-normalized-initialization-v1均配fixed_source_constants。布局选择仅用于登记，订单不另传布局；禁止任意路径/统计替换或与fresh/incremental/HPO混用 |
 | `delivery_options` | 否 | object | — | 仅允许空对象；TPE不接受通用ONNX简化/FMU就绪选项，不静默丢弃这些字段 |
 | `name` | 是 | string | — | 生产单显示名称 |
 | `recipe_snapshot` | 是 | object | — | 提交时冻结的 ModelGraph/配方快照；后续运行不得原地修改 |
-| `data_bindings` | 否 | object | — | 按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。 |
+| `data_bindings` | 是 | object | — | 按 <节点ID>.training_data 绑定本地 grid-supervised-v1 NPZ 的 ArtifactRef，提供 file URI 和文件 SHA-256 校验和。TPE 不接受 S3 输入或回存。 |
 | `acceptance_criteria` | 否 | array<AcceptanceCriterionSubmit> | — | 验收规则快照：仅接受 v2 规则数组；省略或 [] 表示未申请验收且不可发布。非空时至少一条必选 end_to_end 规则；不接受旧对象或 null |
 | `created_by` | 否 | string | default="" | 外部平台提交人标识；用于审计，不用于算法计算 |
 | `order_id` | 是 | string | minLength=1; maxLength=128; pattern="^[A-Za-z0-9][A-Za-z0-9._-]*$" | 必填稳定生产单ID；TPE不会为重复请求重新随机生成订单身份 |

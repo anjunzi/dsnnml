@@ -86,8 +86,10 @@ curl -fsS -H "@$auth" "$base/jobs/$job"
 **写权限失效时不要先重启容器。** 停止新接单，等待当前上传结束。运维可恢复原权限，或仅更新已挂载 backend.json 的 writer 字段（保持原文件挂载可见、读身份和令牌不变）。每次发布、仅发布重试准入和执行会重新读写入凭据，目标始终由原配置摘要约束；错误文件不会退回旧权限。客户端不可在请求中提供新凭据。普通 Compose 重启可能改变 PID/挂载命名空间；无法证明原进程已停止时，重试应返回 409，保留原任务和部分对象，联系维护者。终态幂等查询与失败续接不是同一种操作。
 
 - 401 先检查服务令牌。S3_INPUT_NOT_READY 检查对象版本、摘要、大小、合同、读权限、CA 与缓存余量；S3_PUBLICATION_NOT_AVAILABLE 检查输出配置、模型图、设备和初始化方式。两者均不应通过切换到本地或 CPU 绕过。
-- 若发布失败，保留任务卷、缓存、输出配置、部分版本和来源。恢复权限后，先 POST /jobs/{job_id}/retry/validate，发布专用预检提示 S3_PUBLICATION_RETRY_RECHECK_REQUIRED 时须由真实 retry 校验。示例：
+- 若发布失败，保留任务卷、缓存、输出配置、部分版本和来源。恢复权限后，先 POST /jobs/{job_id}/retry/validate（必须发送 JSON 请求体，使用与 retry 相同的幂等键；不要发送空请求），发布专用预检提示 S3_PUBLICATION_RETRY_RECHECK_REQUIRED 时须由真实 retry 校验。示例：
 ```bash
+curl -fsS -H "@$auth" -H 'Content-Type: application/json' -d '{"idempotency_key":"retry-001"}' "$base/jobs/$job/retry/validate"
+# 人工确认预检结果属于可继续核验的情况后，再按原键提交：
 curl -fsS -H "@$auth" -H 'Content-Type: application/json' -d '{"idempotency_key":"retry-001"}' "$base/jobs/$job/retry"
 ```
 - 查询返回的新 job_id；仅发布恢复须见 publication_only=true、source_run_id 指向原始产物，已登记对象版本不变。若不具备可恢复发布意图或缺少停止证据，不得自动 fresh。训练中断另按该执行器检查点和同宿主停止证明判定。

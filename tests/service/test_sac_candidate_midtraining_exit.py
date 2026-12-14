@@ -1,20 +1,26 @@
 """Existing HTTP recovery after real owner exit at a complete SAC episode."""
 import hashlib
+import json
+import os
+import signal
 import sys
 from multiprocessing.process import BaseProcess
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from dsnnml.service.app import create_app
+from tests.service.owned_process_support import _await, _observe_node
 from tests.service.test_combination_service_exit import _interrupt
 from tests.service.test_managed_sac_candidate_lifecycle import inputs
 from tests.service.test_sac_simulation import wait
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="real Linux owner and node exit")
-@pytest.mark.parametrize("family", ["preset", "designed"])
-def test_candidate_midtraining_owner_exit_resumes_first_complete_episode(tmp_path, family):
+@pytest.mark.parametrize("family,session", [
+    ("preset", None), ("designed", None), ("preset", "inherited"), ("designed", "isolated")])
+def test_candidate_midtraining_owner_exit_resumes_first_complete_episode(tmp_path, family, session, monkeypatch):
     training, request = inputs(tmp_path, family)
     jobs = tmp_path / "jobs"
     with TestClient(create_app(jobs_dir=jobs)) as api:
@@ -22,8 +28,35 @@ def test_candidate_midtraining_owner_exit_resumes_first_complete_episode(tmp_pat
         assert created.status_code == 202, created.text
         parent = created.json()["job_id"]
         assert wait(api, parent)["status"] == "succeeded"
-    source = _interrupt(tmp_path / "exit", jobs, request, "thread", 1,
-                        endpoint=f"/jobs/{parent}/sac-candidates")
+    gate = tmp_path / "exit"
+    observed = []
+
+    def pin_children(node):
+        children = [json.loads((gate / f"descendant-{i}.json").read_text()) for i in (1, 2)]
+        assert children[0]["parent"] == children[1]["pid"] and children[1]["parent"] == node["pid"]
+        for child in children:
+            observed.append(_observe_node(child["pid"]))
+
+    try:
+        with monkeypatch.context() as env:
+            if session:
+                env.setenv("DSNNML_TEST_EXIT_DESCENDANTS", "2")
+                env.setenv("DSNNML_TEST_EXIT_DESCENDANT_SESSION", session)
+            source = _interrupt(gate, jobs, request, "thread", 1,
+                                endpoint=f"/jobs/{parent}/sac-candidates",
+                                before_exit=pin_children if session else None)
+        if session:
+            with TestClient(create_app(jobs_dir=jobs)) as api:
+                pre = api.post(f"/jobs/{source}/retry/validate", json={"idempotency_key": "tree-check"})
+                assert pre.status_code == 200
+                if any(alive() for alive, _ in observed):
+                    assert not pre.json()["eligible"], "retry offered with live descendants"
+                assert _await(lambda: all(not alive() for alive, _ in observed), 5)
+    finally:
+        if gate.exists():
+            (gate / "release-descendants").touch()
+        for _, close in observed:
+            close()
     checkpoint = jobs / source / "checkpoints/in_progress"
     original = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in checkpoint.iterdir() if p.is_file()}
     assert original
@@ -45,6 +78,43 @@ def test_candidate_midtraining_owner_exit_resumes_first_complete_episode(tmp_pat
         assert replay.status_code == 202 and replay.json()["job_id"] == target
         assert replay.json()["idempotent_replay"]
     assert all(hashlib.sha256(p.read_bytes()).hexdigest() == digest for p, digest in original.items())
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux supervisor exit")
+def test_supervisor_loss_before_settlement_keeps_checkpoint_but_refuses_retry(tmp_path, monkeypatch):
+    training, request = inputs(tmp_path, "preset")
+    jobs, gate = tmp_path / "jobs", tmp_path / "gate"
+    gate.mkdir()
+    with TestClient(create_app(jobs_dir=jobs)) as api:
+        parent = api.post("/production-orders", json=training).json()["job_id"]
+        assert wait(api, parent)["status"] == "succeeded"
+        with monkeypatch.context() as env:
+            env.setenv("DSNNML_TEST_EXIT_GATE_ROOT", str(gate))
+            env.setenv("DSNNML_TEST_EXIT_GATE_JOBS", str(jobs))
+            env.setenv("DSNNML_TEST_EXIT_GATE_EPOCH", "1")
+            env.setenv("PYTHONPATH", str(Path(__file__).parent / "combination_exit_site")
+                       + os.pathsep + os.environ.get("PYTHONPATH", ""))
+            source = api.post(f"/jobs/{parent}/sac-candidates", json=request).json()["job_id"]
+            assert _await(lambda: (gate / "node.json").exists(), 45)
+            node = json.loads((gate / "node.json").read_text())
+            assert node["run_id"] == source
+            supervisor = node["parent"]
+            assert supervisor > 1 and supervisor != os.getpid()
+            assert os.waitid(os.P_PID, supervisor, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None
+            assert int(Path(f"/proc/{node['pid']}/stat").read_text().rsplit(") ", 1)[1].split()[1]) == supervisor
+            alive, close = _observe_node(node["pid"])
+            try:
+                os.kill(supervisor, signal.SIGKILL)
+                assert _await(lambda: not alive(), 5)
+            finally:
+                (gate / "release-node").touch()
+                close()
+            assert wait(api, source)["status"] == "failed"
+        body = {"idempotency_key": "lost-supervisor"}
+        pre = api.post(f"/jobs/{source}/retry/validate", json=body)
+        assert not pre.json()["eligible"] and pre.json()["issues"][0]["code"] == "RECOVERY_STOP_UNVERIFIED"
+        assert api.post(f"/jobs/{source}/retry", json=body).status_code == 409
+        assert list((jobs / source / "checkpoints/in_progress").glob("*-resume.json"))
 
 
 @pytest.mark.parametrize("family", ["preset", "designed"])

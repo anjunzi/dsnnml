@@ -36,7 +36,8 @@ def test_stable_mapping_preserves_audit_and_does_not_create_identity(tmp_path, m
 @pytest.mark.parametrize("field,value", [("order_id", None), ("idempotency_key", " "), ("name", " "),
     ("device", "cuda:0"), ("requested_delivery_format", "fmu"), ("initialization_policy", "import_onnx"),
     ("delivery_options", {"onnx_simplify": True}), ("delivery_options", {"fmu_readiness_check": False}),
-    ("publication_required", True), ("dispatch_authorized", True)])
+    ("publication_required", True), ("dispatch_authorized", True),
+    ("data_bindings", {}), ("data_bindings", {"other.training_data": {}})])
 def test_unsupported_submission_fields_rejected(tmp_path, field, value):
     raw, _, _ = prepared(tmp_path)
     raw["idempotency_key"] = "stable"
@@ -45,7 +46,7 @@ def test_unsupported_submission_fields_rejected(tmp_path, field, value):
         TPEOrderSubmit.model_validate(raw)
 
 
-@pytest.mark.parametrize("field", ["order_id", "idempotency_key", "requested_delivery_format"])
+@pytest.mark.parametrize("field", ["order_id", "idempotency_key", "requested_delivery_format", "data_bindings"])
 def test_submission_identity_and_delivery_are_not_generated(tmp_path, field):
     raw, _, _ = prepared(tmp_path)
     raw["idempotency_key"] = "stable"

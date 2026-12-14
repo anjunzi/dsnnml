@@ -25,11 +25,30 @@ def test_release_audit_follows_links_from_their_delivered_locations(tmp_path):
     ]
 
 
+def test_release_audit_checks_active_storage_pair_and_resnet_section(tmp_path):
+    from scripts.audit_documentation import audit_release
+
+    path = tmp_path / "wrong-guides.zip"
+    identity = {"release_version": "REL-0.1.18-20261213.5", "environment_version": "ENV-test.3"}
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("release/release-manifest.json", json.dumps({"delivery_identity": identity}))
+        for name in ("README.md", "source/deployment/docker/交付版本.txt"):
+            z.writestr("release/" + name, "REL-0.1.18-20261213.5 ENV-test.3")
+        z.writestr("release/source/design/S3生产输入接入指南.md", "# 接入\n\n使用服务 20261213.4")
+        z.writestr("release/source/design/API接入总规范.md",
+                   "[示例](../benchmark/cifar100/README.md#http-训练与下载仅-linux-cpu-基准)")
+        z.writestr("release/source/benchmark/cifar100/README.md", "## HTTP 训练与下载（Linux CPU 或单卡 CUDA）")
+    assert {name for name, _ in audit_release(path)} == {
+        "release/source/design/S3生产输入接入指南.md", "release/source/design/API接入总规范.md"}
+
+
 def test_current_pair_and_startup_do_not_point_to_retired_packages():
     folder = ROOT / "deployment/docker"
     info = (folder / "交付版本.txt").read_text(encoding="utf-8")
     quick = (folder / "QUICKSTART_OFFLINE.md").read_text(encoding="utf-8")
-    for key in ("ENV-PY38-LINUX-AMD64-20261213.3", "REL-0.1.18-20261213.5"):
+    pins = [line.split("：", 1)[1] for line in info.splitlines() if ".zip：" in line]
+    assert len(pins) == 2 and pins[0].startswith("ENV-") and pins[1].startswith("REL-")
+    for key in pins:
         assert key in info and key in quick
     for name in ("README.md", "deployment/docker/SPLIT_DELIVERY.md"):
         lead = (ROOT / name).read_text(encoding="utf-8").splitlines()[:8]

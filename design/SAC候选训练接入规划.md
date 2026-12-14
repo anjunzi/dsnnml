@@ -1,6 +1,14 @@
 # SAC 候选训练接入规划
 
-## 当前开放缺口：Linux后代停止证明（D157，2026-12-06）
+## Linux 候选停止证明（D157，2026-12-14）
+
+适用范围：本机 Linux、CPU、thread 管理器、预置和自定义 SAC 候选。候选提交、`POST /jobs/{id}/retry/validate` 与 `POST /jobs/{id}/retry` 不增加参数。普通 SAC 新训练和 Windows 执行不变。此改动不开放跨容器或跨主机恢复、维护隔离或删除。
+
+- 每次新启动在原 Run 事务内登记监督者身份，监督者在放行数值进程前持久绑定进程身份、请求摘要和本次启动。服务退出后，由独立监督者回收其受管后代，内核确认无剩余子进程才写入 `linux-sac-candidate-tree-v1` 回执。主服务及 SDK 不修改宿主进程的信号或收养策略。
+- 回执不是单独的恢复许可。预检、受理、排队派发与交付复核仍检查祖先及来源。仅旧直接进程凭据、监督中断无回执、身份不符或回执损坏时，预检 `eligible=false`，提交返回 409 / `RECOVERY_STOP_UNVERIFIED`。保留来源及检查点，不补造凭据、不自动从头训练。训练完成后的候选重试仍复用完整进度。
+- 历史故障的回归入口：`tests/service/test_sac_candidate_midtraining_exit.py`、`tests/service/test_sac_candidate_stop_authority.py`。按[当前执行队列](当前推进计划-20261124.md)区分本机证据与生产审批。
+
+## 历史：原 Linux 后代停止证明缺口（D157，2026-12-06）
 
 **尚未修复，不是通过记录。** 在原候选提交/重试预检HTTP链上，真实训练节点保存第1个完整回合后，合成夹具创建两层有25秒退出上限的后代，再让服务退出。直接节点停止，但两个后代在预检前后仍存活，`POST /jobs/{id}/retry/validate`返回200且`eligible=true`。诊断未提交retry，夹具最后释放后代并核实其退出，不修改真实任务。原失败回执与逐项观察保留在`.artifact-work/p2-d157-descendant-red-linux-20261206.xml`及`p2-d157-descendant-observation-20261206.json`。
 
@@ -8,7 +16,7 @@
 
 单变量对照亦失败：去掉后代的独立会话、保留原进程组后，两个后代在预检前后仍活着且`eligible=true`。第二份证据为`p2-d157-inherited-red-linux-20261206.xml`及`p2-d157-inherited-observation-20261206.json`。两次都是预置候选的真实CPU/HTTP诊断，共2个失败、0个修复通过；两次后代均按夹具释放并核实停止。不据此宣称自定义候选或所有模型都已实际复测；自定义共用实现仅作为受影响范围判断。
 
-### 待确认的更严格恢复合同
+### 历史提案（本次落地范围见页首）
 
 1. 首批仅Linux、CPU、thread管理器的预置/自定义SAC候选，沿用原HTTP接口；新增内部版本化监督合同，不让客户端提供凭据，不扩到任意算法或暂停的Linux TPE。
 2. 服务在放行训练前固定本次启动、请求摘要、Run/订单身份及监督/数值进程身份。独立监督进程复用已有“只回收自身后代”的Linux内核机制；服务退出时继续收尾，不给SDK宿主设置subreaper或信号策略。

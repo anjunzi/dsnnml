@@ -38,7 +38,7 @@ def _host(root, jobs, mode, epoch):
         os._exit(74)
 
 
-def _interrupt(root, jobs, body, mode, epoch, *, batches=0, endpoint="/production-orders"):
+def _interrupt(root, jobs, body, mode, epoch, *, batches=0, endpoint="/production-orders", before_exit=None):
     root.mkdir(parents=True, exist_ok=True)
     (root / "order.json").write_text(json.dumps(body))
     (root / "endpoint.txt").write_text(endpoint)
@@ -66,6 +66,8 @@ def _interrupt(root, jobs, body, mode, epoch, *, batches=0, endpoint="/productio
             if mode == "process":
                 owner_alive, owner_close = _observe_node(node["parent"])
             assert alive(), "fixture node must still be executing before service exit"
+            if before_exit is not None:
+                before_exit(node)
             if mode == "process":
                 assert owner_alive(), "fixture Run owner must still be executing before service exit"
             (root / "exit").touch()

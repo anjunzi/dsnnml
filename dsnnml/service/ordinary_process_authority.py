@@ -203,6 +203,15 @@ def _change(token, role):
                 if entry.get("state") != "bound":
                     raise ValueError("ordinary isolated Run not bound")
                 expected = entry["process"]
+            if role == "sac_guardian":
+                from dsnnml.service.linux_sac_supervision import required
+
+                if not required(record["run"]) or value["mode"] != "thread" or len(value["processes"]) != 1:
+                    raise ValueError("expected a single SAC supervisor")
+                entry = next(iter(value["processes"].values()))
+                if entry.get("role") != "node" or entry.get("state") != "bound":
+                    raise ValueError("SAC supervisor is not bound")
+                expected = entry["process"]
             if actor != expected:
                 raise ValueError("ordinary launch caller is not its owner")
             if "temporal_import" in value:
@@ -396,11 +405,19 @@ def _check(record, stop_observer=None, *, allowed_statuses=("failed",)):
             or value["mode"] == "thread" and "run" in processes):
         raise ValueError("ordinary process inventory invalid")
     identities = {value["owner"]["sha256"]}
+    from dsnnml.service import linux_sac_supervision
+
+    tree_required = linux_sac_supervision.required(run)
+    if tree_required and (len(processes) != 1 or value["mode"] != "thread"):
+        raise ValueError("invalid SAC supervisor inventory")
     for key, entry in processes.items():
         if type(entry) is not dict or entry.get("state") not in {"bound", "stopped"}:
             raise ValueError("ordinary launch intent unresolved")
         role = "run" if key == "run" else "node"
         expected = {"state", "role", "process"} | ({"node_id", "request_sha256"} if role == "node" else set())
+        if tree_required:
+            expected.add("sac_tree")
+            linux_sac_supervision.verify(value, key, entry, status)
         if entry["state"] == "stopped":
             expected.add("exitcode")
             if type(entry.get("exitcode")) is not int:

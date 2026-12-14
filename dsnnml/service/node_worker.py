@@ -281,8 +281,14 @@ class NodeProcessExecutor:
                                        and request.envelope.parameters["hpo"].get("workers", 1) == 1)
                                    or request.envelope.component in {"PODProjection", "PODIdentification"})
             request_json = request.to_json()
+            target = _node_worker_entry
+            if request.envelope.component == "SACAgent" and request.runtime.metadata.get("ordinary_launch_token"):
+                from dsnnml.service import linux_sac_supervision
+
+                if linux_sac_supervision.applies(request):
+                    target = linux_sac_supervision.guardian
             process = self._mp_context.Process(
-                target=_node_worker_entry,
+                target=target,
                 args=(
                     registry,
                     request_json,

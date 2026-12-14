@@ -6,7 +6,7 @@
   "node_contract": "standalone_supervised_grid_regression",
   "request_contract": false,
   "verification": "source_static_only",
-  "source_commit": "56983cb444ff7c35a4f4a602157c5f92e72b9388",
+  "source_commit": "61f373393c8cc7232dc44e87208ea56389b7f24b",
   "source_paths": ["dsnnml/models/cnn_field.py", "dsnnml/domain/cnn_parameters.py", "dsnnml/service/cnn_execution.py", "dsnnml/service/cnn_incremental.py", "dsnnml/domain/component_registry.py"],
   "description_zh": "生产CNN的只读结构模式；索引和形状为符号表达，不是新订单Schema或某个已训练模型的实测模块树。",
   "production_defaults": {"channels": [16, 32], "kernel_size": 3, "epochs": 20, "batch_size": 16, "lr": 0.001, "seed": 42},
