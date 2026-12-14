@@ -1,6 +1,21 @@
 # 两份式离线交付与服务器操作规范
 
-> 当前入口：[交付版本](交付版本.txt) · [快速启动](QUICKSTART_OFFLINE.md) · [动态 MinIO](../../design/MinIO训练与交付闭环.md)。以下为各批次维护记录及工具说明，历史摘要、设备限制、命令参数不代替现行启动步骤。
+> 当前入口：[三方交付与联调清单](../../design/交付与联调清单-20261214-1.md) · [交付版本](交付版本.txt) · [快速启动](QUICKSTART_OFFLINE.md) · [动态 MinIO](../../design/MinIO训练与交付闭环.md)。以下为各批次维护记录及工具说明，历史摘要、设备限制、命令参数不代替现行启动步骤。
+
+## 当前冻结配对：只复核资料，不重新打包
+
+从带包外勘误的交付分支根目录，用项目 Python 3.8 分别执行以下检查。不要从 ZIP 内的旧脚本判断包外修订是否齐全。
+
+```bash
+python -B -m scripts.audit_documentation --check
+python -B -m scripts.audit_documentation --release-zip dist/offline-split-20261214-1/dsnnml-release.zip
+python -B -m scripts.build_api_documentation --check
+python -B -m pytest -q tests/contracts/test_delivery_handoff.py tests/contracts/test_split_delivery_documentation.py
+```
+
+仓库文档不应存在失效或错版入口。当前冻结 ZIP 预期 `errors` 为空，`warnings` 列出清单中的三处勘误（两个旧核对单链接和一处本地输入限制）。仅在原服务 ZIP 的 SHA-256 与外置登记一致、清单逐项标明包内路径和过时内容时，才把相应问题作为提示。出现其他结果先停止交接并核对分支、文件和登记，不要改包、改摘要或移动标签。
+
+文档检查不替代两份 ZIP 和两张校验表的独立核验。保留原始验收记录；新增提示是对冻结资料的补充说明，不是对目标主机、后端 MinIO 或生产资格的确认。
 
 ## 历史：2026-12-13 新建环境与首次配对
 

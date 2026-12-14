@@ -1,6 +1,10 @@
 """Approved split-delivery plan stays distinct from existing tooling."""
 
+import hashlib
 import json
+import shutil
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -40,6 +44,62 @@ def test_release_audit_checks_active_storage_pair_and_resnet_section(tmp_path):
         z.writestr("release/source/benchmark/cifar100/README.md", "## HTTP 训练与下载（Linux CPU 或单卡 CUDA）")
     assert {name for name, _ in audit_release(path)} == {
         "release/source/design/S3生产输入接入指南.md", "release/source/design/API接入总规范.md"}
+
+
+def test_release_rejects_a_live_but_retired_report_and_old_backend_instructions(tmp_path):
+    from scripts.audit_documentation import audit_release
+
+    path = tmp_path / "wrong-version.zip"
+    identity = {"release_version": "REL-0.1.18-20261214.1", "environment_version": "ENV-test.3"}
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("release/release-manifest.json", json.dumps({"delivery_identity": identity}))
+        for name in ("README.md", "source/deployment/docker/交付版本.txt"):
+            z.writestr("release/" + name, "REL-0.1.18-20261214.1 ENV-test.3")
+        z.writestr("release/source/deployment/docker/交付核对-20261213-5.md", "previous release")
+        z.writestr("release/source/README.md", "[核对单](deployment/docker/交付核对-20261213-5.md)")
+        z.writestr("release/source/deployment/docker/README.md", "[核对单](交付核对-20261213-5.md)")
+        z.writestr("release/source/design/外部后端对接实施指南.md", "不是浏览器路径或对象存储URL。")
+    assert {name for name, _ in audit_release(path)} == {
+        "release/source/README.md", "release/source/deployment/docker/README.md",
+        "release/source/design/外部后端对接实施指南.md",
+    }
+
+
+def test_release_cli_reports_only_documented_errata_for_exact_registered_bytes(tmp_path):
+    # A standalone maintainer checkout; the ZIP must not supply its own exception.
+    script = tmp_path / "scripts/audit_documentation.py"
+    script.parent.mkdir()
+    shutil.copyfile(ROOT / "scripts/audit_documentation.py", script)
+    archive = tmp_path / "release.zip"
+    identity = {"release_version": "REL-0.1.18-20261214.1", "environment_version": "ENV-test.3"}
+    old = "交付核对-20261213-5.md"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("release/release-manifest.json", json.dumps({"delivery_identity": identity}))
+        for name in ("README.md", "source/deployment/docker/交付版本.txt"):
+            z.writestr("release/" + name, "REL-0.1.18-20261214.1 ENV-test.3")
+        z.writestr("release/source/" + old, "previous receipt")
+        z.writestr("release/source/README.md", f"[核对单]({old})")
+
+    registry = tmp_path / "deployment/docker/DELIVERY_VERSIONS_20261214_1.json"
+    registry.parent.mkdir(parents=True)
+    release = dict(delivery_version=identity["release_version"], sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+    registry.write_text(json.dumps({"release": release}), encoding="utf-8")
+    doc = tmp_path / "design/交付与联调清单-20261214-1.md"
+    doc.parent.mkdir()
+
+    def check(expected):
+        result = subprocess.run([sys.executable, "-B", "-X", "utf8", str(script), "--release-zip", str(archive)],
+                                capture_output=True, encoding="utf-8", timeout=30)
+        assert result.returncode == expected, result.stderr
+        return json.loads(result.stdout)
+
+    assert check(1)["errors"]  # no erratum
+    doc.write_text(f"| `release/source/README.md` | 不用 `{old}`，查包外核对单。 |", encoding="utf-8")
+    report = check(0)
+    assert not report["errors"] and report["warnings"][0][0] == "release/source/README.md"
+    with zipfile.ZipFile(archive, "a") as z:
+        z.writestr("release/extra.txt", "same version, different bytes")
+    assert check(1)["errors"]
 
 
 def test_current_pair_and_startup_do_not_point_to_retired_packages():

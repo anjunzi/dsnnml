@@ -1,6 +1,6 @@
 # DSNNML API 接入总规范
 
-**0.1.18 后端对象存储接入**：先看[MinIO 训练与交付闭环](MinIO训练与交付闭环.md)。查询 GET /capabilities/devices 的 s3_routes，用完整订单预检；普通生产订单需要远端回存时必须声明 publication_required=true。不得以训练成功代替发布成功或业务验收。下文的预备模式和历史验收不扩展该范围。 CNN TPE 只接受本地数据，`publication_required` 省略或为 false。
+**0.1.18 后端对象存储接入**：先读[三方交付与联调清单](交付与联调清单-20261214-1.md)，再看[MinIO 训练与交付闭环](MinIO训练与交付闭环.md)。查询 GET /capabilities/devices 的 s3_routes，用完整订单预检；普通生产订单需要远端回存时必须声明 publication_required=true。不得以训练成功代替发布成功或业务验收。下文的预备模式和历史验收不扩展该范围。 CNN TPE 只接受本地数据，`publication_required` 省略或为 false。
 
 **外部接入从这里开始**：[职责分工](#1-接口与职责边界) → [接口顺序](#3-接口地图与使用顺序) → [CNN 请求示例](#4-普通-cnn-生产闭环可复用的请求示例) → [状态、事件与下载](#5-状态事件下载与错误)。查字段见 [HTTP 索引](api/HTTP_API_REFERENCE.md) 和 [OpenAPI](api/openapi.json)；推理见 [gRPC / SDK](#7-grpc--sdk-对外推理)。
 
@@ -1145,7 +1145,7 @@ curl.exe -fS "$base/jobs/$job/model" -o model.onnx
 
 ### 4.4 取消、失败恢复与独立重训
 
-这三项是不同用户操作，不要依次自动执行：
+这三项是不同用户操作，不要依次自动执行。取消时必发 JSON，只有 `reason` 可省略。没有原因也要发 `{}`，漏正文返回 422；任务已结束返回 409，重新查询实际终态。
 
 ```powershell
 # 向活跃任务请求取消；随后重新查询状态，不以响应到达当作已停止。

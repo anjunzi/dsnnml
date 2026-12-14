@@ -6,6 +6,7 @@ execute HTML/JS. Binary workbooks are inventoried, not declared visually verifie
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import posixpath
 import re
@@ -44,6 +45,24 @@ def local_targets(path, content):
     return []
 
 
+def delivery_guide_errors(name, content, release_version):
+    """Check only current pointers. Older reports can still exist and pass link checks."""
+    if name not in {"README.md", "deployment/docker/README.md", "design/外部后端对接实施指南.md"}:
+        return
+    lead = "\n".join(content.splitlines()[:8])
+    old_rule = "不是浏览器路径或对象存储URL"
+    if name == "design/外部后端对接实施指南.md" and old_rule in lead:
+        yield old_rule, "本地输入限制未区分动态 MinIO 固定版本引用"
+    revision = re.search(r"-(\d{8})\.(\d+)$", release_version)
+    if not revision:
+        return
+    for target in local_targets(Path(name), lead):
+        filename = posixpath.basename(unquote(target.split("#", 1)[0].split("?", 1)[0]))
+        match = re.fullmatch(r"(?:交付核对|交付与联调清单)-(\d{8}-\d+)\.md", filename)
+        if match and match[1] != "-".join(revision.groups()):
+            yield filename, f"当前入口误指 {filename}，应匹配 {release_version}"
+
+
 def current_guide_errors(name, content, read):
     """Check active cross-references, not dated acceptance logs or arbitrary HTML IDs."""
     if name == "design/S3生产输入接入指南.md":
@@ -62,11 +81,17 @@ def current_guide_errors(name, content, read):
 
 def audit(paths):
     errors = []
+    versions = (ROOT / "deployment/docker/交付版本.txt").read_text(encoding="utf-8-sig")
+    release = re.search(r"dsnnml-release\.zip：(REL-[\d.]+-\d{8}\.\d+)", versions)
+    if not release:
+        errors.append(("deployment/docker/交付版本.txt", "缺少服务版本"))
     for path in paths:
         if not path.exists() or path.suffix == ".xlsx":
             continue
         content = path.read_text(encoding="utf-8-sig")
         name = path.relative_to(ROOT).as_posix()
+        if release:
+            errors.extend((name, issue) for _, issue in delivery_guide_errors(name, content, release[1]))
         for issue in current_guide_errors(name, content, lambda p: (ROOT / p).read_text(encoding="utf-8-sig")):
             errors.append((name, issue))
         if path.suffix == ".json":
@@ -87,7 +112,28 @@ def audit(paths):
     return errors
 
 
-def audit_release(path):
+def registered_errata(path, version):
+    """Only an external handoff for these exact frozen bytes can acknowledge a stale guide."""
+    revision = re.fullmatch(r"REL-[\d.]+-(\d{8})\.(\d+)", version)
+    if not revision:
+        return {}
+    date, number = revision.groups()
+    catalog = ROOT / "deployment/docker" / f"DELIVERY_VERSIONS_{date}_{number}.json"
+    doc = ROOT / "design" / f"交付与联调清单-{date}-{number}.md"
+    if not catalog.is_file() or not doc.is_file():
+        return {}
+    release = json.loads(catalog.read_text(encoding="utf-8"))["release"]
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    if release["delivery_version"] != version or release["sha256"] != digest.hexdigest():
+        return {}
+    rows = re.findall(r"^\| `(release/source/[^`\n]+)` \| (.+) \|$", doc.read_text(encoding="utf-8"), re.M)
+    return dict(rows)
+
+
+def audit_release(path, *, warnings=None):
     """Check documentation in a trusted release ZIP, without extracting or executing it."""
     errors = []
     with zipfile.ZipFile(path) as archive:
@@ -95,6 +141,7 @@ def audit_release(path):
         if len(names) != len(archive.infolist()):
             return [(str(path), "duplicate ZIP entries")]
         identity = json.loads(archive.read("release/release-manifest.json"))["delivery_identity"]
+        errata = None
         for name in ("release/README.md", "release/source/deployment/docker/交付版本.txt"):
             text = archive.read(name).decode("utf-8-sig")
             for field in ("release_version", "environment_version"):
@@ -104,6 +151,15 @@ def audit_release(path):
             if not name.endswith((".md", ".html")):
                 continue
             content = archive.read(name).decode("utf-8-sig")
+            if name == "release/README.md" or name.startswith("release/source/"):
+                relative_name = "README.md" if name == "release/README.md" else name[len("release/source/"):]
+                for marker, issue in delivery_guide_errors(relative_name, content, identity["release_version"]):
+                    if warnings is not None and errata is None:
+                        errata = registered_errata(path, identity["release_version"])
+                    if warnings is not None and marker in errata.get(name, ""):
+                        warnings.append((name, issue, errata[name]))
+                    else:
+                        errors.append((name, issue))
             if name.startswith("release/source/"):
                 def read_source(relative):
                     entry = "release/source/" + relative
@@ -183,8 +239,9 @@ def main():
     parser.add_argument("--release-zip", type=Path, help="Audit release links and versions, read-only")
     args = parser.parse_args()
     if args.release_zip:
-        errors = audit_release(args.release_zip)
-        print(json.dumps({"errors": errors}, ensure_ascii=False))
+        warnings = []
+        errors = audit_release(args.release_zip, warnings=warnings)
+        print(json.dumps({"errors": errors, "warnings": warnings}, ensure_ascii=False))
         raise SystemExit(bool(errors))
     paths = documents()
     content = render(paths)
