@@ -1,5 +1,7 @@
 # DSNNML 算法服务
 
+**已冻结 · PAIR-20261214.1**｜[后端、前端、运维交付与联调清单](design/交付与联调清单-20261214-1.md)。按目标环境逐项验收，冻结不等于生产批准。
+
 > **0.1.18 受控交付**：[本机交付核对单](deployment/docker/交付核对-20261214-1.md) · [唯一配对与核验要求](deployment/docker/交付版本.txt) · [离线启动](deployment/docker/QUICKSTART_OFFLINE.md) · [MinIO 训练和交付闭环](design/MinIO训练与交付闭环.md) · [状态](design/当前推进计划-20261124.md)。以封包后独立提供的登记和核对单为准，MinIO 由后端独立维护。
 
 独立的模型设计、训练、评估、导出与推理服务，通过 HTTP/gRPC 与外部系统交互。
