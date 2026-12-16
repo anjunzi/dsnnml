@@ -96,6 +96,35 @@ def test_teams_start_from_one_revision_not_a_historical_guide():
     assert expected in read(DOCKER / "QUICKSTART_OFFLINE.md").split("## 1.")[0]
 
 
+def test_offline_response_examples_follow_frozen_http_schemas():
+    import jsonschema
+
+    api = json.loads(read(DESIGN / "api/openapi.json"))
+    folder = ROOT / "delivery/PAIR-20261214.1/07-接口响应示例"
+    for path, method, status, cases in (
+        ("/production-orders/validate", "post", "200", ["01-ready", "02-blocked", "03-warning"]),
+        ("/production-orders", "post", "202", ["04-accepted"]),
+        ("/jobs/{job_id}", "get", "200", ["05-running", "06-success", "07-failed", "08-partial"]),
+    ):
+        response = api["paths"][path][method]["responses"][status]
+        schema = response["content"]["application/json"]["schema"]
+        for case in cases:
+            body = json.loads(read(folder / (case + ".json")))
+            jsonschema.Draft202012Validator(dict(schema, components=api["components"])).validate(body)
+    partial = json.loads(read(folder / "08-partial.json"))
+    assert partial["status"] == partial["publication"]["status"] == "failed"
+    assert set(partial["publication"]["objects"]) == {"model"}
+
+
+def test_minio_preview_never_shares_a_copy_block_with_submission():
+    blocks = re.findall(r"```bash\n(.*?)```", read(DESIGN / "MinIO训练与交付闭环.md"), re.S)
+    for path in ("/production-orders", "/retry"):
+        previews = [block for block in blocks if path + '/validate"' in block]
+        writes = [block for block in blocks if path + '"' in block]
+        assert previews and writes and not set(previews).intersection(writes)
+        assert all("read -r" in block for block in writes)
+
+
 def test_handoff_distinguishes_dynamic_preview_and_unscored_samples():
     contracts = json.loads(read(ROOT / "contracts/dataset-contracts.json"))["contracts"]
     for name in ("外部后端对接实施指南.md", "数据集与数据库对接规范.md"):

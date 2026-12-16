@@ -53,17 +53,20 @@ cp release/offline.env.example ./deploy.env
 
 确认 `docker compose up --help` 支持 `--wait` 和 `--wait-timeout`。等待健康最多 120 秒；失败时先用相同项目名、环境文件及叠加配置执行 `ps`、`logs --tail 80 api`，排查挂载和端口，勿继续提交或删除任务卷。
 
-首次启动先执行 `docker ps -a --filter label=com.docker.compose.project=dsnnml`。若已有容器（含停止状态），暂停交维护者确认，不能用新解压目录覆盖同名项目。需要改端口时编辑外部 `deploy.env` 的 `DSNNML_PORT=18080`，同步替换下方 URL 中的 8080，容器内部仍为 8080。
+首次启动先执行 `docker ps -a --filter label=com.docker.compose.project=dsnnml`。若已有容器（含停止状态），暂停交维护者确认，不能用新解压目录覆盖同名项目。需要改端口时编辑外部 `deploy.env` 的 `DSNNML_PORT=18080`，下方命令从 deploy.env 读取端口，容器内部仍为 8080。
 
 ```bash
 docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.yaml config
 docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.yaml up -d --wait --wait-timeout 120 --no-build --pull never api
 docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.yaml ps
-curl --fail http://127.0.0.1:8080/health
-curl --fail http://127.0.0.1:8080/capabilities/components
+DSNNML_PORT=$(awk -F= '$1=="DSNNML_PORT"{print $2}' deploy.env)
+[[ $DSNNML_PORT =~ ^[0-9]{1,5}$ ]] || { echo '检查 deploy.env 的唯一端口值'; exit 1; }
+base="http://127.0.0.1:$DSNNML_PORT"
+curl --fail "$base/health"
+curl --fail "$base/capabilities/components"
 curl --fail -H 'Content-Type: application/json' \
   --data-binary @/srv/dsnnml/data/samples-001/minimal_lstm_blackbox/production_order.local.json \
-  http://127.0.0.1:8080/production-orders/validate
+  "$base/production-orders/validate"
 ```
 
 GPU须在每条Compose命令的 `config/up/ps` 前追加 `-f release/compose.offline.gpu.yaml`，使用GPU应用ID。CPU-only算法不能强制CUDA。
@@ -79,4 +82,4 @@ API仅绑定回环端口，使用普通桥接网络；禁止外连由离线宿�
 普通Compose重建不提供跨容器续训资格，不删除任务卷、不补造凭据、不自动fresh。维护者计划停机见 `release/source/deployment/docker/MAINTAINER_SUPERVISOR.md`，仅限固定宿主、镜像和容器。
 ## 接入后端 MinIO（0.1.18，可选）
 
-优先读包外修订 2 的 `MinIO训练与交付闭环.md`（含缓存硬链接检查和 J5）；`release/source/design/MinIO训练与交付闭环.md` 仅供参考，在启动前准备输入 v2、发布 v9、私有缓存和独立凭据。使用 `-f release/compose.offline.yaml -f release/compose.offline.s3.yaml`，GPU 再追加 `-f release/compose.offline.gpu.yaml`。宿主仍只发布回环端口，除健康检查外须传后端 Bearer。仅预置 LSTM、FieldSurrogate 和 POD→GNN→PODDecoder 支持本动态闭环，命令与样例见上述指南。默认本地模式不变。旧版 S3 预备模式仍为受控 CPU，不要给默认启动命令简单追加 S3 参数。
+优先读包外修订 3 的 `MinIO训练与交付闭环.md`（含缓存硬链接检查和 J5）；`release/source/design/MinIO训练与交付闭环.md` 仅供参考，在启动前准备输入 v2、发布 v9、私有缓存和独立凭据。使用 `-f release/compose.offline.yaml -f release/compose.offline.s3.yaml`，GPU 再追加 `-f release/compose.offline.gpu.yaml`。宿主仍只发布回环端口，除健康检查外须传后端 Bearer。仅预置 LSTM、FieldSurrogate 和 POD→GNN→PODDecoder 支持本动态闭环，命令与样例见上述指南。默认本地模式不变。旧版 S3 预备模式仍为受控 CPU，不要给默认启动命令简单追加 S3 参数。

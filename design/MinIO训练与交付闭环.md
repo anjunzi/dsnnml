@@ -75,7 +75,10 @@ dc=(docker compose -p dsnnml --env-file deploy.env -f release/compose.offline.ya
 "${dc[@]}" up -d --wait --wait-timeout 120 --no-build --pull never api
 "${dc[@]}" ps
 "${dc[@]}" port api 8080
-curl -fsS http://127.0.0.1:8080/health
+DSNNML_PORT=$(awk -F= '$1=="DSNNML_PORT"{print $2}' deploy.env)
+[[ $DSNNML_PORT =~ ^[0-9]{1,5}$ ]] || { echo '检查 deploy.env 的唯一端口值'; exit 1; }
+base="http://127.0.0.1:$DSNNML_PORT"
+curl -fsS "$base/health"
 ```
 
 宿主端口用 DSNNML_PORT 设定（示例 8080），容器内仍为 8080。宿主仅发布至 127.0.0.1。跨机器由运维提供受控 TLS 代理、访问控制和必要的出站规则，不直接开放明文服务。除 GET /health 外，调用须有 Authorization: Bearer 加空格和 api_token。健康检查只表示服务已启动，不验证对象权限。不要将令牌交给前端。
@@ -97,14 +100,26 @@ S3 模式固定 thread、一个训练工作线程，保留同宿主恢复约束�
 4. 先预检，只有 valid=true、submission_ready=true 且 checks 中 delivery.details.publication_available=true 才提交。预检对未缓存对象临时下载、验证后清除，不创建订单；首次提交另行校验并持久化。大文件须为两个阶段分别预留超时。使用本机受保护的 curl 头文件（单行 `Authorization: Bearer 实际令牌`，只给调用者读权限）：
 
 ```bash
-base=http://127.0.0.1:8080
-auth=/srv/dsnnml/private/curl-header
-curl -fsS -H "@$auth" "$base/capabilities/devices"
-curl -fsS -H "@$auth" -H 'Content-Type: application/json' --data-binary @order.json "$base/production-orders/validate"
-# 人工或程序确认以上字段，再执行
-curl -fsS -H "@$auth" -H 'Content-Type: application/json' --data-binary @order.json "$base/production-orders"
+base=${DSNNML_API_BASE:-${base:?同机先执行第 2 节，跨机请设置已核验的 HTTPS 入口 DSNNML_API_BASE}}
+auth=${DSNNML_AUTH_FILE:-/srv/dsnnml/private/curl-header}
+# 保留错误正文，状态码打印在下一行；非预期状态立即停止。
+curl -sS -w '\nHTTP %{http_code}\n' -H "@$auth" "$base/capabilities/devices"
+curl -sS -w '\nHTTP %{http_code}\n' -H "@$auth" -H 'Content-Type: application/json' --data-binary @order.json "$base/production-orders/validate"
+```
+
+**停在这里。** HTTP 200 不代表通过。核对第 4 条并保存完整请求与报告，用户确认后才能在同一 Bash 中单独执行下一段，预期 202。
+
+```bash
+if read -r -p '已核对预检和请求，输入 CONFIRM 执行：' answer </dev/tty && [[ $answer == CONFIRM ]]; then
+  curl -sS -w '\nHTTP %{http_code}\n' -H "@$auth" -H 'Content-Type: application/json' --data-binary @order.json "$base/production-orders"
+fi
+```
+
+只在收到 202 后填写返回的 job_id，再单独查询：
+
+```bash
 job=替换为响应中的job_id
-curl -fsS -H "@$auth" "$base/jobs/$job"
+curl -sS -w '\nHTTP %{http_code}\n' -H "@$auth" "$base/jobs/$job"
 ```
 
 5. HTTP 202 只是受理。按 2–5 秒轮询，终态停止。status=succeeded 且 publication.status=succeeded 后，后端用自己的读取权限按 publication.objects 中每份 uri 的固定版本下载，核对 size_bytes 和 checksum；至少有 model、model_card、manifest，场类另含 inference_metadata。publication=null 不算回存成功。acceptance_status 独立判断，not_requested 不是业务精度通过。
@@ -124,9 +139,15 @@ curl -fsS -H "@$auth" "$base/jobs/$job"
 - 401 先检查服务令牌。S3_INPUT_NOT_READY 检查对象版本、摘要、大小、合同、读权限、CA 与缓存余量；S3_PUBLICATION_NOT_AVAILABLE 检查输出配置、模型图、设备和初始化方式。两者均不应通过切换到本地或 CPU 绕过。
 - 若发布失败，保留任务卷、缓存、输出配置、部分版本和来源。恢复权限后，先 POST /jobs/{job_id}/retry/validate（必须发送 JSON 请求体，使用与 retry 相同的幂等键；不要发送空请求），发布专用预检提示 S3_PUBLICATION_RETRY_RECHECK_REQUIRED 时须由真实 retry 校验。示例：
 ```bash
-curl -fsS -H "@$auth" -H 'Content-Type: application/json' -d '{"idempotency_key":"retry-001"}' "$base/jobs/$job/retry/validate"
-# 人工确认预检结果属于可继续核验的情况后，再按原键提交：
-curl -fsS -H "@$auth" -H 'Content-Type: application/json' -d '{"idempotency_key":"retry-001"}' "$base/jobs/$job/retry"
+curl -sS -w '\nHTTP %{http_code}\n' -H "@$auth" -H 'Content-Type: application/json' -d '{"idempotency_key":"retry-001"}' "$base/jobs/$job/retry/validate"
+```
+
+仅在核对预检结果符合三方清单 J5 后，由授权人员单独执行（示例键仅限一次重试意图，须与预检一致）：
+
+```bash
+if read -r -p '已核对预检和请求，输入 CONFIRM 执行：' answer </dev/tty && [[ $answer == CONFIRM ]]; then
+  curl -sS -w '\nHTTP %{http_code}\n' -H "@$auth" -H 'Content-Type: application/json' -d '{"idempotency_key":"retry-001"}' "$base/jobs/$job/retry"
+fi
 ```
 - 查询返回的新 job_id；仅发布恢复须见 publication_only=true、source_run_id 指向原始产物，已登记对象版本不变。若不具备可恢复发布意图或缺少停止证据，不得自动 fresh。训练中断另按该执行器检查点和同宿主停止证明判定。
 - 计划维护先停止新提交、等待终态并备份，再用 `"${dc[@]}" stop api` 和 `"${dc[@]}" start api`。不要删除任务卷、缓存或私自补证。验收的是已完成任务重启后幂等重放，以及已失败发布的专用重试，不代表任意容器重建、宿主迁移或运行中断后均能续训。

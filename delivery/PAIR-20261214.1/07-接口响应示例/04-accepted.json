@@ -1,0 +1,6 @@
+{
+  "order_id": "mock-order-001",
+  "job_id": "a12345678901",
+  "status": "pending",
+  "idempotent_replay": false
+}
