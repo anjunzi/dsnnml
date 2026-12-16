@@ -82,4 +82,4 @@ API仅绑定回环端口，使用普通桥接网络；禁止外连由离线宿�
 普通Compose重建不提供跨容器续训资格，不删除任务卷、不补造凭据、不自动fresh。维护者计划停机见 `release/source/deployment/docker/MAINTAINER_SUPERVISOR.md`，仅限固定宿主、镜像和容器。
 ## 接入后端 MinIO（0.1.18，可选）
 
-优先读包外修订 3 的 `MinIO训练与交付闭环.md`（含缓存硬链接检查和 J5）；`release/source/design/MinIO训练与交付闭环.md` 仅供参考，在启动前准备输入 v2、发布 v9、私有缓存和独立凭据。使用 `-f release/compose.offline.yaml -f release/compose.offline.s3.yaml`，GPU 再追加 `-f release/compose.offline.gpu.yaml`。宿主仍只发布回环端口，除健康检查外须传后端 Bearer。仅预置 LSTM、FieldSurrogate 和 POD→GNN→PODDecoder 支持本动态闭环，命令与样例见上述指南。默认本地模式不变。旧版 S3 预备模式仍为受控 CPU，不要给默认启动命令简单追加 S3 参数。
+优先读包外修订 4 的 `MinIO训练与交付闭环.md`（含缓存硬链接检查和 J5），代理例外及计划重启等待步骤见交付目录 04 运维手册；`release/source/design/MinIO训练与交付闭环.md` 仅供参考，在启动前准备输入 v2、发布 v9、私有缓存和独立凭据。使用 `-f release/compose.offline.yaml -f release/compose.offline.s3.yaml`，GPU 再追加 `-f release/compose.offline.gpu.yaml`。宿主仍只发布回环端口，除健康检查外须传后端 Bearer。仅预置 LSTM、FieldSurrogate 和 POD→GNN→PODDecoder 支持本动态闭环，命令与样例见上述指南。默认本地模式不变。旧版 S3 预备模式仍为受控 CPU，不要给默认启动命令简单追加 S3 参数。
