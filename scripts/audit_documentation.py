@@ -47,18 +47,24 @@ def local_targets(path, content):
 
 def delivery_guide_errors(name, content, release_version):
     """Check only current pointers. Older reports can still exist and pass link checks."""
+    retired = {
+        "design/外部后端对接实施指南.md": (
+            "不是浏览器路径或对象存储URL", "DSNNML 当前只读取其运行环境可访问的本地路径"),
+        "design/数据集与数据库对接规范.md": ("HTTP/S3 URI 均不能直接作为算法输入",),
+        "design/外部前端对接实施指南.md": ("的端到端指标，否则禁用下一步",),
+    }
+    for rule in retired.get(name, ()):
+        if rule in content:
+            yield rule, f"正文仍含不适用于本次联调的限制：{rule}"
     if name not in {"README.md", "deployment/docker/README.md", "design/外部后端对接实施指南.md"}:
         return
-    lead = "\n".join(content.splitlines()[:8])
-    old_rule = "不是浏览器路径或对象存储URL"
-    if name == "design/外部后端对接实施指南.md" and old_rule in lead:
-        yield old_rule, "本地输入限制未区分动态 MinIO 固定版本引用"
+    lead = re.split(r"(?m)^## |^\*\*以下是历史版本说明|旧版\[", content, maxsplit=1)[0]
     revision = re.search(r"-(\d{8})\.(\d+)$", release_version)
     if not revision:
         return
     for target in local_targets(Path(name), lead):
         filename = posixpath.basename(unquote(target.split("#", 1)[0].split("?", 1)[0]))
-        match = re.fullmatch(r"(?:交付核对|交付与联调清单)-(\d{8}-\d+)\.md", filename)
+        match = re.fullmatch(r"(?:交付核对|交付与联调清单)-(\d{8}(?:-\d+)?)\.md", filename)
         if match and match[1] != "-".join(revision.groups()):
             yield filename, f"当前入口误指 {filename}，应匹配 {release_version}"
 

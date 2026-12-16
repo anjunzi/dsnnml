@@ -13,7 +13,7 @@ python -B -m scripts.build_api_documentation --check
 python -B -m pytest -q tests/contracts/test_delivery_handoff.py tests/contracts/test_split_delivery_documentation.py
 ```
 
-仓库文档不应存在失效或错版入口。当前冻结 ZIP 预期 `errors` 为空，`warnings` 列出清单中的三处勘误（两个旧核对单链接和一处本地输入限制）。仅在原服务 ZIP 的 SHA-256 与外置登记一致、清单逐项标明包内路径和过时内容时，才把相应问题作为提示。出现其他结果先停止交接并核对分支、文件和登记，不要改包、改摘要或移动标签。
+仓库文档不应存在失效或错版入口。当前冻结 ZIP 预期 `errors` 为空，`warnings` 列出清单中的六处勘误（两个旧核对单链接、三处输入限制及一处指标限制）。仅在原服务 ZIP 的 SHA-256 与外置登记一致、清单逐项标明包内路径和过时内容时，才把相应问题作为提示。出现其他结果先停止交接并核对分支、文件和登记，不要改包、改摘要或移动标签。
 
 文档检查不替代两份 ZIP 和两张校验表的独立核验。保留原始验收记录；新增提示是对冻结资料的补充说明，不是对目标主机、后端 MinIO 或生产资格的确认。
 

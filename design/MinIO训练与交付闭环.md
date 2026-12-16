@@ -42,6 +42,28 @@ DSNNML_S3_INPUT_SHA256=替换为输入配置摘要
 DSNNML_S3_OUTPUT_SHA256=替换为输出配置摘要
 ```
 
+### 启动前：检查缓存卷硬链接
+
+在首次启动前，确认专用缓存目录已创建、未被其他实例使用。以下命令在解压工作目录运行，使用已核验的应用镜像 ID 和实际缓存路径，以服务身份 10001:10001 在卷内新建临时目录，退出时仅清理自己的探针。若失败，先检查挂载、权限、硬链接支持及余量，修正后复测；不要清空已有缓存或放宽校验。
+
+```bash
+docker run --rm --pull=never --network=none --read-only --user 10001:10001 \
+  --cap-drop=ALL --security-opt=no-new-privileges:true \
+  --mount type=bind,src=/srv/dsnnml/cache,dst=/var/lib/dsnnml/cache \
+  "${DSNNML_IMAGE:?请先设置已核验的应用镜像ID}" python -B -c '
+import os, tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory(dir="/var/lib/dsnnml/cache") as d:
+    src, dst = Path(d)/"probe", Path(d)/"linked"
+    src.write_bytes(b"ok")
+    os.link(src, dst)
+    if not os.path.samefile(src, dst):
+        raise SystemExit("link check failed")
+print("cache link OK")'
+```
+
+只有退出码为 0 且打印 `cache link OK` 才继续。这不验证 MinIO 读写权限。
+
 ## 2. 启动与检查
 
 在 Bash 中执行。默认 CPU；GPU 须先选择 GPU 应用镜像，再取消第二行注释。若已有旧容器，先停止接单，核对无待恢复任务并备份；不要就地替换在跑服务。 需支持 `--wait` 和 `--wait-timeout` 的 Compose，若等待健康失败，先查 `"${dc[@]}" ps` 和 `"${dc[@]}" logs --tail 80 api`，不要继续提交或直接删除数据。
@@ -89,6 +111,13 @@ curl -fsS -H "@$auth" "$base/jobs/$job"
 6. 建模端或后端按 ONNX 的真实输入名、形状和推理说明初始化。LSTM 状态按 [层,batch,宽度] 回传，x_t、y_t 的 batch 轴为 0；FieldSurrogate 单步固定 batch=1；显式场组合按 cond 输入。不能将 R²、存储回执或文件存在当作推理成功。示例为微型合成数据，不证明业务精度。
 
 ## 4. 故障与维护
+
+**J5 仅补发布演练（仅限独立测试实例、隔离测试桶及合成 LSTM 订单）**
+
+1. 先完成一次 B4–B7 正常回存。确认没有其他运行或排队任务，保存测试 writer 原策略。无独立身份或无法恢复策略时停止，登记未测；禁止修改共享账号。
+2. 按示例输出前缀，仅为该测试 writer 保留 `models/publications/*/objects/model.onnx` 的 B1 三项对象权限，不允许写 `model_card.json` 和清单；排除其他继承写权限。使用原配置与同一实例，按 §3 用新幂等键预检并提交一份新测试单。
+3. 等待原 Run 终态，必须同时看到 `status=failed`、`publication.status=failed`，且 `publication.objects` 仅含 `model`。记录原 job_id、模型 URI、VersionId、大小和摘要。若条件不符，恢复原策略、停止演练并排查；不得把其他失败当作本例通过。
+4. 无论演练是否成功，均恢复并复核原策略。满足第 3 步才按下方流程验证重试资格并仅补发布，不重启、不重提生产单。验收时核对原模型版本及摘要未变、缺失对象补齐、新 Run 未重新训练，并重新完成 B7。
 
 **写权限失效时不要先重启容器。** 停止新接单，等待当前上传结束。运维可恢复原权限，或仅更新已挂载 backend.json 的 writer 字段（保持原文件挂载可见、读身份和令牌不变）。每次发布、仅发布重试准入和执行会重新读写入凭据，目标始终由原配置摘要约束；错误文件不会退回旧权限。客户端不可在请求中提供新凭据。普通 Compose 重启可能改变 PID/挂载命名空间；无法证明原进程已停止时，重试应返回 409，保留原任务和部分对象，联系维护者。终态幂等查询与失败续接不是同一种操作。
 

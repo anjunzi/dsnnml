@@ -46,6 +46,29 @@ def test_release_audit_checks_active_storage_pair_and_resnet_section(tmp_path):
         "release/source/design/S3生产输入接入指南.md", "release/source/design/API接入总规范.md"}
 
 
+def test_release_checks_current_report_and_role_rules_beyond_page_header(tmp_path):
+    from scripts.audit_documentation import audit_release
+
+    path = tmp_path / "stale-guides.zip"
+    old = "交付核对-20261213.md"
+    identity = {"release_version": "REL-0.1.18-20261214.1", "environment_version": "ENV-test.3"}
+    guides = {
+        "README.md": f"[核对单](deployment/docker/{old})",
+        "deployment/docker/README.md": f"[核对单]({old})",
+        "design/外部后端对接实施指南.md": "不是浏览器路径或对象存储URL。",
+        "design/数据集与数据库对接规范.md": "HTTP/S3 URI 均不能直接作为算法输入。",
+        "design/外部前端对接实施指南.md": "至少配置一个 `required=true` 的端到端指标，否则禁用下一步；",
+    }
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("release/release-manifest.json", json.dumps({"delivery_identity": identity}))
+        for name in ("README.md", "source/deployment/docker/交付版本.txt"):
+            z.writestr("release/" + name, "REL-0.1.18-20261214.1 ENV-test.3")
+        z.writestr("release/source/deployment/docker/" + old, "old")
+        for name, rule in guides.items():
+            z.writestr("release/source/" + name, "# 接入\n" + "\n" * 9 + rule)
+    assert {name for name, _ in audit_release(path)} == {"release/source/" + name for name in guides}
+
+
 def test_release_rejects_a_live_but_retired_report_and_old_backend_instructions(tmp_path):
     from scripts.audit_documentation import audit_release
 

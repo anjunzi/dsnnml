@@ -94,3 +94,27 @@ def test_teams_start_from_one_revision_not_a_historical_guide():
         assert re.findall(r"\]\((?:[^)]*/)?(交付与联调清单-[^)]+\.md)\)", lead) == [expected], name
     # Copied to release/README.md as well: this file must not link out of the ZIP.
     assert expected in read(DOCKER / "QUICKSTART_OFFLINE.md").split("## 1.")[0]
+
+
+def test_handoff_distinguishes_dynamic_preview_and_unscored_samples():
+    contracts = json.loads(read(ROOT / "contracts/dataset-contracts.json"))["contracts"]
+    for name in ("外部后端对接实施指南.md", "数据集与数据库对接规范.md"):
+        guide = read(DESIGN / name)
+        assert f"{len(contracts)} 类" in guide
+        assert "DATASET_ARTIFACT_NOT_LOCAL" in guide
+        assert "POST /production-orders/validate" in guide
+    frontend = read(DESIGN / "外部前端对接实施指南.md")
+    for path in (ROOT / "sample_data/minio").glob("*.json"):
+        if not json.loads(read(path))["acceptance_criteria"]:
+            assert path.stem in frontend and path.stem in checklist()
+    for text in (frontend, checklist()):
+        assert "acceptance_criteria=[]" in text and "publishable=false" in text
+
+
+def test_operators_can_verify_cache_and_rehearse_model_only_publication():
+    guide = read(DESIGN / "MinIO训练与交付闭环.md")
+    assert "硬链接" in guide and "10001:10001" in guide
+    for key in ("models/publications/*/objects/model.onnx", "model_card.json",
+                "publication.status=failed", "publication.objects", "VersionId"):
+        assert key in guide
+    assert "J5" in guide and "隔离" in guide
